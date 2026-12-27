@@ -94,11 +94,12 @@ class BlueprintExporterTest {
         return game;
     }
 
-    /** Plays the blueprint and compares what leaves it with the plan. */
+    /** Plays the blueprint and compares what leaves it with the plan. Slow machines deliver in bursts, so large factories count longer. */
     private static void assertWorks(ProductionPlan plan, GameSimulation game, int warmUpSeconds) {
-        Map<String, Double> made = game.run(warmUpSeconds, 120);
+        int countedSeconds = Math.max(120, warmUpSeconds / 5);
+        Map<String, Double> made = game.run(warmUpSeconds, countedSeconds);
         plan.targets().forEach(t -> assertThat(made.getOrDefault(t.itemId(), 0.0) / t.perSecond())
-                .as(t.itemId() + " " + game.crafts(120)).isGreaterThan(0.95));
+                .as(t.itemId() + " " + game.crafts(countedSeconds)).isGreaterThan(0.95));
     }
 
     private void assertWorks(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement, int warmUpSeconds) {
