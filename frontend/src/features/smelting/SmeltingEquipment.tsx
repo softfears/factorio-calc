@@ -1,0 +1,186 @@
+import { useCalculationOf } from '../../hooks/useCalculation';
+import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
+import { ItemIcon, MachineIcon } from '../../components/GameIcon';
+import type { Machine } from '../../types/gameData';
+import type { ProductionPlan } from '../../types/plan';
+import { cx } from '../../utils/classNames';
+import { formatInteger, formatNumber, formatPower, formatRate, formatSignedPercent, plural } from '../../utils/format';
+import { chosenMachine, equipAll, machinesOf, MINING, planWithoutModules, recipesWithOwnSetup, SMELTING, summarizeSmelting, type SmeltingSummary } from '../../utils/smelting';
+import { ErrorBanner } from '../calculation/Messages';
+import { SetupEditor } from '../equipment/SetupEditor';
+import styles from './smelting.module.css';
+
+const slotsText = ({ moduleSlots = 0 }: Machine) =>
+  moduleSlots === 0 ? 'bez gniazd na moduły' : `${moduleSlots} ${plural(moduleSlots, 'gniazdo', 'gniazda', 'gniazd')} na moduły`;
+
+interface EquipmentProps {
+  title: string;
+  note: string;
+  category: string;
+  plan: ProductionPlan;
+  onChange: (plan: ProductionPlan) => void;
+}
+
+/** One machine and one set of modules for every recipe of the category. */
+function Equipment({ title, note, category, plan, onChange }: EquipmentProps) {
+  const index = useGameIndex();
+  const chosen = chosenMachine(plan, index, category);
+  const replaced = recipesWithOwnSetup(plan, index, category);
+  if (!chosen) return null;
+  const setup = plan.machineSetups[chosen.id] ?? {};
+  return (
+    <section className={styles.equipment} aria-label={title}>
+      <h4>{title}</h4>
+      <div className={styles.machines}>
+        {machinesOf(plan, index, category).map((machine) => (
+          <button
+            key={machine.id}
+            type="button"
+            className={styles.machine}
+            aria-pressed={machine.id === chosen.id}
+            onClick={() => onChange(equipAll(plan, index, category, machine.id, plan.machineSetups[machine.id]))}
+          >
+            <MachineIcon id={machine.id} size={28} />
+            <span>
+              <b>{machine.name}</b>
+              <span>{slotsText(machine)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {(chosen.moduleSlots ?? 0) > 0 && <p className={styles.note}>{note}</p>}
+      <SetupEditor
+        key={chosen.id}
+        machine={chosen}
+        own={setup}
+        effective={setup}
+        onChange={(next) => onChange(equipAll(plan, index, category, chosen.id, next))}
+      />
+      {replaced.length > 0 && (
+        <p className={styles.note}>
+          Własne wyposażenie z kalkulatora mają: {replaced.map((id) => index.recipeName(id)).join(', ')}. Zmiana tutaj je zastąpi.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What the value was without modules, when they change it. */
+function Before({ now, before, format }: { now: number; before?: number; format: (value: number) => string }) {
+  if (before === undefined || format(before) === format(now)) return null;
+  return <span className={styles.before}>bez modułów {format(before)}</span>;
+}
+
+function Summary({ now, before }: { now: SmeltingSummary; before?: SmeltingSummary }) {
+  const index = useGameIndex();
+  const unitOf = useUnitOf();
+  const { example } = now;
+  return (
+    <>
+      {example && (
+        <p className={styles.note}>
+          Jeden piec: szybkość {formatNumber(example.speed)}×, produktywność {formatSignedPercent(example.productivity)}, zużycie energii{' '}
+          {formatSignedPercent(example.consumptionMultiplier - 1)}
+          {example.qualityChance > 0 && `, szansa na lepszą jakość ${formatSignedPercent(example.qualityChance)}`}
+        </p>
+      )}
+      <dl className={styles.totals}>
+        <div>
+          <dt>Piece</dt>
+          <dd>{formatInteger(now.furnaces)}</dd>
+          <Before now={now.furnaces} before={before?.furnaces} format={formatInteger} />
+        </div>
+        <div>
+          <dt>{now.furnaceFuelWatts > 0 ? 'Paliwo pieców' : 'Prąd pieców'}</dt>
+          <dd>{formatPower(now.furnaceFuelWatts || now.furnaceWatts)}</dd>
+          <Before now={now.furnaceFuelWatts || now.furnaceWatts} before={before && (before.furnaceFuelWatts || before.furnaceWatts)} format={formatPower} />
+        </div>
+        <div>
+          <dt>Koparki</dt>
+          <dd>{formatInteger(now.drills)}</dd>
+          <Before now={now.drills} before={before?.drills} format={formatInteger} />
+        </div>
+        <div>
+          <dt>Prąd koparek</dt>
+          <dd>{formatPower(now.drillWatts)}</dd>
+          <Before now={now.drillWatts} before={before?.drillWatts} format={formatPower} />
+        </div>
+      </dl>
+      {now.mined.length > 0 && (
+        <table className={styles.mined}>
+          <thead>
+            <tr>
+              <th>Wydobycie dla całej fabryki</th>
+              <th>Ile trzeba</th>
+              <th>Koparki</th>
+              <th>Teoretycznie</th>
+            </tr>
+          </thead>
+          <tbody>
+            {now.mined.map(({ itemId, perSecond, drills, drillsRequired }) => {
+              const old = before?.mined.find((entry) => entry.itemId === itemId);
+              const rate = (value: number) => formatRate(value, unitOf(itemId));
+              return (
+                <tr key={itemId}>
+                  <th scope="row">
+                    <ItemIcon id={itemId} size={22} />
+                    {index.itemName(itemId)}
+                  </th>
+                  <td>
+                    {rate(perSecond)}
+                    <Before now={perSecond} before={old?.perSecond} format={rate} />
+                  </td>
+                  <td>
+                    <b>{formatInteger(drills)}</b>
+                    <Before now={drills} before={old?.drills} format={formatInteger} />
+                  </td>
+                  <td>{formatNumber(drillsRequired)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+interface SmeltingEquipmentProps {
+  /** The complete factory, with smelting and mining. */
+  plan: ProductionPlan;
+  onChange: (plan: ProductionPlan) => void;
+}
+
+/** Equipment of all furnaces and drills at once, with the numbers that follow from it. */
+export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
+  const index = useGameIndex();
+  const { result, error, isUpdating, isPlanned } = useCalculationOf(plan);
+  const empty = planWithoutModules(plan, index);
+  const { result: emptyResult } = useCalculationOf(empty ?? plan);
+  return (
+    <div className={styles.editor}>
+      <div className={styles.columns}>
+        <Equipment
+          title="Piece"
+          note="Wybór dotyczy każdego pieca. Lepsza jakość pieca zwiększa szybkość, a liczba gniazd się nie zmienia."
+          category={SMELTING}
+          {...{ plan, onChange }}
+        />
+        <Equipment
+          title="Koparki"
+          note="Wybór dotyczy każdej koparki. Lepsza jakość koparki wolniej wyczerpuje złoże, ale nie przyspiesza wydobycia."
+          category={MINING}
+          {...{ plan, onChange }}
+        />
+      </div>
+      <div className={cx(styles.summary, isUpdating && styles.updating)} aria-live="polite">
+        {error && <ErrorBanner error={error} />}
+        {!isPlanned && <p className={styles.note}>Wybierz, co ma powstawać, a zobaczysz liczbę pieców i koparek.</p>}
+        {!error && result && (
+          <Summary now={summarizeSmelting(result, index)} before={empty && emptyResult && summarizeSmelting(emptyResult, index)} />
+        )}
+      </div>
+    </div>
+  );
+}
