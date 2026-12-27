@@ -4,6 +4,7 @@ import com.factorioplanner.calculation.CalculationResult.Amount;
 import com.factorioplanner.calculation.CalculationResult.StepPower;
 import com.factorioplanner.calculation.Process;
 import com.factorioplanner.calculation.StepAssembler;
+import com.factorioplanner.common.MessageNumbers;
 import com.factorioplanner.factory.LayoutAnalysis.EdgeState;
 import com.factorioplanner.factory.LayoutAnalysis.NodeState;
 import com.factorioplanner.factory.LayoutAnalysis.Status;
@@ -20,7 +21,6 @@ import com.factorioplanner.production.ProductionPlan;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Stream;
 
 /** Checks whether a drawn factory delivers its targets and explains what stops it. */
@@ -99,7 +99,7 @@ public final class LayoutAnalyzer {
                         dataset.item(node.itemId()).name() + ": dostawa jest w pełni wykorzystana, a cele nie są osiągnięte.");
             }
             return new NodeState(node.id(), status, 0, utilization, null, 0, 0, List.of(),
-                    List.of(new Amount(node.itemId(), sent)), 0);
+                    List.of(new Amount(node.itemId(), sent)), 0, null);
         }
 
         private NodeState sink(LayoutNode node) {
@@ -107,11 +107,11 @@ public final class LayoutAnalyzer {
             double share = node.ratePerSecond() == null ? (received > 0 ? 1 : 0) : received / node.ratePerSecond();
             Status status = received < NEGLIGIBLE ? Status.IDLE : share < FULL ? Status.STARVED : Status.OK;
             if (node.ratePerSecond() != null && share < FULL) {
-                report(Type.SUPPLY, Severity.CRITICAL, node.id(), share, String.format(Locale.ROOT,
-                        "%s: cel jest osiągnięty w %.1f%%.", dataset.item(node.itemId()).name(), share * 100));
+                report(Type.SUPPLY, Severity.CRITICAL, node.id(), share, 
+                        dataset.item(node.itemId()).name() + ": cel jest osiągnięty w " + MessageNumbers.percent(share) + ".");
             }
             return new NodeState(node.id(), status, 0, share, null, 0, 0,
-                    List.of(new Amount(node.itemId(), received)), List.of(), 0);
+                    List.of(new Amount(node.itemId(), received)), List.of(), 0, null);
         }
 
         private NodeState machines(LayoutNode node, Process process) {
@@ -133,7 +133,8 @@ public final class LayoutAnalyzer {
             return new NodeState(node.id(), status(node, process, crafts, utilization), working, utilization,
                     performance == null ? null : performance.machine().id(),
                     performance == null ? 0 : performance.speed(), performance == null ? 0 : performance.productivity(),
-                    amounts(process, crafts, -1), amounts(process, crafts, 1), watts);
+                    amounts(process, crafts, -1), amounts(process, crafts, 1), watts,
+                    performance == null ? null : performance.setup());
         }
 
         private Status status(LayoutNode node, Process process, double crafts, double utilization) {

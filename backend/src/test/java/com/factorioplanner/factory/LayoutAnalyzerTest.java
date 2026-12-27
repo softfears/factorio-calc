@@ -149,6 +149,15 @@ class LayoutAnalyzerTest {
     }
 
     @Test
+    void analysisTellsWhichEquipmentApplies() {
+        var setup = node(analyze(generated), CIRCUITS).setup();
+
+        assertThat(setup.machineId()).isEqualTo("assembling-machine-2");
+        assertThat(setup.modules()).isEmpty();
+        assertThat(node(analyze(generated), "target/electronic-circuit").setup()).isNull();
+    }
+
+    @Test
     void unknownRecipeIsAnError() {
         assertThatThrownBy(() -> analyze(changeNode(CIRCUITS, n ->
                 new LayoutNode(n.id(), n.type(), "nothing", null, 1, null, null, 0, 0)))).isInstanceOf(InvalidRequestException.class);

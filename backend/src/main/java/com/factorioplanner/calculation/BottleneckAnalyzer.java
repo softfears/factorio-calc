@@ -2,6 +2,7 @@ package com.factorioplanner.calculation;
 
 import com.factorioplanner.calculation.CalculationResult.ItemBalance;
 import com.factorioplanner.calculation.CalculationResult.Step;
+import com.factorioplanner.common.MessageNumbers;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Bottleneck;
 import com.factorioplanner.logistics.Bottleneck.Severity;
@@ -12,7 +13,6 @@ import com.factorioplanner.machine.Machine;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 
 /** Points out where a calculated factory will be hard to build or has no reserve. */
 final class BottleneckAnalyzer {
@@ -42,10 +42,8 @@ final class BottleneckAnalyzer {
         String name = dataset.item(balance.itemId()).name();
         boolean belt = transport.kind() == ItemTransport.Kind.BELT;
         found.add(new Bottleneck(belt ? Type.BELT : Type.PIPE, Severity.WARNING, balance.itemId(), transport.required(),
-                String.format(Locale.ROOT, belt
-                        ? "%s: strumień wymaga %.2f taśmy, czyli %d równoległych linii."
-                        : "%s: strumień wymaga %.2f rurociągu, czyli %d równoległych linii.",
-                        name, transport.required(), transport.built())));
+                name + ": strumień wymaga " + MessageNumbers.decimal(transport.required()) + (belt ? " taśmy" : " rurociągu")
+                        + ", czyli " + transport.built() + " równoległych linii."));
     }
 
     private void checkStep(Step step, List<Bottleneck> found) {
@@ -60,8 +58,7 @@ final class BottleneckAnalyzer {
         }
         if (step.utilization() > NO_RESERVE && step.machinesBuilt() > 0) {
             found.add(new Bottleneck(Type.MACHINE, Severity.INFO, step.recipeId(), step.utilization(),
-                    String.format(Locale.ROOT, "%s: maszyny pracują na %.1f%% i nie mają zapasu mocy.",
-                            name, step.utilization() * 100)));
+                    name + ": maszyny pracują na " + MessageNumbers.percent(step.utilization()) + " i nie mają zapasu wydajności."));
         }
     }
 }
