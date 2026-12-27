@@ -68,6 +68,14 @@ public final class LogisticsCalculator {
         return inserterCapacity(inserter());
     }
 
+    /**
+     * Electric power of the plan's inserters that together move this many items per second. The arm is counted as moving
+     * at full power for the whole turn, which is slightly more than it really takes.
+     */
+    public double inserterWatts(double itemsPerSecond, int inserters) {
+        return itemsPerSecond / inserterCapacity() * inserter().activeWatts() + inserters * inserter().drainWatts();
+    }
+
     /** Items per second moved between two containers: full hand every full turn. */
     public double inserterCapacity(Inserter inserter) {
         InserterCapacityLevel level = dataset.content().inserterCapacityLevels().get(settings.inserterCapacityLevel());

@@ -110,6 +110,10 @@
   color: var(--text-secondary);
 }
 
+.facts .nested {
+  padding-left: 12px;
+}
+
 .facts dd {
   text-align: right;
 }

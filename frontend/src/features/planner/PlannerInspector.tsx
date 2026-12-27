@@ -282,6 +282,10 @@ export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis
           <dd>{formatPower(analysis.averageElectricWatts)}</dd>
           <dt>Szczytowy pobór mocy</dt>
           <dd>{formatPower(analysis.peakElectricWatts)}</dd>
+          <dt className={calculation.nested}>maszyny</dt>
+          <dd>{formatPower(analysis.peakElectricWatts - analysis.inserterWatts)}</dd>
+          <dt className={calculation.nested}>podajniki</dt>
+          <dd>{formatPower(analysis.inserterWatts)}</dd>
           {analysis.generatedWatts > 0 && (
             <>
               <dt>Moc elektrowni</dt>

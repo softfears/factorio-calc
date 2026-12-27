@@ -70,7 +70,10 @@ interfejs przy rysowaniu i backend przy analizie.
 ## Założenia i ograniczenia
 
 - Podajniki: przenoszenie ze skrzyni do skrzyni, bez wpływu jakości. Czas obrotu to wartości z wiki.
-  Ich energia nie wchodzi do sumy.
+  Prąd podajników wchodzi do sumy: przeniesienie jednej porcji kosztuje moc ruchu × czas obrotu, a do tego każdy
+  podajnik stale pobiera moc spoczynkową. W szczycie liczy się ruch potrzebny, gdy pracują wszystkie maszyny.
+  Ramię liczone jest jako ruszające się przez cały obrót, więc wynik jest lekko zawyżony. Paliwo podajników
+  opalanych nie jest liczone, a podajników przy skrzyniach i między taśmami program nie zna.
 - Rurociąg: w 2.x 1200/s, czyli jedna pompa na ciąg. W 1.1 przyjęto 1000/s jako wartość planistyczną, bo rzeczywista
   zależy od długości rur.
 - Moduły jakości: program pokazuje szansę na lepszy produkt, ale nie liczy całej kaskady jakości.

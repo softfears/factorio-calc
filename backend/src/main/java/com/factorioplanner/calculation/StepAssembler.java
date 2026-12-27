@@ -31,7 +31,7 @@ public final class StepAssembler {
         MachinePerformance performance = process.performance();
         if (performance == null) {
             return new Step(process.id(), process.recipe().kind(), null, null, crafts, 0, 0, 0, 0, 0, 0, 0, 0,
-                    inputs, outputs, null, new StepPower(0, 0, 0, 0), 0, new InserterNeed(0, 0, 0),
+                    inputs, outputs, null, new StepPower(0, 0, 0, 0, 0, 0), 0, new InserterNeed(0, 0, 0),
                     crafts * process.recipe().seconds());
         }
         double required = crafts / performance.craftsPerSecond();
@@ -43,7 +43,7 @@ public final class StepAssembler {
                 performance.consumptionMultiplier(), performance.qualityChance(),
                 inputs, outputs,
                 process.fuelItem() == null ? null : new Amount(process.fuelItem(), process.fuelPerCraft() * crafts),
-                power(performance, required, built), beacons(performance, built),
+                power(process, required, built), beacons(performance, built),
                 inserters(process, crafts, built), 0);
     }
 
@@ -53,7 +53,11 @@ public final class StepAssembler {
         return group != null ? group : WholeUnits.toBuild(required);
     }
 
-    public StepPower power(MachinePerformance performance, double required, int built) {
+    public StepPower power(Process process, double required, int built) {
+        MachinePerformance performance = process.performance();
+        double crafts = performance.craftsPerSecond();
+        // As many as machines at full speed need, whatever the current load.
+        int inserters = inserters(process, crafts * built, built).total();
         double active = performance.activeWatts();
         double beacons = beaconWatts(performance, built);
         EnergyType type = performance.energyType();
@@ -61,6 +65,8 @@ public final class StepAssembler {
         return new StepPower(
                 (electric ? required * active + built * performance.drainWatts() : 0) + beacons,
                 (electric ? built * (active + performance.drainWatts()) : 0) + beacons,
+                logistics.inserterWatts(carried(process) * crafts * required, inserters),
+                logistics.inserterWatts(carried(process) * crafts * built, inserters),
                 type == EnergyType.BURNER ? required * active / performance.machine().energy().effectivity() : 0,
                 type == EnergyType.HEAT ? required * active : 0);
     }
@@ -80,9 +86,18 @@ public final class StepAssembler {
             return new InserterNeed(0, 0, 0);
         }
         int in = logistics.insertersFor(solids(process.consumption()) * crafts / built);
-        // Drills and offshore pumps put their product straight on a belt or into a pipe.
-        int out = process.recipe().kind().isExtraction() ? 0 : logistics.insertersFor(solids(process.production()) * crafts / built);
+        int out = logistics.insertersFor(takenOut(process) * crafts / built);
         return new InserterNeed(in, out, (in + out) * built);
+    }
+
+    /** Items that inserters move for one craft. */
+    private double carried(Process process) {
+        return solids(process.consumption()) + takenOut(process);
+    }
+
+    /** Drills and offshore pumps put their product straight on a belt or into a pipe. */
+    private double takenOut(Process process) {
+        return process.recipe().kind().isExtraction() ? 0 : solids(process.production());
     }
 
     private double solids(Map<String, Double> amounts) {

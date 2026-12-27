@@ -62,10 +62,22 @@ public record CalculationResult(
     /**
      * @param averageElectricWatts machines at the calculated load, with drain and beacons
      * @param peakElectricWatts    all built machines working at once
+     * @param averageInserterWatts inserters of these machines at the calculated load, not included above
+     * @param peakInserterWatts    inserters that keep all built machines working
      * @param fuelWatts            energy taken from fuel
      * @param heatWatts            energy taken from heat pipes
      */
-    public record StepPower(double averageElectricWatts, double peakElectricWatts, double fuelWatts, double heatWatts) {
+    public record StepPower(
+            double averageElectricWatts, double peakElectricWatts, double averageInserterWatts, double peakInserterWatts,
+            double fuelWatts, double heatWatts) {
+
+        public double averageWithInserters() {
+            return averageElectricWatts + averageInserterWatts;
+        }
+
+        public double peakWithInserters() {
+            return peakElectricWatts + peakInserterWatts;
+        }
     }
 
     /** @param inputPerMachine inserters feeding one machine; fluids need none */
@@ -97,8 +109,13 @@ public record CalculationResult(
             double fuelWatts) {
     }
 
+    /**
+     * @param averageElectricWatts machines, beacons and inserters at the calculated load
+     * @param peakElectricWatts    the same with all built machines working at once
+     * @param inserterWatts        part of the peak taken by inserters
+     */
     public record Power(
-            double averageElectricWatts, double peakElectricWatts, double beaconWatts, double fuelWatts, double heatWatts) {
+            double averageElectricWatts, double peakElectricWatts, double inserterWatts, double beaconWatts, double fuelWatts, double heatWatts) {
     }
 
     /**

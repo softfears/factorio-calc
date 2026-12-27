@@ -95,6 +95,8 @@ export interface LayoutAnalysis {
   violations: { path: string; message: string }[];
   averageElectricWatts: number;
   peakElectricWatts: number;
+  /** Part of the peak taken by inserters. */
+  inserterWatts: number;
   /** What the drawn generators can deliver, on average over a day. */
   generatedWatts: number;
   accumulators: number;

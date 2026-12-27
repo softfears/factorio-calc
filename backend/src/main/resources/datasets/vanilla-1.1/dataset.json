@@ -488,12 +488,12 @@
  ],
  "inserters": [
   { "id": "burner-inserter", "name": "Burner inserter", "cycleTicks": 76, "reach": 1, "icon": { "x": 66, "y": 198 } },
-  { "id": "inserter", "name": "Inserter", "cycleTicks": 70, "reach": 1, "icon": { "x": 132, "y": 198 } },
-  { "id": "long-handed-inserter", "name": "Long-handed inserter", "cycleTicks": 48, "reach": 2, "icon": { "x": 198, "y": 198 } },
-  { "id": "fast-inserter", "name": "Fast inserter", "cycleTicks": 24, "reach": 1, "icon": { "x": 264, "y": 0 } },
-  { "id": "filter-inserter", "name": "Filter inserter", "cycleTicks": 24, "reach": 1, "icon": { "x": 264, "y": 66 } },
-  { "id": "stack-inserter", "name": "Stack inserter", "cycleTicks": 24, "bulk": true, "reach": 1, "icon": { "x": 264, "y": 132 } },
-  { "id": "stack-filter-inserter", "name": "Stack filter inserter", "cycleTicks": 24, "bulk": true, "reach": 1, "icon": { "x": 264, "y": 198 } }
+  { "id": "inserter", "name": "Inserter", "cycleTicks": 70, "reach": 1, "activeWatts": 13200, "drainWatts": 400, "icon": { "x": 132, "y": 198 } },
+  { "id": "long-handed-inserter", "name": "Long-handed inserter", "cycleTicks": 48, "reach": 2, "activeWatts": 19710, "drainWatts": 400, "icon": { "x": 198, "y": 198 } },
+  { "id": "filter-inserter", "name": "Filter inserter", "cycleTicks": 24, "reach": 1, "activeWatts": 52800, "drainWatts": 500, "icon": { "x": 264, "y": 66 } },
+  { "id": "fast-inserter", "name": "Fast inserter", "cycleTicks": 24, "reach": 1, "activeWatts": 46200, "drainWatts": 500, "icon": { "x": 264, "y": 0 } },
+  { "id": "stack-filter-inserter", "name": "Stack filter inserter", "cycleTicks": 24, "bulk": true, "reach": 1, "activeWatts": 132000, "drainWatts": 1000, "icon": { "x": 264, "y": 198 } },
+  { "id": "stack-inserter", "name": "Stack inserter", "cycleTicks": 24, "bulk": true, "reach": 1, "activeWatts": 132000, "drainWatts": 1000, "icon": { "x": 264, "y": 132 } }
  ],
  "inserterCapacityLevels": [
   { "level": 0, "hand": 1, "bulkHand": 2 },

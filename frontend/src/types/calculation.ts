@@ -25,7 +25,15 @@ export interface Step {
   inputs: Amount[];
   outputs: Amount[];
   fuel?: Amount;
-  power: { averageElectricWatts: number; peakElectricWatts: number; fuelWatts: number; heatWatts: number };
+  /** Machines alone; inserters have their own figures. */
+  power: {
+    averageElectricWatts: number;
+    peakElectricWatts: number;
+    averageInserterWatts: number;
+    peakInserterWatts: number;
+    fuelWatts: number;
+    heatWatts: number;
+  };
   beaconsBuilt: number;
   inserters?: { inputPerMachine: number; outputPerMachine: number; total: number };
   itemsInProcess: number;
@@ -86,6 +94,8 @@ export interface CalculationResult {
   power: {
     averageElectricWatts: number;
     peakElectricWatts: number;
+    /** Part of the peak taken by inserters. */
+    inserterWatts: number;
     beaconWatts: number;
     fuelWatts: number;
     heatWatts: number;

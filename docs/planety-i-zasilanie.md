@@ -82,4 +82,4 @@ Reaktory nuklearne i fuzyjne stoją domyślnie w dwóch rzędach i korzystają z
 
 - Rur cieplnych i ich spadku temperatury oraz zapasu ciepła w reaktorach.
 - Ogrzewania budynków na Aquilo.
-- Obrony, na przykład wieżyczek na platformie, oraz energii podajników.
+- Obrony, na przykład wieżyczek na platformie.
