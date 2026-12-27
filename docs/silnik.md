@@ -1,0 +1,54 @@
+# Silnik obliczeniowy
+
+## Plan produkcji
+
+1. **Łańcuch.** Od celów w dół do surowców. Dla każdego przedmiotu obowiązuje jedna receptura: wybrana przez
+   użytkownika albo domyślna z zestawu danych. Przedmiot bez receptury albo oznaczony jako dostawa z zewnątrz kończy
+   gałąź.
+2. **Przeróbka produktów ubocznych.** Jeśli łańcuch tworzy na przykład ciężki olej, dochodzą dozwolone receptury
+   krakingu.
+3. **Tempo receptur.** Dla każdego przedmiotu: produkcja + dostawa − zużycie ≥ cel. Cały układ rozwiązuje
+   programowanie liniowe, więc wspólne półprodukty, produkty uboczne i pętle takie jak Kovarex wychodzą dokładnie.
+   Spośród równoważnych rozwiązań wygrywa to, które oszczędza surowce, a potem czas maszyn.
+4. **Maszyny.** Liczba teoretyczna to tempo receptury podzielone przez tempo jednej maszyny. Liczba do postawienia to
+   zaokrąglenie w górę każdego etapu osobno.
+5. **Logistyka i wąskie gardła.** Taśmy, rurociągi i podajniki dla obliczonych strumieni.
+
+### Osiągi maszyny
+
+- szybkość = szybkość maszyny × jakość × (1 + suma premii), nie mniej niż 20% wartości podstawowej
+- zużycie energii = moc maszyny × (1 + suma premii), nie mniej niż 20%, plus pobór stały
+- produktywność = premia maszyny + moduły + badania, w wersji 2.x najwyżej +300%; nie powiela katalizatorów, czyli
+  części składnika, która wraca z receptury
+- beacony w 2.x słabną z liczbą beaconów w zasięgu według profilu z danych gry
+- jakość modułu wzmacnia tylko jego korzystne działanie
+
+Średnia moc odpowiada wyliczonemu obciążeniu. Moc szczytowa zakłada, że pracują wszystkie postawione maszyny.
+
+### Zależności cykliczne
+
+Składowe silnie spójne grafu receptur wskazują pętle. Pętla, która wytwarza więcej, niż zużywa, jest liczona normalnie,
+a program przypomina o zapasie na start. Pętla, która sama się nie utrzyma, jest przerywana dostawą jednego przedmiotu
+z zewnątrz i opisana w komunikacie.
+
+## Analiza narysowanej fabryki
+
+Planer nie powtarza wyniku kalkulatora. Dla narysowanych maszyn i linii szuka stanu ustalonego: najpierw największego
+wspólnego udziału wszystkich celów, potem jak najwięcej każdego z osobna. Ograniczeniami są liczba maszyn,
+przepustowość każdej linii i limity dostaw. Tak jak w grze produkt bez odbioru zatrzymuje maszynę.
+
+Połączenie jest dozwolone tylko wtedy, gdy jego początek wytwarza dany przedmiot, a koniec go zużywa. Sprawdza to
+interfejs przy rysowaniu i backend przy analizie.
+
+## Założenia i ograniczenia
+
+- Podajniki: przenoszenie ze skrzyni do skrzyni, bez wpływu jakości. Czas obrotu to wartości z wiki.
+  Ich energia nie wchodzi do sumy.
+- Rurociąg: w 2.x 1200/s, czyli jedna pompa na ciąg. W 1.1 przyjęto 1000/s jako wartość planistyczną, bo rzeczywista
+  zależy od długości rur.
+- Moduły jakości: program pokazuje szansę na lepszy produkt, ale nie liczy całej kaskady jakości.
+- Wieża rolnicza: 48 poletek, bez czasu pracy dźwigu.
+- Aquilo: bez ciepła potrzebnego do ogrzania budynków.
+- Start rakiety: stałe 40,6 s na animację.
+- Para o różnych temperaturach jest jednym przedmiotem.
+- Transport między planetami nie jest liczony. Receptury z różnych planet mogą wystąpić w jednym łańcuchu.

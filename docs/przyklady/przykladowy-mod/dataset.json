@@ -1,0 +1,32 @@
+{
+  "id": "przykladowy-mod",
+  "extends": "space-age-2.1",
+  "name": "Przykładowy mod (dane wymyślone)",
+  "source": {
+    "name": "Przykład z dokumentacji",
+    "url": "https://github.com/wube/factorio-data/tree/2.1.28",
+    "notes": "Przedmiot i receptury z tego pliku nie istnieją w grze. Pokazują tylko format moda."
+  },
+  "items": [
+    { "id": "example-alloy", "name": "Example alloy", "type": "ITEM", "group": "intermediate-products", "stackSize": 100 }
+  ],
+  "recipes": [
+    {
+      "id": "example-alloy",
+      "name": "Example alloy",
+      "kind": "CRAFTING",
+      "categories": ["smelting"],
+      "seconds": 4,
+      "ingredients": [
+        { "item": "iron-plate", "amount": 2 },
+        { "item": "copper-plate", "amount": 1 }
+      ],
+      "products": [{ "item": "example-alloy", "amount": 1 }],
+      "allowedEffects": ["speed", "productivity", "consumption", "quality"]
+    }
+  ],
+  "defaults": {
+    "recipes": { "example-alloy": "example-alloy", "pistol": null }
+  },
+  "remove": { "recipes": ["coal-liquefaction"] }
+}

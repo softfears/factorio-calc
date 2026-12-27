@@ -1,0 +1,85 @@
+# Factorio Factory Planner
+
+Aplikacja do projektowania fabryk w Factorio. Wybierasz produkt i wydajność, a program liczy cały łańcuch do surowców:
+maszyny, energię, taśmociągi, rurociągi i podajniki. Gotowy łańcuch narysujesz na schemacie i sprawdzisz, czy
+infrastruktura naprawdę go uniesie.
+
+![Planer fabryki](docs/obrazy/planer.png)
+
+## Uruchomienie w Dockerze
+
+```bash
+docker compose up --build
+```
+
+Aplikacja działa pod adresem <http://localhost:3000>, a opis API pod <http://localhost:3000/swagger-ui.html>.
+Porty i hasło bazy zmienisz w pliku `.env` (wzór: `.env.example`).
+
+## Uruchomienie lokalne
+
+Potrzebne są Java 21, Maven 3.9, Node.js 22.12 lub nowszy oraz PostgreSQL 16.
+
+```bash
+docker compose up -d database          # albo własny PostgreSQL z bazą factory_planner
+
+cd backend && mvn spring-boot:run      # http://localhost:8080
+cd frontend && npm ci && npm run dev   # http://localhost:5173
+```
+
+W IntelliJ otwórz główny folder repozytorium, zaimportuj `backend/pom.xml` jako projekt Mavena i uruchom klasę
+`FactoryPlannerApplication`. Skrypt `dev` uruchomisz z `frontend/package.json`.
+
+| Zmienna backendu | Domyślnie | Znaczenie |
+| --- | --- | --- |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | `localhost`, `5432`, `factory_planner` | baza danych |
+| `DB_USER`, `DB_PASSWORD` | `planner`, `planner` | konto w bazie |
+| `SERVER_PORT` | `8080` | port API |
+| `DATASETS_DIR` | brak | folder z modami i własnymi zestawami danych |
+| `CORS_ALLOWED_ORIGINS` | brak | adresy frontendu, gdy nie działa przez proxy |
+
+Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (domyślnie `http://localhost:8080`).
+
+## Zakładki
+
+1. **Dashboard**: maszyny, energia, surowce i najważniejsze wąskie gardła aktywnej fabryki.
+2. **Kalkulator produkcji**: cele, etapy produkcji, wybór receptur, maszyn, modułów i beaconów dla każdego etapu.
+3. **Planer fabryki**: edytowalny schemat. Można go wygenerować z planu albo budować od zera. Program liczy
+   rzeczywisty przepływ przez narysowane maszyny i linie.
+4. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
+5. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
+6. **Ustawienia**: wersja gry, jednostki, domyślne maszyny, paliwo, logistyka, badania i receptury.
+
+Projekty zapisują się w bazie razem ze schematem i ustawieniami. Można je duplikować, usuwać, eksportować do JSON i
+importować.
+
+## Dane gry
+
+| Zestaw | Wersja | Źródło |
+| --- | --- | --- |
+| Factorio 2.1: Space Age (domyślny) | 2.1.28 | [wube/factorio-data](https://github.com/wube/factorio-data/tree/2.1.28) |
+| Factorio 2.1 | 2.1.28 | [wube/factorio-data](https://github.com/wube/factorio-data/tree/2.1.28) |
+| Factorio 1.1 | 1.1.110 | [wube/factorio-data](https://github.com/wube/factorio-data/tree/1.1.110) |
+
+Liczby pochodzą z wykonania skryptów Lua samej gry, a nie z ręcznego przepisywania. Zestaw 1.1 zawiera między innymi
+Rocket Control Unit, którego w wersjach 2.x już nie ma. Szczegóły i sposób dodawania modów opisuje
+[docs/dane-gry.md](docs/dane-gry.md).
+
+## Testy
+
+```bash
+cd backend
+mvn test                                  # testy jednostkowe
+DB_NAME=planner_test mvn verify           # także integracyjne, na osobnej bazie PostgreSQL
+
+cd frontend
+npm run typecheck && npm run lint && npm test
+```
+
+## Dokumentacja
+
+- [Architektura i decyzje](docs/architektura.md)
+- [Jak liczy silnik i czego nie uwzględnia](docs/silnik.md)
+- [Dane gry i mody](docs/dane-gry.md)
+- API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`
+
+Projekt nie jest powiązany z Wube Software. Prawa do gry i ikon opisuje plik [NOTICE.md](NOTICE.md).

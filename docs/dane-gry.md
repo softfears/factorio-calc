@@ -1,0 +1,57 @@
+# Dane gry
+
+## Skąd pochodzą liczby
+
+Folder `backend/src/main/resources/datasets/<id>/` zawiera `dataset.json` i arkusz ikon `icons.webp`. Pliki tworzy
+`tools/dataset-generator`, który wykonuje etap `data` gry, czyli oryginalne skrypty Lua z repozytorium
+[wube/factorio-data](https://github.com/wube/factorio-data) razem z modami `space-age`, `quality` i `recycler`. Dzięki
+temu receptury recyklingu i wszystkie poprawki modów są takie jak w grze.
+
+Każdy zestaw podaje wersję, mody i adres źródła. Widać je w Ustawieniach i w `GET /api/v1/datasets`.
+
+Ręcznie dobrano tylko wartości, których nie ma w prototypach, i zapisano je w `tools/dataset-generator/definitions`:
+domyślną recepturę, gdy jest kilka możliwych, domyślne maszyny i paliwa oraz przepustowość rurociągu.
+
+### Nowa wersja gry
+
+```bash
+cd tools/dataset-generator
+pip install -r requirements.txt
+git clone --depth 1 --branch 2.1.28 https://github.com/wube/factorio-data prototypy/2.1.28
+git clone --depth 1 https://github.com/factoriolab/factoriolab factoriolab
+python3 generate.py --prototypes prototypy --labels factoriolab --output ../../backend/src/main/resources/datasets
+```
+
+Aby dodać wersję, skopiuj plik w `definitions` i zmień `id`, `name` oraz `tag`.
+
+## Mody i własne receptury
+
+Mod to folder z plikiem `dataset.json` w katalogu wskazanym przez `DATASETS_DIR`. W Dockerze jest to folder `datasets`
+w głównym katalogu repozytorium. Po dodaniu pliku uruchom backend ponownie, a zestaw pojawi się w Ustawieniach.
+
+```bash
+cp -r docs/przyklady/przykladowy-mod datasets/
+```
+
+- `extends` wskazuje zestaw, na którym mod bazuje. Bez niego plik musi być kompletny.
+- Listy są scalane po `id`: nowe elementy dochodzą, istniejące są zastępowane w całości.
+- `remove` usuwa elementy według sekcji, na przykład `{"recipes": ["coal-liquefaction"]}`.
+- W `defaults.recipes` wartość `null` oznacza surowiec, którego fabryka nie wytwarza.
+- Opcjonalny `icons.webp` to arkusz ikon 64 px w siatce co 66 px. Bez niego mod używa ikon bazy, a element bez ikony
+  dostaje pierwszą literę nazwy.
+
+Przy starcie program sprawdza każdy zestaw. Receptura bez produktów, bez czasu, z nieznanym przedmiotem albo taka,
+której nie obsłuży żadna maszyna, zatrzymuje uruchomienie z opisem błędu.
+
+### Receptura
+
+| Pole | Znaczenie |
+| --- | --- |
+| `kind` | `CRAFTING`, `RECYCLING`, `MINING`, `PUMPING`, `BOILING`, `BURNING`, `GROWING`, `SPOILING`, `ROCKET_LAUNCH` |
+| `categories` | kategorie; recepturę wykona maszyna, która obsługuje choć jedną z nich |
+| `seconds` | czas bazowy przy szybkości 1 |
+| `ingredients` | `item`, `amount` |
+| `products` | `item`, `amount`, opcjonalnie `probability` i `catalyst` (ilość niepowielana przez produktywność) |
+| `allowedEffects` | dozwolone moduły: `speed`, `productivity`, `consumption`, `quality` |
+| `maximumProductivity` | najwyższa premia produktywności |
+| `machineless` | proces bez maszyny, na przykład psucie się |
