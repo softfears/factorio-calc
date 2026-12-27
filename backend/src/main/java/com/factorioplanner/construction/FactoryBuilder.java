@@ -47,7 +47,8 @@ public final class FactoryBuilder {
         public static final PoleChoice DEFAULT = new PoleChoice(null, null);
     }
 
-    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part) {
+    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
+                                    FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
         if (reader.tasks.isEmpty() && part == FactoryPart.SMELTING) {

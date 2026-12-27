@@ -6,6 +6,7 @@ import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.construction.PlacedEntity;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.GameDataset;
@@ -39,8 +40,9 @@ public final class BlueprintExporter {
     public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings) {
     }
 
-    ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part) {
-        ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part);
+    ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part,
+                             FactoryStyle style) {
+        ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part, style);
         String text = writer.write(factory, dataset.content().gameVersion(), name, description(dataset, factory),
                 factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId).distinct().toList());
         List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());

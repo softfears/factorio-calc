@@ -10,6 +10,7 @@ import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalyzer;
@@ -67,11 +68,11 @@ class BlueprintExporterTest {
     }
 
     private ExportedBlueprint export(ProductionPlan plan, PoleChoice poles) {
-        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles, FactoryPart.ALL);
+        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles, FactoryPart.ALL, FactoryStyle.COMPACT);
     }
 
     private ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {
-        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT, FactoryPart.ALL);
+        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT);
     }
 
     private static JsonNode json(ExportedBlueprint exported) {
@@ -137,7 +138,7 @@ class BlueprintExporterTest {
     void chosenBeltsAreInTheBlueprint(String beltId) {
         ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", 10).build();
         FactoryLayout layout = new BeltChanger().change(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS), beltId);
-        ExportedBlueprint exported = exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.ALL);
+        ExportedBlueprint exported = exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT);
 
         Belt belt = SPACE_AGE.belt(beltId);
         Set<String> used = json(exported).path("entities").findValuesAsText("name").stream()
@@ -249,8 +250,8 @@ class BlueprintExporterTest {
     void smeltingCanHaveItsOwnBlueprint(LayoutArrangement arrangement) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("logistic-science-pack", 30).perMinute("rail", 30).separateSmelting().build();
         FactoryLayout layout = layout(VANILLA_2, plan, arrangement);
-        ExportedBlueprint furnaces = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING);
-        ExportedBlueprint rest = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+        ExportedBlueprint furnaces = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING, FactoryStyle.COMPACT);
+        ExportedBlueprint rest = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING, FactoryStyle.COMPACT);
 
         assertThat(machines(furnaces)).containsOnly("stone-furnace");
         assertThat(machines(rest)).isNotEmpty().doesNotContain("stone-furnace");
@@ -285,7 +286,7 @@ class BlueprintExporterTest {
         ProductionPlan plan = plan(SPACE_AGE).perMinute("iron-gear-wheel", 60).imported("iron-plate").build();
         FactoryLayout layout = layout(SPACE_AGE, plan, LayoutArrangement.CHAIN);
 
-        assertThatThrownBy(() -> exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING))
+        assertThatThrownBy(() -> exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING, FactoryStyle.COMPACT))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("nie ma pieców");
     }
 
