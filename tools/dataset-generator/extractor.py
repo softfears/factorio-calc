@@ -487,9 +487,15 @@ class DatasetExtractor:
             if name not in self.item_prototypes:
                 continue
             bulk = bool(p.get("bulk") or (p.get("stack") and self.legacy))
+            electric = p["energy_source"]["type"] == "electric"
+            # The arm turns and stretches at the same time, each tick at the full speed of both.
+            tick = (p["extension_speed"] * quantity(p["energy_per_movement"])
+                    + p["rotation_speed"] * quantity(p["energy_per_rotation"]))
             rows.append(compact({
                 "id": name, "name": self.item_names[name], "cycleTicks": INSERTER_CYCLE_TICKS[name], "bulk": bulk,
                 "reach": abs(round(p["pickup_position"][1])), "stackSizeBonus": p.get("stack_size_bonus"), "beltStacking": (p.get("max_belt_stack_size") or 1) > 1,
+                "activeWatts": clean(tick * 60) if electric else None,
+                "drainWatts": clean(quantity(p["energy_source"].get("drain", "0W"))) if electric else None,
                 "icon": self.icons.get(name),
             }))
         return sorted(rows, key=lambda i: (-i["cycleTicks"], i.get("bulk", False), i.get("stackSizeBonus", 0)))

@@ -10,6 +10,7 @@ import java.util.List;
 /**
  * How the drawn factory really works: limited by its machines, belts, supplies and outlets.
  *
+ * @param inserterWatts  part of the peak taken by inserters
  * @param generatedWatts what all drawn generators give when working without a break, on average over a day
  * @param accumulators   accumulators that solar panels and lightning collectors need to work around the clock
  */
@@ -21,6 +22,7 @@ public record LayoutAnalysis(
         List<Violation> violations,
         double averageElectricWatts,
         double peakElectricWatts,
+        double inserterWatts,
         double generatedWatts,
         int accumulators,
         int machines) {

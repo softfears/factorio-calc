@@ -56,6 +56,7 @@ public final class LayoutAnalyzer {
         private boolean shortage;
         private double averageWatts;
         private double peakWatts;
+        private double inserterWatts;
         private double generatedWatts;
         private int accumulators;
         private int machines;
@@ -75,7 +76,7 @@ public final class LayoutAnalyzer {
             List<NodeState> nodes = model.nodes.values().stream().map(this::node).toList();
             List<EdgeState> edges = model.connections.stream().map(this::edge).toList();
             bottlenecks.sort(Comparator.comparing(Bottleneck::severity).reversed());
-            return new LayoutAnalysis(nodes, edges, targets, bottlenecks, model.violations, averageWatts, peakWatts,
+            return new LayoutAnalysis(nodes, edges, targets, bottlenecks, model.violations, averageWatts, peakWatts, inserterWatts,
                     generatedWatts, accumulators, machines);
         }
 
@@ -157,10 +158,11 @@ public final class LayoutAnalyzer {
             if (performance != null) {
                 int built = node.machineCount() == null ? 0 : node.machineCount();
                 working = crafts / performance.craftsPerSecond();
-                StepPower power = assembler.power(performance, working, built);
+                StepPower power = assembler.power(process, working, built);
                 watts = power.averageElectricWatts();
-                averageWatts += watts;
-                peakWatts += power.peakElectricWatts();
+                averageWatts += power.averageWithInserters();
+                peakWatts += power.peakWithInserters();
+                inserterWatts += power.peakInserterWatts();
                 machines += built;
             }
             double generated = Math.max(0, process.net(PowerSource.ELECTRICITY)) * full * PowerSource.WATTS_PER_UNIT;

@@ -54,6 +54,7 @@ function StepFacts({ step }: { step: Step }) {
     facts.push(
       ['Średni pobór mocy', formatPower(step.power.averageElectricWatts)],
       ['Szczytowy pobór mocy', formatPower(step.power.peakElectricWatts)],
+      ['Podajniki, szczyt', formatPower(step.power.peakInserterWatts)],
     );
     if (step.power.fuelWatts > 0) facts.push(['Energia z paliwa', formatPower(step.power.fuelWatts)]);
     if (step.power.heatWatts > 0) facts.push(['Ciepło', formatPower(step.power.heatWatts)]);

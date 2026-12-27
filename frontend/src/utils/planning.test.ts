@@ -45,6 +45,7 @@ const analysis: LayoutAnalysis = {
   violations: [],
   averageElectricWatts: 0,
   peakElectricWatts: 0,
+  inserterWatts: 0,
   generatedWatts: 0,
   accumulators: 0,
   machines: 6,

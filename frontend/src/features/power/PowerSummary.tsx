@@ -15,7 +15,10 @@ export function plantDetail(result: CalculationResult): string {
   if (!plant) return `Fabryka pobiera do ${formatPower(power.peakElectricWatts)}`;
   const { accumulators } = plant;
   const stored = accumulators > 0 ? `, ${formatInteger(accumulators)} ${plural(accumulators, 'akumulator', 'akumulatory', 'akumulatorów')}` : '';
-  return `Daje ${formatPower(plant.capacityWatts)}, potrzeba ${formatPower(plant.demandWatts)}${stored}`;
+  const machines = formatPower(power.peakElectricWatts - power.inserterWatts);
+  const reserve = plant.demandWatts - power.peakElectricWatts;
+  const spare = reserve > 1000 ? `, zapas ${formatPower(reserve)}` : '';
+  return `Daje ${formatPower(plant.capacityWatts)}, potrzeba ${formatPower(plant.demandWatts)}: maszyny ${machines}, podajniki ${formatPower(power.inserterWatts)}${spare}${stored}`;
 }
 
 /** The power source of the open factory, with a button that changes it. */

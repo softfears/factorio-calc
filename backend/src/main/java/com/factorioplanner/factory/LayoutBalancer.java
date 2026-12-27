@@ -59,7 +59,7 @@ public final class LayoutBalancer {
         double watts = model.processes.entrySet().stream().filter(e -> e.getValue().performance() != null).mapToDouble(e -> {
             Integer count = model.nodes.get(e.getKey()).machineCount();
             int built = count == null ? 0 : count;
-            return assembler.power(e.getValue().performance(), built, built).peakElectricWatts();
+            return assembler.power(e.getValue(), built, built).peakWithInserters();
         }).sum();
         double megawatts = watts / PowerSource.WATTS_PER_UNIT + plan.power().extraMegawatts();
         double drawn = layout.nodes().stream().filter(LayoutBalancer::isPowerDemand).mapToDouble(LayoutNode::ratePerSecond).sum();

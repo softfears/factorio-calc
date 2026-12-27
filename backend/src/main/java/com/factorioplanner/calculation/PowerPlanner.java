@@ -93,8 +93,8 @@ final class PowerPlanner {
 
     private double peakWatts(RateSolver.Outcome rates, Map<String, Integer> reactors) {
         return running(rates).stream().filter(p -> p.performance() != null)
-                .mapToDouble(p -> assembler.power(p.performance(), required(p, rates),
-                        StepAssembler.built(p, required(p, rates), reactors)).peakElectricWatts()).sum();
+                .mapToDouble(p -> assembler.power(p, required(p, rates),
+                        StepAssembler.built(p, required(p, rates), reactors)).peakWithInserters()).sum();
     }
 
     private static double required(Process process, RateSolver.Outcome rates) {

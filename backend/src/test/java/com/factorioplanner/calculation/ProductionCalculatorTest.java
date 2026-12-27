@@ -93,9 +93,21 @@ class ProductionCalculatorTest {
         @Test
         void sumsElectricity() {
             // assemblers 1.667*150 kW + 2*5 kW drain, drills 5.36*90 kW
-            assertThat(result.power().averageElectricWatts()).isCloseTo(260_000 + 482_400, within(1.0));
+            assertThat(result.steps().stream().mapToDouble(s -> s.power().averageElectricWatts()).sum())
+                    .isCloseTo(260_000 + 482_400, within(1.0));
             // 2 * 155 kW + 6 drills * 90 kW
-            assertThat(result.power().peakElectricWatts()).isCloseTo(850_000, within(1.0));
+            assertThat(result.power().peakElectricWatts() - result.power().inserterWatts()).isCloseTo(850_000, within(1.0));
+        }
+
+        @Test
+        void addsElectricityOfInserters() {
+            // Per second: furnaces 2.5 ore + 0.18 coal in, 2.5 plates out; cables 1.5 in, 3 out; circuits 4 in, 1 out.
+            // One swing of the basic inserter carries one item: 14.7 kW * 70 ticks. Every inserter drains 0.4 kW.
+            // Enough of them for machines at full speed: furnaces 9 * 2, cables 2 + 4, circuits 7 + 2.
+            int inserters = 18 + 6 + 9;
+            assertThat(result.power().averageElectricWatts() - 742_400)
+                    .isCloseTo(14.68 * 14_700 * 70 / 60 + inserters * 400, within(1.0));
+            assertThat(result.power().inserterWatts()).isGreaterThan(result.power().averageElectricWatts() - 742_400);
         }
 
         @Test

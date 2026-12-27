@@ -120,8 +120,9 @@ public final class ProductionCalculator {
 
         private static Power power(List<Step> steps, double beaconWatts) {
             return new Power(
-                    steps.stream().mapToDouble(s -> s.power().averageElectricWatts()).sum(),
-                    steps.stream().mapToDouble(s -> s.power().peakElectricWatts()).sum(),
+                    steps.stream().mapToDouble(s -> s.power().averageWithInserters()).sum(),
+                    steps.stream().mapToDouble(s -> s.power().peakWithInserters()).sum(),
+                    steps.stream().mapToDouble(s -> s.power().peakInserterWatts()).sum(),
                     beaconWatts,
                     steps.stream().mapToDouble(s -> s.power().fuelWatts()).sum(),
                     steps.stream().mapToDouble(s -> s.power().heatWatts()).sum());
