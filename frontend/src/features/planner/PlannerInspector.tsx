@@ -90,6 +90,62 @@ function MachineFields({ data, layout, onChange }: { data: FactoryNodeData } & O
   );
 }
 
+/** Belt tier and the number of parallel lines; the same for a connection and a lane of the main bus. */
+function LineFields({ itemId, beltId, lines, onChange }: {
+  itemId: string;
+  beltId?: string;
+  lines: number;
+  onChange: (change: { beltId?: string; lines?: number }) => void;
+}) {
+  const index = useGameIndex();
+  const planBelt = useProjectStore((state) => state.plan.logistics.beltId);
+  const belts = [...index.dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
+  const isFluid = index.isFluid(itemId);
+  const linesLabel = isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi';
+  return (
+    <>
+      {!isFluid && (
+        <Field label="Taśmociąg">
+          <Select
+            label="Taśmociąg"
+            value={beltId ?? planBelt ?? belts[0]?.id ?? ''}
+            options={belts.map(({ id, name }) => ({ value: id, label: name }))}
+            onChange={(chosen) => onChange({ beltId: chosen })}
+          />
+        </Field>
+      )}
+      <Field label={linesLabel}>
+        <NumberField label={linesLabel} value={lines} min={1} max={10_000} integer onChange={(count) => onChange({ lines: count })} />
+      </Field>
+    </>
+  );
+}
+
+function BusFields({ data, layout, onChange }: { data: FactoryNodeData } & Omit<EditProps, 'onDelete'>) {
+  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const { node, state } = data;
+  const flow = state?.inputs[0]?.perSecond ?? 0;
+  return (
+    <>
+      <p className={calculation.sub}>Linia main busa. Wszyscy, którzy z niej biorą, dzielą się jej przepustowością.</p>
+      <dl className={calculation.facts}>
+        <dt>Przepływ</dt>
+        <dd>{formatRate(flow, unit)}</dd>
+        <dt>Wykorzystanie</dt>
+        <dd>{formatPercent(state?.utilization ?? 0)}</dd>
+        <dt>Zasila etapów</dt>
+        <dd>{formatInteger(layout.edges.filter((edge) => edge.source === node.id).length)}</dd>
+      </dl>
+      <LineFields
+        itemId={node.itemId ?? ''}
+        beltId={node.beltId}
+        lines={node.lines ?? 1}
+        onChange={(change) => onChange(changeNode(layout, node.id, change))}
+      />
+    </>
+  );
+}
+
 export function NodeInspector({ data, layout, onChange, onDelete }: { data: FactoryNodeData } & EditProps) {
   const index = useGameIndex();
   const { node, state } = data;
@@ -106,6 +162,7 @@ export function NodeInspector({ data, layout, onChange, onDelete }: { data: Fact
         </div>
       </header>
       {node.type === 'MACHINES' && <MachineFields data={data} layout={layout} onChange={onChange} />}
+      {node.type === 'BUS' && <BusFields data={data} layout={layout} onChange={onChange} />}
       {node.type === 'SOURCE' && (
         <RateField node={node} label="Największa dostawa" placeholder="bez limitu" onChange={changeRate} />
       )}
@@ -119,17 +176,16 @@ export function NodeInspector({ data, layout, onChange, onDelete }: { data: Fact
   );
 }
 
+const END_NAMES = { SOURCE: 'dostawa', SINK: 'odbiór', BUS: 'magistrala', MACHINES: 'maszyny' };
+
 export function EdgeInspector({ data, layout, onChange, onDelete }: { data: FlowEdgeData } & EditProps) {
   const index = useGameIndex();
   const unit = useProjectStore((state) => state.settings.rateUnit);
-  const planBelt = useProjectStore((state) => state.plan.logistics.beltId);
   const { edge, state, problem } = data;
-  const belts = [...index.dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
-  const isFluid = index.isFluid(edge.itemId);
   const nameOf = (nodeId: string) => {
     const node = layout.nodes.find((candidate) => candidate.id === nodeId);
     if (!node) return '';
-    return node.recipeId ? index.recipeName(node.recipeId) : `${index.itemName(node.itemId ?? '')} (${node.type === 'SOURCE' ? 'dostawa' : 'odbiór'})`;
+    return node.recipeId ? index.recipeName(node.recipeId) : `${index.itemName(node.itemId ?? '')} (${END_NAMES[node.type]})`;
   };
   return (
     <div className={calculation.inspector}>
@@ -151,26 +207,12 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
         <dt>Wykorzystanie</dt>
         <dd>{formatPercent(state?.utilization ?? 0)}</dd>
       </dl>
-      {!isFluid && (
-        <Field label="Taśmociąg">
-          <Select
-            label="Taśmociąg"
-            value={edge.beltId ?? planBelt ?? belts[0]?.id ?? ''}
-            options={belts.map(({ id, name }) => ({ value: id, label: name }))}
-            onChange={(beltId) => onChange(changeEdge(layout, edge.id, { beltId }))}
-          />
-        </Field>
-      )}
-      <Field label={isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi'}>
-        <NumberField
-          label={isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi'}
-          value={edge.lines}
-          min={1}
-          max={10_000}
-          integer
-          onChange={(lines) => onChange(changeEdge(layout, edge.id, { lines }))}
-        />
-      </Field>
+      <LineFields
+        itemId={edge.itemId}
+        beltId={edge.beltId}
+        lines={edge.lines}
+        onChange={(change) => onChange(changeEdge(layout, edge.id, change))}
+      />
       <Button variant="danger" icon={Trash2} onClick={onDelete}>
         Usuń połączenie
       </Button>
@@ -181,6 +223,7 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
 const GESTURES = [
   ['Połącz', 'przeciągnij od złącza do złącza z tym samym przedmiotem'],
   ['Dołóż kolejny etap', 'upuść połączenie na pustym miejscu'],
+  ['Dodaj blueprint', 'skopiuj go w Factorio (Eksportuj do tekstu) i wklej tu Ctrl+V albo upuść na schemat'],
   ['Edytuj', 'kliknij maszyny lub linię przepływu'],
   ['Zaznacz kilka', 'Shift i przeciągnięcie albo Ctrl i kliknięcie'],
   ['Usuń', 'klawisz Delete'],

@@ -12,6 +12,7 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -36,11 +37,14 @@ class FactoryLayoutController {
     }
 
     @PostMapping("/generate")
-    @Operation(summary = "Tworzy diagram fabryki z planu produkcji")
-    FactoryLayout generate(@Valid @RequestBody ProductionPlan plan) {
+    @Operation(summary = "Tworzy diagram fabryki z planu produkcji",
+            description = "CHAIN łączy maszyny bezpośrednio, MAIN_BUS prowadzi wspólne przedmioty magistralą.")
+    FactoryLayout generate(
+            @Valid @RequestBody ProductionPlan plan,
+            @RequestParam(defaultValue = "CHAIN") LayoutArrangement arrangement) {
         GameDataset dataset = registry.get(plan.datasetId());
         CalculationResult result = calculator.calculate(dataset, plan);
-        return generator.generate(dataset, plan, result);
+        return generator.generate(dataset, plan, result, arrangement);
     }
 
     @PostMapping("/analyze")

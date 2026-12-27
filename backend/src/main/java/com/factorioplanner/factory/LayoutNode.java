@@ -13,11 +13,13 @@ import jakarta.validation.constraints.Size;
  * An element of the diagram.
  *
  * @param recipeId      recipe of a MACHINES node
- * @param itemId        item of a SOURCE or SINK node
+ * @param itemId        item of a SOURCE, SINK or BUS node
  * @param machineCount  machines really placed
  * @param setup         equipment set on the diagram; missing parts come from the plan
  * @param ratePerSecond SOURCE: largest delivery, {@code null} means unlimited; SINK: demanded amount,
  *                      {@code null} means "take whatever is left"
+ * @param beltId        BUS: belt tier; {@code null} means the plan's belt, ignored for fluids
+ * @param lines         BUS: parallel belts or pipelines; {@code null} means one
  */
 public record LayoutNode(
         @NotBlank @Size(max = 100) String id,
@@ -27,6 +29,18 @@ public record LayoutNode(
         @Min(0) @Max(1_000_000) Integer machineCount,
         @Valid MachineSetup setup,
         @Positive Double ratePerSecond,
+        String beltId,
+        @Min(1) @Max(10_000) Integer lines,
         double x,
         double y) {
+
+    /** An element other than a bus. */
+    public LayoutNode(String id, NodeType type, String recipeId, String itemId, Integer machineCount, MachineSetup setup,
+                      Double ratePerSecond, double x, double y) {
+        this(id, type, recipeId, itemId, machineCount, setup, ratePerSecond, null, null, x, y);
+    }
+
+    static LayoutNode bus(String id, String itemId, String beltId, int lines) {
+        return new LayoutNode(id, NodeType.BUS, null, itemId, null, null, null, beltId, lines, 0, 0);
+    }
 }

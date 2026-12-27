@@ -24,6 +24,8 @@ final class LayoutModel {
 
     final Map<String, LayoutNode> nodes = new LinkedHashMap<>();
     final Map<String, Process> processes = new LinkedHashMap<>();
+    /** Units per second that all belts or pipes of a bus carry together, by node id. */
+    final Map<String, Double> busCapacities = new LinkedHashMap<>();
     final List<Connection> connections = new ArrayList<>();
     /** Connections that match no production dependency. They carry nothing. */
     final List<Violation> violations = new ArrayList<>();
@@ -36,9 +38,11 @@ final class LayoutModel {
             if (problem != null) {
                 violations.add(new Violation(edge.id(), problem));
             } else {
-                connections.add(new Connection(edge, edge.lines() * lineCapacity(edge, dataset, logistics)));
+                connections.add(new Connection(edge, edge.lines() * lineCapacity(edge.itemId(), edge.beltId(), dataset, logistics)));
             }
         }
+        layout.nodes().stream().filter(n -> n.type() == NodeType.BUS).forEach(n -> busCapacities.put(n.id(),
+                (n.lines() == null ? 1 : n.lines()) * lineCapacity(n.itemId(), n.beltId(), dataset, logistics)));
     }
 
     private void loadNodes(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
@@ -64,17 +68,19 @@ final class LayoutModel {
         }
         layout.edges().stream().filter(e -> e.beltId() != null && dataset.findBelt(e.beltId()).isEmpty())
                 .forEach(e -> errors.add(new Violation("edges[" + e.id() + "].beltId", "Nieznany taśmociąg: " + e.beltId())));
+        layout.nodes().stream().filter(n -> n.beltId() != null && dataset.findBelt(n.beltId()).isEmpty())
+                .forEach(n -> errors.add(new Violation("nodes[" + n.id() + "].beltId", "Nieznany taśmociąg: " + n.beltId())));
         if (!errors.isEmpty()) {
             throw new InvalidRequestException("Układ fabryki zawiera błędy.", errors);
         }
     }
 
-    private static double lineCapacity(LayoutEdge edge, GameDataset dataset, LogisticsCalculator logistics) {
-        Item item = dataset.item(edge.itemId());
+    private static double lineCapacity(String itemId, String beltId, GameDataset dataset, LogisticsCalculator logistics) {
+        Item item = dataset.item(itemId);
         if (item.isFluid()) {
             return logistics.pipelineCapacity();
         }
-        return logistics.beltCapacity(edge.beltId() == null ? logistics.defaultBelt() : dataset.belt(edge.beltId()));
+        return logistics.beltCapacity(beltId == null ? logistics.defaultBelt() : dataset.belt(beltId));
     }
 
     private String problemWith(LayoutEdge edge, GameDataset dataset) {
@@ -95,7 +101,7 @@ final class LayoutModel {
         LayoutNode node = nodes.get(nodeId);
         return switch (node.type()) {
             case MACHINES -> processes.get(nodeId).net(item) > 0;
-            case SOURCE -> node.itemId().equals(item);
+            case SOURCE, BUS -> node.itemId().equals(item);
             case SINK -> false;
         };
     }
@@ -104,7 +110,7 @@ final class LayoutModel {
         LayoutNode node = nodes.get(nodeId);
         return switch (node.type()) {
             case MACHINES -> processes.get(nodeId).net(item) < 0;
-            case SINK -> node.itemId().equals(item);
+            case SINK, BUS -> node.itemId().equals(item);
             case SOURCE -> false;
         };
     }

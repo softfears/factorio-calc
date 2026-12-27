@@ -1,11 +1,12 @@
 import type { OnEdgesChange, OnNodesChange, XYPosition } from '@xyflow/react';
 import { useMemo, useState } from 'react';
 import type { GameIndex } from '../../utils/gameIndex';
-import type { FactoryLayout, LayoutAnalysis } from '../../types/layout';
+import type { FactoryLayout, LayoutAnalysis, LayoutEdge } from '../../types/layout';
 import type { ProductionPlan } from '../../types/plan';
+import { branchTracks, busEnd, isBus, laneLength } from '../../utils/bus';
 import { moveNodes } from '../../utils/layoutEdit';
 import { portsOf } from '../../utils/ports';
-import type { FactoryFlowEdge, FactoryFlowNode } from './flowTypes';
+import { NODE_WIDTH, type FactoryFlowEdge, type FactoryFlowNode } from './flowTypes';
 import styles from './planner.module.css';
 
 /** What React Flow knows about a node beyond the project: its size, selection and position while dragged. */
@@ -19,6 +20,9 @@ interface FlowViewInput {
   onLayoutChange: (layout: FactoryLayout) => void;
 }
 
+/** Branches cross the lanes of the bus, so they are drawn above them. */
+const BELOW_LINES = -1;
+
 const byId = <T extends { id: string }>(list: T[] | undefined) => new Map(list?.map((entry) => [entry.id, entry]));
 
 /** Translates the project's layout to React Flow elements and its events back to the project. */
@@ -28,11 +32,13 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
 
   const data = useMemo(() => {
     const states = byId(analysis?.nodes);
+    const end = busEnd(layout, NODE_WIDTH);
     return new Map(
       layout.nodes.map((node) => {
         const state = states.get(node.id);
         const edges = layout.edges.filter((edge) => edge.source === node.id || edge.target === node.id);
-        return [node.id, { node, state, ports: portsOf(node, edges, index, plan, state?.machineId ?? node.setup?.machineId) }];
+        const ports = portsOf(node, edges, index, plan, state?.machineId ?? node.setup?.machineId);
+        return [node.id, { node, state, ports, laneLength: isBus(node) ? laneLength(node, end) : undefined }];
       }),
     );
   }, [layout, analysis, index, plan]);
@@ -41,7 +47,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
     layout.nodes.map((node) => {
       const { position = { x: node.x, y: node.y }, ...view } = current.get(node.id) ?? {};
       const nodeData = data.get(node.id) ?? { node, ports: portsOf(node, [], index, plan) };
-      return { ...view, id: node.id, type: 'factory', position, data: nodeData };
+      return { ...view, id: node.id, type: isBus(node) ? 'bus' : 'factory', zIndex: isBus(node) ? BELOW_LINES : 0, position, data: nodeData };
     });
 
   const selectedNodes = layout.nodes.filter(({ id }) => views.get(id)?.selected).map(({ id }) => id);
@@ -59,6 +65,15 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   const edges = useMemo<FactoryFlowEdge[]>(() => {
     const states = byId(analysis?.edges);
     const problems = new Map(analysis?.violations.map(({ path, message }) => [path, message]));
+    const tracks = branchTracks(layout);
+    const nodesById = byId(layout.nodes);
+    const branchOf = (edge: LayoutEdge) => {
+      const track = tracks.get(edge.id);
+      if (track === undefined) return undefined;
+      const side = isBus(nodesById.get(edge.source)) ? ('in' as const) : ('out' as const);
+      const lane = nodesById.get(side === 'in' ? edge.source : edge.target);
+      return { side, laneX: lane?.x ?? 0, track };
+    };
     return layout.edges.map((edge) => ({
       id: edge.id,
       type: 'flow',
@@ -71,6 +86,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
         edge,
         state: states.get(edge.id),
         problem: problems.get(edge.id),
+        branch: branchOf(edge),
         dimmed: focusId !== undefined && edge.source !== focusId && edge.target !== focusId,
       },
     }));
@@ -106,11 +122,11 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
       return next;
     });
 
-  const select = (nodeId: string | undefined) => {
+  const select = (...nodeIds: string[]) => {
     setSelectedEdges(new Set());
     setViews((current) => {
       const next = new Map([...current].map(([id, view]) => [id, { ...view, selected: false }]));
-      if (nodeId) next.set(nodeId, { ...current.get(nodeId), selected: true });
+      nodeIds.forEach((id) => next.set(id, { ...current.get(id), selected: true }));
       return next;
     });
   };

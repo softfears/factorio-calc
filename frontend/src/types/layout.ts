@@ -3,7 +3,10 @@ import type { MachineSetup } from './plan';
 
 /** The drawn factory and its analysis (`/api/v1/factory-layouts`). */
 
-export type LayoutNodeType = 'SOURCE' | 'MACHINES' | 'SINK';
+/** `BUS` is one item of a main bus, shared by everybody connected to it. */
+export type LayoutNodeType = 'SOURCE' | 'MACHINES' | 'SINK' | 'BUS';
+/** `CHAIN` connects machines directly, `MAIN_BUS` runs shared items along a bus. */
+export type LayoutArrangement = 'CHAIN' | 'MAIN_BUS';
 
 export interface LayoutNode {
   id: string;
@@ -13,6 +16,10 @@ export interface LayoutNode {
   machineCount?: number;
   setup?: MachineSetup;
   ratePerSecond?: number;
+  /** Belt tier of a `BUS`; the plan's belt when missing. */
+  beltId?: string;
+  /** Parallel belts or pipelines of a `BUS`. */
+  lines?: number;
   x: number;
   y: number;
 }

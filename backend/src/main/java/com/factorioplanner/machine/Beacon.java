@@ -8,11 +8,15 @@ import java.util.Set;
 /**
  * @param profile strength of every beacon when N beacons reach a machine (index N-1); empty means no
  *                diminishing returns, as before Factorio 2.0
+ * @param size    width and height in tiles
+ * @param supplyDistance tiles from the edge of the beacon within which a machine feels it
  */
 public record Beacon(
         String id,
         String name,
         int moduleSlots,
+        List<Integer> size,
+        Double supplyDistance,
         double effectivity,
         double effectivityPerQualityLevel,
         double powerWatts,
@@ -22,6 +26,8 @@ public record Beacon(
 
     public Beacon {
         allowedEffects = Set.copyOf(allowedEffects);
+        size = size == null ? List.of(3, 3) : List.copyOf(size);
+        supplyDistance = supplyDistance == null ? 3 : supplyDistance;
         profile = profile == null ? List.of() : List.copyOf(profile);
     }
 

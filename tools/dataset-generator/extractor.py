@@ -354,8 +354,6 @@ class DatasetExtractor:
         receiver = p.get("effect_receiver") or {}
         slots = p.get("module_slots") or (p.get("module_specification") or {}).get("module_slots") or 0
         base = (receiver.get("base_effect") or {}).get("productivity", 0)
-        size = p.get("collision_box") or [[-1, -1], [1, 1]]
-        (x1, y1), (x2, y2) = size
         return compact({
             "id": p["name"], "name": self.item_names.get(p["name"], title(p["name"])), "kind": kind,
             "speed": clean(speed), "categories": sorted(categories), "energy": energy,
@@ -364,10 +362,15 @@ class DatasetExtractor:
             "acceptsBeacons": receiver.get("uses_beacon_effects", True) and "speed" in effects,
             "baseProductivity": base or None,
             "maximumIngredients": p.get("ingredient_count"),
-            "size": [round(x2 - x1 + 0.4), round(y2 - y1 + 0.4)],
+            "size": self._size(p),
             "qualityAffectsSpeed": kind in ("CRAFTING", "PUMPING") and not self.legacy,
             "icon": self.icons.get(p["name"]),
         })
+
+    @staticmethod
+    def _size(p: dict) -> list[int]:
+        (x1, y1), (x2, y2) = p.get("collision_box") or [[-1, -1], [1, 1]]
+        return [round(x2 - x1 + 0.4), round(y2 - y1 + 0.4)]
 
     def _energy(self, p: dict, usage: str, default_drain: bool = False) -> dict:
         source = p["energy_source"]
@@ -400,6 +403,7 @@ class DatasetExtractor:
         return [compact({
             "id": name, "name": self.item_names[name],
             "moduleSlots": p.get("module_slots") or p["module_specification"]["module_slots"],
+            "size": self._size(p), "supplyDistance": p["supply_area_distance"],
             "effectivity": p["distribution_effectivity"],
             "effectivityPerQualityLevel": p.get("distribution_effectivity_bonus_per_quality_level"),
             "powerWatts": quantity(p["energy_usage"]),

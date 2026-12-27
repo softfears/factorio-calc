@@ -471,7 +471,7 @@
   { "id": "effectivity-module-3", "name": "Efficiency module 3", "category": "efficiency", "tier": 3, "effects": { "consumption": -0.5 }, "icon": { "x": 66, "y": 594 } }
  ],
  "beacons": [
-  { "id": "beacon", "name": "Beacon", "moduleSlots": 2, "effectivity": 0.5, "powerWatts": 480000, "allowedEffects": [ "speed", "consumption" ], "icon": { "x": 594, "y": 264 } }
+  { "id": "beacon", "name": "Beacon", "moduleSlots": 2, "size": [ 3, 3 ], "supplyDistance": 3, "effectivity": 0.5, "powerWatts": 480000, "allowedEffects": [ "speed", "consumption" ], "icon": { "x": 594, "y": 264 } }
  ],
  "belts": [
   { "id": "transport-belt", "name": "Transport belt", "itemsPerSecond": 15, "icon": { "x": 132, "y": 0 } },

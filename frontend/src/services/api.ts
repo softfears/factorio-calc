@@ -1,6 +1,7 @@
+import type { BlueprintContent, PlacedBlueprint } from '../types/blueprint';
 import type { CalculationResult } from '../types/calculation';
 import type { DatasetSummary, GameDataset } from '../types/gameData';
-import type { FactoryLayout, LayoutAnalysis } from '../types/layout';
+import type { FactoryLayout, LayoutAnalysis, LayoutArrangement } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
 import { request, send } from './http';
@@ -17,10 +18,19 @@ export const calculationApi = {
 };
 
 export const layoutApi = {
-  generate: (plan: ProductionPlan) =>
-    request<FactoryLayout>('/factory-layouts/generate', { method: 'POST', body: plan }),
+  generate: (plan: ProductionPlan, arrangement: LayoutArrangement) =>
+    request<FactoryLayout>(`/factory-layouts/generate?arrangement=${arrangement}`, { method: 'POST', body: plan }),
   analyze: (plan: ProductionPlan, layout: FactoryLayout, signal?: AbortSignal) =>
     request<LayoutAnalysis>('/factory-layouts/analyze', { method: 'POST', body: { plan, layout }, signal }),
+};
+
+export const blueprintApi = {
+  /** Every blueprint in a text copied from the game. */
+  read: (datasetId: string, text: string) =>
+    request<BlueprintContent[]>('/blueprints/read', { method: 'POST', body: { datasetId, text } }),
+  /** @param recipes recipes chosen for machine groups that the blueprint leaves open */
+  place: (plan: ProductionPlan, text: string, index: number, recipes: Record<string, string>) =>
+    request<PlacedBlueprint>('/blueprints/place', { method: 'POST', body: { plan, text, index, recipes } }),
 };
 
 export const projectApi = {
