@@ -1,0 +1,38 @@
+.stack {
+  inset: auto 20px 20px auto;
+  width: min(380px, calc(100vw - 40px));
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.stack:popover-open {
+  display: grid;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.toast p {
+  flex: 1;
+}
+
+.success svg:first-child {
+  color: var(--ok);
+}
+
+.error svg:first-child {
+  color: var(--critical);
+}

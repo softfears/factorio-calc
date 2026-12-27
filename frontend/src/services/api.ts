@@ -1,0 +1,38 @@
+import type { CalculationResult } from '../types/calculation';
+import type { DatasetSummary, GameDataset } from '../types/gameData';
+import type { FactoryLayout, LayoutAnalysis } from '../types/layout';
+import type { ProductionPlan } from '../types/plan';
+import type { Project, ProjectContent, ProjectSummary } from '../types/project';
+import { request, send } from './http';
+
+export const datasetApi = {
+  list: (signal?: AbortSignal) => request<DatasetSummary[]>('/datasets', { signal }),
+  get: (id: string, signal?: AbortSignal) => request<GameDataset>(`/datasets/${encodeURIComponent(id)}`, { signal }),
+  iconsUrl: (id: string) => `/api/v1/datasets/${encodeURIComponent(id)}/icons`,
+};
+
+export const calculationApi = {
+  calculate: (plan: ProductionPlan, signal?: AbortSignal) =>
+    request<CalculationResult>('/calculations', { method: 'POST', body: plan, signal }),
+};
+
+export const layoutApi = {
+  generate: (plan: ProductionPlan) =>
+    request<FactoryLayout>('/factory-layouts/generate', { method: 'POST', body: plan }),
+  analyze: (plan: ProductionPlan, layout: FactoryLayout, signal?: AbortSignal) =>
+    request<LayoutAnalysis>('/factory-layouts/analyze', { method: 'POST', body: { plan, layout }, signal }),
+};
+
+export const projectApi = {
+  list: (signal?: AbortSignal) => request<ProjectSummary[]>('/projects', { signal }),
+  get: (id: string) => request<Project>(`/projects/${id}`),
+  create: (content: ProjectContent) => request<Project>('/projects', { method: 'POST', body: content }),
+  update: (id: string, version: number, content: ProjectContent) =>
+    request<Project>(`/projects/${id}`, { method: 'PUT', body: { ...content, version } }),
+  duplicate: (id: string) => request<Project>(`/projects/${id}/duplicate`, { method: 'POST' }),
+  remove: async (id: string) => {
+    await send(`/projects/${id}`, { method: 'DELETE' });
+  },
+  exportFile: async (id: string) => (await send(`/projects/${id}/export`)).blob(),
+  importFile: (content: unknown) => request<Project>('/projects/import', { method: 'POST', body: content }),
+};

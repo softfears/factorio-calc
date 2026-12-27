@@ -1,0 +1,92 @@
+.scroll {
+  container-type: inline-size;
+}
+
+/* Columns that repeat what the inspector shows give way when it is open. */
+@container (max-width: 860px) {
+  .table .optional {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .scroll {
+    overflow-x: auto;
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 10px;
+  background: var(--canvas);
+  box-shadow: inset 0 -1px var(--line-strong);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  height: 40px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 8px;
+}
+
+.table .number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover td {
+  background: var(--surface);
+}
+
+.selected td,
+.selected:hover td {
+  background: var(--accent-soft);
+}
+
+.selected td:first-child {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.sub {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.strong {
+  font-weight: 600;
+}

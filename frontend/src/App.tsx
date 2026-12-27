@@ -1,0 +1,61 @@
+import { useEffect } from 'react';
+import { Button } from './components/Button';
+import { ErrorBanner } from './features/calculation/Messages';
+import styles from './features/shell/shell.module.css';
+import { Shell } from './features/shell/Shell';
+import { GameIndexContext, useDataset, useDatasets } from './hooks/useGameData';
+import { useRoute, type Route } from './hooks/useRoute';
+import { CalculatorPage } from './pages/CalculatorPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { MachinesPage } from './pages/MachinesPage';
+import { PlannerPage } from './pages/PlannerPage';
+import { ResourcesPage } from './pages/ResourcesPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { useProjectStore } from './stores/projectStore';
+
+const PAGES: Record<Route, () => React.ReactNode> = {
+  dashboard: DashboardPage,
+  calculator: CalculatorPage,
+  planner: PlannerPage,
+  resources: ResourcesPage,
+  machines: MachinesPage,
+  settings: SettingsPage,
+};
+
+export function App() {
+  const route = useRoute();
+  const datasetId = useProjectStore((state) => state.plan.datasetId);
+  const startNew = useProjectStore((state) => state.startNew);
+  const datasets = useDatasets();
+  const dataset = useDataset(datasetId);
+  const firstId = datasets.data?.[0]?.id;
+
+  useEffect(() => {
+    if (datasetId === '' && firstId) startNew(firstId);
+  }, [datasetId, firstId, startNew]);
+
+  const error = datasets.error ?? dataset.error;
+  if (!dataset.data) {
+    return (
+      <div className={styles.loading}>
+        {error ? (
+          <>
+            <ErrorBanner error={error} />
+            <Button onClick={() => void (datasets.error ? datasets.refetch() : dataset.refetch())}>Spróbuj ponownie</Button>
+            {dataset.error && firstId && <Button onClick={() => startNew(firstId)}>Zacznij nowy projekt</Button>}
+          </>
+        ) : (
+          <p>Wczytuję dane gry…</p>
+        )}
+      </div>
+    );
+  }
+  const Page = PAGES[route];
+  return (
+    <GameIndexContext value={dataset.data}>
+      <Shell>
+        <Page />
+      </Shell>
+    </GameIndexContext>
+  );
+}

@@ -1,0 +1,123 @@
+@import '@fontsource/titillium-web/latin-400.css';
+@import '@fontsource/titillium-web/latin-ext-400.css';
+@import '@fontsource/titillium-web/latin-600.css';
+@import '@fontsource/titillium-web/latin-ext-600.css';
+
+:root {
+  color-scheme: dark;
+
+  /* Graphite surfaces, from the canvas up. */
+  --canvas: #141517;
+  --surface: #1b1d1f;
+  --raised: #232629;
+  --raised-hover: #2b2e32;
+  --line: #2e3236;
+  --line-strong: #454a50;
+
+  --text: #ebe8e3;
+  --text-secondary: #b0b3b5;
+  --text-muted: #868b90;
+
+  /* One accent: the orange of the game's interface. */
+  --accent: #f0902f;
+  --accent-hover: #ffa64d;
+  --accent-soft: rgb(240 144 47 / 14%);
+  --accent-line: rgb(240 144 47 / 45%);
+  --on-accent: #1b1306;
+
+  --ok: #6cc070;
+  --warning: #f2c94c;
+  --critical: #f2695c;
+  --critical-soft: rgb(242 105 92 / 13%);
+  --warning-soft: rgb(242 201 76 / 11%);
+  --fluid: #67b0dc;
+
+  --radius: 4px;
+  --radius-large: 8px;
+  --shadow: 0 12px 40px rgb(0 0 0 / 55%);
+  --font: 'Titillium Web', system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--text);
+  font: 400 14px/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: var(--accent-line);
+}
+
+* {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

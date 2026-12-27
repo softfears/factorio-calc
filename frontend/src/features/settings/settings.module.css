@@ -1,0 +1,24 @@
+.settings {
+  display: grid;
+  gap: 40px;
+  width: min(820px, 100%);
+}
+
+.supplies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 2px 40px;
+  margin-top: 12px;
+}
+
+.conversions {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+@media (max-width: 760px) {
+  .supplies {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

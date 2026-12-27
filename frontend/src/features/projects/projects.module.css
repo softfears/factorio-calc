@@ -1,0 +1,59 @@
+.list {
+  display: grid;
+}
+
+.project {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.project[aria-current='true'] .name {
+  color: var(--accent);
+}
+
+.open {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: left;
+}
+
+.open svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.open:hover {
+  background: var(--raised);
+}
+
+.open span {
+  display: block;
+}
+
+.name {
+  font-weight: 600;
+}
+
+.description {
+  color: var(--text-secondary);
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.form {
+  display: grid;
+  gap: 16px;
+}

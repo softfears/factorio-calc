@@ -1,0 +1,27 @@
+.icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  vertical-align: middle;
+
+  /* A faint rim keeps dark icons, such as coal, visible on graphite. */
+  filter: drop-shadow(0 0 1px rgb(255 255 255 / 45%));
+}
+
+.sprite {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 64px;
+  height: 64px;
+  transform-origin: 0 0;
+}
+
+.letter {
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  background: var(--raised-hover);
+  color: var(--text-secondary);
+  font-weight: 600;
+}

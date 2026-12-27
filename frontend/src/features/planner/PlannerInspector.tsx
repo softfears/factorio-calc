@@ -1,0 +1,248 @@
+import { Locate, Trash2 } from 'lucide-react';
+import { Button } from '../../components/Button';
+import { Field, NumberField, Select } from '../../components/fields';
+import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
+import { useGameIndex } from '../../hooks/useGameData';
+import { useProjectStore } from '../../stores/projectStore';
+import type { FactoryLayout, LayoutAnalysis, LayoutNode } from '../../types/layout';
+import type { MachineSetup } from '../../types/plan';
+import { formatInteger, formatNumber, formatPercent, formatPower, formatRate, fromUnit, toUnit, unitLabel } from '../../utils/format';
+import { FLOW_STATUS_LABELS } from '../../utils/labels';
+import { changeEdge, changeNode } from '../../utils/layoutEdit';
+import calculation from '../calculation/calculation.module.css';
+import { BottleneckList } from '../calculation/Messages';
+import { SetupEditor } from '../equipment/SetupEditor';
+import { RecipeFormula } from '../recipes/RecipeFormula';
+import type { FactoryNodeData, FlowEdgeData } from './flowTypes';
+import styles from './planner.module.css';
+
+interface EditProps {
+  layout: FactoryLayout;
+  onChange: (layout: FactoryLayout) => void;
+  onDelete: () => void;
+}
+
+function RateField({ node, label, placeholder, onChange }: {
+  node: LayoutNode;
+  label: string;
+  placeholder: string;
+  onChange: (ratePerSecond: number | undefined) => void;
+}) {
+  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const title = `${label} ${unitLabel(unit)}`;
+  return (
+    <Field label={title}>
+      <NumberField
+        label={title}
+        value={node.ratePerSecond === undefined ? undefined : toUnit(node.ratePerSecond, unit)}
+        min={0.0001}
+        placeholder={placeholder}
+        onChange={(amount) => onChange(fromUnit(amount, unit))}
+        onClear={() => onChange(undefined)}
+      />
+    </Field>
+  );
+}
+
+function MachineFields({ data, layout, onChange }: { data: FactoryNodeData } & Omit<EditProps, 'onDelete'>) {
+  const index = useGameIndex();
+  const { node, state } = data;
+  const recipe = node.recipeId ? index.recipes.get(node.recipeId) : undefined;
+  const machine = state?.machineId ? index.machines.get(state.machineId) : undefined;
+  if (!recipe) return null;
+  const effective = state?.setup ?? {};
+  /** The first change copies what applied so far, so nothing but the changed part differs. */
+  const changeSetup = (setup: MachineSetup | undefined) =>
+    onChange(changeNode(layout, node.id, { setup: setup && !node.setup ? { ...effective, ...setup } : setup }));
+  return (
+    <>
+      <RecipeFormula recipe={recipe} />
+      {machine && (
+        <>
+          <Field label="Liczba maszyn">
+            <NumberField
+              label="Liczba maszyn"
+              value={node.machineCount ?? 0}
+              max={1_000_000}
+              integer
+              onChange={(machineCount) => onChange(changeNode(layout, node.id, { machineCount }))}
+            />
+          </Field>
+          <dl className={calculation.facts}>
+            <dt>Pracuje średnio</dt>
+            <dd>{formatNumber(state?.workingMachines ?? 0)}</dd>
+            <dt>Obciążenie</dt>
+            <dd>{formatPercent(state?.utilization ?? 0)}</dd>
+            <dt>Średni pobór mocy</dt>
+            <dd>{formatPower(state?.averageElectricWatts ?? 0)}</dd>
+          </dl>
+          <SetupEditor
+            key={`${node.id}/${machine.id}`}
+            machine={machine}
+            recipe={recipe}
+            own={node.setup ?? {}}
+            effective={effective}
+            onChange={changeSetup}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+export function NodeInspector({ data, layout, onChange, onDelete }: { data: FactoryNodeData } & EditProps) {
+  const index = useGameIndex();
+  const { node, state } = data;
+  const changeRate = (ratePerSecond: number | undefined) => onChange(changeNode(layout, node.id, { ratePerSecond }));
+  return (
+    <div className={calculation.inspector}>
+      <header className={calculation.head}>
+        {node.recipeId ? <RecipeIcon id={node.recipeId} size={40} /> : <ItemIcon id={node.itemId ?? ''} size={40} />}
+        <div>
+          <h2 className={calculation.headName}>
+            {node.recipeId ? index.recipeName(node.recipeId) : index.itemName(node.itemId ?? '')}
+          </h2>
+          <div className={calculation.sub}>{state ? FLOW_STATUS_LABELS[state.status] : 'Sprawdzam…'}</div>
+        </div>
+      </header>
+      {node.type === 'MACHINES' && <MachineFields data={data} layout={layout} onChange={onChange} />}
+      {node.type === 'SOURCE' && (
+        <RateField node={node} label="Największa dostawa" placeholder="bez limitu" onChange={changeRate} />
+      )}
+      {node.type === 'SINK' && (
+        <RateField node={node} label="Oczekiwana ilość" placeholder="odbiera nadwyżkę" onChange={changeRate} />
+      )}
+      <Button variant="danger" icon={Trash2} onClick={onDelete}>
+        Usuń z układu
+      </Button>
+    </div>
+  );
+}
+
+export function EdgeInspector({ data, layout, onChange, onDelete }: { data: FlowEdgeData } & EditProps) {
+  const index = useGameIndex();
+  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const planBelt = useProjectStore((state) => state.plan.logistics.beltId);
+  const { edge, state, problem } = data;
+  const belts = [...index.dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
+  const isFluid = index.isFluid(edge.itemId);
+  const nameOf = (nodeId: string) => {
+    const node = layout.nodes.find((candidate) => candidate.id === nodeId);
+    if (!node) return '';
+    return node.recipeId ? index.recipeName(node.recipeId) : `${index.itemName(node.itemId ?? '')} (${node.type === 'SOURCE' ? 'dostawa' : 'odbiór'})`;
+  };
+  return (
+    <div className={calculation.inspector}>
+      <header className={calculation.head}>
+        <ItemIcon id={edge.itemId} size={40} />
+        <div>
+          <h2 className={calculation.headName}>{index.itemName(edge.itemId)}</h2>
+          <div className={calculation.sub}>
+            {nameOf(edge.source)} → {nameOf(edge.target)}
+          </div>
+        </div>
+      </header>
+      {problem && <p>{problem}</p>}
+      <dl className={calculation.facts}>
+        <dt>Przepływ</dt>
+        <dd>{formatRate(state?.perSecond ?? 0, unit)}</dd>
+        <dt>Przepustowość</dt>
+        <dd>{formatRate(state?.capacity ?? 0, unit)}</dd>
+        <dt>Wykorzystanie</dt>
+        <dd>{formatPercent(state?.utilization ?? 0)}</dd>
+      </dl>
+      {!isFluid && (
+        <Field label="Taśmociąg">
+          <Select
+            label="Taśmociąg"
+            value={edge.beltId ?? planBelt ?? belts[0]?.id ?? ''}
+            options={belts.map(({ id, name }) => ({ value: id, label: name }))}
+            onChange={(beltId) => onChange(changeEdge(layout, edge.id, { beltId }))}
+          />
+        </Field>
+      )}
+      <Field label={isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi'}>
+        <NumberField
+          label={isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi'}
+          value={edge.lines}
+          min={1}
+          max={10_000}
+          integer
+          onChange={(lines) => onChange(changeEdge(layout, edge.id, { lines }))}
+        />
+      </Field>
+      <Button variant="danger" icon={Trash2} onClick={onDelete}>
+        Usuń połączenie
+      </Button>
+    </div>
+  );
+}
+
+const GESTURES = [
+  ['Połącz', 'przeciągnij od złącza do złącza z tym samym przedmiotem'],
+  ['Dołóż kolejny etap', 'upuść połączenie na pustym miejscu'],
+  ['Edytuj', 'kliknij maszyny lub linię przepływu'],
+  ['Zaznacz kilka', 'Shift i przeciągnięcie albo Ctrl i kliknięcie'],
+  ['Usuń', 'klawisz Delete'],
+] as const;
+
+/** How to work with the canvas. */
+export function PlannerHelp() {
+  return (
+    <details className={styles.help} open>
+      <summary>Obsługa schematu</summary>
+      <dl>
+        {GESTURES.map(([action, gesture]) => (
+          <div key={action}>
+            <dt>{action}</dt>
+            <dd>{gesture}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** What the drawn factory achieves as a whole. */
+export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis; onLocate: (elementId: string) => void }) {
+  const index = useGameIndex();
+  const unit = useProjectStore((state) => state.settings.rateUnit);
+  return (
+    <div className={calculation.inspector}>
+      <div className={calculation.part}>
+        <h2 className={calculation.headName}>Narysowana fabryka</h2>
+        <dl className={calculation.facts}>
+          <dt>Maszyny</dt>
+          <dd>{formatInteger(analysis.machines)}</dd>
+          <dt>Średni pobór mocy</dt>
+          <dd>{formatPower(analysis.averageElectricWatts)}</dd>
+          <dt>Szczytowy pobór mocy</dt>
+          <dd>{formatPower(analysis.peakElectricWatts)}</dd>
+        </dl>
+      </div>
+      {analysis.targets.length > 0 && (
+        <div className={calculation.part}>
+          <h3 className={calculation.partTitle}>Osiągana produkcja</h3>
+          {analysis.targets.map((target) => (
+            <div key={target.nodeId} className={calculation.amount}>
+              <ItemIcon id={target.itemId} size={20} />
+              <span>{index.itemName(target.itemId)}</span>
+              <span>
+                {formatRate(target.delivered, unit)}
+                <span className={calculation.sub}> z {formatRate(target.demanded, unit)}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className={calculation.part}>
+        <h3 className={calculation.partTitle}>Wąskie gardła</h3>
+        <BottleneckList
+          bottlenecks={analysis.bottlenecks}
+          limit={20}
+          action={{ icon: Locate, label: 'Pokaż na schemacie', run: (entry) => onLocate(entry.elementId) }}
+        />
+      </div>
+    </div>
+  );
+}
