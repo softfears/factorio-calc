@@ -11,6 +11,7 @@ import { ErrorBanner } from '../features/calculation/Messages';
 import { ItemSupply } from '../features/recipes/ItemSupply';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
+import { useSelection } from '../hooks/useRoute';
 import { useProjectStore } from '../stores/projectStore';
 import type { CalculationResult, Flow, ItemBalance } from '../types/calculation';
 import { cx } from '../utils/classNames';
@@ -106,7 +107,7 @@ export function ResourcesPage() {
   const unit = useProjectStore((state) => state.settings.rateUnit);
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelection('resources');
 
   const matches: Record<Filter, (item: ItemBalance) => boolean> = {
     all: () => true,

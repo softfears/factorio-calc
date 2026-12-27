@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { ItemIcon } from '../components/GameIcon';
 import { EmptyState, Section } from '../components/Section';
 import table from '../components/table.module.css';
@@ -8,6 +7,7 @@ import { StepTable } from '../features/calculation/StepTable';
 import { TargetsEditor } from '../features/calculation/TargetsEditor';
 import { ItemSupply } from '../features/recipes/ItemSupply';
 import { useCalculation } from '../hooks/useCalculation';
+import { useSelection } from '../hooks/useRoute';
 import { useProjectStore } from '../stores/projectStore';
 import { cx } from '../utils/classNames';
 import { formatInteger, formatPower, formatRate, plural } from '../utils/format';
@@ -40,7 +40,7 @@ function ImportedItems() {
 
 export function CalculatorPage() {
   const { result, error, isUpdating, hasTargets } = useCalculation();
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelection('calculator');
   const selected = result?.steps.find((step) => step.recipeId === selectedId);
   const machines = result?.machines.reduce((sum, machine) => sum + machine.built, 0) ?? 0;
 

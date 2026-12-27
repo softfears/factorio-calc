@@ -10,6 +10,7 @@ import { ErrorBanner } from '../features/calculation/Messages';
 import { SetupEditor } from '../features/equipment/SetupEditor';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
+import { useSelection } from '../hooks/useRoute';
 import { useProjectStore } from '../stores/projectStore';
 import type { CalculationResult, MachineSummary } from '../types/calculation';
 import type { Machine } from '../types/gameData';
@@ -154,7 +155,7 @@ export function MachinesPage() {
   const index = useGameIndex();
   const { result, error, isUpdating } = useCalculation();
   const [scope, setScope] = useState<Scope>('used');
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedId, setSelectedId] = useSelection('machines');
   const used = new Map(result?.machines.map((summary) => [summary.machineId, summary]));
   const machines = index.dataset.machines
     .filter((machine) => scope === 'all' || used.has(machine.id))

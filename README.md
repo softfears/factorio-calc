@@ -41,7 +41,7 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
 
 ## Zakładki
 
-1. **Dashboard**: maszyny, energia, surowce i najważniejsze wąskie gardła aktywnej fabryki.
+1. **Dashboard**: fabryka czytana od lewej do prawej (jakie surowce dostarczyć, jakie maszyny postawić, co odebrać), problemy z podpowiedzią, jak je usunąć, i stan narysowanego schematu. Każdy wiersz prowadzi do szczegółów w odpowiedniej zakładce.
 2. **Kalkulator produkcji**: cele, etapy produkcji, wybór receptur, maszyn, modułów i beaconów dla każdego etapu.
 3. **Planer fabryki**: edytowalny schemat. Można go wygenerować z planu albo budować od zera. Program liczy
    rzeczywisty przepływ przez narysowane maszyny i linie.
