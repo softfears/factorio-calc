@@ -47,9 +47,15 @@ public final class FactoryBuilder {
         public static final PoleChoice DEFAULT = new PoleChoice(null, null);
     }
 
-    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles) {
+    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis);
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
+        if (reader.tasks.isEmpty() && part == FactoryPart.SMELTING) {
+            throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
+        }
+        if (reader.tasks.isEmpty() && part == FactoryPart.WITHOUT_SMELTING) {
+            throw invalid("Poza piecami nie ma tu maszyn, które da się ułożyć. Wybierz same piece.");
+        }
         if (reader.tasks.isEmpty()) {
             throw invalid("Na schemacie nie ma maszyn, które da się ułożyć. Kopalnie, pompy, elektrownie i receptury z bardzo wieloma składnikami stawia się w grze ręcznie.");
         }

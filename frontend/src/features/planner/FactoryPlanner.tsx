@@ -43,15 +43,18 @@ import { layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { FactoryLayout, LayoutNode } from '../../types/layout';
+import type { ProductionPlan } from '../../types/plan';
 import { autoLayout } from '../../utils/autoLayout';
 import { isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { fragmentFromText, fragmentOf, fragmentToText } from '../../utils/fragment';
 import { addGroup } from '../../utils/groups';
+import { keepEquipment } from '../../utils/keepEquipment';
 import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '../../utils/layoutEdit';
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
 import { targetsCovering } from '../../utils/sciencePacks';
+import { separateSmelting } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { BlueprintDialog } from '../blueprints/BlueprintDialog';
 import { ExportDialog } from '../blueprints/ExportDialog';
@@ -102,6 +105,9 @@ const ADDITIONS: { value: Addition; label: string }[] = [
   { value: 'FACTORY', label: 'Cała fabryka' },
   { value: 'ELEMENT', label: 'Pojedynczy element' },
 ];
+
+/** What the dialog decides besides goals and power. */
+const equipmentOf = ({ smelting, machineChoices, machineSetups, recipeSetups }: ProductionPlan) => ({ smelting, machineChoices, machineSetups, recipeSetups });
 
 /** Between factories that were added one after another. */
 const FACTORY_GAP = 160;
@@ -163,7 +169,8 @@ export function FactoryPlanner() {
   };
   /** Puts a generated factory below everything drawn so far, as a group of its own. */
   const addFactory = (drawn: FactoryLayout, choice: SchemeChoice) => {
-    const { layout: before = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
+    const { layout: drawnBefore = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
+    const before = keepEquipment(drawnBefore, analysis, current, choice.plan, index);
     const bottom = Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height));
     const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: bottom + FACTORY_GAP };
     const fragment = tidy(drawn);
@@ -171,10 +178,11 @@ export function FactoryPlanner() {
       before.nodes.length === 0
         ? { layout: fragment, ids: fragment.nodes.map(({ id }) => id) }
         : insertFragment(before, fragment, at, { joinBus: false, sizeOf });
-    const { layout: extended } = addGroup(inserted.layout, inserted.ids, choice.name);
+    const smelting = separateSmelting(inserted.layout);
+    const { layout: extended } = addGroup(inserted.layout, inserted.ids.filter((id) => !smelting.has(id)), choice.name);
     const items = choice.plan.targets.map(({ itemId }) => itemId);
     // Without a plant of its own the new factory is powered by the one that is already there.
-    updatePlan({ targets: targetsCovering(current.targets, extended, items), power: choice.plan.power ?? current.power });
+    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(current.targets, extended, items), power: choice.plan.power ?? current.power });
     setLayout(extended);
     view.select();
     showSoon(inserted.ids);
@@ -496,7 +504,7 @@ export function FactoryPlanner() {
           mode="replace"
           isEmpty={isEmpty}
           onChoose={(choice) => {
-            updatePlan({ targets: choice.plan.targets, power: choice.plan.power });
+            updatePlan({ ...equipmentOf(choice.plan), targets: choice.plan.targets, power: choice.plan.power });
             generation.mutate({ ...choice, isAdded: false });
           }}
           onClose={() => setOpened(undefined)}

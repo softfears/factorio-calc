@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import type { FactoryLayout, LayoutNode } from '../types/layout';
+import { autoLayout } from './autoLayout';
+import { groupBox } from './groups';
+import { insertFragment } from './layoutEdit';
+import { separateSmelting } from './smeltingGroup';
+
+const size = { width: 200, height: 100 };
+const machines = (id: string): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, machineCount: 1, x: 0, y: 0 });
+const edge = (source: string, target: string, itemId: string) => ({ id: `${source}>${target}`, source, target, itemId, lines: 1 });
+
+const chain: FactoryLayout = {
+  nodes: ['ore', 'furnace', 'well', 'gears'].map(machines),
+  edges: [edge('ore', 'furnace', 'iron-ore'), edge('furnace', 'gears', 'iron-plate'), edge('well', 'gears', 'water')],
+  groups: [{ id: 'group/smelting', name: 'Przepalanie', nodeIds: ['ore', 'furnace'] }],
+};
+const bus: FactoryLayout = {
+  ...chain,
+  nodes: [...chain.nodes, ...['plates', 'wet'].map((id): LayoutNode => ({ id, type: 'BUS', itemId: id, lines: 1, x: 0, y: 0 }))],
+  edges: [
+    edge('ore', 'furnace', 'iron-ore'),
+    edge('furnace', 'plates', 'iron-plate'),
+    edge('plates', 'gears', 'iron-plate'),
+    edge('well', 'wet', 'water'),
+    edge('wet', 'gears', 'water'),
+  ],
+};
+
+/** Molten metal goes to its user directly, beside the bus. */
+const shortcut: FactoryLayout = { ...bus, edges: [...bus.edges, edge('furnace', 'gears', 'molten-iron')] };
+
+describe('separate smelting', () => {
+  it.each([
+    ['chain', chain],
+    ['main bus', bus],
+    ['main bus with a direct connection', shortcut],
+  ])('keeps other elements out of its frame: %s', (_, drawing) => {
+    const { nodes, groups = [] } = autoLayout(drawing, () => size);
+    const boxOf = (id: string) => nodes.filter((node) => node.id === id).map(({ x, y }) => ({ x, y, ...size }))[0];
+    const frame = groups[0] && groupBox(groups[0], boxOf);
+    expect(frame).toBeDefined();
+    if (!frame) return;
+    for (const { x, y } of nodes.filter(({ id }) => id !== 'ore' && id !== 'furnace')) {
+      const isOutside = x >= frame.x + frame.width || x + size.width <= frame.x || y >= frame.y + frame.height || y + size.height <= frame.y;
+      expect(isOutside).toBe(true);
+    }
+  });
+
+  it('is still recognised in a factory added later', () => {
+    const { layout } = insertFragment(chain, chain, { x: 0, y: 500 }, { joinBus: false, sizeOf: () => size });
+    expect([...separateSmelting(layout)]).toEqual(['ore', 'furnace', 'part-1/ore', 'part-1/furnace']);
+  });
+});

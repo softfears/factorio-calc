@@ -11,7 +11,7 @@ Zasady, według których planer rysuje main bus i odczytuje blueprinty. Rady dla
 | Reguła | Powód |
 | --- | --- |
 | Płyty z pieców i półprodukty dostarczane z zewnątrz zawsze zaczynają magistralę | to najczęściej używane przedmioty |
-| Ruda i paliwo idą do pieców bezpośrednio | piece stoją przed magistralą |
+| Ruda i paliwo idą do pieców bezpośrednio, tak samo płyty żelaza na stal | całe przepalanie stoi przed magistralą |
 | Inny przedmiot trafia na nią, gdy potrzebują go co najmniej dwa etapy | pojedyncze połączenie jest krótsze |
 | Przedmiot, który zajmuje więcej taśm niż jego składniki, powstaje osobno przy każdym odbiorcy | na przykład kabel miedziany |
 | Produkty rafinerii zostają przy rafinerii, a wyroby z nich (plastik, siarka) idą na magistralę | trzy oleje trzeba zużywać razem |
@@ -19,6 +19,20 @@ Zasady, według których planer rysuje main bus i odczytuje blueprinty. Rady dla
 
 Podział produkcji na kilku odbiorców zaokrągla liczbę maszyn osobno dla każdego, więc maszyn może być trochę więcej
 niż w kalkulatorze.
+
+## Przepalanie razem albo osobno
+
+Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smelting`) i nie zmienia żadnej liczby:
+
+- **Razem z fabryką** (domyślnie): gracz doprowadza rudę, a piece są w tym samym blueprincie co reszta.
+- **Osobno**: piece z kopalniami, które pracują tylko dla nich, tworzą na schemacie grupę „Przepalanie”. Linie do reszty
+  zostają, więc „Optymalizuj” nadal dobiera piece do fabryki. Okno eksportu podaje wtedy dwa blueprinty: „Bez pieców”,
+  do którego doprowadza się płyty, i „Same piece”. Przełącznik działa też dla fabryk narysowanych ręcznie.
+
+Co jest przepalaniem, rozstrzyga `SmeltingPart`: receptury pieców i odlewni, które z rudy, lawy albo samych płyt robią
+płyty, cegły, stal lub płynny metal. Odlewanie kół zębatych czy rur należy już do fabryki. Dlatego na Vulcanusie fabryka
+bez pieców dostaje oprócz płyt także płynny metal. Lit i holm też zostają w fabryce, bo powstają z półproduktów. Rudę z hodowli bakterii
+lub kruszenia asteroid nadal wytwarza fabryka, a blueprint pieców ją przyjmuje.
 
 ## Magistrala w obliczeniach
 

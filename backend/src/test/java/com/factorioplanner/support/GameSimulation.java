@@ -278,11 +278,11 @@ public final class GameSimulation {
             List<ModuleSelection> modules = new ArrayList<>();
             JsonNode items = thing.json.path("items");
             if (items.isArray()) {
-                items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), null, i.path("items").path("in_inventory").size())));
+                items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), quality(i.path("id")), i.path("items").path("in_inventory").size())));
             } else {
                 items.properties().forEach(e -> modules.add(new ModuleSelection(e.getKey(), null, e.getValue().asInt())));
             }
-            w.setup = new MachineSetup(machine.id(), null, modules, List.of());
+            w.setup = new MachineSetup(machine.id(), quality(thing.json), modules, List.of());
             if (thing.json.hasNonNull("recipe")) {
                 setRecipe(w, dataset.recipe(thing.json.path("recipe").asText()));
             }
@@ -763,5 +763,9 @@ public final class GameSimulation {
             }
         }
         return false;
+    }
+
+    private static String quality(JsonNode thing) {
+        return thing.hasNonNull("quality") ? thing.path("quality").asText() : null;
     }
 }

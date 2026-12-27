@@ -3,13 +3,13 @@ import { Check, Copy, Download, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
-import { Field, Select } from '../../components/fields';
+import { Field, Segmented, Select } from '../../components/fields';
 import { ItemIcon, MachineIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintPort, ExportedBlueprint, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BlueprintPort, ExportedBlueprint, FactoryPart, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import { groupPorts } from '../../utils/blueprintPorts';
 import { downloadBlob, safeFileName } from '../../utils/files';
@@ -119,14 +119,23 @@ function PoleFields({ poles, onChange }: { poles: PoleChoice; onChange: (poles: 
   );
 }
 
+const PARTS: Record<FactoryPart, { label: string; hint: string; suffix: string }> = {
+  ALL: { label: 'Cała fabryka', hint: 'Doprowadzasz rudę. Piece i reszta fabryki są w jednym blueprincie.', suffix: '' },
+  WITHOUT_SMELTING: { label: 'Bez pieców', hint: 'Doprowadzasz gotowe płyty. Piece skopiujesz osobno, wybierając „Same piece”.', suffix: ' (bez pieców)' },
+  SMELTING: { label: 'Same piece', hint: 'Doprowadzasz rudę, odbierasz płyty i prowadzisz je do blueprintu bez pieców.', suffix: ' (piece)' },
+};
+const PART_OPTIONS = (['ALL', 'WITHOUT_SMELTING', 'SMELTING'] as const).map((value) => ({ value, label: PARTS[value].label }));
+
 /** Turns the drawn factory into a blueprint to paste into the game. */
 export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClose: () => void }) {
   const { plan, name } = useProjectStore();
   const [poles, setPoles] = useState<PoleChoice>({});
+  const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
+  const partName = name + PARTS[part].suffix;
   const [copied, setCopied] = useState<'done' | 'failed'>();
   const exporting = useQuery({
-    queryKey: ['blueprint-export', plan, layout, name, poles],
-    queryFn: ({ signal }) => blueprintApi.export(plan, layout, name, poles, signal),
+    queryKey: ['blueprint-export', plan, layout, partName, poles, part],
+    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, poles, part, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -150,7 +159,7 @@ export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClo
               variant="ghost"
               icon={Download}
               className={styles.back}
-              onClick={() => downloadBlob(new Blob([exported.text], { type: 'text/plain' }), `${safeFileName(name)}.txt`)}
+              onClick={() => downloadBlob(new Blob([exported.text], { type: 'text/plain' }), `${safeFileName(partName)}.txt`)}
             >
               Pobierz plik
             </Button>
@@ -161,6 +170,18 @@ export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClo
         )
       }
     >
+      <div className={styles.part}>
+        <Segmented
+          label="Co ma być w blueprincie"
+          value={part}
+          options={PART_OPTIONS}
+          onChange={(chosen) => {
+            setPart(chosen);
+            setCopied(undefined);
+          }}
+        />
+        <p className={styles.hint}>{PARTS[part].hint}</p>
+      </div>
       <PoleFields
         poles={poles}
         onChange={(chosen) => {
