@@ -21,6 +21,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -153,7 +155,8 @@ public final class GameSimulation {
         thing.json = json;
         thing.name = json.path("name").asText();
         thing.direction = json.path("direction").asInt() / directionsPerTurn;
-        List<Integer> size = dataset.findMachine(thing.name).map(Machine::size).orElse(List.of(1, 1));
+        List<Integer> size = dataset.findMachine(thing.name).map(Machine::size)
+                .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size()))).orElse(List.of(1, 1));
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);
         }
@@ -387,6 +390,10 @@ public final class GameSimulation {
         int free = 1;
         for (int i = 0; i < fluids.size(); i++) {
             Integer number = reserved.get(i);
+            if (number == null && used.stream().allMatch(Objects::isNull)) {
+                // Seen in the game: with three connections the first of two fluids gets two of them.
+                number = Math.ceilDiv(i * ports.size(), fluids.size()) + 1;
+            }
             while (number == null) {
                 number = used.contains(free) ? null : free;
                 free++;
@@ -408,15 +415,21 @@ public final class GameSimulation {
         }
     }
 
+    private Optional<ElectricPole> findPole(String name) {
+        return dataset.content().electricPoles().stream().filter(p -> p.id().equals(name)).findFirst();
+    }
+
     private void checkPower(List<Thing> all, JsonNode blueprint) {
         Map<Integer, Thing> poles = new LinkedHashMap<>();
         Map<Integer, Integer> network = new HashMap<>();
         ElectricPole kind = null;
+        int level = 0;
         for (int i = 0; i < all.size(); i++) {
             Thing thing = all.get(i);
-            ElectricPole pole = dataset.content().electricPoles().stream().filter(p -> p.id().equals(thing.name)).findFirst().orElse(null);
+            ElectricPole pole = findPole(thing.name).orElse(null);
             if (pole != null) {
                 kind = pole;
+                level = dataset.quality(thing.json.path("quality").asText(null)).level();
                 poles.put(i + 1, thing);
                 network.put(i + 1, i + 1);
             }
@@ -427,7 +440,7 @@ public final class GameSimulation {
         for (int[] wire : wires) {
             Thing a = poles.get(wire[0]);
             Thing b = poles.get(wire[1]);
-            require(Math.hypot(a.left - b.left, a.top - b.top) <= kind.wireReach(), "wire is too long");
+            require(Math.hypot(a.left - b.left, a.top - b.top) <= kind.wireReach() + 2 * level, "wire is too long");
             int from = network.get(wire[0]);
             int to = network.get(wire[1]);
             network.replaceAll((k, v) -> v == from ? to : v);
@@ -436,11 +449,27 @@ public final class GameSimulation {
         for (Thing thing : all) {
             boolean needsPower = dataset.findInserter(thing.name).isPresent()
                     || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
-            double reach = kind.supplyDistance();
-            require(!needsPower || poles.values().stream().anyMatch(p -> p.left + 0.5 - reach < thing.left + thing.width
-                    && p.left + 0.5 + reach > thing.left && p.top + 0.5 - reach < thing.top + thing.height
-                    && p.top + 0.5 + reach > thing.top), "no power for " + thing.name + " at " + thing.left + "," + thing.top);
+            double reach = kind.supplyDistance() + level;
+            double middle = kind.size() / 2.0;
+            require(!needsPower || poles.values().stream().anyMatch(p -> p.left + middle - reach < thing.left + thing.width
+                    && p.left + middle + reach > thing.left && p.top + middle - reach < thing.top + thing.height
+                    && p.top + middle + reach > thing.top), "no power for " + thing.name + " at " + thing.left + "," + thing.top);
         }
+    }
+
+    /** Whether some inserter moves items straight from a machine with one recipe to a machine with the other. */
+    public boolean handsOver(String fromRecipe, String toRecipe) {
+        return arms.stream().anyMatch(a -> a.from != null && a.to != null && a.from.process != null && a.to.process != null
+                && a.from.process.recipe().id().equals(fromRecipe) && a.to.process.recipe().id().equals(toRecipe));
+    }
+
+    /** Leftmost column that a building takes. */
+    public int left() {
+        return things.keySet().stream().mapToInt(Point::x).min().orElseThrow();
+    }
+
+    public int top() {
+        return things.keySet().stream().mapToInt(Point::y).min().orElseThrow();
     }
 
     // --- edges of the blueprint ------------------------------------------------------------------
@@ -681,11 +710,14 @@ public final class GameSimulation {
         }
     }
 
-    private static String takeProduct(Arm arm) {
+    private String takeProduct(Arm arm) {
         for (Map.Entry<String, Double> product : arm.from.products.entrySet()) {
             if (product.getValue() >= 1 - 1e-9 && (arm.filter == null || arm.filter.equals(product.getKey()))
-                    && (arm.held == null || arm.held.equals(product.getKey()))) {
+                    && (arm.held == null || arm.held.equals(product.getKey())) && (arm.to == null || accepts(arm.to, product.getKey()))) {
                 product.setValue(product.getValue() - 1);
+                if (arm.to != null) {
+                    arm.to.stock.merge(product.getKey() + "/coming", 1.0, Double::sum);
+                }
                 return product.getKey();
             }
         }

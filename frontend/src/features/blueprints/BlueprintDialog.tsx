@@ -54,6 +54,7 @@ function Preview({ content, recipes, onRecipe }: {
 }) {
   const index = useGameIndex();
   const [choosing, setChoosing] = useState<MachineGroup>();
+  const isGuessed = content.machines.some((group) => group.suggestedRecipeId === recipes[group.id] && group.suggestedRecipeId);
   const isOpen = content.machines.some((group) => !group.recipeId && !recipes[group.id]);
   const possible = choosing
     ? index.dataset.recipes.filter((recipe) => index.machinesFor(recipe).some(({ id }) => id === choosing.machineId))
@@ -71,6 +72,12 @@ function Preview({ content, recipes, onRecipe }: {
         <p>
           W tym blueprincie nie ma maszyn, na przykład to sam rozdzielacz taśm lub tory. Planer liczy produkcję, więc nie ma czego dodać do
           planu.
+        </p>
+      )}
+      {isGuessed && (
+        <p className={styles.hint}>
+          Gra nie zapisuje, co wytapiają piece. Program dobrał im receptury po tym, dokąd prowadzą ich taśmy. Kliknij recepturę, żeby ją
+          zmienić.
         </p>
       )}
       {isOpen && (
@@ -148,7 +155,11 @@ export function BlueprintDialog({ initialText, layout, onPlace, onClose }: Bluep
   };
   const blueprints = reading.data ?? [];
   const content = blueprints[selected];
-  const canPlace = content?.machines.some((group) => group.recipeId ?? recipes[group.id]) ?? false;
+  const chosen = {
+    ...Object.fromEntries(content?.machines.flatMap(({ id, suggestedRecipeId }) => (suggestedRecipeId ? [[id, suggestedRecipeId]] : [])) ?? []),
+    ...recipes,
+  };
+  const canPlace = content?.machines.some((group) => group.recipeId ?? chosen[group.id]) ?? false;
   const hasBus = layout.nodes.some((node) => node.type === 'BUS');
 
   return (
@@ -222,7 +233,7 @@ export function BlueprintDialog({ initialText, layout, onPlace, onClose }: Bluep
             <Preview
               key={selected}
               content={content}
-              recipes={recipes}
+              recipes={chosen}
               onRecipe={(groupId, recipeId) => setRecipes((current) => ({ ...current, [groupId]: recipeId }))}
             />
             {hasBus && canPlace && (

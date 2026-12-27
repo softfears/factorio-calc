@@ -50,7 +50,7 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
    poprzednimi. „Optymalizuj” dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało, „Uzupełnij składniki” dobudowuje
    produkcję aż do surowców. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
    rzeczywisty przepływ przez narysowane maszyny i linie. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
-   daje blueprint z maszynami, taśmami, podajnikami, rurami i słupami.
+   daje blueprint z maszynami, taśmami, podajnikami, rurami i wybranymi słupami.
 4. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
 5. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
 6. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.
@@ -87,6 +87,7 @@ npm run typecheck && npm run lint && npm test
 - [Architektura i decyzje](docs/architektura.md)
 - [Jak liczy silnik i czego nie uwzględnia](docs/silnik.md)
 - [Main bus i blueprinty](docs/budowa-fabryk.md)
+- [Wytyczne planowania fabryk](docs/wytyczne-fabryk.md)
 - [Planety i zasilanie](docs/planety-i-zasilanie.md)
 - [Dane gry i mody](docs/dane-gry.md)
 - API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`

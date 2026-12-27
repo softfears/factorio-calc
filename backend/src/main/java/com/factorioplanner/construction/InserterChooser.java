@@ -11,8 +11,11 @@ import java.util.List;
 /** Picks inserters for one side of a machine: the plan's kind, or a faster one when there is no room for enough of them. */
 final class InserterChooser {
 
-    /** Taking from a moving belt is a little slower than the chest-to-chest speed of the dataset. */
-    private static final double BELT_EFFICIENCY = 0.9;
+    /**
+     * Taking from a moving belt is slower than the chest-to-chest speed of the dataset. In Factorio 2.1.28 two fast
+     * inserters picking two items from one belt reached 72% of it.
+     */
+    private static final double BELT_EFFICIENCY = 0.7;
 
     /**
      * @param near      inserters for the belt next to them

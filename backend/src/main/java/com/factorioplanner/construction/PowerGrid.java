@@ -1,11 +1,15 @@
 package com.factorioplanner.construction;
 
 import com.factorioplanner.construction.ConstructedFactory.Wire;
-import com.factorioplanner.power.ElectricPole;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /** Joins the poles of all rows into one network. */
@@ -15,9 +19,9 @@ final class PowerGrid {
     }
 
     private final BuildingSite site;
-    private final ElectricPole pole;
+    private final Pole pole;
 
-    PowerGrid(BuildingSite site, ElectricPole pole) {
+    PowerGrid(BuildingSite site, Pole pole) {
         this.site = site;
         this.pole = pole;
     }
@@ -35,10 +39,62 @@ final class PowerGrid {
                 if (next <= from) {
                     throw new IllegalStateException("No room for a pole below row " + from);
                 }
-                site.add(pole.id(), new Tile(MachineRow.HEAD_WIDTH, next), Direction.NORTH, PlacedEntity.PLAIN);
+                site.add(pole.at(new Tile(MachineRow.HEAD_WIDTH, next)));
                 from = next;
             }
         }
+    }
+
+    /** Adds poles on free tiles until all of them are one network. @return whether it worked */
+    boolean connect() {
+        while (true) {
+            List<PlacedEntity> poles = site.entities().stream().filter(e -> e.name().equals(pole.id())).toList();
+            Set<PlacedEntity> joined = Collections.newSetFromMap(new IdentityHashMap<>());
+            Deque<PlacedEntity> open = new ArrayDeque<>(List.of(poles.getFirst()));
+            joined.add(poles.getFirst());
+            while (!open.isEmpty()) {
+                PlacedEntity from = open.poll();
+                poles.stream().filter(p -> distance(from, p) <= pole.wireReach() && joined.add(p)).forEach(open::add);
+            }
+            if (joined.size() == poles.size()) {
+                return true;
+            }
+            PlacedEntity from = null;
+            PlacedEntity to = null;
+            for (PlacedEntity a : joined) {
+                for (PlacedEntity b : poles) {
+                    if (!joined.contains(b) && (from == null || distance(a, b) < distance(from, to))) {
+                        from = a;
+                        to = b;
+                    }
+                }
+            }
+            Tile best = stepTowards(from, to);
+            if (best == null) {
+                return false;
+            }
+            site.add(pole.at(best));
+        }
+    }
+
+    private Tile stepTowards(PlacedEntity from, PlacedEntity to) {
+        int reach = (int) pole.wireReach();
+        Tile best = null;
+        double shortest = distance(from, to);
+        for (int x = from.left() - reach; x <= from.left() + reach; x++) {
+            for (int y = from.top() - reach; y <= from.top() + reach; y++) {
+                double left = Math.hypot(x - to.left(), y - to.top());
+                if (pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree) && Math.hypot(x - from.left(), y - from.top()) <= pole.wireReach() && left < shortest) {
+                    shortest = left;
+                    best = new Tile(x, y);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static double distance(PlacedEntity a, PlacedEntity b) {
+        return Math.hypot(a.centreX() - b.centreX(), a.centreY() - b.centreY());
     }
 
     private static int poleRow(MachineRow row) {

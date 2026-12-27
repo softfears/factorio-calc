@@ -151,6 +151,15 @@ export interface Quality {
   color: string;
 }
 
+export interface ElectricPole {
+  id: string;
+  name: string;
+  /** Side in tiles. */
+  size: number;
+  /** Reach of the powered square from the centre, in tiles. */
+  supplyDistance: number;
+}
+
 export interface ProductivityResearch {
   id: string;
   name: string;
@@ -207,6 +216,7 @@ export interface GameDataset {
   inserterCapacityLevels: { level: number; hand: number; bulkHand: number }[];
   maximumBeltStackSize: number;
   pipeline: { perSecond: number; description: string; source: string };
+  electricPoles: ElectricPole[];
   qualities: Quality[];
   productivityResearch: ProductivityResearch[];
   accumulator?: { id: string; capacityJoules: number; maximumWatts: number };
