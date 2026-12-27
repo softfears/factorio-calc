@@ -3,6 +3,7 @@ import { ArrowDownToLine, CircleAlert, CirclePause, Lock, LockOpen, PackageCheck
 import { memo } from 'react';
 import { ItemIcon, MachineIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
 import type { FlowStatus, LayoutNode } from '../../types/layout';
 import { cx } from '../../utils/classNames';
@@ -33,7 +34,7 @@ const STATUS_ICONS: Partial<Record<FlowStatus, LucideIcon>> = {
 /** An item with its real stream and, when it differs, the stream that the machines are able to handle. */
 function Port({ data, itemId, side }: { data: FactoryNodeData; itemId: string; side: 'input' | 'output' }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unit = useUnitOf()(itemId);
   const { node, state, unsupplied } = data;
   const isInput = side === 'input';
   const rateIn = (amounts = isInput ? state?.inputs : state?.outputs) => amounts?.find((amount) => amount.itemId === itemId)?.perSecond;
@@ -59,7 +60,7 @@ function Port({ data, itemId, side }: { data: FactoryNodeData; itemId: string; s
         id={itemId}
         type={isInput ? 'target' : 'source'}
         position={isInput ? Position.Left : Position.Right}
-        className={cx(styles.handle, index.isFluid(itemId) && styles.fluidHandle)}
+        className={cx(styles.handle, index.isFluid(itemId) && styles.fluidHandle, index.isEnergy(itemId) && styles.energyHandle)}
         aria-label={`${isInput ? 'Wejście' : 'Wyjście'}: ${name}`}
       />
       <ItemIcon id={itemId} size={20} />
@@ -122,7 +123,7 @@ function Footer({ data }: { data: FactoryNodeData }) {
 
 function Title({ data }: { data: FactoryNodeData }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const { node, state } = data;
   if (node.type === 'MACHINES' && node.recipeId) {
     const machineId = state?.machineId ?? node.setup?.machineId;
@@ -157,6 +158,7 @@ function Title({ data }: { data: FactoryNodeData }) {
   const itemId = node.itemId ?? '';
   const isSource = node.type === 'SOURCE';
   const limit = node.ratePerSecond;
+  const unit = unitOf(itemId);
   const EndIcon = isSource ? Truck : ArrowDownToLine;
   return (
     <>

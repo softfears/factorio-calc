@@ -30,7 +30,7 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
       <Button
         icon={WandSparkles}
         disabled={props.isBusy}
-        title="Rysuje całą fabrykę: main bus albo łańcuch bezpośredni"
+        title="Rysuje całą fabrykę: main bus albo łańcuch bezpośredni, z własną elektrownią lub bez"
         onClick={props.onGenerate}
       >
         Schemat fabryki

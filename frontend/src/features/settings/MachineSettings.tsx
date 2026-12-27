@@ -3,7 +3,7 @@ import { Section } from '../../components/Section';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Machine } from '../../types/gameData';
-import { withEntry } from '../../utils/plan';
+import { localFuel, usualFuel, withEntry } from '../../utils/plan';
 
 const CATEGORY_LABELS: Record<string, string> = {
   crafting: 'Wytwarzanie',
@@ -34,7 +34,8 @@ function categoriesWithChoice(machines: Machine[]): [string, Machine[]][] {
 }
 
 export function MachineSettings() {
-  const { dataset } = useGameIndex();
+  const index = useGameIndex();
+  const { dataset } = index;
   const plan = useProjectStore((state) => state.plan);
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const { defaults } = dataset;
@@ -71,11 +72,11 @@ export function MachineSettings() {
           <SettingRow key={category} label={FUEL_LABELS[category] ?? category}>
             <Select
               label={FUEL_LABELS[category] ?? category}
-              value={plan.fuelChoices[category] ?? defaults.fuels[category] ?? ''}
+              value={usualFuel(plan, index, category) ?? ''}
               options={items.map(({ id, name }) => ({ value: id, label: name }))}
               onChange={(id) =>
                 updatePlan({
-                  fuelChoices: withEntry(plan.fuelChoices, category, id === defaults.fuels[category] ? undefined : id),
+                  fuelChoices: withEntry(plan.fuelChoices, category, id === localFuel(plan, index, category) ? undefined : id),
                 })
               }
             />

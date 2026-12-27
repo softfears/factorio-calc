@@ -2,8 +2,8 @@
 
 ## Plan produkcji
 
-1. **Łańcuch.** Od celów w dół do surowców. Dla każdego przedmiotu obowiązuje jedna receptura: wybrana przez
-   użytkownika albo domyślna z zestawu danych. Przedmiot bez receptury albo oznaczony jako dostawa z zewnątrz kończy
+1. **Łańcuch.** Od celów w dół do surowców. Dla każdego przedmiotu obowiązuje jedna receptura: wynikająca ze źródła
+   prądu, wybrana przez użytkownika, właściwa dla planety albo domyślna z zestawu danych. Przedmiot bez receptury albo oznaczony jako dostawa z zewnątrz kończy
    gałąź.
 2. **Przeróbka produktów ubocznych.** Jeśli łańcuch tworzy na przykład ciężki olej, dochodzą dozwolone receptury
    krakingu.
@@ -63,5 +63,9 @@ interfejs przy rysowaniu i backend przy analizie.
 - Wieża rolnicza: 48 poletek, bez czasu pracy dźwigu.
 - Aquilo: bez ciepła potrzebnego do ogrzania budynków.
 - Start rakiety: stałe 40,6 s na animację.
-- Para o różnych temperaturach jest jednym przedmiotem.
-- Transport między planetami nie jest liczony. Receptury z różnych planet mogą wystąpić w jednym łańcuchu.
+- Para o różnych temperaturach jest jednym przedmiotem. Schemat, który podłącza turbinę do chłodniejszej pary z boilera,
+  dostaje ostrzeżenie.
+- Transport między planetami nie jest liczony, a dostawa z innej planety to dostawa z zewnątrz. Tylko fabryka „Bez
+  planety” ze starszego projektu miesza receptury z różnych planet.
+
+Zasady wyboru receptur na planetach i obliczania elektrowni opisuje [planety-i-zasilanie.md](planety-i-zasilanie.md).

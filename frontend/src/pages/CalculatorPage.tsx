@@ -5,18 +5,19 @@ import { ErrorBanner, NoticeList } from '../features/calculation/Messages';
 import { StepInspector } from '../features/calculation/StepInspector';
 import { StepTable } from '../features/calculation/StepTable';
 import { TargetsEditor } from '../features/calculation/TargetsEditor';
+import { PowerSummary } from '../features/power/PowerSummary';
 import { ItemSupply } from '../features/recipes/ItemSupply';
 import { useCalculation } from '../hooks/useCalculation';
 import { useSelection } from '../hooks/useRoute';
-import { useProjectStore } from '../stores/projectStore';
 import { cx } from '../utils/classNames';
 import { formatInteger, formatPower, formatRate, plural } from '../utils/format';
 import { useGameIndex } from '../hooks/useGameData';
+import { useUnitOf } from '../hooks/useUnitOf';
 import page from './page.module.css';
 
 function ImportedItems() {
   const { result } = useCalculation();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const index = useGameIndex();
   const imported = result?.items.filter((item) => item.imported > 0) ?? [];
   if (imported.length === 0) return null;
@@ -31,7 +32,7 @@ function ImportedItems() {
               <ItemIcon id={item.itemId} /> {index.itemName(item.itemId)}
             </span>
           )}
-          <div className={table.sub}>{formatRate(item.imported, unit)}</div>
+          <div className={table.sub}>{formatRate(item.imported, unitOf(item.itemId))}</div>
         </div>
       ))}
     </Section>
@@ -39,7 +40,7 @@ function ImportedItems() {
 }
 
 export function CalculatorPage() {
-  const { result, error, isUpdating, hasTargets } = useCalculation();
+  const { result, error, isUpdating, isPlanned } = useCalculation();
   const [selectedId, setSelectedId] = useSelection('calculator');
   const selected = result?.steps.find((step) => step.recipeId === selectedId);
   const machines = result?.machines.reduce((sum, machine) => sum + machine.built, 0) ?? 0;
@@ -50,10 +51,13 @@ export function CalculatorPage() {
         <Section title="Cele produkcji">
           <TargetsEditor />
         </Section>
+        <Section title="Zasilanie">
+          <PowerSummary result={result} />
+        </Section>
         <ImportedItems />
       </aside>
       <div className={page.main}>
-        {!hasTargets && (
+        {!isPlanned && (
           <EmptyState title="Wybierz, co chcesz produkować">
             Dodaj produkt po lewej i podaj wydajność. Kalkulator rozwinie cały łańcuch aż do surowców i policzy maszyny,
             energię oraz taśmociągi.

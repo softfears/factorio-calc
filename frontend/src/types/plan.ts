@@ -37,6 +37,19 @@ export interface LogisticsSettings {
   inserterCapacityLevel?: number;
 }
 
+/** The factory's own power plant. */
+export interface PowerSettings {
+  sourceId: string;
+  /** Fuel of boilers and heating towers; the usual one of the planet when missing. */
+  fuelItemId?: string;
+  /** Follows the demand of the factory, the plant's own machines included. */
+  coverFactory: boolean;
+  /** Power on top of that, or all of it for a separate power plant. */
+  extraMegawatts: number;
+  /** Reactors stand side by side for the neighbour bonus. */
+  groupedReactors: boolean;
+}
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -52,4 +65,8 @@ export interface ProductionPlan {
   researchLevels: Record<string, number>;
   resourceYieldPercent: number;
   logistics: LogisticsSettings;
+  /** Where the factory stands; without it the recipes of all planets are mixed. */
+  planetId?: string;
+  /** `undefined` means that power comes from outside. */
+  power?: PowerSettings;
 }

@@ -47,4 +47,26 @@ describe('project store', () => {
     store().startNew('test');
     expect(store()).toMatchObject({ projectId: undefined, version: undefined, layout: undefined, dirty: false });
   });
+
+  it('keeps a separate factory with its own history on every planet', () => {
+    store().openPlanet('nauvis');
+    store().updatePlan({ targets: [{ itemId: 'coal', amount: 1, unit: 'PER_SECOND' }], researchLevels: { mining: 2 } });
+    store().setLayout(layout('a'));
+    store().openPlanet('vulcanus');
+    expect(store()).toMatchObject({ layout: undefined, undoStack: [], plan: { planetId: 'vulcanus', targets: [], researchLevels: { mining: 2 } } });
+    store().setLayout(layout('b'));
+    store().openPlanet('nauvis');
+    expect(store().layout?.nodes[0]?.id).toBe('a');
+    expect(store().plan.targets).toHaveLength(1);
+    expect(store().otherFactories.map(({ plan }) => plan.planetId)).toEqual(['vulcanus']);
+    store().undo();
+    expect(store().layout).toBeUndefined();
+  });
+
+  it('forgets planets that were only looked at', () => {
+    store().openPlanet('nauvis');
+    store().openPlanet('gleba');
+    store().openPlanet('nauvis');
+    expect(store()).toMatchObject({ otherFactories: [], dirty: false });
+  });
 });

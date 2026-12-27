@@ -2,7 +2,10 @@ import { useState, type ReactNode } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { Checkbox, SearchField } from '../../components/fields';
 import { RecipeIcon } from '../../components/GameIcon';
+import { useGameIndex } from '../../hooks/useGameData';
+import { useProjectStore } from '../../stores/projectStore';
 import type { Recipe } from '../../types/gameData';
+import { recipeWorks } from '../../utils/plan';
 import { RECIPE_KIND_LABELS } from '../../utils/labels';
 import { RecipeFormula } from './RecipeFormula';
 import styles from './recipes.module.css';
@@ -20,16 +23,21 @@ interface RecipePickerProps {
 }
 
 export function RecipePicker({ title, recipes, selectedId, onPick, onClose, extra }: RecipePickerProps) {
+  const index = useGameIndex();
+  const plan = useProjectStore((state) => state.plan);
   const [search, setSearch] = useState('');
   const recycling = recipes.filter((recipe) => recipe.kind === 'RECYCLING');
   const onlyRecycling = recycling.length === recipes.length;
   const [withRecycling, setWithRecycling] = useState(recycling.some((recipe) => recipe.id === selectedId));
 
   const phrase = search.trim().toLowerCase();
-  const matching = recipes.filter(
-    (recipe) =>
-      (withRecycling || onlyRecycling || recipe.kind !== 'RECYCLING') && recipe.name.toLowerCase().includes(phrase),
-  );
+  const elsewhere = new Set(recipes.filter((recipe) => !recipeWorks(plan, index, recipe)));
+  const matching = recipes
+    .filter(
+      (recipe) =>
+        (withRecycling || onlyRecycling || recipe.kind !== 'RECYCLING') && recipe.name.toLowerCase().includes(phrase),
+    )
+    .sort((a, b) => Number(elsewhere.has(a)) - Number(elsewhere.has(b)));
 
   return (
     <Dialog title={title} onClose={onClose} width={680}>
@@ -53,6 +61,7 @@ export function RecipePicker({ title, recipes, selectedId, onPick, onClose, extr
               <span className={styles.kind}>{RECIPE_KIND_LABELS[recipe.kind]}</span>
             </span>
             <RecipeFormula recipe={recipe} />
+            {elsewhere.has(recipe) && <span className={styles.time}>Nie działa na tej planecie.</span>}
           </button>
         ))}
         {matching.length === 0 && <p className={styles.time}>Żadna receptura nie pasuje.</p>}

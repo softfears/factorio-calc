@@ -16,6 +16,7 @@ export const dataset: GameDataset = {
     { id: 'coal', name: 'Coal', type: 'ITEM', group: 'intermediate-products' },
     { id: 'uranium-235', name: 'Uranium-235', type: 'ITEM', group: 'intermediate-products' },
     { id: 'uranium-238', name: 'Uranium-238', type: 'ITEM', group: 'intermediate-products' },
+    { id: 'electricity', name: 'Prąd', type: 'ENERGY', group: 'production' },
   ],
   recipes: [
     {
@@ -26,6 +27,16 @@ export const dataset: GameDataset = {
       seconds: 3.2,
       ingredients: [{ item: 'iron-ore', amount: 1 }],
       products: [{ item: 'iron-plate', amount: 1 }],
+    },
+    {
+      ...recipeBase,
+      id: 'casting-iron',
+      name: 'Casting iron',
+      categories: ['smelting'],
+      seconds: 3.2,
+      ingredients: [],
+      products: [{ item: 'iron-plate', amount: 2 }],
+      surfaces: ['vulcanus'],
     },
     {
       ...recipeBase,
@@ -83,6 +94,37 @@ export const dataset: GameDataset = {
   pipeline: { perSecond: 1200, description: '', source: '' },
   qualities: [{ id: 'normal', name: 'Normal', level: 0, multiplier: 1, color: '#fff' }],
   productivityResearch: [],
+  powerSources: [
+    { id: 'steam', name: 'Para', description: '', recipes: { electricity: 'generate:steam-engine' }, fuelCategory: 'chemical' },
+  ],
+  planets: [
+    {
+      id: 'nauvis',
+      name: 'Nauvis',
+      description: '',
+      surface: 'nauvis',
+      solarPercent: 100,
+      daySeconds: 420,
+      resources: [],
+      recipes: {},
+      imports: [],
+      fuels: {},
+      powerSources: ['steam'],
+    },
+    {
+      id: 'vulcanus',
+      name: 'Vulcanus',
+      description: '',
+      surface: 'vulcanus',
+      solarPercent: 400,
+      daySeconds: 90,
+      resources: [],
+      recipes: { 'iron-plate': 'casting-iron' },
+      imports: ['uranium-235'],
+      fuels: { chemical: 'uranium-238' },
+      powerSources: [],
+    },
+  ],
   defaults: {
     recipes: { 'iron-plate': 'iron-plate' },
     conversionRecipes: [],

@@ -32,7 +32,7 @@ export interface Step {
 }
 
 export interface ItemTransport {
-  kind: 'BELT' | 'PIPE';
+  kind: 'BELT' | 'PIPE' | 'WIRE';
   beltId?: string;
   unitCapacity: number;
   required: number;
@@ -90,6 +90,7 @@ export interface CalculationResult {
     fuelWatts: number;
     heatWatts: number;
   };
+  powerPlant?: { sourceId: string; demandWatts: number; capacityWatts: number; accumulators: number };
   bottlenecks: Bottleneck[];
   cycles: { recipeIds: string[]; itemIds: string[]; sustainable: boolean; importedItem?: string }[];
   notices: { code: string; message: string }[];

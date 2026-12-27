@@ -8,6 +8,7 @@ import { IssueList } from '../features/dashboard/IssueList';
 import styles from '../features/dashboard/dashboard.module.css';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
+import { useUnitOf } from '../hooks/useUnitOf';
 import { useProjectStore } from '../stores/projectStore';
 import type { CalculationResult } from '../types/calculation';
 import type { RateUnit } from '../types/plan';
@@ -23,24 +24,33 @@ const UNITS: { value: RateUnit; label: string }[] = [
 /** The whole plan in one sentence. */
 function Headline({ result }: { result: CalculationResult }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
-  const products = result.items.filter((item) => item.demanded > 0);
+  const unitOf = useUnitOf();
+  const products = result.items.filter((item) => item.demanded > 0 && !index.isEnergy(item.itemId));
   const machines = result.machines.reduce((sum, machine) => sum + machine.built, 0);
   const watts = result.power.peakElectricWatts;
+  const { powerPlant: plant } = result;
   const only = products.length === 1 ? products[0] : undefined;
   return (
     <h1 className={styles.headline}>
-      Aby wytwarzać{' '}
+      {products.length > 0 ? 'Aby wytwarzać ' : 'Aby zasilać inne fabryki mocą '}
       <strong>
-        {only
-          ? `${formatRate(only.demanded, unit)} ${index.itemName(only.itemId)}`
+        {products.length === 0
+          ? formatPower(plant?.demandWatts ?? 0)
+          : only
+          ? `${formatRate(only.demanded, unitOf(only.itemId))} ${index.itemName(only.itemId)}`
           : `${products.length} ${plural(products.length, 'produkt', 'produkty', 'produktów')}`}
       </strong>
       , postaw{' '}
       <strong>
         {formatInteger(machines)} {plural(machines, 'maszynę', 'maszyny', 'maszyn')}
       </strong>
-      {watts > 0 && (
+      {plant && products.length > 0 && (
+        <>
+          {' '}
+          razem z elektrownią o mocy <strong>{formatPower(plant.capacityWatts)}</strong>
+        </>
+      )}
+      {!plant && watts > 0 && (
         <>
           {' '}
           i zapewnij <strong>{formatPower(watts)}</strong> prądu
@@ -52,12 +62,12 @@ function Headline({ result }: { result: CalculationResult }) {
 }
 
 export function DashboardPage() {
-  const { result, error, isUpdating, hasTargets } = useCalculation();
+  const { result, error, isUpdating, isPlanned } = useCalculation();
   const description = useProjectStore((state) => state.description);
   const rateUnit = useProjectStore((state) => state.settings.rateUnit);
   const setRateUnit = useProjectStore((state) => state.setRateUnit);
 
-  if (!hasTargets) {
+  if (!isPlanned) {
     return (
       <div className={page.page}>
         <EmptyState title="Co ma wytwarzać Twoja fabryka?" action={<AddTargetButton variant="primary" />}>

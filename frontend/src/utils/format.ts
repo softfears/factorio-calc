@@ -23,38 +23,46 @@ export function formatSignedPercent(share: number): string {
   return share > 0 ? `+${formatPercent(share)}` : formatPercent(share);
 }
 
-export function secondsPerUnit(unit: RateUnit): number {
+/** Electricity and heat are counted in MJ, so their rate per second is always shown as power in MW. */
+export type DisplayUnit = RateUnit | 'MEGAWATTS';
+
+export function secondsPerUnit(unit: DisplayUnit): number {
   return unit === 'PER_MINUTE' ? 60 : 1;
 }
 
-export function unitLabel(unit: RateUnit): string {
+export function unitLabel(unit: DisplayUnit): string {
+  if (unit === 'MEGAWATTS') return ' MW';
   return unit === 'PER_MINUTE' ? '/min' : '/s';
 }
 
 /** Turns the backend's per-second rate into the unit chosen in the project. */
-export function toUnit(perSecond: number, unit: RateUnit): number {
+export function toUnit(perSecond: number, unit: DisplayUnit): number {
   return perSecond * secondsPerUnit(unit);
 }
 
-export function fromUnit(amount: number, unit: RateUnit): number {
+export function fromUnit(amount: number, unit: DisplayUnit): number {
   return amount / secondsPerUnit(unit);
 }
 
-export function formatRate(perSecond: number, unit: RateUnit): string {
+export function formatRate(perSecond: number, unit: DisplayUnit): string {
+  if (unit === 'MEGAWATTS') return formatPower(perSecond * 1e6);
   return `${formatNumber(toUnit(perSecond, unit))}${unitLabel(unit)}`;
 }
 
-const POWER_UNITS = ['W', 'kW', 'MW', 'GW', 'TW'] as const;
+const PREFIXES = ['', 'k', 'M', 'G', 'T'] as const;
 
-export function formatPower(watts: number): string {
-  let value = watts;
+function formatScaled(amount: number, unit: 'W' | 'J'): string {
+  let value = amount;
   let step = 0;
-  while (Math.abs(value) >= 1000 && step < POWER_UNITS.length - 1) {
+  while (Math.abs(value) >= 1000 && step < PREFIXES.length - 1) {
     value /= 1000;
     step += 1;
   }
-  return `${formatNumber(value)} ${POWER_UNITS[step]}`;
+  return `${formatNumber(value)} ${PREFIXES[step]}${unit}`;
 }
+
+export const formatPower = (watts: number) => formatScaled(watts, 'W');
+export const formatEnergy = (joules: number) => formatScaled(joules, 'J');
 
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));

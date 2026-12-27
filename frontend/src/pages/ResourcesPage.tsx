@@ -11,8 +11,8 @@ import { ErrorBanner } from '../features/calculation/Messages';
 import { ItemSupply } from '../features/recipes/ItemSupply';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
+import { useUnitOf } from '../hooks/useUnitOf';
 import { useSelection } from '../hooks/useRoute';
-import { useProjectStore } from '../stores/projectStore';
 import type { CalculationResult, Flow, ItemBalance } from '../types/calculation';
 import { cx } from '../utils/classNames';
 import { formatInteger, formatNumber, formatRate } from '../utils/format';
@@ -37,7 +37,7 @@ const FLOW_ENDS: Record<Flow['role'], string> = {
 
 function FlowList({ title, flows, end }: { title: string; flows: Flow[]; end: 'sourceRecipeId' | 'targetRecipeId' }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   if (flows.length === 0) return null;
   return (
     <div className={page.part}>
@@ -52,7 +52,7 @@ function FlowList({ title, flows, end }: { title: string; flows: Flow[]; end: 's
               {recipeId ? index.recipeName(recipeId) : outside}
               {recipeId && flow.role === 'FUEL' && end === 'targetRecipeId' && <span className={table.sub}> (paliwo)</span>}
             </span>
-            <span>{formatRate(flow.perSecond, unit)}</span>
+            <span>{formatRate(flow.perSecond, unitOf(flow.itemId))}</span>
           </div>
         );
       })}
@@ -83,14 +83,16 @@ function ItemInspector({ item, result, onClose }: { item: ItemBalance; result: C
       </header>
       <FlowList title="Skąd" flows={mergeFlows(flows, (flow) => flow.sourceRecipeId ?? '')} end="sourceRecipeId" />
       <FlowList title="Dokąd" flows={mergeFlows(flows, (flow) => `${flow.targetRecipeId ?? ''}/${flow.role}`)} end="targetRecipeId" />
-      <div className={page.part}>
-        <h3 className={calculation.partTitle}>Transport</h3>
-        <p>
-          {formatInteger(transport.built)} ×{' '}
-          {transport.beltId ? index.belts.get(transport.beltId)?.name : 'rurociąg'}
-          <span className={table.sub}> (teoretycznie {formatNumber(transport.required)})</span>
-        </p>
-      </div>
+      {transport.kind !== 'WIRE' && (
+        <div className={page.part}>
+          <h3 className={calculation.partTitle}>Transport</h3>
+          <p>
+            {formatInteger(transport.built)} ×{' '}
+            {transport.beltId ? index.belts.get(transport.beltId)?.name : 'rurociąg'}
+            <span className={table.sub}> (teoretycznie {formatNumber(transport.required)})</span>
+          </p>
+        </div>
+      )}
       {index.recipesProducing(item.itemId).length > 0 && (
         <div>
           <h3 className={calculation.partTitle}>Źródło w planie</h3>
@@ -103,8 +105,8 @@ function ItemInspector({ item, result, onClose }: { item: ItemBalance; result: C
 
 export function ResourcesPage() {
   const index = useGameIndex();
-  const { result, error, isUpdating, hasTargets } = useCalculation();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const { result, error, isUpdating, isPlanned } = useCalculation();
+  const unitOf = useUnitOf();
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useSelection('resources');
@@ -122,12 +124,12 @@ export function ResourcesPage() {
       (item) => matches[filter](item) && index.itemName(item.itemId).toLowerCase().includes(phrase),
     ) ?? [];
   const selected = result?.items.find((item) => item.itemId === selectedId);
-  const rate = (value: number) => (value > 0 ? formatRate(value, unit) : '');
+  const rate = (value: number, { itemId }: ItemBalance) => (value > 0 ? formatRate(value, unitOf(itemId)) : '');
 
   return (
     <div className={cx(page.panes, selected ? page.inspectorOnly : page.single)}>
       <div className={page.main}>
-        {!hasTargets && (
+        {!isPlanned && (
           <EmptyState title="Brak zasobów do pokazania" action={<AddTargetButton variant="primary" />}>
             Lista powstaje z łańcucha produkcji. Dodaj produkt, aby zobaczyć wszystkie surowce i półprodukty.
           </EmptyState>
@@ -165,14 +167,14 @@ export function ResourcesPage() {
                           {index.itemName(item.itemId)}
                         </button>
                       </td>
-                      <td className={table.number}>{rate(item.produced)}</td>
-                      <td className={table.number}>{rate(item.imported)}</td>
-                      <td className={table.number}>{rate(item.consumed)}</td>
-                      <td className={cx(table.number, table.strong)}>{rate(item.demanded)}</td>
+                      <td className={table.number}>{rate(item.produced, item)}</td>
+                      <td className={table.number}>{rate(item.imported, item)}</td>
+                      <td className={table.number}>{rate(item.consumed, item)}</td>
+                      <td className={cx(table.number, table.strong)}>{rate(item.demanded, item)}</td>
                       <td className={table.number}>
-                        {item.surplus > 0 ? `+${formatRate(item.surplus, unit)}` : <span className={table.muted}>0</span>}
+                        {item.surplus > 0 ? `+${formatRate(item.surplus, unitOf(item.itemId))}` : <span className={table.muted}>0</span>}
                       </td>
-                      <td className={table.number}>{formatNumber(item.transport.required)}</td>
+                      <td className={table.number}>{item.transport.kind === 'WIRE' ? '' : formatNumber(item.transport.required)}</td>
                     </tr>
                   ))}
                 </tbody>

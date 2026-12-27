@@ -24,7 +24,8 @@ export function AddTargetButton({ variant = 'secondary' }: { variant?: 'primary'
   const unit = useProjectStore((state) => state.settings.rateUnit);
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const canBeTarget = useCallback(
-    (item: Item) => index.recipesProducing(item.id).length > 0 && !targets.some((target) => target.itemId === item.id),
+    (item: Item) =>
+      item.type !== 'ENERGY' && index.recipesProducing(item.id).length > 0 && !targets.some((target) => target.itemId === item.id),
     [index, targets],
   );
   return (

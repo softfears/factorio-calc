@@ -5,7 +5,7 @@ import { Dialog } from '../../components/Dialog';
 import { Checkbox, NumberField, SearchField } from '../../components/fields';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
-import { useProjectStore } from '../../stores/projectStore';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import type { Recipe } from '../../types/gameData';
 import type { LayoutNode } from '../../types/layout';
 import { cx } from '../../utils/classNames';
@@ -57,7 +57,7 @@ function RecipeList({ title, recipes, onPick }: { title: string; recipes: Recipe
 
 function ItemDetails({ itemId, onAdd, onAddChain }: { itemId: string } & Omit<CatalogProps, 'onClose'>) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unit = useUnitOf()(itemId);
   const [amount, setAmount] = useState(unit === 'PER_MINUTE' ? 60 : 1);
   const [withRecycling, setWithRecycling] = useState(false);
   const wanted = (recipe: Recipe) => withRecycling || recipe.kind !== 'RECYCLING';

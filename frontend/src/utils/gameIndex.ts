@@ -7,6 +7,8 @@ import type {
   Inserter,
   Item,
   Machine,
+  Planet,
+  PowerSource,
   ProductivityResearch,
   Quality,
   Recipe,
@@ -42,6 +44,8 @@ export class GameIndex {
   readonly inserters: ReadonlyMap<string, Inserter>;
   readonly qualities: ReadonlyMap<string, Quality>;
   readonly research: ReadonlyMap<string, ProductivityResearch>;
+  readonly planets: ReadonlyMap<string, Planet>;
+  readonly powerSources: ReadonlyMap<string, PowerSource>;
   private readonly producers: ReadonlyMap<string, Recipe[]>;
   private readonly consumers: ReadonlyMap<string, Recipe[]>;
 
@@ -56,6 +60,8 @@ export class GameIndex {
     this.inserters = byId(dataset.inserters);
     this.qualities = byId(dataset.qualities);
     this.research = byId(dataset.productivityResearch);
+    this.planets = byId(dataset.planets);
+    this.powerSources = byId(dataset.powerSources);
     this.producers = groupRecipes(dataset.recipes, (recipe) => recipe.products);
     this.consumers = groupRecipes(dataset.recipes, (recipe) => recipe.ingredients);
   }
@@ -74,6 +80,10 @@ export class GameIndex {
 
   isFluid(itemId: string): boolean {
     return this.items.get(itemId)?.type === 'FLUID';
+  }
+
+  isEnergy(itemId: string): boolean {
+    return this.items.get(itemId)?.type === 'ENERGY';
   }
 
   recipesProducing(itemId: string): Recipe[] {

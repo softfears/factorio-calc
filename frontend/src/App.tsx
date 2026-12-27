@@ -13,6 +13,7 @@ import { PlannerPage } from './pages/PlannerPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useProjectStore } from './stores/projectStore';
+import { startingPlanet } from './utils/plan';
 
 const PAGES: Record<Route, () => React.ReactNode> = {
   dashboard: DashboardPage,
@@ -26,7 +27,8 @@ const PAGES: Record<Route, () => React.ReactNode> = {
 
 export function App() {
   const route = useRoute();
-  const datasetId = useProjectStore((state) => state.plan.datasetId);
+  const plan = useProjectStore((state) => state.plan);
+  const { datasetId } = plan;
   const startNew = useProjectStore((state) => state.startNew);
   const datasets = useDatasets();
   const dataset = useDataset(datasetId);
@@ -35,6 +37,13 @@ export function App() {
   useEffect(() => {
     if (datasetId === '' && firstId) startNew(firstId);
   }, [datasetId, firstId, startNew]);
+
+  /** The planets are known only once the data of the game is read. */
+  const settle = useProjectStore((state) => state.settle);
+  const planets = dataset.data?.dataset.planets;
+  useEffect(() => {
+    if (planets) settle(startingPlanet(planets));
+  }, [planets, settle, plan]);
 
   const error = datasets.error ?? dataset.error;
   if (!dataset.data) {

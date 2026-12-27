@@ -6,6 +6,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectActions } from '../../hooks/useProjects';
 import { routeHref, useRoute, type Route } from '../../hooks/useRoute';
 import { useProjectStore } from '../../stores/projectStore';
+import { PlanetSelect } from '../planets/PlanetTabs';
 import { ProjectDetailsDialog } from '../projects/ProjectDetailsDialog';
 import { ProjectsDialog } from '../projects/ProjectsDialog';
 import styles from './shell.module.css';
@@ -54,6 +55,7 @@ function saveState(projectId: string | undefined, dirty: boolean): string {
 
 function TopBar() {
   const { name, dirty, projectId } = useProjectStore();
+  const route = useRoute();
   const { save } = useProjectActions();
   const [dialog, setDialog] = useState<'projects' | 'details'>();
   const { mutate: saveProject, isPending } = save;
@@ -76,6 +78,7 @@ function TopBar() {
         <Pencil size={14} aria-hidden />
       </button>
       <span className={styles.state}>{saveState(projectId, dirty)}</span>
+      {route !== 'planner' && <PlanetSelect />}
       <Button icon={FolderOpen} onClick={() => setDialog('projects')}>
         Projekty
       </Button>

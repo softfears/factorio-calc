@@ -33,6 +33,7 @@ const state = (id: string, count: number): NodeState => ({
   fullInputs: [{ itemId: 'iron-ore', perSecond: count * 0.5 }],
   fullOutputs: [{ itemId: 'iron-plate', perSecond: count * 0.5 }],
   averageElectricWatts: 0,
+  accumulators: 0,
   setup: { modules: [{ moduleId: 'speed-module', count: 2 }] },
 });
 
@@ -44,6 +45,8 @@ const analysis: LayoutAnalysis = {
   violations: [],
   averageElectricWatts: 0,
   peakElectricWatts: 0,
+  generatedWatts: 0,
+  accumulators: 0,
   machines: 6,
 };
 
@@ -134,10 +137,10 @@ describe('placing a new chain', () => {
 
 describe('estimate', () => {
   it('counts machines and modules, and what already stands', () => {
-    const list = buildList(layout, analysis);
+    const list = buildList(layout, analysis, index);
     expect(list.machines).toEqual([{ id: 'electric-furnace', needed: 6, built: 1 }]);
     expect(list.modules).toEqual([{ id: 'speed-module', needed: 12, built: 2 }]);
-    expect(buildList(layout, analysis, new Set(['plate'])).machines[0]?.needed).toBe(4);
+    expect(buildList(layout, analysis, index, new Set(['plate'])).machines[0]?.needed).toBe(4);
     expect(missingIngredients(list, index)).toEqual([]);
   });
 

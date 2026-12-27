@@ -151,7 +151,12 @@ export function FactoryPlanner() {
   const generation = useMutation({
     mutationFn: ({ plan: chosen, arrangement }: { plan: ProductionPlan; arrangement: LayoutArrangement }) =>
       layoutApi.generate(chosen, arrangement),
-    onSuccess: (drawn, { arrangement }) => {
+    onSuccess: (drawn, { plan: { planetId }, arrangement }) => {
+      if (useProjectStore.getState().plan.planetId !== planetId) {
+        const message = 'Schemat nie został narysowany, bo w trakcie obliczeń zmieniła się planeta. Narysuj go jeszcze raz.';
+        useToastStore.getState().show({ tone: 'info', message });
+        return;
+      }
       arrange(drawn);
       if (arrangement === 'MAIN_BUS' && !drawn.nodes.some(isBus)) {
         const message = 'Ten łańcuch jest za krótki na main bus: żaden przedmiot nie ma czego zasilać po drodze.';
@@ -389,6 +394,7 @@ export function FactoryPlanner() {
             <Panel position="top-left" className={styles.legend}>
               <span>przedmioty</span>
               <span className={styles.legendFluid}>ciecze</span>
+              {layout.edges.some((edge) => index.isEnergy(edge.itemId)) && <span className={styles.legendEnergy}>prąd i ciepło</span>}
               <span className={styles.legendCritical}>za mała przepustowość</span>
             </Panel>
           )}

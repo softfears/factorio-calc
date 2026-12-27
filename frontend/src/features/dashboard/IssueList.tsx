@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { routeHref } from '../../hooks/useRoute';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CalculationResult } from '../../types/calculation';
@@ -63,7 +64,7 @@ function FasterBelt() {
 
 function IssueItem({ issue, result }: { issue: Issue; result: CalculationResult }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const { kind, severity, elements } = issue;
   const { title, text } = ADVICE[kind];
   const Icon = ICONS[severity];
@@ -78,8 +79,8 @@ function IssueItem({ issue, result }: { issue: Issue; result: CalculationResult 
     }
     const item = result.items.find((balance) => balance.itemId === id);
     if (!item) return null;
-    if (kind === 'SURPLUS') return formatRate(item.surplus, unit);
-    if (kind === 'LOOP_BROKEN') return formatRate(item.imported, unit);
+    if (kind === 'SURPLUS') return formatRate(item.surplus, unitOf(id));
+    if (kind === 'LOOP_BROKEN') return formatRate(item.imported, unitOf(id));
     return kind === 'LOOP_START' ? null : linesLabel(item);
   };
 

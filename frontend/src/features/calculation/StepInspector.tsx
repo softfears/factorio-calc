@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { IconButton } from '../../components/Button';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Amount, Step } from '../../types/calculation';
 import {
@@ -21,7 +22,7 @@ import styles from './calculation.module.css';
 
 function Amounts({ title, amounts }: { title: string; amounts: Amount[] }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   if (amounts.length === 0) return null;
   return (
     <div className={styles.part}>
@@ -30,7 +31,7 @@ function Amounts({ title, amounts }: { title: string; amounts: Amount[] }) {
         <div key={amount.itemId} className={styles.amount}>
           <ItemIcon id={amount.itemId} size={20} />
           <span>{index.itemName(amount.itemId)}</span>
-          <span>{formatRate(amount.perSecond, unit)}</span>
+          <span>{formatRate(amount.perSecond, unitOf(amount.itemId))}</span>
         </div>
       ))}
     </div>

@@ -3,6 +3,7 @@ import { Button } from '../../components/Button';
 import { Field, NumberField, Select } from '../../components/fields';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
 import type { FactoryLayout, LayoutAnalysis, LayoutNode } from '../../types/layout';
 import type { MachineSetup } from '../../types/plan';
@@ -16,6 +17,7 @@ import { SetupEditor } from '../equipment/SetupEditor';
 import { RecipeFormula } from '../recipes/RecipeFormula';
 import type { FactoryNodeData, FlowEdgeData } from './flowTypes';
 import styles from './planner.module.css';
+import tools from './tools.module.css';
 
 interface EditProps {
   layout: FactoryLayout;
@@ -29,7 +31,7 @@ function RateField({ node, label, placeholder, onChange }: {
   placeholder: string;
   onChange: (ratePerSecond: number | undefined) => void;
 }) {
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unit = useUnitOf()(node.itemId ?? '');
   const title = `${label} ${unitLabel(unit)}`;
   return (
     <Field label={title}>
@@ -76,6 +78,12 @@ function MachineFields({ data, layout, onChange }: { data: FactoryNodeData } & O
             <dd>{formatPercent(state?.utilization ?? 0)}</dd>
             <dt>Średni pobór mocy</dt>
             <dd>{formatPower(state?.averageElectricWatts ?? 0)}</dd>
+            {state && state.accumulators > 0 && (
+              <>
+                <dt>Potrzebne akumulatory</dt>
+                <dd>{formatInteger(state.accumulators)}</dd>
+              </>
+            )}
           </dl>
           <SetupEditor
             key={`${node.id}/${machine.id}`}
@@ -102,6 +110,7 @@ function LineFields({ itemId, beltId, lines, onChange }: {
   const planBelt = useProjectStore((state) => state.plan.logistics.beltId);
   const belts = [...index.dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
   const isFluid = index.isFluid(itemId);
+  if (index.isEnergy(itemId)) return null;
   const linesLabel = isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi';
   return (
     <>
@@ -123,7 +132,7 @@ function LineFields({ itemId, beltId, lines, onChange }: {
 }
 
 function BusFields({ data, layout, onChange }: { data: FactoryNodeData } & Omit<EditProps, 'onDelete'>) {
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unit = useUnitOf()(data.node.itemId ?? '');
   const { node, state } = data;
   const flow = state?.inputs[0]?.perSecond ?? 0;
   return (
@@ -181,7 +190,7 @@ const END_NAMES = { SOURCE: 'dostawa', SINK: 'odbiór', BUS: 'magistrala', MACHI
 
 export function EdgeInspector({ data, layout, onChange, onDelete }: { data: FlowEdgeData } & EditProps) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unit = useUnitOf()(data.edge.itemId);
   const { edge, state, problem } = data;
   const nameOf = (nodeId: string) => {
     const node = layout.nodes.find((candidate) => candidate.id === nodeId);
@@ -203,10 +212,14 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
       <dl className={calculation.facts}>
         <dt>Przepływ</dt>
         <dd>{formatRate(state?.perSecond ?? 0, unit)}</dd>
-        <dt>Przepustowość</dt>
-        <dd>{formatRate(state?.capacity ?? 0, unit)}</dd>
-        <dt>Wykorzystanie</dt>
-        <dd>{formatPercent(state?.utilization ?? 0)}</dd>
+        {!index.isEnergy(edge.itemId) && (
+          <>
+            <dt>Przepustowość</dt>
+            <dd>{formatRate(state?.capacity ?? 0, unit)}</dd>
+            <dt>Wykorzystanie</dt>
+            <dd>{formatPercent(state?.utilization ?? 0)}</dd>
+          </>
+        )}
       </dl>
       <LineFields
         itemId={edge.itemId}
@@ -255,7 +268,7 @@ export function PlannerHelp() {
 /** What the drawn factory achieves as a whole. */
 export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis; onLocate: (elementId: string) => void }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   return (
     <div className={calculation.inspector}>
       <div className={calculation.part}>
@@ -267,6 +280,18 @@ export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis
           <dd>{formatPower(analysis.averageElectricWatts)}</dd>
           <dt>Szczytowy pobór mocy</dt>
           <dd>{formatPower(analysis.peakElectricWatts)}</dd>
+          {analysis.generatedWatts > 0 && (
+            <>
+              <dt>Moc elektrowni</dt>
+              <dd className={analysis.generatedWatts < analysis.peakElectricWatts ? tools.critical : undefined}>{formatPower(analysis.generatedWatts)}</dd>
+            </>
+          )}
+          {analysis.accumulators > 0 && (
+            <>
+              <dt>Akumulatory na przerwy</dt>
+              <dd>{formatInteger(analysis.accumulators)}</dd>
+            </>
+          )}
         </dl>
       </div>
       {analysis.targets.length > 0 && (
@@ -277,8 +302,8 @@ export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis
               <ItemIcon id={target.itemId} size={20} />
               <span>{index.itemName(target.itemId)}</span>
               <span>
-                {formatRate(target.delivered, unit)}
-                <span className={calculation.sub}> z {formatRate(target.demanded, unit)}</span>
+                {formatRate(target.delivered, unitOf(target.itemId))}
+                <span className={calculation.sub}> z {formatRate(target.demanded, unitOf(target.itemId))}</span>
               </span>
             </div>
           ))}

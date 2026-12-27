@@ -1,18 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { fromSlots, modulesForMachine, toSlots } from './equipment';
-import { activeRecipe, chooseRecipe, compactSetup, emptyPlan, importItem, withEntry } from './plan';
+import { activeRecipe, chooseRecipe, compactSetup, emptyPlan, hasGoals, importItem, planOnPlanet, withEntry } from './plan';
 import { dataset, index } from './testData';
 
 const plan = emptyPlan('test');
 
 describe('recipe choice', () => {
   it('falls back to the default recipe and respects deliveries from outside', () => {
-    expect(activeRecipe(plan, dataset, 'iron-plate')).toBe('iron-plate');
+    expect(activeRecipe(plan, index, 'iron-plate')).toBe('iron-plate');
     const imported = { ...plan, ...importItem(plan, 'iron-plate') };
-    expect(activeRecipe(imported, dataset, 'iron-plate')).toBeUndefined();
-    const restored = { ...imported, ...chooseRecipe(imported, dataset, 'iron-plate', 'iron-plate') };
-    expect(activeRecipe(restored, dataset, 'iron-plate')).toBe('iron-plate');
+    expect(activeRecipe(imported, index, 'iron-plate')).toBeUndefined();
+    const restored = { ...imported, ...chooseRecipe(imported, index, 'iron-plate', 'iron-plate') };
+    expect(activeRecipe(restored, index, 'iron-plate')).toBe('iron-plate');
     expect(restored.recipeChoices).toEqual({});
+  });
+
+  it('follows the planet of the factory', () => {
+    const there = { ...plan, planetId: 'vulcanus' };
+    expect(activeRecipe(there, index, 'iron-plate')).toBe('casting-iron');
+    expect(activeRecipe({ ...plan, planetId: 'nauvis' }, index, 'iron-plate')).toBe('iron-plate');
+    expect(chooseRecipe(there, index, 'iron-plate', 'casting-iron').recipeChoices).toEqual({});
+    expect(chooseRecipe(there, index, 'iron-plate', 'iron-plate').recipeChoices).toEqual({ 'iron-plate': 'iron-plate' });
+  });
+
+  it('takes the recipes of the power plant from its source', () => {
+    const power = { sourceId: 'steam', coverFactory: true, extraMegawatts: 0, groupedReactors: true };
+    expect(activeRecipe(plan, index, 'electricity')).toBeUndefined();
+    expect(activeRecipe({ ...plan, power }, index, 'electricity')).toBe('generate:steam-engine');
+  });
+
+  it('starts a factory on another planet with the same equipment and no goals', () => {
+    const plan2 = { ...plan, targets: [{ itemId: 'coal', amount: 1, unit: 'PER_SECOND' as const }], machineChoices: { smelting: 'electric-furnace' } };
+    const other = planOnPlanet(plan2, 'vulcanus');
+    expect(other).toMatchObject({ planetId: 'vulcanus', targets: [], machineChoices: { smelting: 'electric-furnace' } });
+    expect(hasGoals(other)).toBe(false);
   });
 });
 
