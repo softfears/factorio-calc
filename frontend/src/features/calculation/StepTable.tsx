@@ -2,7 +2,7 @@ import { ItemIcon, MachineIcon, RecipeIcon } from '../../components/GameIcon';
 import { Meter } from '../../components/Meter';
 import table from '../../components/table.module.css';
 import { useGameIndex } from '../../hooks/useGameData';
-import { useProjectStore } from '../../stores/projectStore';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import type { CalculationResult, Step } from '../../types/calculation';
 import { cx } from '../../utils/classNames';
 import { formatInteger, formatNumber, formatPercent, formatPower, formatRate } from '../../utils/format';
@@ -15,7 +15,7 @@ interface StepTableProps {
 
 function StepRow({ step, result, selected, onSelect }: { step: Step; result: CalculationResult; selected: boolean; onSelect: () => void }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const mainOutput = step.outputs[0];
   const transport = mainOutput && result.items.find((item) => item.itemId === mainOutput.itemId)?.transport;
   return (
@@ -26,7 +26,7 @@ function StepRow({ step, result, selected, onSelect }: { step: Step; result: Cal
           {index.recipeName(step.recipeId)}
         </button>
       </td>
-      <td className={table.number}>{mainOutput ? formatRate(mainOutput.perSecond, unit) : ''}</td>
+      <td className={table.number}>{mainOutput ? formatRate(mainOutput.perSecond, unitOf(mainOutput.itemId)) : ''}</td>
       <td>
         {step.machineId ? (
           <span className={table.name}>
@@ -42,7 +42,7 @@ function StepRow({ step, result, selected, onSelect }: { step: Step; result: Cal
       <td className={table.number}>{step.machineId ? formatPercent(step.utilization) : ''}</td>
       <td className={table.number}>{step.machineId && <StepPower step={step} />}</td>
       <td className={table.optional}>
-        {transport && (
+        {transport && transport.kind !== 'WIRE' && (
           <span className={table.name}>
             {transport.beltId ? (
               <BeltAmount beltId={transport.beltId} built={transport.built} required={transport.required} />

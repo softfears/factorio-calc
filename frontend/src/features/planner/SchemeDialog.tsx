@@ -6,9 +6,11 @@ import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
-import type { ProductionPlan } from '../../types/plan';
+import type { PowerSettings, ProductionPlan } from '../../types/plan';
+import { hasGoals } from '../../utils/plan';
+import { PowerEditor } from '../power/PowerEditor';
 import styles from './planner.module.css';
-import { DEFAULT_PACKS_PER_MINUTE, STARTER_GOALS, toTargets } from './starterGoals';
+import { DEFAULT_PACKS_PER_MINUTE, starterGoals, toTargets } from './starterGoals';
 
 function BusSketch() {
   return (
@@ -58,6 +60,10 @@ const SCHEMES: { id: LayoutArrangement; name: string; text: string; sketch: () =
   },
 ];
 
+/** Goal of a drawing with nothing but a power plant. */
+const ONLY_POWER = 'power';
+const DEFAULT_MEGAWATTS = 40;
+
 interface SchemeDialogProps {
   replacesDrawing: boolean;
   onChoose: (plan: ProductionPlan, arrangement: LayoutArrangement) => void;
@@ -70,16 +76,28 @@ export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialo
   const plan = useProjectStore((state) => state.plan);
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const [arrangement, setArrangement] = useState<LayoutArrangement>('MAIN_BUS');
-  const goals = STARTER_GOALS.filter(({ items }) => items.every((id) => index.items.has(id)));
+  const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
   const [goalId, setGoalId] = useState<string>(goals[0]?.id ?? '');
-  const [perMinute, setPerMinute] = useState(DEFAULT_PACKS_PER_MINUTE);
+  const [perMinute, setPerMinute] = useState(goals[0]?.perMinute ?? DEFAULT_PACKS_PER_MINUTE);
+  const [power, setPower] = useState(plan.power);
 
   const hasTargets = plan.targets.length > 0;
   const goal = goals.find(({ id }) => id === goalId);
+  const isOnlyPower = !hasTargets && goalId === ONLY_POWER;
   const targets = hasTargets ? plan.targets : goal ? toTargets(goal.items, perMinute) : [];
+  const chosen: ProductionPlan = { ...plan, targets, power };
+  const chooseGoal = (id: string) => {
+    setGoalId(id);
+    setPerMinute(goals.find((candidate) => candidate.id === id)?.perMinute ?? DEFAULT_PACKS_PER_MINUTE);
+    if (id === ONLY_POWER && power?.extraMegawatts === 0) setPower({ ...power, extraMegawatts: DEFAULT_MEGAWATTS });
+  };
+  const choosePower = (next: PowerSettings | undefined) => {
+    setPower(next);
+    if (!next && isOnlyPower) chooseGoal(goals[0]?.id ?? '');
+  };
   const draw = () => {
-    if (!hasTargets) updatePlan({ targets });
-    onChoose({ ...plan, targets }, arrangement);
+    updatePlan({ targets, power });
+    onChoose(chosen, arrangement);
     onClose();
   };
 
@@ -87,13 +105,13 @@ export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialo
     <Dialog
       title="Schemat fabryki"
       onClose={onClose}
-      width={640}
+      width={760}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Anuluj
           </Button>
-          <Button variant="primary" disabled={targets.length === 0} onClick={draw}>
+          <Button variant="primary" disabled={!hasGoals(chosen)} onClick={draw}>
             Narysuj
           </Button>
         </>
@@ -109,14 +127,16 @@ export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialo
         ))}
       </div>
       <div className={styles.goal}>
-        {!hasTargets && goals.length > 0 && (
+        {!hasTargets && (goals.length > 0 || power) && (
           <>
             <Field label="Co ma powstawać">
-              <Select label="Co ma powstawać" value={goalId} options={goals.map(({ id, name }) => ({ value: id, label: name }))} onChange={setGoalId} />
+              <Select label="Co ma powstawać" value={goalId} options={[...goals.map(({ id, name }) => ({ value: id, label: name })), ...(power ? [{ value: ONLY_POWER, label: 'Sama elektrownia' }] : [])]} onChange={chooseGoal} />
             </Field>
-            <Field label="Sztuk każdej nauki na minutę">
-              <NumberField label="Sztuk każdej nauki na minutę" value={perMinute} min={1} max={100_000} onChange={setPerMinute} />
-            </Field>
+            {!isOnlyPower && (
+              <Field label="Ile każdego produktu na minutę">
+                <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} onChange={setPerMinute} />
+              </Field>
+            )}
           </>
         )}
         <div className={styles.goalItems}>
@@ -124,9 +144,11 @@ export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialo
           {targets.map(({ itemId }) => (
             <ItemIcon key={itemId} id={itemId} size={28} />
           ))}
-          {!hasTargets && goals.length === 0 && <span>Najpierw dodaj produkt w kalkulatorze.</span>}
+          {!hasTargets && goals.length === 0 && !power && <span>Najpierw dodaj produkt w kalkulatorze.</span>}
         </div>
       </div>
+      <h3 className={styles.dialogPart}>Skąd prąd</h3>
+      <PowerEditor plan={plan} power={power} onChange={choosePower} />
       {replacesDrawing && <p className={styles.note}>Nowy schemat zastąpi obecny rysunek. Poprzedni przywrócisz przyciskiem Cofnij.</p>}
     </Dialog>
   );

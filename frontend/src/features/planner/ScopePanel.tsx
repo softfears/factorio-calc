@@ -5,7 +5,7 @@ import { Field, fieldStyles, Segmented } from '../../components/fields';
 import { ItemIcon } from '../../components/GameIcon';
 import { Meter } from '../../components/Meter';
 import { useGameIndex } from '../../hooks/useGameData';
-import { useProjectStore } from '../../stores/projectStore';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { Amount } from '../../types/calculation';
 import type { FactoryLayout, LayoutAnalysis, LayoutGroup } from '../../types/layout';
@@ -25,7 +25,7 @@ const TABS: { value: Tab; label: string }[] = [
 
 function Streams({ title, amounts, critical }: { title: string; amounts: Amount[]; critical?: boolean }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   if (amounts.length === 0) return null;
   return (
     <div className={calculation.part}>
@@ -34,7 +34,7 @@ function Streams({ title, amounts, critical }: { title: string; amounts: Amount[
         <div key={itemId} className={calculation.amount}>
           <ItemIcon id={itemId} size={20} />
           <span>{index.itemName(itemId)}</span>
-          <span className={critical ? styles.critical : undefined}>{formatRate(perSecond, unit)}</span>
+          <span className={critical ? styles.critical : undefined}>{formatRate(perSecond, unitOf(itemId))}</span>
         </div>
       ))}
     </div>
@@ -75,13 +75,13 @@ function BuildEntries({ title, entries }: { title: string; entries: BuildEntry[]
 
 function Estimate({ layout, analysis, scope }: ScopeProps) {
   const index = useGameIndex();
-  const list = buildList(layout, analysis, scope);
+  const list = buildList(layout, analysis, index, scope);
   const ingredients = missingIngredients(list, index);
   const needed = list.machines.reduce((sum, entry) => sum + entry.needed, 0);
   const built = list.machines.reduce((sum, entry) => sum + entry.built, 0);
   if (needed === 0) return <p className={calculation.sub}>Dodaj maszyny, a pojawi się tu lista rzeczy do zbudowania.</p>;
   const copy = () => {
-    const lines = [...list.machines, ...list.modules, ...list.beacons]
+    const lines = [...list.machines, ...list.modules, ...list.beacons, ...list.accumulators]
       .filter((entry) => entry.needed > entry.built)
       .map((entry) => `${entry.needed - entry.built}× ${index.itemName(entry.id)}`);
     navigator.clipboard
@@ -102,6 +102,7 @@ function Estimate({ layout, analysis, scope }: ScopeProps) {
       <BuildEntries title="Maszyny do postawienia" entries={list.machines} />
       <BuildEntries title="Moduły" entries={list.modules} />
       <BuildEntries title="Beacony" entries={list.beacons} />
+      <BuildEntries title="Akumulatory" entries={list.accumulators} />
       <BuildEntries title="Składniki na to, czego brakuje" entries={ingredients} />
       <Button icon={Copy} disabled={built >= needed} onClick={copy}>
         Kopiuj listę zakupów

@@ -7,6 +7,7 @@ import com.factorioplanner.calculation.CalculationResult.ItemBalance;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.ItemTransport;
 import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.production.ProductionPlan;
 
 import java.util.ArrayList;
@@ -16,6 +17,9 @@ import java.util.Map;
 
 /** Draws a calculated production chain as a factory. Positions are assigned by the client's auto-layout. */
 public final class LayoutGenerator {
+
+    /** The element that stands for the power used by the whole factory. */
+    static final String POWER_DEMAND = targetNode(PowerSource.ELECTRICITY);
 
     public FactoryLayout generate(GameDataset dataset, ProductionPlan plan, CalculationResult result) {
         return generate(dataset, plan, result, LayoutArrangement.CHAIN);

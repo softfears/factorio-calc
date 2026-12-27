@@ -2,22 +2,32 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { FactoryLayout } from '../types/layout';
 import type { ProductionPlan, RateUnit } from '../types/plan';
-import type { Project, ProjectContent } from '../types/project';
-import { emptyPlan } from '../utils/plan';
+import type { PlanetFactory, Project, ProjectContent } from '../types/project';
+import { emptyPlan, hasGoals, planOnPlanet } from '../utils/plan';
 
 const HISTORY_LIMIT = 50;
 export const NEW_PROJECT_NAME = 'Nowa fabryka';
 
-interface ProjectState extends ProjectContent {
+interface History {
+  undoStack: (FactoryLayout | undefined)[];
+  redoStack: (FactoryLayout | undefined)[];
+}
+
+/** The open factory is in `plan` and `layout`, those on other planets wait in `otherFactories`. */
+interface ProjectState extends ProjectContent, History {
   /** `undefined` until the project is saved for the first time. */
   projectId?: string;
   version?: number;
   dirty: boolean;
-  undoStack: (FactoryLayout | undefined)[];
-  redoStack: (FactoryLayout | undefined)[];
+  /** History of the factories that are not open, by planet. */
+  otherHistories: Map<string | undefined, History>;
 
   startNew: (datasetId: string) => void;
   open: (project: Project) => void;
+  /** Puts a project without any content on the planet where new factories start. */
+  settle: (planetId: string | undefined) => void;
+  /** Shows the factory of another planet, or an empty one with the same preferences. */
+  openPlanet: (planetId: string | undefined) => void;
   /** Takes over the version after a save. Edits made while the save was running stay unsaved. */
   markSaved: (project: Project, sent: ProjectContent) => void;
   /** The project no longer exists on the server; keeps the content as a new one. */
@@ -32,7 +42,13 @@ interface ProjectState extends ProjectContent {
   redo: () => void;
 }
 
-const NO_HISTORY = { undoStack: [], redoStack: [] };
+type SavedState = ProjectContent & { projectId: string | undefined; version: number | undefined; dirty: boolean };
+
+const NO_HISTORY: History = { undoStack: [], redoStack: [] };
+const freshHistory = () => ({ ...NO_HISTORY, otherHistories: new Map<string | undefined, History>() });
+
+/** A planet that was only looked at leaves nothing in the project. */
+const hasContent = ({ plan, layout }: PlanetFactory) => hasGoals(plan) || (layout?.nodes.length ?? 0) > 0 || plan.power !== undefined;
 
 function fresh(datasetId: string) {
   return {
@@ -42,15 +58,16 @@ function fresh(datasetId: string) {
     description: '',
     plan: emptyPlan(datasetId),
     layout: undefined,
+    otherFactories: [],
     settings: { rateUnit: 'PER_MINUTE' as const },
     dirty: false,
-    ...NO_HISTORY,
+    ...freshHistory(),
   };
 }
 
 export function contentOf(state: ProjectContent): ProjectContent {
-  const { name, description, plan, layout, settings } = state;
-  return { name, description, plan, layout, settings };
+  const { name, description, plan, layout, otherFactories, settings } = state;
+  return { name, description, plan, layout, otherFactories, settings };
 }
 
 export const useProjectStore = create<ProjectState>()(
@@ -68,9 +85,34 @@ export const useProjectStore = create<ProjectState>()(
           description: project.description ?? '',
           plan: project.plan,
           layout: project.layout,
+          otherFactories: project.otherFactories,
           settings: project.settings,
           dirty: false,
-          ...NO_HISTORY,
+          ...freshHistory(),
+        }),
+
+      settle: (planetId) =>
+        set((state) => {
+          const isNew = state.projectId === undefined && state.otherFactories.length === 0 && !hasContent(state);
+          return isNew && state.plan.planetId === undefined && planetId !== undefined
+            ? { plan: { ...state.plan, planetId } }
+            : state;
+        }),
+
+      openPlanet: (planetId) =>
+        set((state) => {
+          const { plan, layout, undoStack, redoStack } = state;
+          if (plan.planetId === planetId) return state;
+          const open = { plan, layout };
+          const next = state.otherFactories.find((factory) => factory.plan.planetId === planetId);
+          const rest = state.otherFactories.filter((factory) => factory !== next);
+          return {
+            plan: next?.plan ?? planOnPlanet(plan, planetId),
+            layout: next?.layout,
+            otherFactories: hasContent(open) ? [...rest, open] : rest,
+            ...(state.otherHistories.get(planetId) ?? NO_HISTORY),
+            otherHistories: new Map(state.otherHistories).set(plan.planetId, { undoStack, redoStack }),
+          };
         }),
 
       markSaved: (project, sent) =>
@@ -82,6 +124,7 @@ export const useProjectStore = create<ProjectState>()(
             state.description !== sent.description ||
             state.plan !== sent.plan ||
             state.layout !== sent.layout ||
+            state.otherFactories !== sent.otherFactories ||
             state.settings !== sent.settings,
         })),
 
@@ -91,7 +134,7 @@ export const useProjectStore = create<ProjectState>()(
 
       updatePlan: (change) => set((state) => ({ plan: { ...state.plan, ...change }, dirty: true })),
 
-      changeDataset: (plan) => set({ plan, layout: undefined, dirty: true, ...NO_HISTORY }),
+      changeDataset: (plan) => set({ plan, layout: undefined, otherFactories: [], dirty: true, ...freshHistory() }),
 
       setRateUnit: (rateUnit) => set({ settings: { rateUnit }, dirty: true }),
 
@@ -129,9 +172,11 @@ export const useProjectStore = create<ProjectState>()(
     }),
     {
       name: 'factory-planner.project',
-      version: 1,
+      version: 2,
+      /** Version 1 had a single factory without a planet. */
+      migrate: (saved) => ({ ...(saved as SavedState), otherFactories: [] }),
       /** Unsaved work survives a reload; the undo history does not. */
-      partialize: ({ projectId, version, dirty, name, description, plan, layout, settings }) => ({
+      partialize: ({ projectId, version, dirty, name, description, plan, layout, otherFactories, settings }): SavedState => ({
         projectId,
         version,
         dirty,
@@ -139,6 +184,7 @@ export const useProjectStore = create<ProjectState>()(
         description,
         plan,
         layout,
+        otherFactories,
         settings,
       }),
     },

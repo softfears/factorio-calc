@@ -5,6 +5,7 @@ import com.factorioplanner.calculation.LinearProgram;
 import com.factorioplanner.calculation.LinearSolution;
 import com.factorioplanner.calculation.Process;
 import com.factorioplanner.factory.LayoutModel.Connection;
+import com.factorioplanner.logistics.LogisticsCalculator;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -47,7 +48,7 @@ final class LayoutFlowSolver {
         model.processes.forEach((id, p) -> craftVariables.put(id, program.addVariable(MOVEMENT)));
         model.connections.forEach(c -> flowVariables.put(c.edge().id(), program.addVariable(MOVEMENT)));
         model.processes.forEach(this::addMachines);
-        model.connections.forEach(c -> program.addAtLeast(Map.of(flowVariables.get(c.edge().id()), -1.0), -c.capacity()));
+        model.connections.stream().filter(c -> c.capacity() < LogisticsCalculator.UNLIMITED).forEach(c -> program.addAtLeast(Map.of(flowVariables.get(c.edge().id()), -1.0), -c.capacity()));
         model.busCapacities.forEach(this::addBus);
         int commonShortage = program.addVariable(COMMON_SHORTAGE);
         model.nodes.values().forEach(node -> addEndpoint(node, commonShortage));
@@ -90,8 +91,10 @@ final class LayoutFlowSolver {
         Map<Integer, Double> balance = outgoing(nodeId, item);
         entering.keySet().forEach(v -> balance.put(v, -1.0));
         addEquality(balance);
-        entering.replaceAll((k, v) -> -v);
-        program.addAtLeast(entering, -capacity);
+        if (capacity < LogisticsCalculator.UNLIMITED) {
+            entering.replaceAll((k, v) -> -v);
+            program.addAtLeast(entering, -capacity);
+        }
     }
 
     private void addEquality(Map<Integer, Double> row) {

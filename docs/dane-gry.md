@@ -10,7 +10,8 @@ temu receptury recyklingu i wszystkie poprawki modów są takie jak w grze.
 Każdy zestaw podaje wersję, mody i adres źródła. Widać je w Ustawieniach i w `GET /api/v1/datasets`.
 
 Ręcznie dobrano tylko wartości, których nie ma w prototypach, i zapisano je w `tools/dataset-generator/definitions`:
-domyślną recepturę, gdy jest kilka możliwych, domyślne maszyny i paliwa oraz przepustowość rurociągu.
+domyślną recepturę, gdy jest kilka możliwych, domyślne maszyny i paliwa, przepustowość rurociągu oraz listę źródeł
+prądu i planet z ich polskimi opisami. Co da się wydobyć i zbudować na planecie, wynika już z prototypów.
 
 ### Nowa wersja gry
 
@@ -47,11 +48,13 @@ której nie obsłuży żadna maszyna, zatrzymuje uruchomienie z opisem błędu.
 
 | Pole | Znaczenie |
 | --- | --- |
-| `kind` | `CRAFTING`, `RECYCLING`, `MINING`, `PUMPING`, `BOILING`, `BURNING`, `GROWING`, `SPOILING`, `ROCKET_LAUNCH` |
+| `kind` | `CRAFTING`, `RECYCLING`, `MINING`, `PUMPING`, `BOILING`, `BURNING`, `HEATING`, `GENERATING`, `SOLAR`, `LIGHTNING`, `GROWING`, `SPOILING`, `ROCKET_LAUNCH` |
 | `categories` | kategorie; recepturę wykona maszyna, która obsługuje choć jedną z nich |
 | `seconds` | czas bazowy przy szybkości 1 |
-| `ingredients` | `item`, `amount` |
+| `ingredients` | `item`, `amount`, opcjonalnie `minimumTemperature` |
 | `products` | `item`, `amount`, opcjonalnie `probability` i `catalyst` (ilość niepowielana przez produktywność) |
 | `allowedEffects` | dozwolone moduły: `speed`, `productivity`, `consumption`, `quality` |
 | `maximumProductivity` | najwyższa premia produktywności |
+| `surfaces` | miejsca, w których receptura działa; bez pola działa wszędzie |
+| `neighbourBonusFrom` | maszyna, której sąsiedztwo zwiększa produkcję, na przykład reaktor |
 | `machineless` | proces bez maszyny, na przykład psucie się |

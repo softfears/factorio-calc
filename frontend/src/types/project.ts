@@ -5,11 +5,18 @@ export interface ProjectSettings {
   rateUnit: RateUnit;
 }
 
+/** A factory of the project on another planet than the open one. The planet is in the plan. */
+export interface PlanetFactory {
+  plan: ProductionPlan;
+  layout?: FactoryLayout;
+}
+
 export interface ProjectContent {
   name: string;
   description?: string;
   plan: ProductionPlan;
   layout?: FactoryLayout;
+  otherFactories: PlanetFactory[];
   settings: ProjectSettings;
 }
 

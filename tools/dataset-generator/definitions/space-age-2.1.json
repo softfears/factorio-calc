@@ -51,7 +51,9 @@
     "metallic-asteroid-chunk": null,
     "carbonic-asteroid-chunk": null,
     "oxide-asteroid-chunk": null,
-    "raw-fish": null
+    "raw-fish": null,
+    "electricity": null,
+    "heat": "burn:uranium-fuel-cell"
   },
   "conversionRecipes": [
     "heavy-oil-cracking",
@@ -74,5 +76,265 @@
     "perSecond": 1200,
     "description": "Rurociąg zasilany jedną pompą normalnej jakości. W wersji 2.x sam segment rur nie ogranicza przepływu, ogranicza go pompa.",
     "source": "https://www.factorio.com/blog/post/fff-430"
-  }
+  },
+  "plantSurfaces": {
+    "yumako-tree": [
+      "gleba"
+    ],
+    "jellystem": [
+      "gleba"
+    ]
+  },
+  "powerSources": [
+    {
+      "id": "steam",
+      "name": "Para z kotłów",
+      "description": "Boilery spalają paliwo, a silniki parowe robią z pary prąd.",
+      "recipes": {
+        "electricity": "generate:steam-engine",
+        "steam": "boil:boiler"
+      },
+      "fuelCategory": "chemical"
+    },
+    {
+      "id": "solar",
+      "name": "Panele słoneczne",
+      "description": "Nie zużywają niczego, ale na noc potrzebują akumulatorów.",
+      "recipes": {
+        "electricity": "generate:solar-panel"
+      }
+    },
+    {
+      "id": "nuclear",
+      "name": "Reaktory nuklearne",
+      "description": "Ciepło z ogniw uranowych zamienia wodę w parę 500°C dla turbin.",
+      "recipes": {
+        "electricity": "generate:steam-turbine",
+        "steam": "boil:heat-exchanger",
+        "heat": "burn:uranium-fuel-cell"
+      },
+      "reactor": "nuclear-reactor"
+    },
+    {
+      "id": "heating-tower",
+      "name": "Wieże grzewcze",
+      "description": "Spalają dowolne paliwo z 2,5 razy większym zyskiem niż boiler i zasilają turbiny.",
+      "recipes": {
+        "electricity": "generate:steam-turbine",
+        "steam": "boil:heat-exchanger",
+        "heat": "heat:heating-tower"
+      },
+      "fuelCategory": "chemical"
+    },
+    {
+      "id": "acid-steam",
+      "name": "Para z kwasu siarkowego",
+      "description": "Neutralizacja kwasu kalcytem daje parę 500°C prosto do turbin, bez kotłów.",
+      "recipes": {
+        "electricity": "generate:steam-turbine",
+        "steam": "acid-neutralisation"
+      }
+    },
+    {
+      "id": "lightning-collector",
+      "name": "Kolektory piorunów",
+      "description": "Łapią nocne burze Fulgory. Na dzień potrzebują akumulatorów.",
+      "recipes": {
+        "electricity": "generate:lightning-collector"
+      }
+    },
+    {
+      "id": "lightning-rod",
+      "name": "Piorunochrony",
+      "description": "Tańsze od kolektorów, ale łapią dużo mniej energii.",
+      "recipes": {
+        "electricity": "generate:lightning-rod"
+      }
+    },
+    {
+      "id": "fusion",
+      "name": "Reaktory fuzyjne",
+      "description": "Plazma napędza generatory, a gorący fluoroketon wraca do schłodzenia.",
+      "recipes": {
+        "electricity": "generate:fusion-generator",
+        "fusion-plasma": "burn:fusion-power-cell",
+        "fluoroketone-cold": "fluoroketone-cooling"
+      },
+      "reactor": "fusion-reactor"
+    }
+  ],
+  "planets": [
+    {
+      "id": "nauvis",
+      "name": "Nauvis",
+      "description": "Planeta startowa: żelazo, miedź, węgiel, kamień, ropa i uran.",
+      "startedByHand": [
+        "tree-seed"
+      ],
+      "powerSources": [
+        "steam",
+        "solar",
+        "nuclear",
+        "heating-tower",
+        "fusion"
+      ],
+      "resources": [
+        "raw-fish"
+      ]
+    },
+    {
+      "id": "vulcanus",
+      "name": "Vulcanus",
+      "description": "Metale z lawy, wolfram i kwas siarkowy z gejzerów. Woda powstaje z pary.",
+      "recipes": {
+        "molten-iron": "molten-iron-from-lava",
+        "molten-copper": "molten-copper-from-lava",
+        "iron-plate": "casting-iron",
+        "copper-plate": "casting-copper",
+        "steel-plate": "casting-steel",
+        "iron-gear-wheel": "casting-iron-gear-wheel",
+        "iron-stick": "casting-iron-stick",
+        "copper-cable": "casting-copper-cable",
+        "pipe": "casting-pipe",
+        "pipe-to-ground": "casting-pipe-to-ground",
+        "low-density-structure": "casting-low-density-structure",
+        "concrete": "concrete-from-molten-iron",
+        "stone": "molten-iron-from-lava",
+        "steam": "acid-neutralisation",
+        "water": "steam-condensation",
+        "sulfuric-acid": "mine:sulfuric-acid-geyser",
+        "heavy-oil": "simple-coal-liquefaction",
+        "light-oil": "heavy-oil-cracking",
+        "petroleum-gas": "light-oil-cracking"
+      },
+      "powerSources": [
+        "solar",
+        "acid-steam",
+        "fusion"
+      ]
+    },
+    {
+      "id": "fulgora",
+      "name": "Fulgora",
+      "description": "Prawie wszystko pochodzi z recyklingu złomu. Ciężki olej pompuje się wprost z oceanu.",
+      "recipes": {
+        "iron-gear-wheel": "scrap-recycling",
+        "concrete": "scrap-recycling",
+        "ice": "scrap-recycling",
+        "steel-plate": "scrap-recycling",
+        "battery": "scrap-recycling",
+        "stone": "scrap-recycling",
+        "advanced-circuit": "scrap-recycling",
+        "copper-cable": "scrap-recycling",
+        "processing-unit": "scrap-recycling",
+        "low-density-structure": "scrap-recycling",
+        "holmium-ore": "scrap-recycling",
+        "iron-plate": "iron-gear-wheel-recycling",
+        "copper-plate": "low-density-structure-recycling",
+        "plastic-bar": "low-density-structure-recycling",
+        "water": "ice-melting",
+        "heavy-oil": "pump:heavy-oil",
+        "light-oil": "heavy-oil-cracking",
+        "petroleum-gas": "light-oil-cracking",
+        "solid-fuel": "solid-fuel-from-heavy-oil"
+      },
+      "fuels": {
+        "chemical": "solid-fuel"
+      },
+      "powerSources": [
+        "lightning-collector",
+        "lightning-rod",
+        "solar",
+        "steam",
+        "heating-tower",
+        "nuclear",
+        "fusion"
+      ]
+    },
+    {
+      "id": "gleba",
+      "name": "Gleba",
+      "description": "Uprawy i bakterie zamiast kopalni. Większość produktów się psuje.",
+      "recipes": {
+        "iron-ore": "spoil:iron-bacteria",
+        "copper-ore": "spoil:copper-bacteria",
+        "iron-bacteria": "iron-bacteria-cultivation",
+        "copper-bacteria": "copper-bacteria-cultivation",
+        "carbon": "burnt-spoilage",
+        "sulfur": "biosulfur",
+        "plastic-bar": "bioplastic",
+        "lubricant": "biolubricant",
+        "rocket-fuel": "rocket-fuel-from-jelly"
+      },
+      "startedByHand": [
+        "yumako-seed",
+        "jellynut-seed"
+      ],
+      "fuels": {
+        "chemical": "rocket-fuel"
+      },
+      "powerSources": [
+        "heating-tower",
+        "steam",
+        "solar",
+        "nuclear",
+        "fusion"
+      ]
+    },
+    {
+      "id": "aquilo",
+      "name": "Aquilo",
+      "description": "Lodowy ocean amoniaku, fluor i lit. Metale trzeba przywieźć, a budynki ogrzewać.",
+      "recipes": {
+        "ice": "ammoniacal-solution-separation",
+        "water": "ice-melting",
+        "solid-fuel": "solid-fuel-from-ammonia",
+        "rocket-fuel": "ammonia-rocket-fuel"
+      },
+      "worthMaking": [
+        "lithium",
+        "lithium-plate",
+        "fluoroketone-hot",
+        "fluoroketone-cold",
+        "fusion-power-cell"
+      ],
+      "fuels": {
+        "chemical": "rocket-fuel"
+      },
+      "powerSources": [
+        "fusion",
+        "heating-tower",
+        "nuclear",
+        "steam",
+        "solar"
+      ]
+    },
+    {
+      "id": "shattered-planet",
+      "name": "Roztrzaskana Planeta",
+      "description": "Shattered Planet. Nie da się na niej budować, dlatego to platforma kosmiczna w drodze do niej, zasilana asteroidami.",
+      "surface": "space-platform",
+      "solarPercent": 1,
+      "resources": [
+        "metallic-asteroid-chunk",
+        "carbonic-asteroid-chunk",
+        "oxide-asteroid-chunk",
+        "promethium-asteroid-chunk"
+      ],
+      "recipes": {
+        "iron-ore": "metallic-asteroid-crushing",
+        "copper-ore": "advanced-metallic-asteroid-crushing",
+        "carbon": "carbonic-asteroid-crushing",
+        "sulfur": "advanced-carbonic-asteroid-crushing",
+        "ice": "oxide-asteroid-crushing",
+        "calcite": "advanced-oxide-asteroid-crushing",
+        "water": "ice-melting"
+      },
+      "powerSources": [
+        "nuclear",
+        "fusion",
+        "solar"
+      ]
+    }
+  ]
 }

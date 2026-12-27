@@ -12,9 +12,10 @@ export function DatasetSettings() {
   const datasets = useDatasets().data ?? [];
   const plan = useProjectStore((state) => state.plan);
   const layout = useProjectStore((state) => state.layout);
+  const otherFactories = useProjectStore((state) => state.otherFactories);
   const { mutate: apply } = useDatasetChange();
   const [requested, setRequested] = useState<string>();
-  const isUntouched = plan.targets.length === 0 && !layout;
+  const isUntouched = plan.targets.length === 0 && !layout && otherFactories.length === 0;
 
   return (
     <Section title="Gra">
@@ -41,6 +42,7 @@ export function DatasetSettings() {
           onConfirm={() => apply(requested)}
           onClose={() => setRequested(undefined)}
         >
+          {otherFactories.length > 0 && 'Fabryki na pozostałych planetach przepadną. '}
           Zostaną cele produkcji dostępne w nowej wersji, ale wybrane receptury, moduły, ustawienia maszyn i narysowany układ przepadną, bo zależą
           od wersji gry.
         </ConfirmDialog>

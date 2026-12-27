@@ -1,6 +1,7 @@
 package com.factorioplanner.project;
 
 import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.common.Lists;
 import com.factorioplanner.common.NotFoundException;
 import com.factorioplanner.common.Violation;
 import com.factorioplanner.factory.FactoryLayout;
@@ -15,7 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -24,7 +27,12 @@ public class ProjectService {
     static final int NAME_LIMIT = 120;
 
     /** What the user can change in a project. */
-    public record Draft(String name, String description, ProductionPlan plan, FactoryLayout layout, ProjectSettings settings) {
+    public record Draft(String name, String description, ProductionPlan plan, FactoryLayout layout,
+                        List<PlanetFactory> otherFactories, ProjectSettings settings) {
+
+        public Draft {
+            otherFactories = Lists.copyOrEmpty(otherFactories);
+        }
     }
 
     private final ProjectRepository projects;
@@ -54,7 +62,7 @@ public class ProjectService {
         validate(draft);
         Instant now = now();
         return projects.save(new Project(UUID.randomUUID(), draft.name().trim(), text(draft.description()), draft.plan(),
-                draft.layout(), settings(draft), 0, now, now));
+                draft.layout(), draft.otherFactories(), settings(draft), 0, now, now));
     }
 
     /** @param version version the user was editing */
@@ -63,7 +71,7 @@ public class ProjectService {
         validate(draft);
         Project current = get(id);
         return projects.save(new Project(id, draft.name().trim(), text(draft.description()), draft.plan(), draft.layout(),
-                settings(draft), version, current.createdAt(), now()));
+                draft.otherFactories(), settings(draft), version, current.createdAt(), now()));
     }
 
     @Transactional
@@ -71,7 +79,8 @@ public class ProjectService {
         Project original = get(id);
         String suffix = " (kopia)";
         String name = original.name().substring(0, Math.min(original.name().length(), NAME_LIMIT - suffix.length())) + suffix;
-        return create(new Draft(name, original.description(), original.plan(), original.layout(), original.settings()));
+        return create(new Draft(name, original.description(), original.plan(), original.layout(),
+                original.otherFactories(), original.settings()));
     }
 
     @Transactional
@@ -82,15 +91,28 @@ public class ProjectService {
 
     /** Refuses data that could not be calculated later, which matters most for imported files. */
     private void validate(Draft draft) {
-        String datasetId = draft.plan().datasetId();
+        Set<String> planets = new HashSet<>();
+        planets.add(draft.plan().planetId());
+        validate(draft.plan(), draft.layout());
+        for (PlanetFactory factory : draft.otherFactories()) {
+            if (!factory.plan().datasetId().equals(draft.plan().datasetId()) || !planets.add(factory.plan().planetId())) {
+                throw new InvalidRequestException("Projekt może mieć jedną fabrykę na planetę, wszystkie z tej samej wersji gry.",
+                        List.of(new Violation("otherFactories", "Powtórzona lub obca fabryka: " + factory.plan().planetId())));
+            }
+            validate(factory.plan(), factory.layout());
+        }
+    }
+
+    private void validate(ProductionPlan plan, FactoryLayout layout) {
+        String datasetId = plan.datasetId();
         if (datasets.all().stream().noneMatch(d -> d.id().equals(datasetId))) {
             throw new InvalidRequestException("Projekt używa danych gry, których tu nie ma.",
                     List.of(new Violation("plan.datasetId", "Nieznany zestaw danych: " + datasetId)));
         }
         GameDataset dataset = datasets.get(datasetId);
-        new PlanValidator(dataset).validate(draft.plan());
-        if (draft.layout() != null) {
-            layouts.validate(dataset, draft.plan(), draft.layout());
+        new PlanValidator(dataset).validate(plan);
+        if (layout != null) {
+            layouts.validate(dataset, plan, layout);
         }
     }
 

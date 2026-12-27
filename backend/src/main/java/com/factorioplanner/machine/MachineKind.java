@@ -1,5 +1,5 @@
 package com.factorioplanner.machine;
 
 public enum MachineKind {
-    CRAFTING, MINING, PUMPING, BOILING, REACTOR, GROWING
+    CRAFTING, MINING, PUMPING, BOILING, REACTOR, GROWING, GENERATOR
 }

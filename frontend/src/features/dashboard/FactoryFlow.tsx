@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { ItemIcon, MachineIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { routeHref } from '../../hooks/useRoute';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CalculationResult, ItemBalance } from '../../types/calculation';
@@ -23,6 +24,7 @@ function Stage({ title, hint, children }: { title: string; hint: string; childre
 
 export function linesLabel({ transport }: ItemBalance): string {
   const { built, kind } = transport;
+  if (kind === 'WIRE') return 'sieć elektryczna';
   return kind === 'BELT'
     ? `${formatInteger(built)} ${plural(built, 'taśma', 'taśmy', 'taśm')}`
     : `${formatInteger(built)} ${plural(built, 'rurociąg', 'rurociągi', 'rurociągów')}`;
@@ -30,7 +32,7 @@ export function linesLabel({ transport }: ItemBalance): string {
 
 function Supplies({ result }: { result: CalculationResult }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const supplies = result.items
     .filter((item) => item.raw || item.imported > 0)
     .map((item) => ({ item, rate: item.raw ? item.produced + item.imported : item.imported }))
@@ -55,7 +57,7 @@ function Supplies({ result }: { result: CalculationResult }) {
             icon={<ItemIcon id={item.itemId} size={28} />}
             name={index.itemName(item.itemId)}
             detail={`${originOf(item.itemId)}, ${linesLabel(item)}`}
-            value={formatRate(rate, unit)}
+            value={formatRate(rate, unitOf(item.itemId))}
           />
         ))}
       </ShortList>
@@ -66,7 +68,8 @@ function Supplies({ result }: { result: CalculationResult }) {
 function Machines({ result }: { result: CalculationResult }) {
   const index = useGameIndex();
   const machines = [...result.machines].sort((a, b) => b.built - a.built);
-  const powerOf = ({ peakElectricWatts, fuelWatts }: (typeof machines)[number]) => {
+  const powerOf = ({ machineId, peakElectricWatts, fuelWatts }: (typeof machines)[number]) => {
+    if (index.machines.get(machineId)?.kind === 'GENERATOR') return 'wytwarza prąd';
     if (peakElectricWatts > 0) return `${formatPower(peakElectricWatts)} prądu`;
     return fuelWatts > 0 ? `${formatPower(fuelWatts)} z paliwa` : 'bez zasilania';
   };

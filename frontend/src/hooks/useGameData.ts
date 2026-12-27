@@ -5,7 +5,7 @@ import { useProjectStore } from '../stores/projectStore';
 import { showError, useToastStore } from '../stores/toastStore';
 import type { GameDataset } from '../types/gameData';
 import { GameIndex } from '../utils/gameIndex';
-import { emptyPlan } from '../utils/plan';
+import { emptyPlan, startingPlanet } from '../utils/plan';
 
 const toIndex = (dataset: GameDataset) => new GameIndex(dataset);
 
@@ -29,11 +29,11 @@ export function useDatasetChange() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { items } = await client.fetchQuery(datasetQuery(id));
+      const { items, planets } = await client.fetchQuery(datasetQuery(id));
       const known = new Set(items.map((item) => item.id));
       const { plan, changeDataset } = useProjectStore.getState();
       const targets = plan.targets.filter((target) => known.has(target.itemId));
-      changeDataset({ ...emptyPlan(id), targets });
+      changeDataset({ ...emptyPlan(id), planetId: startingPlanet(planets), targets });
       return plan.targets.length - targets.length;
     },
     onSuccess: (dropped) => {

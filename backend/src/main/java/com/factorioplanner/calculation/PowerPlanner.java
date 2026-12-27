@@ -1,0 +1,107 @@
+package com.factorioplanner.calculation;
+
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.power.ReactorGrid;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.ProductionTarget;
+import com.factorioplanner.production.RateUnit;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Sizes the power plant together with the factory. The plant's own drills, pumps and centrifuges need power too, and
+ * reactors work better in a larger group, so the calculation is repeated until neither number changes.
+ */
+final class PowerPlanner {
+
+    /** Every round adds only what the previous addition needs itself, so sound plants settle after a few rounds. */
+    private static final int MAXIMUM_ROUNDS = 40;
+    private static final double SETTLED = 1e-6;
+
+    /**
+     * @param plan        the plan with electricity among its goals
+     * @param reactors    size of the reactor group by machine id
+     * @param isSustained whether the plant makes more than it uses itself
+     */
+    record Outcome(ProductionPlan plan, RateSolver.Outcome rates, Map<String, Integer> reactors, boolean isSustained) {
+    }
+
+    private final GameDataset dataset;
+    private final ProductionPlan plan;
+    private final StepAssembler assembler;
+
+    PowerPlanner(GameDataset dataset, ProductionPlan plan) {
+        this.dataset = dataset;
+        this.plan = plan;
+        this.assembler = new StepAssembler(dataset, new LogisticsCalculator(dataset, plan.logistics()));
+    }
+
+    Outcome solve() {
+        Map<String, Integer> reactors = Map.of();
+        double extra = plan.power() == null ? 0 : plan.power().extraMegawatts();
+        double demand = extra;
+        for (int round = 1; ; round++) {
+            ProductionPlan asked = withElectricity(demand);
+            RateSolver.Outcome rates = new RateSolver(dataset, asked, new ProcessFactory(dataset, asked, reactors)).solve();
+            Map<String, Integer> grouped = group(rates, reactors);
+            double needed = plan.power() != null && plan.power().coverFactory()
+                    ? extra + peakWatts(rates, grouped) / PowerSource.WATTS_PER_UNIT : extra;
+            boolean isSettled = Math.abs(needed - demand) <= SETTLED * Math.max(1, needed) && grouped.equals(reactors);
+            if (isSettled || round == MAXIMUM_ROUNDS) {
+                return new Outcome(asked, rates, grouped, isSettled);
+            }
+            demand = needed;
+            reactors = grouped;
+        }
+    }
+
+    private ProductionPlan withElectricity(double megawatts) {
+        if (megawatts <= 0) {
+            return plan;
+        }
+        List<ProductionTarget> goals = new ArrayList<>(plan.targets().stream()
+                .filter(t -> !t.itemId().equals(PowerSource.ELECTRICITY)).toList());
+        double asked = plan.targets().stream().filter(t -> t.itemId().equals(PowerSource.ELECTRICITY))
+                .mapToDouble(ProductionTarget::perSecond).sum();
+        goals.add(new ProductionTarget(PowerSource.ELECTRICITY, asked + megawatts, RateUnit.PER_SECOND));
+        return plan.forGoals(goals, plan.importedItems());
+    }
+
+    private Map<String, Integer> group(RateSolver.Outcome rates, Map<String, Integer> current) {
+        Set<String> kinds = new HashSet<>();
+        running(rates).stream().map(p -> p.recipe().neighbourBonusFrom()).filter(m -> m != null).forEach(kinds::add);
+        if (plan.power() != null && !plan.power().groupedReactors()) {
+            return Map.of();
+        }
+        Map<String, Integer> reactors = new HashMap<>();
+        for (Process process : running(rates)) {
+            if (process.performance() != null && kinds.contains(process.performance().machine().id())) {
+                String machine = process.performance().machine().id();
+                double separate = required(process, rates) * (1 + ReactorGrid.bonus(current.getOrDefault(machine, 1)));
+                reactors.put(machine, ReactorGrid.smallestFor(separate));
+            }
+        }
+        return reactors;
+    }
+
+    private double peakWatts(RateSolver.Outcome rates, Map<String, Integer> reactors) {
+        return running(rates).stream().filter(p -> p.performance() != null)
+                .mapToDouble(p -> assembler.power(p.performance(), required(p, rates),
+                        StepAssembler.built(p, required(p, rates), reactors)).peakElectricWatts()).sum();
+    }
+
+    private static double required(Process process, RateSolver.Outcome rates) {
+        return rates.rates().crafts().get(process.id()) / process.performance().craftsPerSecond();
+    }
+
+    private static List<Process> running(RateSolver.Outcome rates) {
+        return rates.chain().processes().stream().filter(p -> rates.rates().crafts().get(p.id()) > 0).toList();
+    }
+}

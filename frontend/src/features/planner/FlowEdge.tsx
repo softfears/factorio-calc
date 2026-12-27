@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react';
 import { memo } from 'react';
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
-import { useProjectStore } from '../../stores/projectStore';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { branchPath } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { formatPercent, formatRate } from '../../utils/format';
@@ -14,7 +14,7 @@ import styles from './planner.module.css';
 export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FactoryFlowEdge>) {
   const { id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } = props;
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const [bezier, bezierX, bezierY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   if (!data) return null;
   const { edge, state, problem, dimmed, branch } = data;
@@ -27,7 +27,7 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FactoryFlowEdge>
   const labelY = routed ? blockY - Math.sign(blockY - laneY) * 24 : bezierY;
   const isFluid = index.isFluid(edge.itemId);
   const isFull = state?.status === 'BOTTLENECK';
-  const tone = problem || isFull ? styles.edgeCritical : isFluid ? styles.edgeFluid : undefined;
+  const tone = problem || isFull ? styles.edgeCritical : isFluid ? styles.edgeFluid : index.isEnergy(edge.itemId) ? styles.edgeEnergy : undefined;
   const title = problem ?? `${index.itemName(edge.itemId)}, wykorzystanie ${formatPercent(state?.utilization ?? 0)}`;
 
   /** The connector already shows the item and its rate, so a branch is labelled only when there is more to say. */
@@ -51,7 +51,7 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FactoryFlowEdge>
           >
             {(problem || isFull) && <TriangleAlert size={12} aria-hidden />}
             <ItemIcon id={edge.itemId} size={16} />
-            {formatRate(state?.perSecond ?? 0, unit)}
+            {formatRate(state?.perSecond ?? 0, unitOf(edge.itemId))}
             {edge.lines > 1 && <span className={styles.lines}>{edge.lines}×</span>}
           </div>
         </EdgeLabelRenderer>

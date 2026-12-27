@@ -73,6 +73,8 @@ export interface NodeState {
   fullInputs: Amount[];
   fullOutputs: Amount[];
   averageElectricWatts: number;
+  /** Needed by solar panels and lightning collectors, otherwise zero. */
+  accumulators: number;
   /** Equipment after filling in the defaults of the plan. */
   setup?: MachineSetup;
 }
@@ -93,5 +95,8 @@ export interface LayoutAnalysis {
   violations: { path: string; message: string }[];
   averageElectricWatts: number;
   peakElectricWatts: number;
+  /** What the drawn generators can deliver, on average over a day. */
+  generatedWatts: number;
+  accumulators: number;
   machines: number;
 }

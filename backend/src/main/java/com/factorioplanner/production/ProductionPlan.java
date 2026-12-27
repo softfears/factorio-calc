@@ -27,6 +27,8 @@ import java.util.Set;
  * @param includeFuel          whether fuel of burner machines is part of the production chain
  * @param researchLevels       level by productivity research id
  * @param resourceYieldPercent yield of oil fields and similar
+ * @param planetId             where the factory stands; {@code null} mixes the recipes of all planets
+ * @param power                the factory's own power plant; {@code null} means that power comes from outside
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -41,7 +43,9 @@ public record ProductionPlan(
         Boolean includeFuel,
         Map<String, @PositiveOrZero @DecimalMax("1000") Integer> researchLevels,
         @Positive @DecimalMax("100000") Double resourceYieldPercent,
-        @Valid LogisticsSettings logistics) {
+        @Valid LogisticsSettings logistics,
+        String planetId,
+        @Valid PowerSettings power) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -56,5 +60,12 @@ public record ProductionPlan(
         researchLevels = researchLevels == null ? Map.of() : Map.copyOf(researchLevels);
         resourceYieldPercent = resourceYieldPercent == null ? 100.0 : resourceYieldPercent;
         logistics = logistics == null ? LogisticsSettings.DEFAULT : logistics;
+    }
+
+    /** The same settings for other goals. Electricity is made only if it is one of them. */
+    public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
+        return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
+                machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
+                planetId, power == null ? null : power.withoutDemand());
     }
 }

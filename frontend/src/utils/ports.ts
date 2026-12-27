@@ -2,6 +2,7 @@ import type { LayoutEdge, LayoutNode } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
 import type { Machine, Recipe } from '../types/gameData';
 import type { GameIndex } from './gameIndex';
+import { usualFuel } from './plan';
 
 /** Items that can enter and leave an element of the diagram. The item id is also the id of its connector. */
 export interface Ports {
@@ -17,10 +18,11 @@ function netAmounts(recipe: Recipe): Map<string, number> {
   return amounts;
 }
 
-function fuelOf(machine: Machine | undefined, plan: ProductionPlan, index: GameIndex): string | undefined {
+function fuelOf(recipe: Recipe, machine: Machine | undefined, plan: ProductionPlan, index: GameIndex): string | undefined {
   if (!plan.includeFuel || machine?.energy.type !== 'BURNER') return undefined;
+  if (plan.power?.fuelItemId && (recipe.kind === 'BOILING' || recipe.kind === 'HEATING')) return plan.power.fuelItemId;
   return machine.energy.fuelCategories
-    ?.map((category) => plan.fuelChoices[category] ?? index.dataset.defaults.fuels[category])
+    ?.map((category) => usualFuel(plan, index, category))
     .find((item) => item !== undefined);
 }
 
@@ -45,7 +47,7 @@ export function portsOf(
       if (amount < 0) inputs.add(item);
       if (amount > 0) outputs.add(item);
     });
-    const fuel = fuelOf(machineId ? index.machines.get(machineId) : undefined, plan, index);
+    const fuel = fuelOf(recipe, machineId ? index.machines.get(machineId) : undefined, plan, index);
     if (fuel) inputs.add(fuel);
   }
   for (const edge of edges) {

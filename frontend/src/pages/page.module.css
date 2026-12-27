@@ -7,6 +7,18 @@
   overflow: auto;
 }
 
+/* A planner under the tabs of planets, which some games do not have. */
+.planets {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.planets > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
 /* Work area with fixed panes at the sides; each pane scrolls on its own. */
 .panes {
   display: grid;

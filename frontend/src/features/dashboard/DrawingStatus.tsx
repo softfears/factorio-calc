@@ -2,6 +2,7 @@ import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { ItemIcon } from '../../components/GameIcon';
 import { Meter } from '../../components/Meter';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { useLayoutAnalysis } from '../../hooks/useLayoutAnalysis';
 import { routeHref } from '../../hooks/useRoute';
 import { useProjectStore } from '../../stores/projectStore';
@@ -17,7 +18,7 @@ const REACHED = 0.9999;
 /** Compares what the drawn factory delivers with the targets of the plan. */
 export function DrawingStatus({ result }: { result: CalculationResult }) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const hasDrawing = useProjectStore((state) => (state.layout?.nodes.length ?? 0) > 0);
   const { analysis, error } = useLayoutAnalysis();
 
@@ -62,7 +63,7 @@ export function DrawingStatus({ result }: { result: CalculationResult }) {
             <span>{index.itemName(itemId)}</span>
             <Meter share={share} label={index.itemName(itemId)} />
             <span className={styles.value}>
-              {formatRate(delivered, unit)} <span className={styles.detail}>z {formatRate(demanded, unit)}</span>
+              {formatRate(delivered, unitOf(itemId))} <span className={styles.detail}>z {formatRate(demanded, unitOf(itemId))}</span>
             </span>
           </li>
         ))}

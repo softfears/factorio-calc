@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from power import ENERGY_ITEMS, PowerExtractor
+
 ITEM_TYPES = (
     "item ammo armor capsule gun item-with-entity-data module rail-planner repair-tool "
     "space-platform-starter-pack tool mining-tool spidertron-remote"
@@ -59,16 +61,19 @@ class DatasetExtractor:
         self.fluid_prototypes = {
             name: p for name, p in raw["fluid"].items() if not p.get("parameter") and not p.get("hidden")
         }
+        self.power = PowerExtractor(self, quantity, clean)
 
     def extract(self) -> dict:
         recipes = [
             *self.crafting_recipes(), *self.mining_recipes(), *self.pumping_recipes(), *self.boiler_recipes(),
             *self.reactor_recipes(), *self.launch_recipes(), *self.growing_recipes(), *self.spoiling_recipes(),
+            *self.power.recipes(),
         ]
         machines = self.machines()
         categories = {c for m in machines for c in m["categories"]}
         recipes = [r for r in recipes if r.get("machineless") or categories & set(r["categories"])]
-        items = self.items(recipes)
+        items = [*self.items(recipes), *self.power.items()]
+        defaults = self.defaults(items, recipes, machines)
         base = self.versions["base"]
         return {
             "id": self.definition["id"],
@@ -94,7 +99,10 @@ class DatasetExtractor:
             "pipeline": self.definition["pipelineThroughput"],
             "qualities": self.qualities(),
             "productivityResearch": self.productivity_research(),
-            "defaults": self.defaults(items, recipes, machines),
+            "accumulator": self.power.accumulator(),
+            "powerSources": self.definition["powerSources"],
+            "planets": self.power.planets(items, recipes, machines, defaults),
+            "defaults": defaults,
         }
 
     # --- items -----------------------------------------------------------------------------------
@@ -104,7 +112,7 @@ class DatasetExtractor:
         used |= {n for t in (*CRAFTING_TYPES, "mining-drill", "beacon", "module", "transport-belt", "inserter")
                  for n in self.raw.get(t, {}) if n in self.item_prototypes}
         rows = []
-        for item_id in used:
+        for item_id in used - ENERGY_ITEMS.keys():
             fluid = item_id in self.fluid_prototypes
             p = self.fluid_prototypes[item_id] if fluid else self.item_prototypes[item_id]
             group, key = self._sorting(p, fluid)
@@ -248,7 +256,7 @@ class DatasetExtractor:
             product_name = self.item_names.get(products[0]["item"], title(products[0]["item"]))
             yield self.recipe(f"mine:{name}", "MINING", [category], m["mining_time"], ingredients, products,
                               name=f"{product_name} (wydobycie)", allowedEffects=self._all_effects(),
-                              depletingYield=bool(p.get("infinite")))
+                              depletingYield=bool(p.get("infinite")), surfaces=self._found_on("resource", name))
 
     def _all_effects(self):
         return ["speed", "consumption", "productivity"] + ([] if self.legacy else ["quality"])
@@ -260,7 +268,21 @@ class DatasetExtractor:
         for fluid in sorted(fluids):
             yield self.recipe(f"pump:{fluid}", "PUMPING", ["pumping"], 1, [],
                               [{"item": fluid, "amount": clean(pump["pumping_speed"] * TICKS)}],
-                              name=f"{self.item_names.get(fluid, title(fluid))} (pompa brzegowa)")
+                              name=f"{self.item_names.get(fluid, title(fluid))} (pompa brzegowa)",
+                              surfaces=self._found_on("tile", fluid))
+
+    def _found_on(self, kind: str, name: str) -> list[str] | None:
+        """Planets whose map generator places the resource, or a tile from which the fluid is pumped."""
+        planets = []
+        for planet, p in sorted(self.raw.get("planet", {}).items()):
+            placed = p["map_gen_settings"]["autoplace_settings"]
+            if kind == "resource":
+                found = name in placed["entity"]["settings"]
+            else:
+                found = any(self.raw["tile"].get(t, {}).get("fluid") == name for t in placed["tile"]["settings"])
+            if found:
+                planets.append(planet)
+        return planets
 
     def boiler_recipes(self):
         fluids = self.raw["fluid"]
@@ -270,8 +292,10 @@ class DatasetExtractor:
             joules = quantity(steam["heat_capacity"]) * (target - water["default_temperature"])
             per_second = quantity(b["energy_consumption"]) / joules
             ratio = quantity(steam["heat_capacity"]) / quantity(water["heat_capacity"])
+            heated = b["energy_source"]["type"] == "heat"
+            heat = [{"item": "heat", "amount": clean(quantity(b["energy_consumption"]) / 1e6)}] if heated else []
             yield self.recipe(f"boil:{name}", "BOILING", [f"boiling:{name}"], 1,
-                              [{"item": "water", "amount": clean(per_second * ratio)}],
+                              [{"item": "water", "amount": clean(per_second * ratio)}, *heat],
                               [{"item": "steam", "amount": clean(per_second), "temperature": target}],
                               name=f"Steam {target}°C ({self.item_names.get(name, title(name))})")
 
@@ -286,8 +310,10 @@ class DatasetExtractor:
                     continue
                 seconds = fuel["energyJoules"] * source.get("effectivity", 1) / quantity(reactor["consumption"])
                 yield self.recipe(f"burn:{item}", "BURNING", [f"burning:{name}"], seconds, [{"item": item, "amount": 1}],
-                                  [{"item": fuel["burntResult"], "amount": 1}],
-                                  name=f"{self.item_names.get(fuel['burntResult'], title(fuel['burntResult']))} (spalanie w reaktorze)")
+                                  [{"item": fuel["burntResult"], "amount": 1},
+                                   {"item": "heat", "amount": clean(quantity(reactor["consumption"]) * seconds / 1e6)}],
+                                  name=f"{self.item_names.get(fuel['burntResult'], title(fuel['burntResult']))} (spalanie w reaktorze)",
+                                  neighbourBonusFrom=name if reactor.get("neighbour_bonus") else None)
 
     def launch_recipes(self):
         silo = self.raw["rocket-silo"]["rocket-silo"]
@@ -310,7 +336,8 @@ class DatasetExtractor:
             products = [self._product(r) for r in plant["minable"]["results"]]
             yield self.recipe(f"grow:{plant['name']}", "GROWING", ["growing"], plant["growth_ticks"] / TICKS,
                               [{"item": item, "amount": 1}], products,
-                              name=f"{self.item_names[products[0]['item']]} (uprawa)", surfaces=self._surfaces(plant))
+                              name=f"{self.item_names[products[0]['item']]} (uprawa)",
+                              surfaces=self.definition.get("plantSurfaces", {}).get(plant["name"]) or self._surfaces(plant))
 
     def spoiling_recipes(self):
         for item, p in sorted(self.item_prototypes.items()):
@@ -342,8 +369,13 @@ class DatasetExtractor:
             rows.append((p, self._machine(p, "BOILING", 1, [f"boiling:{name}"],
                                           self._energy(p, p["energy_consumption"]), set())))
         for name, p in self.raw["reactor"].items():
-            # The fuel cell is the recipe's ingredient, so the reactor itself draws nothing.
-            rows.append((p, self._machine(p, "REACTOR", 1, [f"burning:{name}"], {"type": "NONE", "activeWatts": 0}, set())))
+            if name == "heating-tower":
+                energy, category = self._energy(p, p["consumption"]), f"heating:{name}"
+            else:
+                # The fuel cell is the recipe's ingredient, so the reactor itself draws nothing.
+                energy, category = {"type": "NONE", "activeWatts": 0}, f"burning:{name}"
+            rows.append((p, self._machine(p, "REACTOR", 1, [category], energy, set())))
+        rows.extend(self.power.machines())
         for name, p in self.raw.get("agricultural-tower", {}).items():
             plots = (2 * p["radius"] + 1) ** 2 - 1
             rows.append((p, self._machine(p, "GROWING", plots, ["growing"], self._energy(p, p["energy_usage"]), set())))
@@ -363,7 +395,8 @@ class DatasetExtractor:
             "baseProductivity": base or None,
             "maximumIngredients": p.get("ingredient_count"),
             "size": self._size(p),
-            "qualityAffectsSpeed": kind in ("CRAFTING", "PUMPING") and not self.legacy,
+            "surfaces": self._surfaces(p),
+            "qualityAffectsSpeed": kind in ("CRAFTING", "PUMPING", "GENERATOR") and not self.legacy,
             "icon": self.icons.get(p["name"]),
         })
 
@@ -392,7 +425,8 @@ class DatasetExtractor:
         for name, p in self.raw["module"].items():
             if name not in self.item_prototypes:
                 continue
-            effect = {k: (v["bonus"] if isinstance(v, dict) else v) for k, v in p["effect"].items() if k in EFFECTS}
+            bonuses = {k: (v["bonus"] if isinstance(v, dict) else v) for k, v in p["effect"].items()}
+            effect = {k: bonuses[k] for k in EFFECTS if k in bonuses}
             category = "efficiency" if p["category"] == "effectivity" else p["category"]
             rows.append({"id": name, "name": self.item_names[name], "category": category, "tier": p["tier"],
                          "effects": effect, "icon": self.icons.get(name)})
@@ -512,6 +546,7 @@ class DatasetExtractor:
         makers = [r for r in recipes if any(p["item"] == item_id for p in r["products"])
                   and r["kind"] not in ("RECYCLING", "SPOILING")
                   and (r["id"] == item_id or not re.fullmatch(r"empty-.+-barrel", r["id"]))]
-        rank = {"MINING": 0, "PUMPING": 0, "CRAFTING": 2, "GROWING": 2, "BOILING": 3, "ROCKET_LAUNCH": 3, "BURNING": 3}
+        rank = {"MINING": 0, "PUMPING": 0, "CRAFTING": 2, "GROWING": 2, "BOILING": 3, "ROCKET_LAUNCH": 3, "BURNING": 3,
+                "GENERATING": 3, "SOLAR": 3, "LIGHTNING": 3, "HEATING": 4}
         makers.sort(key=lambda r: (0 if r["id"] == item_id else 1, rank[r["kind"]], len(r["products"]), r["id"]))
         return makers[0]["id"] if makers else None

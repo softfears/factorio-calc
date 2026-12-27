@@ -13,11 +13,13 @@ public final class SetupResolver {
     private final GameDataset dataset;
     private final ProductionPlan plan;
     private final ModuleRules rules;
+    private final RecipeSelector recipes;
 
     public SetupResolver(GameDataset dataset, ProductionPlan plan) {
         this.dataset = dataset;
         this.plan = plan;
         this.rules = new ModuleRules(dataset);
+        this.recipes = new RecipeSelector(dataset, plan);
     }
 
     /** The result has a machine and non-null lists of modules and beacons. */
@@ -44,18 +46,25 @@ public final class SetupResolver {
     private Machine chooseMachine(Recipe recipe) {
         for (String category : recipe.categories()) {
             String chosen = plan.machineChoices().get(category);
-            if (chosen != null && dataset.machine(chosen).canRun(recipe)) {
+            if (chosen != null && fits(chosen, recipe)) {
                 return dataset.machine(chosen);
             }
         }
         for (String category : recipe.categories()) {
             String preferred = dataset.content().defaults().machines().get(category);
-            if (preferred != null && dataset.machine(preferred).canRun(recipe)) {
+            if (preferred != null && fits(preferred, recipe)) {
                 return dataset.machine(preferred);
             }
         }
-        return dataset.machinesFor(recipe).stream().findFirst()
+        // A recipe chosen for the wrong planet still gets a machine, and the result says that it does not work there.
+        return dataset.machinesFor(recipe).stream().filter(recipes::worksHere).findFirst()
+                .or(() -> dataset.machinesFor(recipe).stream().findFirst())
                 .orElseThrow(() -> new UnknownReferenceException("maszyna dla receptury", recipe.id()));
+    }
+
+    private boolean fits(String machineId, Recipe recipe) {
+        Machine machine = dataset.machine(machineId);
+        return machine.canRun(recipe) && recipes.worksHere(machine);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {

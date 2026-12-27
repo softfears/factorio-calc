@@ -1,6 +1,7 @@
 /** Shapes of the dataset endpoint (`GET /api/v1/datasets/{id}`). */
 
-export type ItemType = 'ITEM' | 'FLUID';
+/** One unit of `ENERGY` is 1 MJ, so its rate per second is a power in MW. */
+export type ItemType = 'ITEM' | 'FLUID' | 'ENERGY';
 export type RecipeKind =
   | 'CRAFTING'
   | 'RECYCLING'
@@ -8,6 +9,10 @@ export type RecipeKind =
   | 'PUMPING'
   | 'BOILING'
   | 'BURNING'
+  | 'HEATING'
+  | 'GENERATING'
+  | 'SOLAR'
+  | 'LIGHTNING'
   | 'GROWING'
   | 'SPOILING'
   | 'ROCKET_LAUNCH';
@@ -51,9 +56,12 @@ export interface Item {
 export interface Ingredient {
   item: string;
   amount: number;
+  minimumTemperature?: number;
 }
 
-export interface Product extends Ingredient {
+export interface Product {
+  item: string;
+  amount: number;
   probability?: number;
   catalyst?: number;
   temperature?: number;
@@ -73,6 +81,8 @@ export interface Recipe {
   surfaces?: string[];
   machineless?: boolean;
   depletingYield?: boolean;
+  /** Machine whose neighbours of the same kind raise the output, as with nuclear reactors. */
+  neighbourBonusFrom?: string;
 }
 
 export interface Machine {
@@ -93,6 +103,8 @@ export interface Machine {
   acceptsBeacons?: boolean;
   baseProductivity?: number;
   maximumIngredients?: number;
+  /** Places where the machine can stand; everywhere when missing. */
+  surfaces?: string[];
   size: [number, number];
   icon?: IconPosition;
 }
@@ -146,6 +158,39 @@ export interface ProductivityResearch {
   miningPerLevel?: number;
 }
 
+/** A way of making electricity: the recipes of everything from electricity down to its fuel. */
+export interface PowerSource {
+  id: string;
+  name: string;
+  description: string;
+  recipes: Record<string, string>;
+  /** Set when the user can choose the fuel. */
+  fuelCategory?: string;
+  /** Machine that gains from standing next to others of its kind. */
+  reactor?: string;
+}
+
+/** A place where a factory can stand. */
+export interface Planet {
+  id: string;
+  name: string;
+  description: string;
+  surface: string;
+  icon?: IconPosition;
+  solarPercent: number;
+  daySeconds: number;
+  /** Collected there without a recipe. */
+  resources: string[];
+  /** Recipes other than the default ones, by item. */
+  recipes: Record<string, string>;
+  /** Items that could be made there only out of deliveries, so they are delivered themselves. */
+  imports: string[];
+  /** Fuels other than the default ones, by fuel category. */
+  fuels: Record<string, string>;
+  /** Power sources that work there, the most sensible one first. */
+  powerSources: string[];
+}
+
 export interface GameDataset {
   id: string;
   name: string;
@@ -164,6 +209,9 @@ export interface GameDataset {
   pipeline: { perSecond: number; description: string; source: string };
   qualities: Quality[];
   productivityResearch: ProductivityResearch[];
+  accumulator?: { id: string; capacityJoules: number; maximumWatts: number };
+  powerSources: PowerSource[];
+  planets: Planet[];
   defaults: {
     recipes: Record<string, string>;
     conversionRecipes: string[];

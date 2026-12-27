@@ -166,12 +166,20 @@
   color: var(--text-secondary);
 }
 
+.dialogPart {
+  margin: 22px 0 10px;
+  font-size: 16px;
+}
+
 .goal {
   display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
   gap: 10px;
 }
 
 .goalItems {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -325,6 +333,10 @@
   background: var(--fluid);
 }
 
+.energyHandle {
+  background: var(--energy);
+}
+
 /* Main bus. Heights are repeated in utils/bus.ts. */
 
 .lane {
@@ -345,6 +357,10 @@
 
 .fluidLane .belt {
   background: #35505f;
+}
+
+.energyLane .belt {
+  background: #4a4166;
 }
 
 /* Labels stay readable above the lines of a selected element. */
@@ -407,6 +423,10 @@
   fill: var(--fluid);
 }
 
+.tap.edgeEnergy {
+  fill: var(--energy);
+}
+
 .tap.edgeCritical {
   fill: var(--critical);
 }
@@ -420,6 +440,10 @@
 
 .edgeFluid {
   stroke: var(--fluid);
+}
+
+.edgeEnergy {
+  stroke: var(--energy);
 }
 
 .edgeIdle {
@@ -534,6 +558,10 @@
 
 .legend .legendFluid::before {
   background: var(--fluid);
+}
+
+.legend .legendEnergy::before {
+  background: var(--energy);
 }
 
 .legend .legendCritical::before {

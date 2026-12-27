@@ -3,7 +3,7 @@ import { CircleAlert } from 'lucide-react';
 import { memo, type CSSProperties } from 'react';
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
-import { useProjectStore } from '../../stores/projectStore';
+import { useUnitOf } from '../../hooks/useUnitOf';
 import { drawnBelts, laneHeight } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { formatInteger, formatPercent, formatRate } from '../../utils/format';
@@ -17,7 +17,7 @@ const LABEL_EVERY = 900;
 /** One item of the main bus: its belts side by side, with a connector at each end and along the whole lane. */
 export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX, positionAbsoluteY }: NodeProps<FactoryFlowNode>) {
   const index = useGameIndex();
-  const unit = useProjectStore((state) => state.settings.rateUnit);
+  const unitOf = useUnitOf();
   const connecting = useConnection((connection) => (connection.inProgress ? connection.fromHandle.type : undefined));
   const { node, state, laneLength = 0 } = data;
   const itemId = node.itemId ?? '';
@@ -28,7 +28,7 @@ export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX
   const labels = Array.from({ length: Math.max(1, Math.ceil(laneLength / LABEL_EVERY)) }, (_, at) => at * LABEL_EVERY);
   return (
     <div
-      className={cx(styles.lane, index.isFluid(itemId) && styles.fluidLane, isCritical && styles.laneCritical, selected && styles.selected)}
+      className={cx(styles.lane, index.isFluid(itemId) && styles.fluidLane, index.isEnergy(itemId) && styles.energyLane, isCritical && styles.laneCritical, selected && styles.selected)}
       style={{ width: laneLength, height: laneHeight(lines), '--lane-length': `${laneLength}px` } as CSSProperties}
       title={`${name}: ${FLOW_STATUS_LABELS[status]}, wykorzystanie ${formatPercent(state?.utilization ?? 0)}`}
     >
@@ -60,7 +60,8 @@ export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX
             <ItemIcon id={itemId} size={20} />
             <span className={styles.name}>{name}</span>
             <span className={styles.detail}>
-              {formatRate(state?.inputs[0]?.perSecond ?? 0, unit)}, {formatInteger(lines)}× {index.isFluid(itemId) ? 'rura' : 'taśma'}
+              {formatRate(state?.inputs[0]?.perSecond ?? 0, unitOf(itemId))}
+              {!index.isEnergy(itemId) && `, ${formatInteger(lines)}× ${index.isFluid(itemId) ? 'rura' : 'taśma'}`}
             </span>
           </span>
         ))}

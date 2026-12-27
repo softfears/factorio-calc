@@ -3,6 +3,7 @@ package com.factorioplanner.calculation;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
+import com.factorioplanner.production.RecipeSelector;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.ArrayDeque;
@@ -13,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Expands targets down to raw resources. Every item is visited once, so recipes that depend on each other
@@ -23,6 +25,8 @@ public final class ChainBuilder {
     private final GameDataset dataset;
     private final ProductionPlan plan;
     private final ProcessFactory factory;
+    private final RecipeSelector recipes;
+    private final Set<String> goals;
 
     private final Map<String, Process> processes = new LinkedHashMap<>();
     private final Map<String, Integer> depth = new LinkedHashMap<>();
@@ -33,6 +37,8 @@ public final class ChainBuilder {
         this.dataset = dataset;
         this.plan = plan;
         this.factory = factory;
+        this.recipes = new RecipeSelector(dataset, plan);
+        this.goals = plan.targets().stream().map(ProductionTarget::itemId).collect(Collectors.toSet());
     }
 
     /** @param extraImports items that must come from outside to break a cycle */
@@ -56,18 +62,13 @@ public final class ChainBuilder {
     private void expand(Set<String> extraImports) {
         while (!queue.isEmpty()) {
             String item = queue.poll();
-            String recipeId = plan.importedItems().contains(item) || extraImports.contains(item) ? null : recipeFor(item);
+            String recipeId = extraImports.contains(item) ? null : recipes.recipeFor(item, goals.contains(item));
             if (recipeId == null) {
                 raw.add(item);
             } else {
                 activate(dataset.recipe(recipeId), depth.get(item) + 1);
             }
         }
-    }
-
-    private String recipeFor(String item) {
-        String chosen = plan.recipeChoices().get(item);
-        return chosen != null ? chosen : dataset.content().defaults().recipes().get(item);
     }
 
     private void activate(Recipe recipe, int level) {
@@ -91,7 +92,7 @@ public final class ChainBuilder {
             Recipe recipe = dataset.recipe(id);
             boolean usesByProduct = recipe.ingredients().stream().anyMatch(i -> produced.contains(i.item()));
             boolean isNeeded = recipe.products().stream().anyMatch(p -> depth.containsKey(p.item()) && !raw.contains(p.item()));
-            if (!processes.containsKey(id) && usesByProduct && isNeeded) {
+            if (!processes.containsKey(id) && usesByProduct && isNeeded && recipes.worksHere(recipe)) {
                 int level = recipe.products().stream().filter(p -> depth.containsKey(p.item()))
                         .mapToInt(p -> depth.get(p.item())).min().orElse(0);
                 activate(recipe, level + 1);

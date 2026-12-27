@@ -44,6 +44,7 @@ class JpaProjectRepository implements ProjectRepository {
         entity.datasetId = project.plan().datasetId();
         entity.plan = project.plan();
         entity.layout = project.layout();
+        entity.otherFactories = project.otherFactories();
         entity.settings = project.settings();
         entity.updatedAt = project.updatedAt();
         return toDomain(jpa.saveAndFlush(entity));
@@ -55,6 +56,6 @@ class JpaProjectRepository implements ProjectRepository {
     }
 
     private static Project toDomain(ProjectEntity e) {
-        return new Project(e.id, e.name, e.description, e.plan, e.layout, e.settings, e.version, e.createdAt, e.updatedAt);
+        return new Project(e.id, e.name, e.description, e.plan, e.layout, e.otherFactories, e.settings, e.version, e.createdAt, e.updatedAt);
     }
 }

@@ -38,7 +38,8 @@ function countResized(before: FactoryLayout, after: FactoryLayout): number {
 export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], suppliedIds: string[]) => void) {
   const { plan, layout, setLayout } = useProjectStore();
   const keep = (changed: FactoryLayout, drawnBefore: FactoryLayout | undefined): boolean => {
-    if (useProjectStore.getState().layout !== drawnBefore) {
+    const now = useProjectStore.getState();
+    if (now.layout !== drawnBefore || now.plan.planetId !== plan.planetId) {
       say('Schemat zmienił się w trakcie obliczeń. Spróbuj jeszcze raz.', 'info');
       return false;
     }

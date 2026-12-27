@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
-import { activeRecipe, chooseRecipe, importItem } from '../../utils/plan';
+import { activeRecipe, chooseRecipe, importItem, powerRecipe } from '../../utils/plan';
 import styles from './ItemSupply.module.css';
 import { RecipePicker } from './RecipePicker';
 import recipeStyles from './recipes.module.css';
@@ -17,7 +17,8 @@ export function ItemSupply({ itemId }: { itemId: string }) {
   const [picking, setPicking] = useState(false);
 
   const recipes = index.recipesProducing(itemId);
-  const active = activeRecipe(plan, index.dataset, itemId);
+  const active = activeRecipe(plan, index, itemId);
+  const isFixed = powerRecipe(plan, index, itemId) !== undefined;
   const name = index.itemName(itemId);
 
   return (
@@ -25,15 +26,17 @@ export function ItemSupply({ itemId }: { itemId: string }) {
       <ItemIcon id={itemId} />
       <div className={styles.text}>
         <div>{name}</div>
-        <div className={styles.origin}>{active ? index.recipeName(active) : 'Dostawa z zewnątrz'}</div>
+        <div className={styles.origin} title={isFixed ? 'Wynika z wybranego źródła prądu' : undefined}>
+          {active ? index.recipeName(active) : 'Dostawa z zewnątrz'}
+        </div>
       </div>
-      {recipes.length > 0 && <Button onClick={() => setPicking(true)}>Zmień</Button>}
+      {recipes.length > 0 && !isFixed && <Button onClick={() => setPicking(true)}>Zmień</Button>}
       {picking && (
         <RecipePicker
           title={`Skąd wziąć: ${name}`}
           recipes={recipes}
           selectedId={active}
-          onPick={(recipeId) => updatePlan(chooseRecipe(plan, index.dataset, itemId, recipeId))}
+          onPick={(recipeId) => updatePlan(chooseRecipe(plan, index, itemId, recipeId))}
           onClose={() => setPicking(false)}
           extra={
             <button

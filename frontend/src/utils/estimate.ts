@@ -13,6 +13,7 @@ export interface BuildList {
   machines: BuildEntry[];
   modules: BuildEntry[];
   beacons: BuildEntry[];
+  accumulators: BuildEntry[];
 }
 
 const sorted = (entries: Map<string, BuildEntry>) => [...entries.values()].sort((a, b) => b.needed - a.needed);
@@ -23,14 +24,24 @@ function add(entries: Map<string, BuildEntry>, id: string, needed: number, built
 }
 
 /** Machines and their equipment in the whole drawing or in the chosen part of it. */
-export function buildList(layout: FactoryLayout, analysis: LayoutAnalysis, scope?: ReadonlySet<string>): BuildList {
+export function buildList(
+  layout: FactoryLayout,
+  analysis: LayoutAnalysis,
+  index: GameIndex,
+  scope?: ReadonlySet<string>,
+): BuildList {
   const states = new Map(analysis.nodes.map((state) => [state.id, state]));
-  const [machines, modules, beacons] = [new Map<string, BuildEntry>(), new Map<string, BuildEntry>(), new Map<string, BuildEntry>()];
+  const none = () => new Map<string, BuildEntry>();
+  const [machines, modules, beacons, accumulators] = [none(), none(), none(), none()];
   for (const node of layout.nodes) {
     const state = states.get(node.id);
     if (!state?.machineId || !node.machineCount || (scope && !scope.has(node.id))) continue;
     const built = Math.min(node.builtCount ?? 0, node.machineCount);
     add(machines, state.machineId, node.machineCount, built);
+    if (state.accumulators > 0 && index.dataset.accumulator) {
+      const ready = Math.floor((state.accumulators * built) / node.machineCount);
+      add(accumulators, index.dataset.accumulator.id, state.accumulators, ready);
+    }
     state.setup?.modules?.forEach(({ moduleId, count }) => add(modules, moduleId, count * (node.machineCount ?? 0), count * built));
     state.setup?.beacons?.forEach(({ beaconId, count, sharedBy = 1, modules: inside }) => {
       const [needed, ready] = [Math.ceil((count * (node.machineCount ?? 0)) / sharedBy), Math.floor((count * built) / sharedBy)];
@@ -38,13 +49,13 @@ export function buildList(layout: FactoryLayout, analysis: LayoutAnalysis, scope
       inside.forEach((module) => add(modules, module.moduleId, module.count * needed, module.count * ready));
     });
   }
-  return { machines: sorted(machines), modules: sorted(modules), beacons: sorted(beacons) };
+  return { machines: sorted(machines), modules: sorted(modules), beacons: sorted(beacons), accumulators: sorted(accumulators) };
 }
 
 /** Direct ingredients of everything still to be built, by the default recipe of each thing. */
 export function missingIngredients(list: BuildList, index: GameIndex): BuildEntry[] {
   const total = new Map<string, BuildEntry>();
-  for (const { id, needed, built } of [...list.machines, ...list.modules, ...list.beacons]) {
+  for (const { id, needed, built } of [...list.machines, ...list.modules, ...list.beacons, ...list.accumulators]) {
     const recipes = index.recipesProducing(id).filter(({ kind }) => kind === 'CRAFTING');
     const recipe = recipes.find((candidate) => candidate.id === index.dataset.defaults.recipes[id]) ?? recipes[0];
     const made = recipe?.products.find(({ item }) => item === id)?.amount;

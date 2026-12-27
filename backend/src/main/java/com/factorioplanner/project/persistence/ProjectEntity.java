@@ -2,6 +2,7 @@ package com.factorioplanner.project.persistence;
 
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.project.PlanetFactory;
 import com.factorioplanner.project.ProjectSettings;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +13,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -45,6 +47,10 @@ class ProjectEntity {
 
     @JdbcTypeCode(SqlTypes.JSON)
     FactoryLayout layout;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "other_factories", nullable = false)
+    List<PlanetFactory> otherFactories;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
