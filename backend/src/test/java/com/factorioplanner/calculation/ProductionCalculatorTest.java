@@ -488,4 +488,23 @@ class ProductionCalculatorTest {
             }
         }
     }
+
+    @Test
+    void furnaceModulesReachEveryFurnaceAndSaveDrills() {
+        Plans modules = plan(VANILLA_2).perMinute("steel-plate", 120).machine("smelting", "electric-furnace")
+                .machineSetup("electric-furnace", machine(null, new ModuleSelection("productivity-module-3", null, 2)));
+        CalculationResult before = calculate(VANILLA_2, plan(VANILLA_2).perMinute("steel-plate", 120).machine("smelting", "electric-furnace"));
+        CalculationResult after = calculate(VANILLA_2, modules);
+
+        // 2/s of steel needs 10 iron plates; both steps save a sixth. A drill gives 0.5 ore/s.
+        assertThat(step(before, "mine:iron-ore").machinesRequired()).isCloseTo(20, within(EPS));
+        assertThat(step(after, "mine:iron-ore").machinesRequired()).isCloseTo(10 / 1.2 / 1.2 / 0.5, within(EPS));
+        assertThat(step(after, "steel-plate").machinesRequired()).isCloseTo(2 / 1.2 * 16 / 1.4, within(EPS));
+        assertThat(step(after, "iron-plate").machinesRequired()).isCloseTo(10 / 1.2 / 1.2 * 3.2 / 1.4, within(EPS));
+
+        // 0.5 * (1 + 3 * 0.5)
+        CalculationResult fastDrills = calculate(VANILLA_2,
+                modules.machineSetup("electric-mining-drill", machine(null, new ModuleSelection("speed-module-3", null, 3))));
+        assertThat(step(fastDrills, "mine:iron-ore").machinesRequired()).isCloseTo(10 / 1.2 / 1.2 / 1.25, within(EPS));
+    }
 }

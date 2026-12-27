@@ -49,6 +49,7 @@ import { isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { fragmentFromText, fragmentOf, fragmentToText } from '../../utils/fragment';
 import { addGroup } from '../../utils/groups';
+import { keepEquipment } from '../../utils/keepEquipment';
 import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '../../utils/layoutEdit';
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
@@ -168,7 +169,8 @@ export function FactoryPlanner() {
   };
   /** Puts a generated factory below everything drawn so far, as a group of its own. */
   const addFactory = (drawn: FactoryLayout, choice: SchemeChoice) => {
-    const { layout: before = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
+    const { layout: drawnBefore = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
+    const before = keepEquipment(drawnBefore, analysis, current, choice.plan, index);
     const bottom = Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height));
     const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: bottom + FACTORY_GAP };
     const fragment = tidy(drawn);

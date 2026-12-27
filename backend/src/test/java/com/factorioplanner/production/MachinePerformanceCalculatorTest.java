@@ -1,10 +1,14 @@
 package com.factorioplanner.production;
 
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.machine.Effect;
+import com.factorioplanner.machine.Module;
+import com.factorioplanner.machine.Quality;
 import com.factorioplanner.support.Datasets;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,5 +124,45 @@ class MachinePerformanceCalculatorTest {
                 .productivity()).isCloseTo(0.3, within(1e-9));
         assertThat(calculate(Datasets.VANILLA_2, "iron-plate", new MachineSetup("stone-furnace", null, null, null), research)
                 .productivity()).isZero();
+    }
+
+    /** Values shown by the game, https://wiki.factorio.com/Module */
+    @Test
+    void qualityOfModulesIsRoundedDown() {
+        Map<String, List<Double>> shown = Map.of(
+                "productivity-module", List.of(0.04, 0.05, 0.06, 0.07, 0.1),
+                "productivity-module-2", List.of(0.06, 0.07, 0.09, 0.11, 0.15),
+                "productivity-module-3", List.of(0.1, 0.13, 0.16, 0.19, 0.25),
+                "speed-module-3", List.of(0.5, 0.65, 0.8, 0.95, 1.25),
+                "efficiency-module", List.of(-0.3, -0.39, -0.48, -0.57, -0.75),
+                "quality-module-3", List.of(0.025, 0.032, 0.04, 0.047, 0.062));
+
+        shown.forEach((id, values) -> {
+            Module module = Datasets.SPACE_AGE.module(id);
+            Effect main = Effect.valueOf(id.startsWith("efficiency") ? "CONSUMPTION" : module.category().toUpperCase(Locale.ROOT));
+            List<Quality> qualities = Datasets.SPACE_AGE.content().qualities();
+            for (int i = 0; i < values.size(); i++) {
+                assertThat(module.effect(main, qualities.get(i))).as(id + " " + qualities.get(i).id()).isCloseTo(values.get(i), within(1e-9));
+            }
+        });
+    }
+
+    /** Two slots whatever the quality of the furnace; quality makes the furnace and the modules stronger. */
+    @Test
+    void electricFurnaceWithModules() {
+        assertThat(Datasets.SPACE_AGE.machine("electric-furnace").moduleSlots()).isEqualTo(2);
+
+        // 2 * 2.5 * (1 + 2 * 1.25), 180 kW * (1 + 2 * 0.7)
+        MachinePerformance fast = calculate(Datasets.SPACE_AGE, "iron-plate", new MachineSetup(
+                "electric-furnace", "legendary", List.of(new ModuleSelection("speed-module-3", "legendary", 2)), null));
+        assertThat(fast.speed()).isCloseTo(17.5, within(1e-9));
+        assertThat(fast.activeWatts()).isCloseTo(432_000, within(1e-6));
+
+        // 2 * (1 - 2 * 0.15), 180 kW * (1 + 2 * 0.8)
+        MachinePerformance productive = calculate(Datasets.SPACE_AGE, "iron-plate", new MachineSetup(
+                "electric-furnace", null, List.of(new ModuleSelection("productivity-module-3", null, 2)), null));
+        assertThat(productive.speed()).isCloseTo(1.4, within(1e-9));
+        assertThat(productive.productivity()).isCloseTo(0.2, within(1e-9));
+        assertThat(productive.activeWatts()).isCloseTo(468_000, within(1e-6));
     }
 }

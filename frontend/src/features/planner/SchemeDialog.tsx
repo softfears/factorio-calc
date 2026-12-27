@@ -10,6 +10,7 @@ import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { hasGoals } from '../../utils/plan';
 import { sciencePacksFor, usualPacks } from '../../utils/sciencePacks';
 import { PowerEditor } from '../power/PowerEditor';
+import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
 import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
@@ -180,6 +181,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         <>
           <h3 className={styles.dialogPart}>Przepalanie rudy</h3>
           <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
+          <SmeltingEquipment plan={chosen} onChange={setDraft} />
         </>
       )}
       <h3 className={styles.dialogPart}>Skąd prąd</h3>
