@@ -26,10 +26,14 @@ const bus: FactoryLayout = {
   ],
 };
 
+/** Molten metal goes to its user directly, beside the bus. */
+const shortcut: FactoryLayout = { ...bus, edges: [...bus.edges, edge('furnace', 'gears', 'molten-iron')] };
+
 describe('separate smelting', () => {
   it.each([
     ['chain', chain],
     ['main bus', bus],
+    ['main bus with a direct connection', shortcut],
   ])('keeps other elements out of its frame: %s', (_, drawing) => {
     const { nodes, groups = [] } = autoLayout(drawing, () => size);
     const boxOf = (id: string) => nodes.filter((node) => node.id === id).map(({ x, y }) => ({ x, y, ...size }))[0];

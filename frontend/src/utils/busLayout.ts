@@ -22,22 +22,26 @@ interface Block {
   /** Lanes the block takes from and lanes it feeds. */
   takes: Set<string>;
   feeds: Set<string>;
+  /** Smelting that is kept apart stands at the head of the bus, whatever it is connected to. */
+  isSmelting: boolean;
+  /** Takes something straight from that smelting. */
+  usesSmelting: boolean;
 }
 
 /** Elements connected without the bus belong together. */
-function findBlocks(layout: FactoryLayout, lanes: ReadonlySet<string>): Block[] {
+function findBlocks(layout: FactoryLayout, lanes: ReadonlySet<string>, smelting: ReadonlySet<string>): Block[] {
   const parent = new Map<string, string>();
   const root = (id: string): string => {
     const up = parent.get(id) ?? id;
     return up === id ? id : root(up);
   };
-  const direct = layout.edges.filter((edge) => !lanes.has(edge.source) && !lanes.has(edge.target));
+  const direct = layout.edges.filter((edge) => !lanes.has(edge.source) && !lanes.has(edge.target) && smelting.has(edge.source) === smelting.has(edge.target));
   direct.forEach((edge) => parent.set(root(edge.source), root(edge.target)));
 
   const blocks = new Map<string, Block>();
   for (const node of layout.nodes) {
     if (lanes.has(node.id)) continue;
-    const block = blocks.get(root(node.id)) ?? { nodes: [], edges: [], takes: new Set(), feeds: new Set() };
+    const block = blocks.get(root(node.id)) ?? { nodes: [], edges: [], takes: new Set(), feeds: new Set(), isSmelting: smelting.has(node.id), usesSmelting: false };
     block.nodes.push(node);
     blocks.set(root(node.id), block);
   }
@@ -45,6 +49,8 @@ function findBlocks(layout: FactoryLayout, lanes: ReadonlySet<string>): Block[] 
   for (const edge of layout.edges) {
     if (lanes.has(edge.source)) blocks.get(root(edge.target))?.takes.add(edge.source);
     if (lanes.has(edge.target)) blocks.get(root(edge.source))?.feeds.add(edge.target);
+    const block = blocks.get(root(edge.target));
+    if (block && smelting.has(edge.source) && !smelting.has(edge.target)) block.usesSmelting = true;
   }
   return [...blocks.values()];
 }
@@ -88,14 +94,15 @@ function placeLanes(lanes: LayoutNode[]): { placed: LayoutNode[]; height: number
  */
 export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf): FactoryLayout {
   const lanes = layout.nodes.filter(isBus);
-  const blocks = findBlocks(layout, new Set(lanes.map(({ id }) => id)));
+  const smelting = separateSmelting(layout);
+  const blocks = findBlocks(layout, new Set(lanes.map(({ id }) => id)), smelting);
   const placed = new Map<string, { x: number; y: number }>();
   const place = (nodes: LayoutNode[], x: number, y: number) =>
     nodes.forEach((node) => placed.set(node.id, { x: Math.round(node.x + x), y: Math.round(node.y + y) }));
 
-  const supply = blocks.filter(({ takes }) => takes.size === 0);
-  const consumers = inOrderOfSupply(blocks.filter(({ takes }) => takes.size > 0));
-  const smelting = separateSmelting(layout);
+  const isSupply = ({ takes, isSmelting, usesSmelting }: Block) => isSmelting || (takes.size === 0 && !usesSmelting);
+  const supply = blocks.filter(isSupply);
+  const consumers = inOrderOfSupply(blocks.filter((block) => !isSupply(block)));
   const head = arrangeApart(supply.flatMap(({ nodes }) => nodes), supply.flatMap(({ edges }) => edges), sizeOf, (id) => smelting.has(id), 'DOWN');
 
   /** Lanes follow the order of what feeds them, so lines from the furnaces do not cross. */

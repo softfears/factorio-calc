@@ -206,6 +206,9 @@ class PlannerApiIT {
         ObjectNode back = json.createObjectNode().put("datasetId", "vanilla-2.1").put("text", exported.get("text").asText());
         send(post("/api/v1/blueprints/read"), back.toString()).andExpect(status().isOk()).andExpect(jsonPath("$[0].label").value("Moja fabryka"));
 
+        send(post("/api/v1/blueprints/export"), request.put("part", "WITHOUT_SMELTING").toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ports[?(@.isInput == true)].itemId").value(hasItem("iron-plate")));
+
         request.set("layout", json.readTree("{\"nodes\": [], \"edges\": []}"));
         send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isUnprocessableEntity());
     }
