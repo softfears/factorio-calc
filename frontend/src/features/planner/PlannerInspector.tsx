@@ -9,6 +9,7 @@ import type { MachineSetup } from '../../types/plan';
 import { formatInteger, formatNumber, formatPercent, formatPower, formatRate, fromUnit, toUnit, unitLabel } from '../../utils/format';
 import { FLOW_STATUS_LABELS } from '../../utils/labels';
 import { changeEdge, changeNode } from '../../utils/layoutEdit';
+import { countEdit } from '../../utils/nodeEdits';
 import calculation from '../calculation/calculation.module.css';
 import { BottleneckList } from '../calculation/Messages';
 import { SetupEditor } from '../equipment/SetupEditor';
@@ -65,7 +66,7 @@ function MachineFields({ data, layout, onChange }: { data: FactoryNodeData } & O
               value={node.machineCount ?? 0}
               max={1_000_000}
               integer
-              onChange={(machineCount) => onChange(changeNode(layout, node.id, { machineCount }))}
+              onChange={(machineCount) => onChange(changeNode(layout, node.id, countEdit(machineCount)))}
             />
           </Field>
           <dl className={calculation.facts}>
@@ -222,9 +223,14 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
 
 const GESTURES = [
   ['Połącz', 'przeciągnij od złącza do złącza z tym samym przedmiotem'],
+  ['Dodaj', 'kliknij dwukrotnie puste miejsce'],
   ['Dołóż kolejny etap', 'upuść połączenie na pustym miejscu'],
+  ['Zmień liczbę', 'kliknij ją na maszynach. Wpisana wartość zostaje zablokowana'],
+  ['Przelicz', 'dopasowuje resztę fabryki do zablokowanych wartości i celów'],
+  ['Uzupełnij składniki', 'klawisz A dobudowuje produkcję aż do surowców'],
+  ['Kopiuj i wklej', 'Ctrl+C, Ctrl+X i Ctrl+V, także między projektami'],
   ['Dodaj blueprint', 'skopiuj go w Factorio (Eksportuj do tekstu) i wklej tu Ctrl+V albo upuść na schemat'],
-  ['Edytuj', 'kliknij maszyny lub linię przepływu'],
+  ['Edytuj', 'kliknij maszyny lub linię przepływu, prawy przycisk otwiera menu'],
   ['Zaznacz kilka', 'Shift i przeciągnięcie albo Ctrl i kliknięcie'],
   ['Usuń', 'klawisz Delete'],
 ] as const;

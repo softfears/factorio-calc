@@ -4,6 +4,8 @@ import com.factorioplanner.blueprint.BlueprintDecoder;
 import com.factorioplanner.blueprint.BlueprintImporter;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.factory.LayoutAnalyzer;
+import com.factorioplanner.factory.LayoutBalancer;
+import com.factorioplanner.factory.LayoutCompleter;
 import com.factorioplanner.factory.LayoutGenerator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +29,16 @@ class EngineConfiguration {
     @Bean
     LayoutAnalyzer layoutAnalyzer() {
         return new LayoutAnalyzer();
+    }
+
+    @Bean
+    LayoutBalancer layoutBalancer() {
+        return new LayoutBalancer();
+    }
+
+    @Bean
+    LayoutCompleter layoutCompleter(ProductionCalculator calculator, LayoutGenerator generator, LayoutBalancer balancer) {
+        return new LayoutCompleter(calculator, generator, balancer);
     }
 
     @Bean

@@ -79,6 +79,21 @@ class PlannerApiIT {
     }
 
     @Test
+    void completesAndBalancesADrawing() throws Exception {
+        String single = """
+                {"nodes": [{"id": "a", "type": "MACHINES", "recipeId": "electronic-circuit", "machineCount": 2,
+                  "lock": {}, "x": 0, "y": 0}], "edges": []}""";
+        JsonNode completed = read(send(post("/api/v1/factory-layouts/complete"),
+                "{\"plan\": " + PLAN + ", \"layout\": " + single + ", \"nodeIds\": [\"a\"], \"reuse\": true}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.layout.nodes[*].recipeId", hasItem("copper-cable"))));
+        assertThat(completed.get("addedNodeIds")).isNotEmpty();
+
+        send(post("/api/v1/factory-layouts/balance"), "{\"plan\": " + PLAN + ", \"layout\": " + completed.get("layout") + "}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.conflicts").isEmpty())
+                .andExpect(jsonPath("$.layout.nodes[0].machineCount").value(2));
+    }
+
+    @Test
     void reportsErrorsInOneFormat() throws Exception {
         send(post("/api/v1/calculations"), PLAN.replace("60", "-5")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.violations[0].path").value("targets[0].amount"));

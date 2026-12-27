@@ -207,7 +207,7 @@
 /* Nodes. Sizes are repeated in flowTypes.ts for the auto-layout. */
 
 .node {
-  width: 250px;
+  width: 280px;
   border-radius: var(--radius-large);
   background: var(--raised);
   box-shadow: 0 0 0 1px var(--line-strong), 0 4px 14px rgb(0 0 0 / 30%);
@@ -292,9 +292,10 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   height: 28px;
   padding: 0 12px;
+  white-space: nowrap;
   color: var(--text-secondary);
   font-size: 13px;
 }

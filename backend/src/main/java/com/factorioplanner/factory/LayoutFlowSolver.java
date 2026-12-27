@@ -16,12 +16,15 @@ import java.util.function.Predicate;
  * supplies allow, then as much of every single target as possible.
  *
  * <p>Unlike in the planning calculation, products must leave the machine. A by-product without an outlet stops
- * production here exactly as it does in the game.
+ * production here exactly as it does in the game. Machines with no outlet at all are the open end of the drawing:
+ * their products are taken as collected, and they work with whatever the targets leave them.
  */
 final class LayoutFlowSolver {
 
     private static final double COMMON_SHORTAGE = 1000;
     private static final double SINGLE_SHORTAGE = 10;
+    /** Small enough that a target never gives up a visible share for an open end. */
+    private static final double OPEN_END_IDLE = 0.01;
     private static final double MOVEMENT = 1e-7;
 
     /**
@@ -62,9 +65,13 @@ final class LayoutFlowSolver {
         if (Double.isFinite(capacity)) {
             program.addAtLeast(Map.of(crafts, -1.0), -capacity);
         }
+        boolean isOpenEnd = model.isOpenEnd(nodeId);
+        if (isOpenEnd && Double.isFinite(capacity) && capacity > 0) {
+            program.addAtLeast(Map.of(crafts, 1 / capacity, program.addVariable(OPEN_END_IDLE), 1.0), 1);
+        }
         for (String item : process.items()) {
             double net = process.net(item);
-            if (net > 0) {
+            if (net > 0 && !isOpenEnd) {
                 Map<Integer, Double> row = outgoing(nodeId, item);
                 row.put(crafts, -net);
                 addEquality(row);

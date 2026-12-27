@@ -44,8 +44,10 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
 1. **Dashboard**: fabryka czytana od lewej do prawej (jakie surowce dostarczyć, jakie maszyny postawić, co odebrać), problemy z podpowiedzią, jak je usunąć, i stan narysowanego schematu. Każdy wiersz prowadzi do szczegółów w odpowiedniej zakładce.
 2. **Kalkulator produkcji**: cele, etapy produkcji, wybór receptur, maszyn, modułów i beaconów dla każdego etapu.
 3. **Planer fabryki**: edytowalny schemat. Można go wygenerować jako main bus albo łańcuch bezpośredni, wkleić lub
-   upuścić blueprint skopiowany z Factorio albo budować od zera. Program liczy rzeczywisty przepływ przez narysowane
-   maszyny i linie.
+   upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można
+   wpisywać i blokować. „Przelicz” dopasowuje resztę schematu do zablokowanych wartości, „Uzupełnij składniki” dobudowuje
+   produkcję aż do surowców. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
+   rzeczywisty przepływ przez narysowane maszyny i linie.
 4. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
 5. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
 6. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.

@@ -101,7 +101,7 @@ public final class LayoutAnalyzer {
                         dataset.item(node.itemId()).name() + ": dostawa jest w pełni wykorzystana, a cele nie są osiągnięte.");
             }
             return new NodeState(node.id(), status, 0, utilization, null, 0, 0, List.of(),
-                    List.of(new Amount(node.itemId(), sent)), 0, null);
+                    List.of(new Amount(node.itemId(), sent)), List.of(), full(node), 0, null);
         }
 
         private NodeState sink(LayoutNode node) {
@@ -113,7 +113,7 @@ public final class LayoutAnalyzer {
                         dataset.item(node.itemId()).name() + ": cel jest osiągnięty w " + MessageNumbers.percent(share) + ".");
             }
             return new NodeState(node.id(), status, 0, share, null, 0, 0,
-                    List.of(new Amount(node.itemId(), received)), List.of(), 0, null);
+                    List.of(new Amount(node.itemId(), received)), List.of(), full(node), List.of(), 0, null);
         }
 
         private NodeState bus(LayoutNode node) {
@@ -132,13 +132,14 @@ public final class LayoutAnalyzer {
                         + ": linia magistrali jest pełna. Dodaj równoległą linię" + (item.isFluid() ? "." : " lub użyj szybszej taśmy."));
             }
             List<Amount> flows = List.of(new Amount(item.id(), flow));
-            return new NodeState(node.id(), status, 0, utilization, null, 0, 0, flows, flows, 0, null);
+            return new NodeState(node.id(), status, 0, utilization, null, 0, 0, flows, flows, List.of(), List.of(), 0, null);
         }
 
         private NodeState machines(LayoutNode node, Process process) {
             double crafts = flows.crafts().get(node.id());
             double capacity = model.capacity(node.id());
             double utilization = capacity > 0 && Double.isFinite(capacity) ? crafts / capacity : 0;
+            double full = Double.isFinite(capacity) ? capacity : crafts;
             MachinePerformance performance = process.performance();
             double working = 0;
             double watts = 0;
@@ -154,7 +155,8 @@ public final class LayoutAnalyzer {
             return new NodeState(node.id(), status(node, process, crafts, utilization), working, utilization,
                     performance == null ? null : performance.machine().id(),
                     performance == null ? 0 : performance.speed(), performance == null ? 0 : performance.productivity(),
-                    amounts(process, crafts, -1), amounts(process, crafts, 1), watts,
+                    amounts(process, crafts, -1), amounts(process, crafts, 1),
+                    amounts(process, full, -1), amounts(process, full, 1), watts,
                     performance == null ? null : performance.setup());
         }
 
@@ -167,6 +169,11 @@ public final class LayoutAnalyzer {
             if (!unsupplied.isEmpty()) {
                 report(Type.SUPPLY, Severity.CRITICAL, node.id(), 0, name + ": brak dostawy (" + names(unsupplied) + ").");
                 return Status.STARVED;
+            }
+            if (model.isOpenEnd(node.id())) {
+                report(Type.BLOCKED_OUTPUT, Severity.INFO, node.id(), 0,
+                        name + ": produkt nie ma odbiorcy na schemacie. W grze odbieraj go na bieżąco, bo maszyny staną.");
+                return crafts < NEGLIGIBLE ? Status.IDLE : Status.OK;
             }
             if (!blocked.isEmpty()) {
                 report(Type.BLOCKED_OUTPUT, Severity.CRITICAL, node.id(), 0,
@@ -201,6 +208,11 @@ public final class LayoutAnalyzer {
 
         private String names(List<String> items) {
             return String.join(", ", items.stream().map(i -> dataset.item(i).name()).toList());
+        }
+
+        /** A limit or demand set by hand; nothing without one. */
+        private static List<Amount> full(LayoutNode node) {
+            return node.ratePerSecond() == null ? List.of() : List.of(new Amount(node.itemId(), node.ratePerSecond()));
         }
 
         private static List<Amount> amounts(Process process, double crafts, int sign) {

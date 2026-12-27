@@ -20,6 +20,10 @@ export interface LayoutNode {
   beltId?: string;
   /** Parallel belts or pipelines of a `BUS`. */
   lines?: number;
+  /** Kept when the factory is balanced: the number of machines, or one stream of theirs. */
+  lock?: { itemId?: string; ratePerSecond?: number };
+  /** Machines that already stand in the game. */
+  builtCount?: number;
   x: number;
   y: number;
 }
@@ -33,9 +37,24 @@ export interface LayoutEdge {
   lines: number;
 }
 
+/** A named frame around elements. */
+export interface LayoutGroup {
+  id: string;
+  name: string;
+  nodeIds: string[];
+}
+
 export interface FactoryLayout {
   nodes: LayoutNode[];
   edges: LayoutEdge[];
+  groups?: LayoutGroup[];
+}
+
+/** A layout after balancing or completing; added elements still need a place on the canvas. */
+export interface LayoutChange {
+  layout: FactoryLayout;
+  addedNodeIds: string[];
+  conflicts: { path: string; message: string }[];
 }
 
 export type FlowStatus = 'OK' | 'BOTTLENECK' | 'STARVED' | 'BLOCKED' | 'IDLE';
@@ -50,6 +69,9 @@ export interface NodeState {
   productivity: number;
   inputs: Amount[];
   outputs: Amount[];
+  /** Streams with all placed machines working without a break; the limit or demand of an end. */
+  fullInputs: Amount[];
+  fullOutputs: Amount[];
   averageElectricWatts: number;
   /** Equipment after filling in the defaults of the plan. */
   setup?: MachineSetup;

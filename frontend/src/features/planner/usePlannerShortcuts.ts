@@ -1,20 +1,38 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLElement && target.closest('input, textarea, select, dialog') !== null;
+  (target instanceof HTMLElement && target.closest('input, textarea, select, dialog') !== null) ||
+  document.querySelector('dialog[open]') !== null;
 
-export function usePlannerShortcuts(undo: () => void, redo: () => void): void {
+interface Shortcuts {
+  undo: () => void;
+  redo: () => void;
+  selectAll: () => void;
+  complete: () => void;
+}
+
+export function usePlannerShortcuts(shortcuts: Shortcuts): void {
+  const latest = useRef(shortcuts);
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || isTyping(event.target)) return;
+    latest.current = shortcuts;
+  });
+  useEffect(() => {
+    const actionFor = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      const isRedo = key === 'y' || (key === 'z' && event.shiftKey);
-      if (key !== 'z' && !isRedo) return;
+      const { undo, redo, selectAll, complete } = latest.current;
+      if (!(event.ctrlKey || event.metaKey)) return key === 'a' && !event.altKey && !event.repeat ? complete : undefined;
+      if (key === 'y' || (key === 'z' && event.shiftKey)) return redo;
+      if (key === 'z') return undo;
+      return key === 'a' ? selectAll : undefined;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTyping(event.target)) return;
+      const action = actionFor(event);
+      if (!action) return;
       event.preventDefault();
-      if (isRedo) redo();
-      else undo();
+      action();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, []);
 }

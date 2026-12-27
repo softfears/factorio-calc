@@ -1,7 +1,7 @@
 import type { BlueprintContent, PlacedBlueprint } from '../types/blueprint';
 import type { CalculationResult } from '../types/calculation';
 import type { DatasetSummary, GameDataset } from '../types/gameData';
-import type { FactoryLayout, LayoutAnalysis, LayoutArrangement } from '../types/layout';
+import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
 import { request, send } from './http';
@@ -20,6 +20,11 @@ export const calculationApi = {
 export const layoutApi = {
   generate: (plan: ProductionPlan, arrangement: LayoutArrangement) =>
     request<FactoryLayout>(`/factory-layouts/generate?arrangement=${arrangement}`, { method: 'POST', body: plan }),
+  balance: (plan: ProductionPlan, layout: FactoryLayout) =>
+    request<LayoutChange>('/factory-layouts/balance', { method: 'POST', body: { plan, layout } }),
+  /** Without `nodeIds` it supplies every element. */
+  complete: (plan: ProductionPlan, layout: FactoryLayout, nodeIds: string[], reuse: boolean) =>
+    request<LayoutChange>('/factory-layouts/complete', { method: 'POST', body: { plan, layout, nodeIds, reuse } }),
   analyze: (plan: ProductionPlan, layout: FactoryLayout, signal?: AbortSignal) =>
     request<LayoutAnalysis>('/factory-layouts/analyze', { method: 'POST', body: { plan, layout }, signal }),
 };

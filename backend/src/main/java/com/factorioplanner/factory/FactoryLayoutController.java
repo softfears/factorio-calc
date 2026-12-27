@@ -2,6 +2,7 @@ package com.factorioplanner.factory;
 
 import com.factorioplanner.calculation.CalculationResult;
 import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.common.Lists;
 import com.factorioplanner.gamedata.DatasetRegistry;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
@@ -9,11 +10,15 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/factory-layouts")
@@ -23,17 +28,31 @@ class FactoryLayoutController {
     record AnalysisRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout) {
     }
 
+    /**
+     * @param nodeIds elements whose missing inputs are to be supplied; empty means all
+     * @param reuse   whether to take items from elements that already make them
+     */
+    record CompletionRequest(
+            @NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout,
+            @Size(max = 1000) List<String> nodeIds, boolean reuse) {
+    }
+
     private final DatasetRegistry registry;
     private final ProductionCalculator calculator;
     private final LayoutGenerator generator;
     private final LayoutAnalyzer analyzer;
+    private final LayoutBalancer balancer;
+    private final LayoutCompleter completer;
 
     FactoryLayoutController(
-            DatasetRegistry registry, ProductionCalculator calculator, LayoutGenerator generator, LayoutAnalyzer analyzer) {
+            DatasetRegistry registry, ProductionCalculator calculator, LayoutGenerator generator, LayoutAnalyzer analyzer,
+            LayoutBalancer balancer, LayoutCompleter completer) {
         this.registry = registry;
         this.calculator = calculator;
         this.generator = generator;
         this.analyzer = analyzer;
+        this.balancer = balancer;
+        this.completer = completer;
     }
 
     @PostMapping("/generate")
@@ -51,5 +70,18 @@ class FactoryLayoutController {
     @Operation(summary = "Sprawdza, czy narysowana fabryka osiąga cele, i wskazuje wąskie gardła")
     LayoutAnalysis analyze(@Valid @RequestBody AnalysisRequest request) {
         return analyzer.analyze(registry.get(request.plan().datasetId()), request.plan(), request.layout());
+    }
+
+    @PostMapping("/balance")
+    @Operation(summary = "Dopasowuje liczbę maszyn i linii do zablokowanych wartości i celów")
+    LayoutChange balance(@Valid @RequestBody AnalysisRequest request) {
+        return balancer.balance(registry.get(request.plan().datasetId()), request.plan(), request.layout());
+    }
+
+    @PostMapping("/complete")
+    @Operation(summary = "Dobudowuje produkcję brakujących składników aż do surowców")
+    LayoutChange complete(@Valid @RequestBody CompletionRequest request) {
+        return completer.complete(registry.get(request.plan().datasetId()), request.plan(), request.layout(),
+                Set.copyOf(Lists.copyOrEmpty(request.nodeIds())), request.reuse());
     }
 }
