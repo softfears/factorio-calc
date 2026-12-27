@@ -10,6 +10,7 @@ import com.factorioplanner.factory.LayoutAnalysis.NodeState;
 import com.factorioplanner.factory.LayoutAnalysis.Status;
 import com.factorioplanner.factory.LayoutAnalysis.TargetState;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.Bottleneck;
 import com.factorioplanner.logistics.Bottleneck.Severity;
 import com.factorioplanner.logistics.Bottleneck.Type;
@@ -87,6 +88,7 @@ public final class LayoutAnalyzer {
                 case MACHINES -> machines(node, model.processes.get(node.id()));
                 case SOURCE -> source(node);
                 case SINK -> sink(node);
+                case BUS -> bus(node);
             };
         }
 
@@ -112,6 +114,25 @@ public final class LayoutAnalyzer {
             }
             return new NodeState(node.id(), status, 0, share, null, 0, 0,
                     List.of(new Amount(node.itemId(), received)), List.of(), 0, null);
+        }
+
+        private NodeState bus(LayoutNode node) {
+            double flow = received(node.id());
+            double utilization = flow / model.busCapacities.get(node.id());
+            Item item = dataset.item(node.itemId());
+            Status status = flow < NEGLIGIBLE ? Status.IDLE : utilization > FULL && shortage ? Status.BOTTLENECK : Status.OK;
+            if (!model.hasIncoming(node.id(), item.id())) {
+                status = Status.STARVED;
+                report(Type.SUPPLY, Severity.CRITICAL, node.id(), 0, item.name() + ": nic nie zasila tej linii magistrali.");
+            } else if (!model.hasOutgoing(node.id(), item.id())) {
+                status = Status.BLOCKED;
+                report(Type.BLOCKED_OUTPUT, Severity.WARNING, node.id(), 0, item.name() + ": nikt nie pobiera z tej linii magistrali.");
+            } else if (status == Status.BOTTLENECK) {
+                report(item.isFluid() ? Type.PIPE : Type.BELT, Severity.CRITICAL, node.id(), utilization, item.name()
+                        + ": linia magistrali jest pełna. Dodaj równoległą linię" + (item.isFluid() ? "." : " lub użyj szybszej taśmy."));
+            }
+            List<Amount> flows = List.of(new Amount(item.id(), flow));
+            return new NodeState(node.id(), status, 0, utilization, null, 0, 0, flows, flows, 0, null);
         }
 
         private NodeState machines(LayoutNode node, Process process) {

@@ -63,3 +63,68 @@ export function moveNodes(
   });
   return moved ? { ...layout, nodes } : undefined;
 }
+
+/** Lane of the main bus that carries the item. */
+export const laneOf = (layout: FactoryLayout, itemId: string): LayoutNode | undefined =>
+  layout.nodes.find((node) => node.type === 'BUS' && node.itemId === itemId);
+
+type SizeOf = (node: LayoutNode, layout: FactoryLayout) => { width: number; height: number };
+
+const FREE_SPACE = 60;
+
+/** The given place, or the first free one below it. */
+function freePlace(layout: FactoryLayout, fragment: FactoryLayout, at: { x: number; y: number }, sizeOf: SizeOf) {
+  const right = at.x + Math.max(...fragment.nodes.map((node) => node.x + sizeOf(node, fragment).width));
+  const height = Math.max(...fragment.nodes.map((node) => node.y + sizeOf(node, fragment).height));
+  const obstacles = layout.nodes
+    .map((node) => ({ x: node.x, y: node.y, ...sizeOf(node, layout) }))
+    .filter((box) => box.x < right + FREE_SPACE && box.x + box.width + FREE_SPACE > at.x)
+    .sort((a, b) => a.y - b.y);
+  let y = at.y;
+  for (const box of obstacles) {
+    if (box.y < y + height + FREE_SPACE && box.y + box.height + FREE_SPACE > y) y = box.y + box.height + FREE_SPACE;
+  }
+  return { x: at.x, y };
+}
+
+interface InsertOptions {
+  /** Replaces deliveries and outlets of items that the main bus carries with connections to it. */
+  joinBus: boolean;
+  sizeOf: SizeOf;
+}
+
+/** Adds a separate piece of a factory, such as a blueprint, near the given point without covering anything. */
+export function insertFragment(
+  layout: FactoryLayout,
+  fragment: FactoryLayout,
+  at: { x: number; y: number },
+  { joinBus, sizeOf }: InsertOptions,
+): { layout: FactoryLayout; ids: string[] } {
+  const taken = new Set(layout.nodes.map(({ id }) => id.split('/', 1)[0]));
+  let number = 1;
+  while (taken.has(`part-${number}`)) number += 1;
+
+  const joined = new Map<string, string>();
+  if (joinBus) {
+    for (const { id, type, itemId } of fragment.nodes) {
+      const lane = (type === 'SOURCE' || type === 'SINK') && itemId ? laneOf(layout, itemId) : undefined;
+      if (lane) joined.set(id, lane.id);
+    }
+  }
+  const kept = fragment.nodes.filter(({ id }) => !joined.has(id));
+  const left = Math.min(...kept.map(({ x }) => x));
+  const top = Math.min(...kept.map(({ y }) => y));
+  const piece = { ...fragment, nodes: kept.map((node) => ({ ...node, x: node.x - left, y: node.y - top })) };
+  const place = freePlace(layout, piece, at, sizeOf);
+
+  const idOf = (id: string) => joined.get(id) ?? `part-${number}/${id}`;
+  const added = piece.nodes.map((node) => ({ ...node, id: idOf(node.id), x: snap(node.x + place.x), y: snap(node.y + place.y) }));
+  const edges = fragment.edges.map((edge) => {
+    const [source, target] = [idOf(edge.source), idOf(edge.target)];
+    return { ...edge, id: edgeId(source, target, edge.itemId), source, target };
+  });
+  return {
+    layout: { nodes: [...layout.nodes, ...added], edges: [...layout.edges, ...edges] },
+    ids: added.map(({ id }) => id),
+  };
+}

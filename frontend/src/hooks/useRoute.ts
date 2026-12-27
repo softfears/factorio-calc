@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export const ROUTES = ['dashboard', 'calculator', 'planner', 'resources', 'machines', 'settings'] as const;
+export const ROUTES = ['dashboard', 'calculator', 'planner', 'resources', 'machines', 'guide', 'settings'] as const;
 export type Route = (typeof ROUTES)[number];
 
 /** Address of a tab, optionally with one of its elements open, e.g. `#/resources/iron-ore`. */
@@ -25,7 +25,7 @@ function subscribe(onChange: () => void): () => void {
 
 const useHash = () => useSyncExternalStore(subscribe, () => window.location.hash);
 
-/** Six flat tabs need only the address hash, so there is no router library. */
+/** Flat tabs need only the address hash, so there is no router library. */
 export function useRoute(): Route {
   return parseHash(useHash()).route;
 }

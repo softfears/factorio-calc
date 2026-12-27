@@ -7,6 +7,7 @@ import { GameIndexContext, useDataset, useDatasets } from './hooks/useGameData';
 import { useRoute, type Route } from './hooks/useRoute';
 import { CalculatorPage } from './pages/CalculatorPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { GuidePage } from './pages/GuidePage';
 import { MachinesPage } from './pages/MachinesPage';
 import { PlannerPage } from './pages/PlannerPage';
 import { ResourcesPage } from './pages/ResourcesPage';
@@ -19,6 +20,7 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   planner: PlannerPage,
   resources: ResourcesPage,
   machines: MachinesPage,
+  guide: GuidePage,
   settings: SettingsPage,
 };
 

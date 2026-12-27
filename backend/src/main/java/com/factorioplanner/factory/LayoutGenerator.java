@@ -18,6 +18,24 @@ import java.util.Map;
 public final class LayoutGenerator {
 
     public FactoryLayout generate(GameDataset dataset, ProductionPlan plan, CalculationResult result) {
+        return generate(dataset, plan, result, LayoutArrangement.CHAIN);
+    }
+
+    public FactoryLayout generate(
+            GameDataset dataset, ProductionPlan plan, CalculationResult result, LayoutArrangement arrangement) {
+        LogisticsCalculator logistics = new LogisticsCalculator(dataset, plan.logistics());
+        List<LayoutNode> nodes = nodes(result);
+        List<ItemStream> streams = streams(result);
+        if (arrangement == LayoutArrangement.MAIN_BUS) {
+            MainBusRouter router = new MainBusRouter(dataset, logistics, result, nodes, streams);
+            router.route();
+            nodes = router.nodes();
+            streams = router.streams();
+        }
+        return new FactoryLayout(nodes, streams.stream().map(s -> edge(s, dataset, logistics)).toList());
+    }
+
+    private static List<LayoutNode> nodes(CalculationResult result) {
         List<LayoutNode> nodes = new ArrayList<>();
         for (CalculationResult.Step step : result.steps()) {
             nodes.add(new LayoutNode(machineNode(step.recipeId()), NodeType.MACHINES, step.recipeId(), null,
@@ -34,13 +52,13 @@ public final class LayoutGenerator {
                 nodes.add(new LayoutNode(surplusNode(item.itemId()), NodeType.SINK, null, item.itemId(), null, null, null, 0, 0));
             }
         }
-        return new FactoryLayout(nodes, edges(dataset, plan, result));
+        return nodes;
     }
 
     private record Connection(String source, String target, String itemId) {
     }
 
-    private static List<LayoutEdge> edges(GameDataset dataset, ProductionPlan plan, CalculationResult result) {
+    private static List<ItemStream> streams(CalculationResult result) {
         Map<Connection, Double> streams = new LinkedHashMap<>();
         for (Flow flow : result.flows()) {
             String source = flow.sourceRecipeId() == null ? sourceNode(flow.itemId()) : machineNode(flow.sourceRecipeId());
@@ -50,13 +68,14 @@ public final class LayoutGenerator {
                 streams.merge(new Connection(source, target, flow.itemId()), flow.perSecond(), Double::sum);
             }
         }
-        LogisticsCalculator logistics = new LogisticsCalculator(dataset, plan.logistics());
-        return streams.entrySet().stream().map(e -> {
-            Connection c = e.getKey();
-            ItemTransport transport = logistics.transport(dataset.item(c.itemId()), e.getValue());
-            return new LayoutEdge(c.source() + ">" + c.target() + ">" + c.itemId(), c.source(), c.target(), c.itemId(),
-                    transport.beltId(), Math.max(1, transport.built()));
-        }).toList();
+        return streams.entrySet().stream()
+                .map(e -> new ItemStream(e.getKey().source(), e.getKey().target(), e.getKey().itemId(), e.getValue())).toList();
+    }
+
+    private static LayoutEdge edge(ItemStream stream, GameDataset dataset, LogisticsCalculator logistics) {
+        ItemTransport transport = logistics.transport(dataset.item(stream.itemId()), stream.perSecond());
+        return new LayoutEdge(stream.source() + ">" + stream.target() + ">" + stream.itemId(), stream.source(),
+                stream.target(), stream.itemId(), transport.beltId(), Math.max(1, transport.built()));
     }
 
     private static String machineNode(String recipeId) {

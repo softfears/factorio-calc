@@ -37,8 +37,8 @@ export function portsOf(
 ): Ports {
   const inputs = new Set<string>();
   const outputs = new Set<string>();
-  if (node.type === 'SOURCE' && node.itemId) outputs.add(node.itemId);
-  if (node.type === 'SINK' && node.itemId) inputs.add(node.itemId);
+  if ((node.type === 'SOURCE' || node.type === 'BUS') && node.itemId) outputs.add(node.itemId);
+  if ((node.type === 'SINK' || node.type === 'BUS') && node.itemId) inputs.add(node.itemId);
   const recipe = node.recipeId ? index.recipes.get(node.recipeId) : undefined;
   if (recipe) {
     netAmounts(recipe).forEach((amount, item) => {

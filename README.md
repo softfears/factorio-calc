@@ -43,11 +43,13 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
 
 1. **Dashboard**: fabryka czytana od lewej do prawej (jakie surowce dostarczyć, jakie maszyny postawić, co odebrać), problemy z podpowiedzią, jak je usunąć, i stan narysowanego schematu. Każdy wiersz prowadzi do szczegółów w odpowiedniej zakładce.
 2. **Kalkulator produkcji**: cele, etapy produkcji, wybór receptur, maszyn, modułów i beaconów dla każdego etapu.
-3. **Planer fabryki**: edytowalny schemat. Można go wygenerować z planu albo budować od zera. Program liczy
-   rzeczywisty przepływ przez narysowane maszyny i linie.
+3. **Planer fabryki**: edytowalny schemat. Można go wygenerować jako main bus albo łańcuch bezpośredni, wkleić lub
+   upuścić blueprint skopiowany z Factorio albo budować od zera. Program liczy rzeczywisty przepływ przez narysowane
+   maszyny i linie.
 4. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
 5. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
-6. **Ustawienia**: wersja gry, jednostki, domyślne maszyny, paliwo, logistyka, badania i receptury.
+6. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.
+7. **Ustawienia**: wersja gry, jednostki, domyślne maszyny, paliwo, logistyka, badania i receptury.
 
 Projekty zapisują się w bazie razem ze schematem i ustawieniami. Można je duplikować, usuwać, eksportować do JSON i
 importować.
@@ -79,6 +81,7 @@ npm run typecheck && npm run lint && npm test
 
 - [Architektura i decyzje](docs/architektura.md)
 - [Jak liczy silnik i czego nie uwzględnia](docs/silnik.md)
+- [Main bus i blueprinty](docs/budowa-fabryk.md)
 - [Dane gry i mody](docs/dane-gry.md)
 - API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`
 

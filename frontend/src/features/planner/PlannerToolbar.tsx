@@ -1,16 +1,16 @@
-import { ArrowDownToLine, Cog, Maximize, PanelRight, Redo2, Trash2, Truck, Undo2, Workflow, WandSparkles } from 'lucide-react';
+import { ArrowDownToLine, ClipboardPaste, Cog, Maximize, PanelRight, Redo2, Rows3, Trash2, Truck, Undo2, Workflow, WandSparkles } from 'lucide-react';
 import { Button, IconButton } from '../../components/Button';
 import type { AddRequest } from './AddElement';
 import styles from './planner.module.css';
 
 interface PlannerToolbarProps {
-  canGenerate: boolean;
   isGenerating: boolean;
   isEmpty: boolean;
   canUndo: boolean;
   canRedo: boolean;
   selectedCount: number;
   onGenerate: () => void;
+  onImport: () => void;
   onArrange: () => void;
   onAdd: (kind: AddRequest['kind']) => void;
   onUndo: () => void;
@@ -25,11 +25,14 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
     <div className={styles.toolbar} role="toolbar" aria-label="Narzędzia planera">
       <Button
         icon={WandSparkles}
-        disabled={!props.canGenerate || props.isGenerating}
-        title="Rysuje fabrykę na podstawie celów z kalkulatora"
+        disabled={props.isGenerating}
+        title="Rysuje całą fabrykę: main bus albo łańcuch bezpośredni"
         onClick={props.onGenerate}
       >
-        Generuj z planu
+        Schemat fabryki
+      </Button>
+      <Button icon={ClipboardPaste} title="Dodaje blueprint skopiowany z Factorio (Ctrl+V)" onClick={props.onImport}>
+        Blueprint
       </Button>
       <span className={styles.divider} />
       <Button variant="ghost" icon={Cog} onClick={() => props.onAdd('MACHINES')}>
@@ -40,6 +43,9 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
       </Button>
       <Button variant="ghost" icon={ArrowDownToLine} onClick={() => props.onAdd('SINK')}>
         Odbiór
+      </Button>
+      <Button variant="ghost" icon={Rows3} title="Linia main busa dla jednego przedmiotu" onClick={() => props.onAdd('BUS')}>
+        Magistrala
       </Button>
       <span className={styles.divider} />
       <Button variant="ghost" icon={Workflow} disabled={props.isEmpty} onClick={props.onArrange}>

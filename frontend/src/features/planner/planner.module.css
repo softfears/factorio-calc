@@ -119,6 +119,84 @@
   pointer-events: auto;
 }
 
+.starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.schemes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.scheme {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: none;
+  text-align: left;
+}
+
+.scheme:hover {
+  background: var(--raised);
+}
+
+.scheme[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.scheme svg {
+  width: 100%;
+  height: 76px;
+  margin-bottom: 6px;
+}
+
+.scheme b {
+  font-size: 16px;
+}
+
+.scheme span {
+  color: var(--text-secondary);
+}
+
+.goal {
+  display: grid;
+  gap: 10px;
+}
+
+.goalItems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.note {
+  margin-top: 14px;
+  color: var(--text-muted);
+}
+
+.dropzone {
+  position: absolute;
+  z-index: 8;
+  inset: 10px;
+  display: grid;
+  place-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-large);
+  background: rgb(20 21 23 / 75%);
+  font-size: 18px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
 .banner {
   position: absolute;
   z-index: 6;
@@ -246,6 +324,92 @@
   background: var(--fluid);
 }
 
+/* Main bus. Heights are repeated in utils/bus.ts. */
+
+.lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.belt {
+  height: 10px;
+  background: repeating-linear-gradient(90deg, #3a3e43 0 14px, #4a4f55 14px 18px);
+}
+
+.fluidLane .belt {
+  background: #35505f;
+}
+
+/* Labels stay readable above the lines of a selected element. */
+.canvas :global(.react-flow__edgelabel-renderer) {
+  z-index: 1;
+}
+
+.lane.laneCritical {
+  box-shadow: 0 0 0 2px var(--critical);
+}
+
+.laneCritical svg {
+  color: var(--critical);
+}
+
+.lane.selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.laneLabel {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 10px 0 6px;
+  border-radius: 13px;
+  background: var(--canvas);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.laneLabel .detail {
+  color: var(--text-secondary);
+}
+
+/* While a connection is dragged, the whole lane accepts it. */
+.lane .laneTarget::after {
+  inset: auto;
+  top: 50%;
+  width: var(--lane-length);
+  height: 40px;
+  transform: translateY(-50%);
+}
+
+.lane .laneTarget:global(.react-flow__handle-left)::after {
+  left: 0;
+}
+
+.lane .laneTarget:global(.react-flow__handle-right)::after {
+  right: 0;
+}
+
+.tap {
+  fill: #a5abb0;
+}
+
+.tap.edgeFluid {
+  fill: var(--fluid);
+}
+
+.tap.edgeCritical {
+  fill: var(--critical);
+}
+
 /* Streams. */
 
 .edge {
@@ -325,8 +489,19 @@
   -webkit-line-clamp: 2;
 }
 
-.far .machine {
+.far .machine,
+.far .laneLabel .detail {
   display: none;
+}
+
+.far .laneLabel {
+  height: 34px;
+  border-radius: 17px;
+}
+
+.far .laneLabel .name {
+  display: block;
+  white-space: nowrap;
 }
 
 .far .edge {

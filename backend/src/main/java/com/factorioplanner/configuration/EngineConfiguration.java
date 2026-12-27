@@ -1,5 +1,7 @@
 package com.factorioplanner.configuration;
 
+import com.factorioplanner.blueprint.BlueprintDecoder;
+import com.factorioplanner.blueprint.BlueprintImporter;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutGenerator;
@@ -25,6 +27,16 @@ class EngineConfiguration {
     @Bean
     LayoutAnalyzer layoutAnalyzer() {
         return new LayoutAnalyzer();
+    }
+
+    @Bean
+    BlueprintDecoder blueprintDecoder() {
+        return new BlueprintDecoder();
+    }
+
+    @Bean
+    BlueprintImporter blueprintImporter(LayoutAnalyzer analyzer) {
+        return new BlueprintImporter(analyzer);
     }
 
     @Bean

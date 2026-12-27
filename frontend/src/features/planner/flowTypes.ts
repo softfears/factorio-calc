@@ -6,6 +6,8 @@ export interface FactoryNodeData extends Record<string, unknown> {
   node: LayoutNode;
   ports: Ports;
   state?: NodeState;
+  /** Length of a lane of the main bus. */
+  laneLength?: number;
 }
 
 export interface FlowEdgeData extends Record<string, unknown> {
@@ -14,9 +16,11 @@ export interface FlowEdgeData extends Record<string, unknown> {
   problem?: string;
   /** Not connected to the selected element. */
   dimmed?: boolean;
+  /** Set when exactly one end is a lane of the main bus. */
+  branch?: { side: 'in' | 'out'; laneX: number; track: number };
 }
 
-export type FactoryFlowNode = Node<FactoryNodeData, 'factory'>;
+export type FactoryFlowNode = Node<FactoryNodeData, 'factory' | 'bus'>;
 export type FactoryFlowEdge = Edge<FlowEdgeData, 'flow'>;
 
 export const NODE_WIDTH = 250;

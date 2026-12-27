@@ -1,0 +1,67 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.blueprint.BlueprintImporter.PlacedBlueprint;
+import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.gamedata.DatasetRegistry;
+import com.factorioplanner.production.ProductionPlan;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/blueprints")
+@Tag(name = "Blueprinty", description = "Schematy skopiowane z Factorio")
+class BlueprintController {
+
+    private static final int MAXIMUM_TEXT = 8_000_000;
+
+    record ReadRequest(@NotBlank String datasetId, @NotBlank @Size(max = MAXIMUM_TEXT) String text) {
+    }
+
+    /**
+     * @param index   which blueprint of the text to place
+     * @param recipes recipe ids by machine group, for groups without one
+     */
+    record PlaceRequest(
+            @NotNull @Valid ProductionPlan plan, @NotBlank @Size(max = MAXIMUM_TEXT) String text, @Min(0) int index,
+            Map<String, String> recipes) {
+    }
+
+    private final DatasetRegistry registry;
+    private final BlueprintDecoder decoder;
+    private final BlueprintImporter importer;
+
+    BlueprintController(DatasetRegistry registry, BlueprintDecoder decoder, BlueprintImporter importer) {
+        this.registry = registry;
+        this.decoder = decoder;
+        this.importer = importer;
+    }
+
+    @PostMapping("/read")
+    @Operation(summary = "Odczytuje blueprint lub księgę blueprintów z tekstu skopiowanego w grze")
+    List<BlueprintContent> read(@Valid @RequestBody ReadRequest request) {
+        return importer.read(registry.get(request.datasetId()), decoder.decode(request.text()));
+    }
+
+    @PostMapping("/place")
+    @Operation(summary = "Zamienia blueprint na fragment diagramu fabryki")
+    PlacedBlueprint place(@Valid @RequestBody PlaceRequest request) {
+        List<Blueprint> blueprints = decoder.decode(request.text());
+        if (request.index() >= blueprints.size()) {
+            throw new InvalidRequestException("W tym tekście nie ma blueprintu o numerze " + (request.index() + 1) + ".", List.of());
+        }
+        return importer.place(registry.get(request.plan().datasetId()), request.plan(), blueprints.get(request.index()),
+                request.recipes() == null ? Map.of() : request.recipes());
+    }
+}

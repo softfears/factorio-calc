@@ -45,6 +45,7 @@ final class LayoutFlowSolver {
         model.connections.forEach(c -> flowVariables.put(c.edge().id(), program.addVariable(MOVEMENT)));
         model.processes.forEach(this::addMachines);
         model.connections.forEach(c -> program.addAtLeast(Map.of(flowVariables.get(c.edge().id()), -1.0), -c.capacity()));
+        model.busCapacities.forEach(this::addBus);
         int commonShortage = program.addVariable(COMMON_SHORTAGE);
         model.nodes.values().forEach(node -> addEndpoint(node, commonShortage));
 
@@ -73,6 +74,17 @@ final class LayoutFlowSolver {
                 addEquality(row);
             }
         }
+    }
+
+    /** What enters a bus leaves it, and all its users share the same belts. */
+    private void addBus(String nodeId, double capacity) {
+        String item = model.nodes.get(nodeId).itemId();
+        Map<Integer, Double> entering = incoming(nodeId, item);
+        Map<Integer, Double> balance = outgoing(nodeId, item);
+        entering.keySet().forEach(v -> balance.put(v, -1.0));
+        addEquality(balance);
+        entering.replaceAll((k, v) -> -v);
+        program.addAtLeast(entering, -capacity);
     }
 
     private void addEquality(Map<Integer, Double> row) {
