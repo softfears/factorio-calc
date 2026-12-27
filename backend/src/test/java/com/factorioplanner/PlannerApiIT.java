@@ -91,6 +91,11 @@ class PlannerApiIT {
         send(post("/api/v1/factory-layouts/balance"), "{\"plan\": " + PLAN + ", \"layout\": " + completed.get("layout") + "}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.conflicts").isEmpty())
                 .andExpect(jsonPath("$.layout.nodes[0].machineCount").value(2));
+
+        send(post("/api/v1/factory-layouts/optimize"), "{\"plan\": " + PLAN + ", \"layout\": " + single + "}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.conflicts").isEmpty())
+                .andExpect(jsonPath("$.addedNodeIds").isNotEmpty())
+                .andExpect(jsonPath("$.layout.nodes[0].machineCount").value(2));
     }
 
     @Test

@@ -1,4 +1,5 @@
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
+import { factoriesOf } from './factories';
 
 /** Geometry of a main bus on the canvas. */
 
@@ -36,12 +37,18 @@ function branches(layout: FactoryLayout): Branch[] {
   });
 }
 
-/** All lanes end together, behind the last block that uses the bus. */
-export function busEnd(layout: FactoryLayout, nodeWidth: number): number {
-  return Math.max(0, ...branches(layout).map(({ block }) => block.x + nodeWidth)) + END_MARGIN;
+/** Lengths by lane. All lanes of one factory end together, behind the last block that uses its bus. */
+export function laneLengths(layout: FactoryLayout, nodeWidth: number): Map<string, number> {
+  const lanes = layout.nodes.filter(isBus);
+  if (lanes.length === 0) return new Map();
+  const factories = factoriesOf(layout);
+  const ends = new Map<string | undefined, number>();
+  for (const { lane, block } of branches(layout)) {
+    const factory = factories.get(lane.id);
+    ends.set(factory, Math.max(ends.get(factory) ?? 0, block.x + nodeWidth));
+  }
+  return new Map(lanes.map(({ id, x }) => [id, Math.max(SMALLEST_LENGTH, (ends.get(factories.get(id)) ?? 0) + END_MARGIN - x)]));
 }
-
-export const laneLength = (lane: LayoutNode, end: number) => Math.max(SMALLEST_LENGTH, end - lane.x);
 
 /**
  * Gives branches that run up or down beside the same column of blocks their own tracks, so that lines of different

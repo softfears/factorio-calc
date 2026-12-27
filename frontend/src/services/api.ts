@@ -22,6 +22,9 @@ export const layoutApi = {
     request<FactoryLayout>(`/factory-layouts/generate?arrangement=${arrangement}`, { method: 'POST', body: plan }),
   balance: (plan: ProductionPlan, layout: FactoryLayout) =>
     request<LayoutChange>('/factory-layouts/balance', { method: 'POST', body: { plan, layout } }),
+  /** Adds machines, lines and missing ingredients until everything can work without a break. */
+  optimize: (plan: ProductionPlan, layout: FactoryLayout) =>
+    request<LayoutChange>('/factory-layouts/optimize', { method: 'POST', body: { plan, layout } }),
   /** Without `nodeIds` it supplies every element. */
   complete: (plan: ProductionPlan, layout: FactoryLayout, nodeIds: string[], reuse: boolean) =>
     request<LayoutChange>('/factory-layouts/complete', { method: 'POST', body: { plan, layout, nodeIds, reuse } }),

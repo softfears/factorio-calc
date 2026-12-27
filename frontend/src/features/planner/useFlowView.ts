@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { GameIndex } from '../../utils/gameIndex';
 import type { FactoryLayout, LayoutAnalysis, LayoutEdge } from '../../types/layout';
 import type { ProductionPlan } from '../../types/plan';
-import { branchTracks, busEnd, isBus, laneHeight, laneLength } from '../../utils/bus';
+import { branchTracks, isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { groupBox } from '../../utils/groups';
 import { moveNodes } from '../../utils/layoutEdit';
 import { portsOf } from '../../utils/ports';
@@ -43,7 +43,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
 
   const data = useMemo(() => {
     const states = byId(analysis?.nodes);
-    const end = busEnd(layout, NODE_WIDTH);
+    const lengths = laneLengths(layout, NODE_WIDTH);
     return new Map<string, FactoryNodeData>(
       layout.nodes.map((node) => {
         const state = states.get(node.id);
@@ -51,7 +51,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
         const ports = portsOf(node, edges, index, plan, state?.machineId ?? node.setup?.machineId);
         const supplied = new Set(edges.filter((edge) => edge.target === node.id).map((edge) => edge.itemId));
         const unsupplied = ports.inputs.filter((itemId) => !supplied.has(itemId));
-        return [node.id, { node, state, ports, unsupplied, laneLength: isBus(node) ? laneLength(node, end) : undefined }];
+        return [node.id, { node, state, ports, unsupplied, laneLength: lengths.get(node.id) }];
       }),
     );
   }, [layout, analysis, index, plan]);

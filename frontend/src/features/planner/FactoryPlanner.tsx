@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Button } from '../../components/Button';
+import { Segmented } from '../../components/fields';
 import { EmptyState } from '../../components/Section';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useLayoutAnalysis } from '../../hooks/useLayoutAnalysis';
@@ -41,16 +42,16 @@ import { useSelection } from '../../hooks/useRoute';
 import { layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
-import type { FactoryLayout, LayoutArrangement, LayoutNode } from '../../types/layout';
-import type { ProductionPlan } from '../../types/plan';
+import type { FactoryLayout, LayoutNode } from '../../types/layout';
 import { autoLayout } from '../../utils/autoLayout';
-import { busEnd, isBus, laneHeight, laneLength } from '../../utils/bus';
+import { isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { fragmentFromText, fragmentOf, fragmentToText } from '../../utils/fragment';
 import { addGroup } from '../../utils/groups';
 import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '../../utils/layoutEdit';
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
+import { targetsCovering } from '../../utils/sciencePacks';
 import { ErrorBanner } from '../calculation/Messages';
 import { BlueprintDialog } from '../blueprints/BlueprintDialog';
 import { ExportDialog } from '../blueprints/ExportDialog';
@@ -66,7 +67,7 @@ import { GroupNode } from './GroupNode';
 import { EdgeInspector, NodeInspector, PlannerHelp } from './PlannerInspector';
 import { PlannerToolbar } from './PlannerToolbar';
 import styles from './planner.module.css';
-import { SchemeDialog } from './SchemeDialog';
+import { SchemeDialog, type SchemeChoice } from './SchemeDialog';
 import { ScopePanel } from './ScopePanel';
 import { useFlowView } from './useFlowView';
 import { useLayoutChanges } from './useLayoutChanges';
@@ -95,6 +96,16 @@ interface Point {
   y: number;
 }
 
+type Addition = 'FACTORY' | 'ELEMENT';
+
+const ADDITIONS: { value: Addition; label: string }[] = [
+  { value: 'FACTORY', label: 'Cała fabryka' },
+  { value: 'ELEMENT', label: 'Pojedynczy element' },
+];
+
+/** Between factories that were added one after another. */
+const FACTORY_GAP = 160;
+
 interface Import {
   text: string;
   /** Where to put the blueprint, in the coordinates of the canvas. */
@@ -109,7 +120,7 @@ function pointerPosition(event: MouseEvent | TouchEvent): { x: number; y: number
 
 export function FactoryPlanner() {
   const index = useGameIndex();
-  const { plan, layout: savedLayout, setLayout, undo, redo, undoStack, redoStack } = useProjectStore();
+  const { plan, layout: savedLayout, setLayout, updatePlan, undo, redo, undoStack, redoStack } = useProjectStore();
   const layout = savedLayout ?? EMPTY_LAYOUT;
   const { analysis, error } = useLayoutAnalysis();
   const view = useFlowView({ layout, plan, index, analysis, onLayoutChange: setLayout });
@@ -122,7 +133,8 @@ export function FactoryPlanner() {
   const [opened, setOpened] = useSelection('planner');
   const [importing, setImporting] = useState<Import>();
   const [isDropping, setIsDropping] = useState(false);
-  /** Where the catalogue puts its next element, in the coordinates of the canvas. */
+  const [addition, setAddition] = useState<Addition>('FACTORY');
+  /** Where the catalogue puts its next element, in the coordinates of the canvas. Open whenever it is set. */
   const [catalogAt, setCatalogAt] = useState<Point>();
   const [menuAt, setMenuAt] = useState<Point & { onCanvas: boolean }>();
   const closeMenu = useCallback(() => setMenuAt(undefined), []);
@@ -136,7 +148,7 @@ export function FactoryPlanner() {
     setTimeout(() => void flow.fitView({ nodes: ids.map((id) => ({ id })), duration: 300, maxZoom: 1, padding: '5%' }), 50);
   const showAll = () => requestAnimationFrame(() => void flow.fitView(FIT_OPTIONS));
   const sizeOf = (node: LayoutNode, drawn: FactoryLayout) => {
-    if (isBus(node)) return { width: laneLength(node, busEnd(drawn, NODE_WIDTH)), height: laneHeight(node.lines) };
+    if (isBus(node)) return { width: laneLengths(drawn, NODE_WIDTH).get(node.id) ?? 0, height: laneHeight(node.lines) };
     const edges = drawn.edges.filter((edge) => edge.source === node.id || edge.target === node.id);
     const machineId = view.data.get(node.id)?.state?.machineId ?? node.setup?.machineId;
     return nodeSize(node, portsOf(node, edges, index, plan, machineId));
@@ -149,16 +161,35 @@ export function FactoryPlanner() {
     setLayout(tidy(drawn));
     showAll();
   };
+  /** Puts a generated factory below everything drawn so far, as a group of its own. */
+  const addFactory = (drawn: FactoryLayout, choice: SchemeChoice) => {
+    const { layout: before = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
+    const bottom = Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height));
+    const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: bottom + FACTORY_GAP };
+    const fragment = tidy(drawn);
+    const inserted =
+      before.nodes.length === 0
+        ? { layout: fragment, ids: fragment.nodes.map(({ id }) => id) }
+        : insertFragment(before, fragment, at, { joinBus: false, sizeOf });
+    const { layout: extended } = addGroup(inserted.layout, inserted.ids, choice.name);
+    const items = choice.plan.targets.map(({ itemId }) => itemId);
+    // Without a plant of its own the new factory is powered by the one that is already there.
+    updatePlan({ targets: targetsCovering(current.targets, extended, items), power: choice.plan.power ?? current.power });
+    setLayout(extended);
+    view.select();
+    showSoon(inserted.ids);
+  };
   const generation = useMutation({
-    mutationFn: ({ plan: chosen, arrangement }: { plan: ProductionPlan; arrangement: LayoutArrangement }) =>
-      layoutApi.generate(chosen, arrangement),
-    onSuccess: (drawn, { plan: { planetId }, arrangement }) => {
-      if (useProjectStore.getState().plan.planetId !== planetId) {
+    mutationFn: ({ plan: chosen, arrangement }: SchemeChoice & { isAdded: boolean }) => layoutApi.generate(chosen, arrangement),
+    onSuccess: (drawn, { isAdded, ...choice }) => {
+      const { arrangement } = choice;
+      if (useProjectStore.getState().plan.planetId !== choice.plan.planetId) {
         const message = 'Schemat nie został narysowany, bo w trakcie obliczeń zmieniła się planeta. Narysuj go jeszcze raz.';
         useToastStore.getState().show({ tone: 'info', message });
         return;
       }
-      arrange(drawn);
+      if (isAdded) addFactory(drawn, choice);
+      else arrange(drawn);
       if (arrangement === 'MAIN_BUS' && !drawn.nodes.some(isBus)) {
         const message = 'Ten łańcuch jest za krótki na main bus: żaden przedmiot nie ma czego zasilać po drodze.';
         useToastStore.getState().show({ tone: 'info', message });
@@ -277,7 +308,16 @@ export function FactoryPlanner() {
     changes.complete({ layout: target.layout, nodeIds: [target.id], reuse: false });
     setCatalogAt(undefined);
   };
-  const openCatalogAt = (point: Point) => setCatalogAt(flow.screenToFlowPosition(point));
+  const openAddition = (kind: Addition, at: Point) => {
+    setAddition(kind);
+    setCatalogAt(at);
+  };
+  const openCatalogAt = (point: Point) => openAddition('ELEMENT', flow.screenToFlowPosition(point));
+  const additionTabs = (
+    <div className={styles.additionTabs}>
+      <Segmented label="Co dodać" value={addition} options={ADDITIONS} onChange={setAddition} />
+    </div>
+  );
 
   const elementActions = (): MenuAction[] => {
     const chosen = layout.nodes.filter(({ id }) => selectedIds.has(id));
@@ -337,7 +377,7 @@ export function FactoryPlanner() {
         onImport={() => importInTheMiddle('')}
         onExport={() => setOpened('eksport')}
         onArrange={() => arrange(layout)}
-        onAdd={() => setCatalogAt(middle())}
+        onAdd={() => openAddition('FACTORY', middle())}
         onBalance={changes.balance}
         onComplete={() => completeInputs()}
         onUndo={undo}
@@ -442,6 +482,8 @@ export function FactoryPlanner() {
               onGroup={groupSelected}
               onUngroup={ungroup}
               onMarkBuilt={() => markBuilt(true)}
+              isBusy={generation.isPending || changes.isBusy}
+              onOptimize={changes.optimize}
               onLocate={locate}
             />
           )}
@@ -450,8 +492,12 @@ export function FactoryPlanner() {
       )}
       {opened === 'schemat' && (
         <SchemeDialog
-          replacesDrawing={!isEmpty}
-          onChoose={(chosen, arrangement) => generation.mutate({ plan: chosen, arrangement })}
+          mode="replace"
+          isEmpty={isEmpty}
+          onChoose={(choice) => {
+            updatePlan({ targets: choice.plan.targets, power: choice.plan.power });
+            generation.mutate({ ...choice, isAdded: false });
+          }}
           onClose={() => setOpened(undefined)}
         />
       )}
@@ -464,7 +510,18 @@ export function FactoryPlanner() {
           onClose={() => setImporting(undefined)}
         />
       )}
-      {catalogAt && <Catalog onAdd={addFromCatalog} onAddChain={addChain} onClose={() => setCatalogAt(undefined)} />}
+      {catalogAt && addition === 'ELEMENT' && (
+        <Catalog tabs={additionTabs} onAdd={addFromCatalog} onAddChain={addChain} onClose={() => setCatalogAt(undefined)} />
+      )}
+      {catalogAt && addition === 'FACTORY' && (
+        <SchemeDialog
+          mode="add"
+          isEmpty={isEmpty}
+          tabs={additionTabs}
+          onChoose={(choice) => generation.mutate({ ...choice, isAdded: true })}
+          onClose={() => setCatalogAt(undefined)}
+        />
+      )}
       {menuAt && (
         <ContextMenu {...menuAt} actions={menuAt.onCanvas ? canvasActions(menuAt) : elementActions()} onClose={closeMenu} />
       )}

@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { useGameIndex } from '../../hooks/useGameData';
 import { layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
@@ -34,8 +35,39 @@ function countResized(before: FactoryLayout, after: FactoryLayout): number {
   return [...sizes(after)].filter(([id, size]) => old.get(id) !== size).length;
 }
 
+/** Machines and parallel lines in the whole drawing. */
+const totals = ({ nodes, edges }: FactoryLayout) => ({
+  machines: nodes.reduce((sum, { machineCount = 0 }) => sum + machineCount, 0),
+  lines: [...nodes, ...edges].reduce((sum, { lines = 0 }) => sum + lines, 0),
+});
+
+const NAMED_AT_ONCE = 3;
+
+/** Production stages that got the most new machines, e.g. "Iron plate +20". */
+function mostGrown(before: FactoryLayout, after: FactoryLayout, nameOf: (recipeId: string) => string): string {
+  const growth = new Map<string, number>();
+  const count = ({ nodes }: FactoryLayout, sign: number) =>
+    nodes.forEach(({ recipeId, machineCount = 0 }) => recipeId && growth.set(recipeId, (growth.get(recipeId) ?? 0) + sign * machineCount));
+  count(after, 1);
+  count(before, -1);
+  const grown = [...growth].filter(([, machines]) => machines > 0).sort((a, b) => b[1] - a[1]);
+  return grown.slice(0, NAMED_AT_ONCE).map(([recipeId, machines]) => `${nameOf(recipeId)} +${formatInteger(machines)}`).join(', ');
+}
+
+function sayOptimized(before: FactoryLayout, after: FactoryLayout, nameOf: (recipeId: string) => string) {
+  const [old, now] = [totals(before), totals(after)];
+  const [machines, lines] = [now.machines - old.machines, now.lines - old.lines];
+  const added = [
+    ...(machines > 0 ? [`${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')}`] : []),
+    ...(lines > 0 ? [`${formatInteger(lines)} ${plural(lines, 'linię', 'linie', 'linii')} taśm lub rur`] : []),
+  ];
+  const grown = mostGrown(before, after, nameOf);
+  say(added.length > 0 ? `Dołożono ${added.join(' i ')}.${grown && ` Najwięcej: ${grown}.`}` : 'Dopasowano liczbę maszyn i taśm.');
+}
+
 /** Automatic changes calculated by the backend. An answer is dropped when the drawing changed in the meantime. */
 export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], suppliedIds: string[]) => void) {
+  const index = useGameIndex();
   const { plan, layout, setLayout } = useProjectStore();
   const keep = (changed: FactoryLayout, drawnBefore: FactoryLayout | undefined): boolean => {
     const now = useProjectStore.getState();
@@ -55,6 +87,18 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
       sayConflicts(change);
       if (resized > 0) say(`Dopasowano ${formatInteger(resized)} ${plural(resized, 'element', 'elementy', 'elementów')} schematu.`);
       else if (change.conflicts.length === 0) say('Liczby już do siebie pasują.', 'info');
+    },
+    onError: showError,
+  });
+
+  const optimization = useMutation({
+    mutationFn: (drawn: FactoryLayout) => layoutApi.optimize(plan, drawn),
+    onSuccess: (change, drawn) => {
+      const isChanged = change.addedNodeIds.length > 0 || change.layout.edges.length > drawn.edges.length || countResized(drawn, change.layout) > 0;
+      if (isChanged && !keep(placeAdded(change.layout, change.addedNodeIds, sizeOf), drawn)) return;
+      sayConflicts(change);
+      if (isChanged) sayOptimized(drawn, change.layout, (recipeId) => index.recipeName(recipeId));
+      else if (change.conflicts.length === 0) say('Wszystkie maszyny mogą już pracować bez przerwy.', 'info');
     },
     onError: showError,
   });
@@ -81,8 +125,9 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
   });
 
   return {
-    isBusy: balance.isPending || completion.isPending,
+    isBusy: balance.isPending || completion.isPending || optimization.isPending,
     balance: () => layout && balance.mutate(layout),
+    optimize: () => layout && optimization.mutate(layout),
     complete: (completed: Completion) => completion.mutate(completed),
   };
 }

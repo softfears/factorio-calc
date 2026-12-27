@@ -50,6 +50,20 @@ maszyny i moduły bierze z planu i ustawień. Program nie porównuje przy tym al
 surowców, liczby budynków ani energii. Najpierw korzysta z produkcji, która już jest na schemacie, a wariant „osobnym łańcuchem” buduje
 wszystko od nowa.
 
+**Optymalizuj** pojawia się w podsumowaniu pod listą „Za mało przy pełnej pracy”. Samo przeliczenie nie usuwa tych braków,
+bo zaokrągla każdy etap osobno: 4 maszyny zamiast 3,1 zużywają więcej, niż przewidziano dla ich dostawców. Program po
+kolei:
+
+1. dobudowuje brakujące składniki, jak „Uzupełnij składniki”,
+2. dopasowuje liczby do celów i blokad, jak „Przelicz”,
+3. dokłada maszyny, taśmy i rury, aż wszystkie postawione maszyny mogą pracować naraz bez przerwy.
+
+W kroku 3 nic się nie zmniejsza, a przyrost jest możliwie mały względem tego, co już stoi. Elektrownia rośnie razem z
+fabryką. Zablokowane elementy i limity dostaw zostają, a program mówi, czego przez nie nadal zabraknie. Fabryka robi tyle
+samo co wcześniej, jeśli ma podany cel. Zapas maszyn kosztuje miejsce i moc szczytową.
+
+Dostawa narysowana na schemacie liczy się w tej liście tak samo jak produkcja.
+
 Połączenie jest dozwolone tylko wtedy, gdy jego początek wytwarza dany przedmiot, a koniec go zużywa. Sprawdza to
 interfejs przy rysowaniu i backend przy analizie.
 

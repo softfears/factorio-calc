@@ -1,4 +1,4 @@
-import { Copy, Group, PackageCheck, Ungroup } from 'lucide-react';
+import { Copy, Gauge, Group, PackageCheck, Ungroup } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Field, fieldStyles, Segmented } from '../../components/fields';
@@ -41,12 +41,20 @@ function Streams({ title, amounts, critical }: { title: string; amounts: Amount[
   );
 }
 
-function Balance({ layout, analysis, scope }: ScopeProps) {
+function Balance({ layout, analysis, scope, isBusy, onOptimize }: ScopeProps & Pick<ScopePanelProps, 'isBusy' | 'onOptimize'>) {
   const { products, external, shortages } = scopeBalance(layout, analysis, scope);
   if (products.length + external.length + shortages.length === 0) return null;
   return (
     <>
       <Streams title="Za mało przy pełnej pracy" amounts={shortages} critical />
+      {shortages.length > 0 && (
+        <div className={styles.optimize}>
+          <Button variant="primary" icon={Gauge} disabled={isBusy} onClick={onOptimize}>
+            {scope ? 'Optymalizuj całą fabrykę' : 'Optymalizuj'}
+          </Button>
+          <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy.</p>
+        </div>
+      )}
       <Streams title="Gotowe produkty przy pełnej pracy" amounts={products} />
       <Streams title="Trzeba dostarczyć" amounts={external} />
     </>
@@ -124,6 +132,8 @@ interface ScopePanelProps extends ScopeProps {
   onGroup: () => void;
   onUngroup: () => void;
   onMarkBuilt: () => void;
+  isBusy: boolean;
+  onOptimize: () => void;
   onLocate: (elementId: string) => void;
 }
 
@@ -172,14 +182,14 @@ function ScopeHead({ scope, group, layout, analysis, onChange, onGroup, onUngrou
 
 /** Totals and the building list of the whole drawing, a group or whatever is selected. */
 export function ScopePanel(props: ScopePanelProps) {
-  const { layout, analysis, scope, onLocate } = props;
+  const { layout, analysis, scope, isBusy, onOptimize, onLocate } = props;
   const [tab, setTab] = useState<Tab>('summary');
   return (
     <div className={calculation.inspector}>
       <Segmented label="Widok panelu" value={tab} options={TABS} onChange={setTab} />
       {scope && <ScopeHead {...props} />}
       {tab === 'summary' && !scope && <LayoutSummary analysis={analysis} onLocate={onLocate} />}
-      {tab === 'summary' ? <Balance {...{ layout, analysis, scope }} /> : <Estimate {...{ layout, analysis, scope }} />}
+      {tab === 'summary' ? <Balance {...{ layout, analysis, scope, isBusy, onOptimize }} /> : <Estimate {...{ layout, analysis, scope }} />}
     </div>
   );
 }

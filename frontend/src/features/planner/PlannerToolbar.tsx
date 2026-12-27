@@ -25,13 +25,13 @@ interface PlannerToolbarProps {
 export function PlannerToolbar(props: PlannerToolbarProps) {
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Narzędzia planera">
-      <Button variant="primary" icon={Plus} title="Otwiera katalog. Możesz też kliknąć dwukrotnie puste miejsce" onClick={props.onAdd}>
+      <Button variant="primary" icon={Plus} title="Stawia kolejną fabrykę z wybranymi pakietami nauki albo pojedynczy element z katalogu" onClick={props.onAdd}>
         Dodaj
       </Button>
       <Button
         icon={WandSparkles}
         disabled={props.isBusy}
-        title="Rysuje całą fabrykę: main bus albo łańcuch bezpośredni, z własną elektrownią lub bez"
+        title="Rysuje całą fabrykę od nowa: main bus albo łańcuch bezpośredni, z własną elektrownią lub bez"
         onClick={props.onGenerate}
       >
         Schemat fabryki
