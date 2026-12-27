@@ -35,7 +35,20 @@ z zewnątrz i opisana w komunikacie.
 
 Planer nie powtarza wyniku kalkulatora. Dla narysowanych maszyn i linii szuka stanu ustalonego: najpierw największego
 wspólnego udziału wszystkich celów, potem jak najwięcej każdego z osobna. Ograniczeniami są liczba maszyn,
-przepustowość każdej linii i magistrali oraz limity dostaw. Tak jak w grze produkt bez odbioru zatrzymuje maszynę.
+przepustowość każdej linii i magistrali oraz limity dostaw. Tak jak w grze produkt
+uboczny bez odbioru zatrzymuje maszynę. Wyjątkiem jest koniec schematu, czyli maszyny, od których nie prowadzi żadne
+połączenie: przyjmujemy, że ich produkty ktoś odbiera na bieżąco. Pracują tym, co zostawią im cele.
+
+### Przeliczanie i uzupełnianie
+
+**Przelicz** dobiera liczbę maszyn i linii tak, aby dostarczyć cele i zablokowane wartości. Blokada trzyma liczbę maszyn
+albo dokładny strumień, a dostawcy liczą się od strumienia, nie od zaokrąglonej liczby maszyn. Gdy blokady się
+wykluczają, program pokazuje, która wartość nie pasuje do reszty. Niepodłączone wejście lub wyjście nie jest ograniczeniem.
+
+**Uzupełnij składniki** dobudowuje wszystko, czego brakuje na niepodłączonych wejściach, aż do surowców. Receptury,
+maszyny i moduły bierze z planu i ustawień. Program nie porównuje przy tym alternatywnych receptur pod kątem
+surowców, liczby budynków ani energii. Najpierw korzysta z produkcji, która już jest na schemacie, a wariant „osobnym łańcuchem” buduje
+wszystko od nowa.
 
 Połączenie jest dozwolone tylko wtedy, gdy jego początek wytwarza dany przedmiot, a koniec go zużywa. Sprawdza to
 interfejs przy rysowaniu i backend przy analizie.

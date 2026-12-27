@@ -85,8 +85,32 @@ class LayoutAnalyzerTest {
         LayoutAnalysis analysis = analyze(withoutEdges(e -> e.source().equals(CABLES)));
 
         assertThat(node(analysis, CIRCUITS).status()).isEqualTo(Status.STARVED);
-        assertThat(node(analysis, CABLES).status()).isEqualTo(Status.BLOCKED);
+        assertThat(node(analysis, CABLES).status()).isEqualTo(Status.OK);
         assertThat(analysis.targets().getFirst().delivered()).isZero();
+    }
+
+    @Test
+    void openEndWorksAtFullSpeed() {
+        FactoryLayout open = withoutEdges(e -> e.source().equals(CIRCUITS));
+        LayoutAnalysis analysis = analyze(open);
+
+        assertThat(node(analysis, CIRCUITS).status()).isEqualTo(Status.OK);
+        assertThat(node(analysis, CIRCUITS).utilization()).isGreaterThan(0.5);
+        assertThat(analysis.bottlenecks()).anyMatch(b -> b.type() == Bottleneck.Type.BLOCKED_OUTPUT
+                && b.severity() == Bottleneck.Severity.INFO && b.elementId().equals(CIRCUITS));
+    }
+
+    @Test
+    void openEndGetsOnlyWhatTheTargetsLeave() {
+        LayoutNode extra = new LayoutNode("extra", NodeType.MACHINES, "copper-cable", null, 50, null, null, 0, 0);
+        FactoryLayout shared = new FactoryLayout(Stream.concat(changeNode("recipe/mine:copper-ore", n -> withCount(n, 5)).nodes().stream(),
+                Stream.of(extra)).toList(),
+                Stream.concat(generated.edges().stream(),
+                        Stream.of(new LayoutEdge("branch", "recipe/copper-plate", "extra", "copper-plate", null, 5))).toList());
+        LayoutAnalysis analysis = analyze(shared);
+
+        assertThat(analysis.targets().getFirst().delivered()).isCloseTo(1, within(1e-4));
+        assertThat(node(analysis, "extra").utilization()).isGreaterThan(0).isLessThan(0.5);
     }
 
     @Test

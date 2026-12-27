@@ -1,4 +1,5 @@
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
+import { groupBox } from './groups';
 import { edgeId } from './ports';
 
 /** Edits of the drawn factory. Each returns a new layout, so every step can be undone. */
@@ -31,11 +32,17 @@ export function connect(layout: FactoryLayout, source: string, target: string, i
   return { ...layout, edges: [...layout.edges, { id: edgeId(source, target, itemId), source, target, itemId, lines: 1 }] };
 }
 
-/** Connections of a removed node go with it. */
+/** Connections of a removed node go with it. Removing a group leaves its elements. */
 export function removeElements(layout: FactoryLayout, nodeIds: string[], edgeIds: string[]): FactoryLayout {
   const nodes = new Set(nodeIds);
   const edges = new Set(edgeIds);
+  const groups = layout.groups
+    ?.filter((group) => !nodes.has(group.id))
+    .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((id) => !nodes.has(id)) }))
+    .filter((group) => group.nodeIds.length > 0);
   return {
+    ...layout,
+    groups,
     nodes: layout.nodes.filter((node) => !nodes.has(node.id)),
     edges: layout.edges.filter((edge) => !edges.has(edge.id) && !nodes.has(edge.source) && !nodes.has(edge.target)),
   };
@@ -68,16 +75,17 @@ export function moveNodes(
 export const laneOf = (layout: FactoryLayout, itemId: string): LayoutNode | undefined =>
   layout.nodes.find((node) => node.type === 'BUS' && node.itemId === itemId);
 
-type SizeOf = (node: LayoutNode, layout: FactoryLayout) => { width: number; height: number };
+export type SizeOf = (node: LayoutNode, layout: FactoryLayout) => { width: number; height: number };
 
 const FREE_SPACE = 60;
 
 /** The given place, or the first free one below it. */
-function freePlace(layout: FactoryLayout, fragment: FactoryLayout, at: { x: number; y: number }, sizeOf: SizeOf) {
+export function freePlace(layout: FactoryLayout, fragment: FactoryLayout, at: { x: number; y: number }, sizeOf: SizeOf) {
   const right = at.x + Math.max(...fragment.nodes.map((node) => node.x + sizeOf(node, fragment).width));
   const height = Math.max(...fragment.nodes.map((node) => node.y + sizeOf(node, fragment).height));
-  const obstacles = layout.nodes
-    .map((node) => ({ x: node.x, y: node.y, ...sizeOf(node, layout) }))
+  const boxes = new Map(layout.nodes.map((node) => [node.id, { x: node.x, y: node.y, ...sizeOf(node, layout) }]));
+  const frames = (layout.groups ?? []).map((group) => groupBox(group, (id) => boxes.get(id))).filter((box) => box !== undefined);
+  const obstacles = [...boxes.values(), ...frames]
     .filter((box) => box.x < right + FREE_SPACE && box.x + box.width + FREE_SPACE > at.x)
     .sort((a, b) => a.y - b.y);
   let y = at.y;
@@ -123,8 +131,14 @@ export function insertFragment(
     const [source, target] = [idOf(edge.source), idOf(edge.target)];
     return { ...edge, id: edgeId(source, target, edge.itemId), source, target };
   });
+  const groups = (fragment.groups ?? []).map((group) => ({ ...group, id: idOf(group.id), nodeIds: group.nodeIds.map(idOf) }));
   return {
-    layout: { nodes: [...layout.nodes, ...added], edges: [...layout.edges, ...edges] },
+    layout: {
+      ...layout,
+      nodes: [...layout.nodes, ...added],
+      edges: [...layout.edges, ...edges],
+      groups: [...(layout.groups ?? []), ...groups],
+    },
     ids: added.map(({ id }) => id),
   };
 }

@@ -170,6 +170,11 @@ public final class LayoutAnalyzer {
                 report(Type.SUPPLY, Severity.CRITICAL, node.id(), 0, name + ": brak dostawy (" + names(unsupplied) + ").");
                 return Status.STARVED;
             }
+            if (model.isOpenEnd(node.id())) {
+                report(Type.BLOCKED_OUTPUT, Severity.INFO, node.id(), 0,
+                        name + ": produkt nie ma odbiorcy na schemacie. W grze odbieraj go na bieżąco, bo maszyny staną.");
+                return crafts < NEGLIGIBLE ? Status.IDLE : Status.OK;
+            }
             if (!blocked.isEmpty()) {
                 report(Type.BLOCKED_OUTPUT, Severity.CRITICAL, node.id(), 0,
                         name + ": produkt nie ma odbiorcy i zatrzyma maszyny (" + names(blocked) + ").");

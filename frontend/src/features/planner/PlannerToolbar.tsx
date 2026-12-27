@@ -1,10 +1,9 @@
-import { ArrowDownToLine, ClipboardPaste, Cog, Maximize, PanelRight, Redo2, Rows3, Trash2, Truck, Undo2, Workflow, WandSparkles } from 'lucide-react';
+import { Calculator, ClipboardPaste, Maximize, PanelRight, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, Wrench } from 'lucide-react';
 import { Button, IconButton } from '../../components/Button';
-import type { AddRequest } from './AddElement';
 import styles from './planner.module.css';
 
 interface PlannerToolbarProps {
-  isGenerating: boolean;
+  isBusy: boolean;
   isEmpty: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -12,7 +11,9 @@ interface PlannerToolbarProps {
   onGenerate: () => void;
   onImport: () => void;
   onArrange: () => void;
-  onAdd: (kind: AddRequest['kind']) => void;
+  onAdd: () => void;
+  onBalance: () => void;
+  onComplete: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onDelete: () => void;
@@ -23,9 +24,12 @@ interface PlannerToolbarProps {
 export function PlannerToolbar(props: PlannerToolbarProps) {
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Narzędzia planera">
+      <Button variant="primary" icon={Plus} title="Otwiera katalog. Możesz też kliknąć dwukrotnie puste miejsce" onClick={props.onAdd}>
+        Dodaj
+      </Button>
       <Button
         icon={WandSparkles}
-        disabled={props.isGenerating}
+        disabled={props.isBusy}
         title="Rysuje całą fabrykę: main bus albo łańcuch bezpośredni"
         onClick={props.onGenerate}
       >
@@ -35,19 +39,24 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
         Blueprint
       </Button>
       <span className={styles.divider} />
-      <Button variant="ghost" icon={Cog} onClick={() => props.onAdd('MACHINES')}>
-        Maszyny
+      <Button
+        variant="ghost"
+        icon={Calculator}
+        disabled={props.isEmpty || props.isBusy}
+        title="Dopasowuje liczbę maszyn i taśm do zablokowanych wartości i celów"
+        onClick={props.onBalance}
+      >
+        Przelicz
       </Button>
-      <Button variant="ghost" icon={Truck} onClick={() => props.onAdd('SOURCE')}>
-        Dostawa
+      <Button
+        variant="ghost"
+        icon={Wrench}
+        disabled={props.isEmpty || props.isBusy}
+        title="Dobudowuje brakujące składniki zaznaczonych elementów, a bez zaznaczenia całej fabryki (A)"
+        onClick={props.onComplete}
+      >
+        Uzupełnij składniki
       </Button>
-      <Button variant="ghost" icon={ArrowDownToLine} onClick={() => props.onAdd('SINK')}>
-        Odbiór
-      </Button>
-      <Button variant="ghost" icon={Rows3} title="Linia main busa dla jednego przedmiotu" onClick={() => props.onAdd('BUS')}>
-        Magistrala
-      </Button>
-      <span className={styles.divider} />
       <Button variant="ghost" icon={Workflow} disabled={props.isEmpty} onClick={props.onArrange}>
         Ułóż
       </Button>

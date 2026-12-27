@@ -137,6 +137,11 @@ final class LayoutModel {
         return capacity(nodeId);
     }
 
+    /** Whether nothing takes any product of the machines, so they end the drawing instead of being cut off. */
+    boolean isOpenEnd(String nodeId) {
+        return connections.stream().noneMatch(c -> c.edge().source().equals(nodeId));
+    }
+
     boolean hasIncoming(String nodeId, String item) {
         return connections.stream().anyMatch(c -> c.edge().target().equals(nodeId) && c.edge().itemId().equals(item));
     }

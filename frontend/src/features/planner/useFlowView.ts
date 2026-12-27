@@ -3,10 +3,20 @@ import { useMemo, useState } from 'react';
 import type { GameIndex } from '../../utils/gameIndex';
 import type { FactoryLayout, LayoutAnalysis, LayoutEdge } from '../../types/layout';
 import type { ProductionPlan } from '../../types/plan';
-import { branchTracks, busEnd, isBus, laneLength } from '../../utils/bus';
+import { branchTracks, busEnd, isBus, laneHeight, laneLength } from '../../utils/bus';
+import { groupBox } from '../../utils/groups';
 import { moveNodes } from '../../utils/layoutEdit';
 import { portsOf } from '../../utils/ports';
-import { NODE_WIDTH, type FactoryFlowEdge, type FactoryFlowNode } from './flowTypes';
+import {
+  GROUP_HANDLE,
+  NODE_WIDTH,
+  nodeSize,
+  type CanvasNode,
+  type FactoryFlowEdge,
+  type FactoryFlowNode,
+  type FactoryNodeData,
+  type GroupFlowNode,
+} from './flowTypes';
 import styles from './planner.module.css';
 
 /** What React Flow knows about a node beyond the project: its size, selection and position while dragged. */
@@ -22,6 +32,7 @@ interface FlowViewInput {
 
 /** Branches cross the lanes of the bus, so they are drawn above them. */
 const BELOW_LINES = -1;
+const BELOW_EVERYTHING = -2;
 
 const byId = <T extends { id: string }>(list: T[] | undefined) => new Map(list?.map((entry) => [entry.id, entry]));
 
@@ -33,22 +44,58 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   const data = useMemo(() => {
     const states = byId(analysis?.nodes);
     const end = busEnd(layout, NODE_WIDTH);
-    return new Map(
+    return new Map<string, FactoryNodeData>(
       layout.nodes.map((node) => {
         const state = states.get(node.id);
         const edges = layout.edges.filter((edge) => edge.source === node.id || edge.target === node.id);
         const ports = portsOf(node, edges, index, plan, state?.machineId ?? node.setup?.machineId);
-        return [node.id, { node, state, ports, laneLength: isBus(node) ? laneLength(node, end) : undefined }];
+        const supplied = new Set(edges.filter((edge) => edge.target === node.id).map((edge) => edge.itemId));
+        const unsupplied = ports.inputs.filter((itemId) => !supplied.has(itemId));
+        return [node.id, { node, state, ports, unsupplied, laneLength: isBus(node) ? laneLength(node, end) : undefined }];
       }),
     );
   }, [layout, analysis, index, plan]);
 
-  const toFlowNodes = (current: ReadonlyMap<string, NodeView>): FactoryFlowNode[] =>
+  const toElements = (current: ReadonlyMap<string, NodeView>): FactoryFlowNode[] =>
     layout.nodes.map((node) => {
       const { position = { x: node.x, y: node.y }, ...view } = current.get(node.id) ?? {};
-      const nodeData = data.get(node.id) ?? { node, ports: portsOf(node, [], index, plan) };
+      const nodeData = data.get(node.id) ?? { node, ports: portsOf(node, [], index, plan), unsupplied: [] };
       return { ...view, id: node.id, type: isBus(node) ? 'bus' : 'factory', zIndex: isBus(node) ? BELOW_LINES : 0, position, data: nodeData };
     });
+
+  const toGroups = (elements: FactoryFlowNode[], current: ReadonlyMap<string, NodeView>): GroupFlowNode[] => {
+    const drawn = byId(elements);
+    const boxOf = (id: string) => {
+      const element = drawn.get(id);
+      if (!element) return undefined;
+      const { node, ports, laneLength: length } = element.data;
+      const size = isBus(node) ? { width: length ?? 0, height: laneHeight(node.lines) } : nodeSize(node, ports);
+      return { ...element.position, ...size };
+    };
+    return (layout.groups ?? []).flatMap((group) => {
+      const box = groupBox(group, boxOf);
+      if (!box) return [];
+      const { x, y, width, height } = box;
+      const { measured, selected } = current.get(group.id) ?? {};
+      return {
+        id: group.id,
+        type: 'group' as const,
+        position: { x, y },
+        measured,
+        selected,
+        zIndex: BELOW_EVERYTHING,
+        dragHandle: `.${GROUP_HANDLE}`,
+        connectable: false,
+        // Only the header reacts, so the canvas under the frame works as usual.
+        style: { pointerEvents: 'none' as const },
+        data: { group, width, height },
+      };
+    });
+  };
+  const toFlowNodes = (current: ReadonlyMap<string, NodeView>): CanvasNode[] => {
+    const elements = toElements(current);
+    return [...toGroups(elements, current), ...elements];
+  };
 
   const selectedNodes = layout.nodes.filter(({ id }) => views.get(id)?.selected).map(({ id }) => id);
   /** With one element selected, everything not connected to it steps back. */
@@ -59,7 +106,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
       .flatMap((edge) => [edge.source, edge.target]),
   );
   const nodes = toFlowNodes(views).map((node) =>
-    focusId && node.id !== focusId && !related.has(node.id) ? { ...node, className: styles.dimmed } : node,
+    focusId && node.type !== 'group' && node.id !== focusId && !related.has(node.id) ? { ...node, className: styles.dimmed } : node,
   );
 
   const edges = useMemo<FactoryFlowEdge[]>(() => {
@@ -92,20 +139,37 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
     }));
   }, [layout, analysis, selectedEdges, focusId]);
 
-  const onNodesChange: OnNodesChange<FactoryFlowNode> = (changes) => {
+  const onNodesChange: OnNodesChange<CanvasNode> = (changes) => {
+    const groupMoves = new Map<string, { position: XYPosition; dragging: boolean }>();
+    const dropped = new Map<string, XYPosition>();
+    const saved = new Map(layout.nodes.map(({ id, x, y }) => [id, { x, y }]));
+    const frames = byId(toGroups(toElements(new Map()), new Map()));
+    for (const change of changes) {
+      if (change.type !== 'position' || !change.position) continue;
+      const { position, dragging = false } = change;
+      const frame = frames.get(change.id);
+      if (!frame) {
+        if (!dragging) dropped.set(change.id, position);
+        continue;
+      }
+      // A frame has no place of its own: moving it moves its elements by the same distance.
+      for (const id of frame.data.group.nodeIds) {
+        const start = saved.get(id);
+        if (!start) continue;
+        const moved = { x: start.x + position.x - frame.position.x, y: start.y + position.y - frame.position.y };
+        groupMoves.set(id, { position: moved, dragging });
+        if (!dragging) dropped.set(id, moved);
+      }
+    }
     setViews(
       (current) =>
         new Map(
-          changes.applyTo(toFlowNodes(current)).map(({ id, measured, selected, dragging, position }) => [
-            id,
-            { measured, selected, dragging, position: dragging ? position : undefined },
-          ]),
+          changes.applyTo(toFlowNodes(current)).map(({ id, measured, selected, ...node }) => {
+            const { dragging, position } = groupMoves.get(id) ?? node;
+            return [id, { measured, selected, dragging, position: dragging ? position : undefined }];
+          }),
         ),
     );
-    const dropped = new Map<string, XYPosition>();
-    for (const change of changes) {
-      if (change.type === 'position' && !change.dragging && change.position) dropped.set(change.id, change.position);
-    }
     const moved = dropped.size > 0 ? moveNodes(layout, dropped) : undefined;
     if (moved) onLayoutChange(moved);
   };
@@ -133,9 +197,16 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
 
   const chosenNodes = nodes.filter((node) => node.selected);
   const chosenEdges = edges.filter((edge) => edge.selected);
+  const [firstNode] = chosenNodes;
+  const isSingle = chosenNodes.length + chosenEdges.length === 1;
+  const selectedGroup = isSingle && firstNode?.type === 'group' ? firstNode.data.group : undefined;
   /** Details are shown for exactly one element. */
   const selected =
-    chosenNodes.length + chosenEdges.length === 1 ? { node: chosenNodes[0], edge: chosenEdges[0] } : undefined;
+    isSingle && !selectedGroup
+      ? { node: firstNode?.type === 'group' ? undefined : firstNode, edge: chosenEdges[0] }
+      : undefined;
+  /** Elements chosen directly or through their group. */
+  const selectedIds = new Set(chosenNodes.flatMap((node) => (node.type === 'group' ? node.data.group.nodeIds : [node.id])));
 
-  return { nodes, edges, data, onNodesChange, onEdgesChange, select, selected, selectedCount: chosenNodes.length + chosenEdges.length };
+  return { nodes, edges, data, onNodesChange, onEdgesChange, select, selected, selectedGroup, selectedIds, selectedCount: chosenNodes.length + chosenEdges.length };
 }

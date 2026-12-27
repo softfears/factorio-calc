@@ -8,9 +8,9 @@ import { useDebounced } from './useDebounced';
 const EDIT_PAUSE_MS = 250;
 const EMPTY: FactoryLayout = { nodes: [], edges: [] };
 
-/** Positions do not affect the flow, so moving a node must not start a new analysis. */
-function withoutPositions(layout: FactoryLayout): FactoryLayout {
-  return { ...layout, nodes: layout.nodes.map((node) => ({ ...node, x: 0, y: 0 })) };
+/** Positions, groups and notes for the builder do not affect the flow, so changing them must not start a new analysis. */
+function withoutPositions({ nodes, edges }: FactoryLayout): FactoryLayout {
+  return { nodes: nodes.map((node) => ({ ...node, x: 0, y: 0, lock: undefined, builtCount: undefined })), edges };
 }
 
 export function useLayoutAnalysis() {
