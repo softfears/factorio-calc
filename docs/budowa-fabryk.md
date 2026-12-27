@@ -37,11 +37,12 @@ Pakiet `blueprint` czyta [tekst eksportowany z gry](https://wiki.factorio.com/Bl
 
 - Maszyny o tej samej recepturze i wyposażeniu tworzą jeden element. Moduły i jakość pochodzą z blueprintu, a beacony
   w zasięgu wynikają z położenia na siatce.
-- Połączenia wynikają z receptur: co jedna grupa wytwarza, a inna zużywa, zostaje połączone. Program nie śledzi
-  narysowanych taśm. Używa ich najszybszego rodzaju i dobiera liczbę linii do maszyn.
+- Połączenia wynikają z receptur: co jedna grupa wytwarza, a inna zużywa, zostaje połączone. Śledzenie
+  taśm służy tylko do rozpoznania receptur pieców. Używa ich najszybszego rodzaju i dobiera liczbę linii do maszyn.
 - Czego blueprint nie wytwarza, dostaje dostawę z zewnątrz. Produkt końcowy dostaje cel równy największej możliwej
   produkcji. Jeśli na planie jest magistrala z tym przedmiotem, można się podłączyć do niej.
-- Gra nie zapisuje receptur pieców i wierteł, dlatego wybiera je użytkownik.
+- Gra nie zapisuje receptur pieców i wierteł. Dla pieców `FurnaceRecipes` idzie za taśmą od pieca do maszyn, które z niej
+  biorą, i proponuje recepturę, jeśli pasuje tylko jedna. Resztę wybiera użytkownik.
 - Blueprint bez maszyn, na przykład rozdzielacz taśm lub skrzyżowanie torów, ma podgląd, ale nie da się go dodać do
   planu.
 - Podgląd zna rozmiary maszyn z danych gry i typowych budynków. Pozostałe elementy rysuje jako jedno pole.
@@ -53,21 +54,26 @@ siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależn
 
 ### Układ
 
-- Maszyny jednej receptury stoją w rzędzie. Rzędy idą z góry na dół, od surowców do produktów.
-- Przy rzędzie biegną najwyżej cztery taśmy, po dwie z każdej strony. Do dalszej sięgają długie podajniki. Gdy brakuje
-  miejsca lub podajniki nie nadążają, dwa składniki dzielą taśmę, każdy na swoim pasie.
-- Przedmioty przechodzą między rzędami pionowymi taśmami po lewej, przez rozdzielacze i taśmy podziemne. Kiedy jedna
-  taśma nie wystarcza, kolejna przejmuje nadmiar poprzedniej.
-- Podajnik kładzie przedmioty tylko na dalszym pasie, więc rzędy oddają produkt na zmianę z góry i z dołu.
-- Ciecze płyną rurami po prawej. Rury różnych cieczy nigdy się nie stykają.
-- Średnie słupy zasilają maszyny i podajniki i tworzą jedną sieć. Prąd trzeba do niej doprowadzić.
-- Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
+Zasady układania i ich źródła są w [wytycznych planowania fabryk](wytyczne-fabryk.md). Kolejne kroki programu:
+
+1. `RowDesigner` i `DirectDesigner` szukają przekroju bloku: które przedmioty jadą którą taśmą, ile trzeba podajników i
+   czy maszyny mogą podawać sobie przedmiot bez taśmy. `BlockDivider` dzieli maszyny na bloki tak, żeby taśmy
+   wyżywiły każdy z nich, a `Block` ustawia w nich słupy.
+2. `BeltLinePlanner` rozdziela przedmioty na taśmy. Kiedy jedna nie wystarcza, kolejna przejmuje nadmiar.
+3. `BlockPlacer` ustawia bloki wieloma sposobami (symulowane wyżarzanie), od najciaśniejszych odstępów.
+4. `BlockRouter` łączy bloki taśmami i rurami, od najmniejszego ustawienia. Trasa może wypchnąć inną, a miejsca, o
+   które trasy się biją, drożeją. Pierwsza grupa ustawień, w której udało się połączyć wszystko, daje wynik.
+5. Jeśli nie uda się żadne, maszyny stają w luźnych rzędach (`RowPlanner`, `BeltChannel`), w których miejsce na taśmę
+   jest zawsze. Ten układ działa tylko ze średnimi słupami.
+
+Ten sam plan daje zawsze ten sam blueprint. Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
+Rodzaj i jakość słupów wybiera się w oknie eksportu.
 
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
 - Recyklerów i silosów rakiet.
-- Receptur z tak wieloma składnikami, że nie mieszczą się przy rzędzie (Spidertron).
+- Receptur z tak wieloma składnikami, że taśmy nie dosięgną maszyny (Spidertron).
 - Beaconów. Okno ostrzega, które maszyny będą przez to wolniejsze.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
@@ -78,4 +84,9 @@ modułów jakości i podajników wolniejszych niż plan. Największy blueprint m
 
 `GameSimulation` w testach czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg
 słupów. Nie korzysta z kodu, który układał fabrykę. Testy sprawdzają, czy przykładowe fabryki osiągają cel, i czy
-maszyny każdej receptury mieszczą się na siatce. Symulacja jest uproszczona i nie zastępuje próby w samej grze.
+maszyny każdej receptury mieszczą się na siatce.
+
+Gotowe blueprinty wklejono też na serwerze Factorio: po jednym dla każdej receptury w 2.1.28 (ze Space Age i bez) i w
+1.1.110 oraz siedem większych fabryk w 2.1.28. Gra przyjęła wszystkie budynki i receptury. Większe fabryki pracowały od
+20 minut do 3 godzin czasu gry i osiągnęły od 97% celu wzwyż. Liczby są w [wytycznych](wytyczne-fabryk.md). Ta próba nie
+jest częścią testów w repozytorium, bo wymaga gry.

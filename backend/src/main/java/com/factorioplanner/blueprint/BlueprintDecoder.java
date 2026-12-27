@@ -102,7 +102,8 @@ public final class BlueprintDecoder {
         JsonNode position = node.path("position");
         return new Blueprint.Entity(node.path("name").asText(), position.path("x").asDouble(), position.path("y").asDouble(),
                 Math.floorMod(node.path("direction").asInt() / directionsPerTurn, 4), textOrNull(node, "recipe"),
-                textOrNull(node, "quality"), requests(node.path("items")));
+                textOrNull(node, "quality"), requests(node.path("items")),
+                node.path("type").asText().equals("output"));
     }
 
     private static List<ModuleSelection> requests(JsonNode items) {

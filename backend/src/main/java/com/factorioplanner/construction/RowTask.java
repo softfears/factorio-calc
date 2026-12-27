@@ -34,10 +34,11 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
     static RowTask create(String nodeId, Process process, int machines, double utilization, GameDataset dataset) {
         double crafts = process.performance().craftsPerSecond();
         List<Fluid> fluids = new ArrayList<>();
+        Machine machine = process.performance().machine();
         assignPorts(process.recipe().ingredients().stream().filter(i -> dataset.item(i.item()).isFluid())
-                .collect(LinkedHashMap::new, (map, i) -> map.put(i.item(), port(i)), Map::putAll), false, fluids);
+                .collect(LinkedHashMap::new, (map, i) -> map.put(i.item(), port(i)), Map::putAll), false, machine.fluidInputs().size(), fluids);
         assignPorts(process.recipe().products().stream().filter(p -> dataset.item(p.item()).isFluid())
-                .collect(LinkedHashMap::new, (map, p) -> map.put(p.item(), port(p)), Map::putAll), true, fluids);
+                .collect(LinkedHashMap::new, (map, p) -> map.put(p.item(), port(p)), Map::putAll), true, machine.fluidOutputs().size(), fluids);
         return new RowTask(nodeId, process, machines, utilization, solids(process.consumption(), crafts, dataset),
                 solids(process.production(), crafts, dataset), fluids, new LinkedHashMap<>());
     }
@@ -50,8 +51,18 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
         return product.fluidPort() == null ? 0 : product.fluidPort();
     }
 
-    /** Fluids with a reserved connection keep it, the others take the free ones in the order of the recipe. */
-    private static void assignPorts(Map<String, Integer> reserved, boolean isOutput, List<Fluid> fluids) {
+    /**
+     * Fluids with a reserved connection keep it, the others take the free ones in the order of the recipe. Without
+     * reservations the game shares spare connections out: of three, the first fluid gets two and the second one gets one.
+     */
+    private static void assignPorts(Map<String, Integer> reserved, boolean isOutput, int connections, List<Fluid> fluids) {
+        if (reserved.values().stream().allMatch(p -> p == 0) && connections >= reserved.size()) {
+            int number = 0;
+            for (String fluid : reserved.keySet()) {
+                fluids.add(new Fluid(fluid, isOutput, Math.ceilDiv(number++ * connections, reserved.size())));
+            }
+            return;
+        }
         int next = 1;
         for (Map.Entry<String, Integer> fluid : reserved.entrySet()) {
             int port = fluid.getValue();

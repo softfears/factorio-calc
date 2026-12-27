@@ -17,16 +17,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
- * Lays a planned factory out on the game's grid. Machines stand in rows. Items enter from the north, move between
- * rows on vertical belts in the west and leave in the south. Fluids use pipes in the east.
+ * Lays a planned factory out on the game's grid. Items enter from the north and leave in the south. The machines are
+ * packed into blocks; only if belts cannot reach all of them that way, they stand in rows with room for every belt.
  */
 public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 20_000;
     private static final int EDGE = 4;
+    private static final String ROOMY_LAYOUT_POLE = "medium-electric-pole";
 
     private final LayoutAnalyzer analyzer;
 
@@ -34,7 +36,18 @@ public final class FactoryBuilder {
         this.analyzer = analyzer;
     }
 
-    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
+    /**
+     * The player's choice of electric poles.
+     *
+     * @param poleId    {@code null} for medium ones
+     * @param qualityId {@code null} for normal quality
+     */
+    public record PoleChoice(String poleId, String qualityId) {
+
+        public static final PoleChoice DEFAULT = new PoleChoice(null, null);
+    }
+
+    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis);
         if (reader.tasks.isEmpty()) {
@@ -45,19 +58,47 @@ public final class FactoryBuilder {
         }
         checkDataset(dataset, reader.nets);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
+        Pole pole = pole(dataset, poles);
+        CompactBuilder.Result compact = new CompactBuilder(designer, reader.tasks.values(), reader.nets, pole,
+                dataset.content().pipeline().undergroundDistance()).build();
+        if (compact != null && compact.site().entities().size() <= LARGEST_FACTORY) {
+            return finish(dataset, reader, analysis, pole, compact);
+        }
+        if (poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE)) {
+            throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
+        }
+        return buildRows(dataset, reader, analysis, designer, pole);
+    }
+
+    private static ConstructedFactory finish(GameDataset dataset, PlanReader reader, LayoutAnalysis analysis, Pole pole, CompactBuilder.Result result) {
+        List<Port> ports = result.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
+        addSigns(dataset, result.site(), ports);
+        return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), ports,
+                List.copyOf(reader.omissions), new BuildWarnings(dataset, result.stations(), reader.nets, result.scarce()).list(analysis));
+    }
+
+    private static void addSigns(GameDataset dataset, BuildingSite site, List<Port> ports) {
+        for (Port port : ports) {
+            Stream.of(1, -1).map(side -> new Tile(port.x() + side, port.y())).filter(site::isFree).findFirst().ifPresent(tile ->
+                    site.add(PlacedEntity.SIGN, tile, Direction.NORTH, new PlacedEntity.Sign(port.itemId(),
+                            dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście")));
+        }
+    }
+
+    /** The roomy layout, in which every belt is sure to find its place. */
+    private static ConstructedFactory buildRows(GameDataset dataset, PlanReader reader, LayoutAnalysis analysis, RowDesigner designer, Pole pole) {
         List<MachineRow> rows = new RowPlanner(reader.tasks, reader.nets).rows(designer);
         List<ItemNet> solids = reader.nets.stream().filter(n -> n.belt != null).toList();
         TrackPlanner tracks = new TrackPlanner(rows, designer);
         tracks.plan(solids);
 
         BuildingSite site = new BuildingSite();
-        ElectricPole pole = pole(dataset);
         Map<ItemNet, Integer> bands = placeRows(rows, solids, tracks);
         int north = Math.min(rows.getFirst().top() + rows.getFirst().design().top(),
                 Math.min(rows.getFirst().entries().min().orElse(0), bands.values().stream().min(Comparator.naturalOrder()).orElse(0))) - EDGE;
         int south = Math.max(rows.getLast().top() + rows.getLast().design().bottom(), lastEntry(rows)) + EDGE;
 
-        RowBuilder builder = new RowBuilder(site, pole.id());
+        RowBuilder builder = new RowBuilder(site, pole);
         rows.forEach(builder::build);
         BeltChannel belts = new BeltChannel(site, north, south, bands);
         solids.forEach(n -> belts.add(n, tracks.isLoop(n)));
@@ -76,12 +117,9 @@ public final class FactoryBuilder {
         List<Port> ports = new ArrayList<>(belts.ports());
         ports.addAll(pipes.ports());
         ports.sort(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x));
-        for (Port port : ports) {
-            site.add(PlacedEntity.SIGN, new Tile(port.x() + 1, port.y()), Direction.NORTH, new PlacedEntity.Sign(port.itemId(),
-                    dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście"));
-        }
+        addSigns(dataset, site, ports);
         return new ConstructedFactory(List.copyOf(site.entities()), power.wires(), ports, List.copyOf(reader.omissions),
-                new BuildWarnings(dataset, rows, reader.nets, tracks).list(analysis));
+                new BuildWarnings(dataset, BuildWarnings.stations(rows), reader.nets, BuildWarnings.scarce(reader.nets)).list(analysis));
     }
 
     /** @return first free row of the band by net, for nets that need one */
@@ -120,9 +158,12 @@ public final class FactoryBuilder {
         return rows.stream().flatMapToInt(MachineRow::entries).max().orElse(0);
     }
 
-    private static ElectricPole pole(GameDataset dataset) {
-        return dataset.content().electricPoles().stream().filter(p -> p.size() == 1 && p.supplyDistance() >= 3.5 && p.wireReach() >= 9)
-                .findFirst().orElseThrow(() -> invalid("Ten zestaw danych nie opisuje średniego słupa, więc nie da się ułożyć fabryki."));
+    private static Pole pole(GameDataset dataset, PoleChoice choice) {
+        String id = choice.poleId() == null ? ROOMY_LAYOUT_POLE : choice.poleId();
+        ElectricPole kind = dataset.content().electricPoles().stream().filter(p -> p.id().equals(id)).findFirst()
+                .orElseThrow(() -> invalid("Ten zestaw danych nie opisuje wybranego słupa, więc nie da się ułożyć fabryki."));
+        return Pole.create(kind, dataset.findQuality(choice.qualityId())
+                .orElseThrow(() -> invalid("Ten zestaw danych nie ma wybranej jakości słupów.")));
     }
 
     private static void checkDataset(GameDataset dataset, List<ItemNet> nets) {

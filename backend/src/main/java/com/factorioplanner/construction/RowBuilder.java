@@ -17,11 +17,11 @@ final class RowBuilder {
     private static final int SHIFT_COLUMN = 3;
 
     private final BuildingSite site;
-    private final String poleId;
+    private final Pole pole;
 
-    RowBuilder(BuildingSite site, String poleId) {
+    RowBuilder(BuildingSite site, Pole pole) {
         this.site = site;
-        this.poleId = poleId;
+        this.pole = pole;
     }
 
     void build(MachineRow row) {
@@ -30,7 +30,7 @@ final class RowBuilder {
         }
         int middle = row.top() + (row.task.height() - 1) / 2;
         for (int column : row.design().poleColumns(row.machines)) {
-            site.add(poleId, new Tile(MachineRow.HEAD_WIDTH + column, middle), Direction.NORTH, PlacedEntity.PLAIN);
+            site.add(pole.at(new Tile(MachineRow.HEAD_WIDTH + column, middle)));
         }
         int last = MachineRow.HEAD_WIDTH + row.design().machineColumn(row.machines - 1) + row.task.width() - 1;
         for (RowBelt belt : row.design().belts()) {
@@ -58,7 +58,7 @@ final class RowBuilder {
         }
         if (design.isWide()) {
             for (RowSide side : RowSide.values()) {
-                site.add(poleId, new Tile(left + task.width() / 2, row.top() + side.row(1, task.height())), Direction.NORTH, PlacedEntity.PLAIN);
+                site.add(pole.at(new Tile(left + task.width() / 2, row.top() + side.row(1, task.height()))));
             }
         }
         for (RowFluid fluid : design.fluids()) {

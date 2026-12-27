@@ -26,14 +26,14 @@ final class RowDesigner {
     private static final int POWERED_BESIDE_POLE = 3;
 
     /** Items that share a belt. */
-    private record Load(List<String> items, boolean isOutput) {
+    record Load(List<String> items, boolean isOutput) {
 
         double rate(RowTask task) {
             return items.stream().mapToDouble(i -> task.fullRate(i, isOutput)).sum();
         }
     }
 
-    private record SideLoads(Load near, Load far) {
+    record SideLoads(Load near, Load far) {
     }
 
     private record Candidate(int turns, Map<RowSide, SideLoads> sides, Map<RowSide, Choice> choices, double cost) {
@@ -43,6 +43,144 @@ final class RowDesigner {
 
     RowDesigner(GameDataset dataset, LogisticsCalculator logistics) {
         this.inserters = new InserterChooser(dataset, logistics);
+    }
+
+    InserterChooser inserters() {
+        return inserters;
+    }
+
+    /** Every cross-section that can keep up, from the one that needs the fewest tiles. Never empty. */
+    List<BlockDesign> compactDesigns(RowTask task) {
+        List<Candidate> candidates = new ArrayList<>();
+        int fewestPairs = Math.max(0, task.inputs().size() + task.outputs().size() - LARGEST_NUMBER_OF_BELTS);
+        List<BlockDesign> designs = new ArrayList<>();
+        for (int pairs = fewestPairs; pairs <= task.inputs().size() / 2; pairs++) {
+            List<Load> loads = loads(task, pairs);
+            for (int turns = 0; turns < (task.fluids().isEmpty() ? 1 : 4); turns++) {
+                arrange(task, turns, RowSide.BOTTOM, loads, new Load[LARGEST_NUMBER_OF_BELTS], 0, candidates);
+            }
+            if (task.fluids().isEmpty()) {
+                arrangeDouble(task, loads, new Load[LARGEST_NUMBER_OF_BELTS], 0, designs);
+            }
+        }
+        List<BlockDesign> singles = candidates.stream().map(c -> single(create(task, c))).toList();
+        // Pipes that leave a machine sideways get in each other's way.
+        int fewestSideways = singles.stream().mapToInt(RowDesigner::sidewaysPipes).min().orElse(0);
+        singles.stream().filter(d -> sidewaysPipes(d) == fewestSideways).forEach(designs::add);
+        double best = designs.stream().mapToDouble(d -> Math.min(d.share(), task.utilization())).max().orElseThrow();
+        return designs.stream().filter(d -> d.share() >= Math.min(best, task.utilization()) - 1e-9)
+                .sorted(Comparator.comparingDouble(BlockDesign::tilesPerMachine).thenComparingInt(d -> d.lines().size())).toList();
+    }
+
+    private static int sidewaysPipes(BlockDesign design) {
+        return (int) design.fluids().stream().filter(p -> p.fluid().isBeside()).count();
+    }
+
+    private static BlockDesign single(RowDesign design) {
+        RowTask task = design.task();
+        List<BlockDesign.Pipe> pipes = new ArrayList<>();
+        int top = 0;
+        for (RowFluid fluid : design.fluids()) {
+            int start = fluid.side().row(1, task.height());
+            boolean isAlone = design.fluids().stream().filter(f -> f.side() == fluid.side()).count() == 1
+                    && design.belts().stream().noneMatch(b -> b.side() == fluid.side()) && design.fluids().stream().noneMatch(RowFluid::isBeside);
+            pipes.add(new BlockDesign.Pipe(fluid, start, isAlone ? start : fluid.exitRow(), isAlone ? start : fluid.trunkRow()));
+            top = Math.min(top, pipes.getLast().trunkRow());
+        }
+        for (RowBelt belt : design.belts()) {
+            top = Math.min(top, belt.row());
+        }
+        int shift = -top;
+        List<BlockDesign.Arm> arms = design.inserters().stream()
+                .map(i -> new BlockDesign.Arm(i, shift + i.side().row(1, task.height()))).toList();
+        // An inserter drops on the far half: the right lane of a belt that moves east below it.
+        List<BlockDesign.Line> lines = design.belts().stream().map(b -> new BlockDesign.Line(shift + b.row(), b.items(), b.isOutput(), b.belt(),
+                List.of(b.side() == RowSide.BOTTOM ? 1 : 0), 1)).toList();
+        return new BlockDesign(task, design.quarterTurns(), List.of(new BlockDesign.Row(shift, arms)), lines, pipes.stream()
+                .map(p -> new BlockDesign.Pipe(p.fluid(), shift + p.startRow(), shift + p.exitRow(), shift + p.trunkRow())).toList(),
+                design.inserterShare());
+    }
+
+    /** Places: first and second belt between the rows, near and far belt on the outer sides. */
+    private void arrangeDouble(RowTask task, List<Load> loads, Load[] places, int next, List<BlockDesign> found) {
+        if (next == loads.size()) {
+            createDouble(task, places).ifPresent(found::add);
+            return;
+        }
+        for (int i = 0; i < places.length; i++) {
+            if (places[i] == null) {
+                places[i] = loads.get(next);
+                arrangeDouble(task, loads, places, next + 1, found);
+                places[i] = null;
+            }
+        }
+    }
+
+    private Optional<BlockDesign> createDouble(RowTask task, Load[] places) {
+        Load first = places[0];
+        Load second = places[1];
+        SideLoads outer = new SideLoads(places[2], places[3]);
+        if (first == null || outer.near() == null && outer.far() != null) {
+            return Optional.empty();
+        }
+        SideLoads upperInner = new SideLoads(first, second);
+        SideLoads lowerInner = second == null ? upperInner : new SideLoads(second, first);
+        Optional<Choice> outerChoice = choose(task, outer);
+        Optional<Choice> upperChoice = choose(task, upperInner);
+        Optional<Choice> lowerChoice = choose(task, lowerInner);
+        if (outerChoice.isEmpty() || upperChoice.isEmpty() || lowerChoice.isEmpty()) {
+            return Optional.empty();
+        }
+        int height = task.height();
+        int outerBelts = outer.near() == null ? -1 : outer.far() == null ? 1 : 2;
+        int upperTop = outerBelts + 1;
+        int middle = upperTop + height + 1;
+        int lowerTop = middle + (second == null ? 1 : 2) + 1;
+        List<BlockDesign.Line> lines = new ArrayList<>();
+        lines.add(line(task, first, middle, List.of(0, 1), 2));
+        if (second != null) {
+            lines.add(line(task, second, middle + 1, List.of(0, 1), 2));
+        }
+        if (outer.near() != null) {
+            lines.add(line(task, outer.near(), upperTop - 2, List.of(0), 1));
+            lines.add(line(task, outer.near(), lowerTop + height + 1, List.of(1), 1));
+        }
+        if (outer.far() != null) {
+            lines.add(line(task, outer.far(), upperTop - 3, List.of(0), 1));
+            lines.add(line(task, outer.far(), lowerTop + height + 2, List.of(1), 1));
+        }
+        List<BlockDesign.Arm> upper = new ArrayList<>(arms(task, RowSide.TOP, outer, outerChoice.get(), upperTop));
+        upper.addAll(arms(task, RowSide.BOTTOM, upperInner, upperChoice.get(), upperTop));
+        List<BlockDesign.Arm> lower = new ArrayList<>(arms(task, RowSide.TOP, lowerInner, lowerChoice.get(), lowerTop));
+        lower.addAll(arms(task, RowSide.BOTTOM, outer, outerChoice.get(), lowerTop));
+        double share = Math.min(outerChoice.get().share(), Math.min(upperChoice.get().share(), lowerChoice.get().share()));
+        return Optional.of(new BlockDesign(task, 0, List.of(new BlockDesign.Row(upperTop, upper), new BlockDesign.Row(lowerTop, lower)), lines,
+                List.of(), share));
+    }
+
+    static BlockDesign.Line line(RowTask task, Load load, int row, List<Integer> lanes, int served) {
+        return new BlockDesign.Line(row, load.items(), load.isOutput(), beltFor(task, load), lanes, served);
+    }
+
+    Optional<Choice> choose(RowTask task, SideLoads loads) {
+        boolean filters = task.outputs().size() > 1;
+        if (loads.far() != null && (!inserters.hasLongHanded() || filters && loads.far().isOutput() && !inserters.canFilterFar())) {
+            return Optional.empty();
+        }
+        return Optional.of(inserters.choose(loads.near() == null ? 0 : loads.near().rate(task), loads.far() == null ? 0 : loads.far().rate(task),
+                freeOffsets(task, 0, RowSide.TOP).size(), filters && loads.near() != null && loads.near().isOutput()));
+    }
+
+    List<BlockDesign.Arm> arms(RowTask task, RowSide side, SideLoads loads, Choice choice, int top) {
+        List<Integer> offsets = freeOffsets(task, 0, side);
+        List<BlockDesign.Arm> arms = new ArrayList<>();
+        for (int i = 0; i < choice.nearCount() + choice.farCount(); i++) {
+            boolean isNear = i < choice.nearCount();
+            Load load = isNear ? loads.near() : loads.far();
+            arms.add(new BlockDesign.Arm(new RowInserter(isNear ? choice.near() : inserters.longHanded(), side, offsets.get(i), load.isOutput(),
+                    load.isOutput() && task.outputs().size() > 1 ? load.items().getFirst() : null), top + side.row(1, task.height())));
+        }
+        return arms;
     }
 
     /** Whether four belts and the machine's pipe connections are enough for the recipe. */
@@ -90,15 +228,22 @@ final class RowDesigner {
         return create(task, candidates.stream().min(Comparator.comparingDouble(Candidate::cost)).orElseThrow());
     }
 
-    /** @param pairs belts shared by two ingredients, the slowest ones first */
     private static List<Load> loads(RowTask task, int pairs) {
+        return loads(task, pairs, null);
+    }
+
+    /**
+     * @param pairs   belts shared by two ingredients, the slowest ones first
+     * @param without item that needs no belt, or {@code null}
+     */
+    static List<Load> loads(RowTask task, int pairs, String without) {
         List<Load> loads = new ArrayList<>();
-        List<String> inputs = task.inputs().keySet().stream().sorted(Comparator.comparingDouble(task.inputs()::get)).toList();
+        List<String> inputs = task.inputs().keySet().stream().filter(i -> !i.equals(without)).sorted(Comparator.comparingDouble(task.inputs()::get)).toList();
         for (int i = 0; i < pairs; i++) {
             loads.add(new Load(List.of(inputs.get(2 * i), inputs.get(2 * i + 1)), false));
         }
         inputs.stream().skip(2L * pairs).forEach(i -> loads.add(new Load(List.of(i), false)));
-        task.outputs().keySet().forEach(i -> loads.add(new Load(List.of(i), true)));
+        task.outputs().keySet().stream().filter(i -> !i.equals(without)).forEach(i -> loads.add(new Load(List.of(i), true)));
         return loads;
     }
 
@@ -190,8 +335,11 @@ final class RowDesigner {
     }
 
     private static RowBelt belt(RowTask task, RowSide side, RowBelt inner, Load load) {
-        Belt belt = load.items().stream().map(i -> task.belts().get(i)).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElseThrow();
-        return RowBelt.create(side, inner, load.isOutput(), belt, load.items(), task.height());
+        return RowBelt.create(side, inner, load.isOutput(), beltFor(task, load), load.items(), task.height());
+    }
+
+    private static Belt beltFor(RowTask task, Load load) {
+        return load.items().stream().map(i -> task.belts().get(i)).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElseThrow();
     }
 
     private static List<RowFluid> fluids(RowTask task, int turns, Map<RowSide, Integer> depths) {

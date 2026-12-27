@@ -28,7 +28,7 @@ final class BlueprintReader {
 
     private static final int MAXIMUM_DRAWN = 6000;
 
-    private record GroupKey(String machineId, String recipeId, String qualityId, List<ModuleSelection> modules,
+    private record GroupKey(String machineId, String recipeId, String suggestedRecipeId, String qualityId, List<ModuleSelection> modules,
                             List<BeaconSelection> beacons) {
     }
 
@@ -52,8 +52,11 @@ final class BlueprintReader {
         double top = Double.MAX_VALUE;
         double right = -Double.MAX_VALUE;
         double bottom = -Double.MAX_VALUE;
-        for (Blueprint.Entity entity : entities) {
-            String groupId = dataset.findMachine(entity.name()).map(machine -> group(entity, machine, beacons)).orElse(null);
+        Map<Integer, Recipe> suggestions = new FurnaceRecipes(dataset, entities).find();
+        for (int i = 0; i < entities.size(); i++) {
+            Blueprint.Entity entity = entities.get(i);
+            Recipe suggested = suggestions.get(i);
+            String groupId = dataset.findMachine(entity.name()).map(machine -> group(entity, machine, suggested, beacons)).orElse(null);
             if (groupId == null) {
                 others.merge(entity.name(), 1, Integer::sum);
             }
@@ -81,8 +84,9 @@ final class BlueprintReader {
                 List.copyOf(warnings));
     }
 
-    private String group(Blueprint.Entity entity, Machine machine, BeaconCoverage beacons) {
-        GroupKey key = new GroupKey(machine.id(), recipe(entity, machine), equipment.quality(entity.qualityId()),
+    private String group(Blueprint.Entity entity, Machine machine, Recipe suggested, BeaconCoverage beacons) {
+        String recipeId = recipe(entity, machine);
+        GroupKey key = new GroupKey(machine.id(), recipeId, recipeId != null || suggested == null ? null : suggested.id(), equipment.quality(entity.qualityId()),
                 equipment.modules(entity), beacons.reaching(entity));
         groups.merge(key, 1, Integer::sum);
         return groupIds.computeIfAbsent(key, k -> "group-" + (groupIds.size() + 1));
@@ -106,7 +110,7 @@ final class BlueprintReader {
         if (key.recipeId() != null) {
             setup = allowedSetup(dataset, dataset.recipe(key.recipeId()), setup, warnings);
         }
-        return new MachineGroup(groupIds.get(key), key.machineId(), key.recipeId(), count, setup);
+        return new MachineGroup(groupIds.get(key), key.machineId(), key.recipeId(), key.suggestedRecipeId(), count, setup);
     }
 
     /** Drops modules and beacons that this game version would not accept, and says so. */
