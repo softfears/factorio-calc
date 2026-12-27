@@ -8,6 +8,8 @@ export interface MachineGroup {
   machineId: string;
   /** Missing when the blueprint does not say, as with furnaces and drills. */
   recipeId?: string;
+  /** Worked out from the machines that a furnace supplies. */
+  suggestedRecipeId?: string;
   count: number;
   setup: MachineSetup;
 }
@@ -36,6 +38,12 @@ export interface BlueprintContent {
   /** Empty when there is too much to draw. */
   drawing: DrawnEntity[];
   warnings: string[];
+}
+
+/** Without ids: medium poles of normal quality. */
+export interface PoleChoice {
+  poleId?: string;
+  qualityId?: string;
 }
 
 export interface PlacedBlueprint {

@@ -22,7 +22,7 @@ Pakiety w `com.factorioplanner`:
 | `power`, `planet` | źródła prądu z porą dnia i układem reaktorów oraz planety |
 | `logistics` | przepustowość taśm, podajników i rurociągów |
 | `factory` | narysowany układ: generowanie i analiza rzeczywistego przepływu |
-| `construction` | układanie narysowanej fabryki na siatce gry: rzędy maszyn, taśmy, rury, słupy |
+| `construction` | układanie narysowanej fabryki na siatce gry: bloki maszyn, taśmy, rury, słupy |
 | `blueprint` | blueprinty z gry: odczyt i zapis tekstu, dopasowanie do danych gry, zamiana na fragment układu |
 | `project` | zapisane projekty; `persistence` to JPA, `api` to kontroler i DTO |
 | `common`, `configuration` | obsługa błędów, narzędzia wspólne, konfiguracja Springa |

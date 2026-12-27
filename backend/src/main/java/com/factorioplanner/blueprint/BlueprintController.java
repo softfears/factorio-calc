@@ -3,6 +3,7 @@ package com.factorioplanner.blueprint;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.blueprint.BlueprintImporter.PlacedBlueprint;
 import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.DatasetRegistry;
 import com.factorioplanner.production.ProductionPlan;
@@ -40,7 +41,9 @@ class BlueprintController {
             Map<String, String> recipes) {
     }
 
-    record ExportRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank @Size(max = 200) String name) {
+    /** @param poles {@code null} for medium poles of normal quality */
+    record ExportRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank @Size(max = 200) String name,
+                         PoleChoice poles) {
     }
 
     private final DatasetRegistry registry;
@@ -76,6 +79,7 @@ class BlueprintController {
     @Operation(summary = "Układa narysowaną fabrykę na siatce gry i zwraca tekst blueprintu do wklejenia",
             description = "Kopalnie, pompy, elektrownie i recyklery trzeba postawić w grze ręcznie; odpowiedź je wymienia.")
     ExportedBlueprint export(@Valid @RequestBody ExportRequest request) {
-        return exporter.export(registry.get(request.plan().datasetId()), request.plan(), request.layout(), request.name());
+        return exporter.export(registry.get(request.plan().datasetId()), request.plan(), request.layout(), request.name(),
+                request.poles() == null ? PoleChoice.DEFAULT : request.poles());
     }
 }

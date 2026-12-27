@@ -22,9 +22,10 @@ public record BlueprintContent(
     /**
      * Equal machines doing the same work.
      *
-     * @param recipeId {@code null} when the blueprint does not say, as with furnaces and drills
+     * @param recipeId          {@code null} when the blueprint does not say, as with furnaces and drills
+     * @param suggestedRecipeId recipe worked out from the machines supplied by a furnace; the player may choose another
      */
-    public record MachineGroup(String id, String machineId, String recipeId, int count, MachineSetup setup) {
+    public record MachineGroup(String id, String machineId, String recipeId, String suggestedRecipeId, int count, MachineSetup setup) {
     }
 
     public record EntityCount(String name, int count) {

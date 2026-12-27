@@ -39,14 +39,14 @@ public final class BlueprintImporter {
         return contents;
     }
 
-    /** @param recipes recipes chosen for machine groups the blueprint says nothing about; the rest is left out */
+    /** @param recipes recipes chosen for machine groups the blueprint says nothing about; without a choice the suggestion counts */
     PlacedBlueprint place(GameDataset dataset, ProductionPlan plan, Blueprint blueprint, Map<String, String> recipes) {
         new PlanValidator(dataset).validate(plan);
         BlueprintContent content = new BlueprintReader(dataset).read(0, blueprint, false);
         BlueprintLayoutBuilder builder = new BlueprintLayoutBuilder(dataset, plan, analyzer, content.beltId());
         boolean empty = true;
         for (MachineGroup group : content.machines()) {
-            String recipeId = group.recipeId() != null ? group.recipeId() : recipes.get(group.id());
+            String recipeId = group.recipeId() != null ? group.recipeId() : recipes.getOrDefault(group.id(), group.suggestedRecipeId());
             if (recipeId != null) {
                 builder.addMachines(group, recipe(dataset, recipeId, dataset.machine(group.machineId())));
                 empty = false;

@@ -92,6 +92,7 @@ export const dataset: GameDataset = {
   inserterCapacityLevels: [],
   maximumBeltStackSize: 1,
   pipeline: { perSecond: 1200, description: '', source: '' },
+  electricPoles: [],
   qualities: [{ id: 'normal', name: 'Normal', level: 0, multiplier: 1, color: '#fff' }],
   productivityResearch: [],
   powerSources: [

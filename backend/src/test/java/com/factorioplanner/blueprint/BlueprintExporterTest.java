@@ -1,5 +1,6 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.common.InvalidRequestException;
@@ -7,6 +8,7 @@ import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutArrangement;
@@ -25,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -34,6 +37,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import java.util.zip.InflaterInputStream;
 
@@ -55,8 +59,12 @@ class BlueprintExporterTest {
         return new LayoutGenerator().generate(dataset, plan, new ProductionCalculator().calculate(dataset, plan), arrangement);
     }
 
+    private ExportedBlueprint export(ProductionPlan plan, PoleChoice poles) {
+        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles);
+    }
+
     private ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {
-        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test");
+        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT);
     }
 
     private static JsonNode json(ExportedBlueprint exported) {
@@ -68,15 +76,9 @@ class BlueprintExporterTest {
     }
 
     private static GameSimulation game(GameDataset dataset, ProductionPlan plan, ExportedBlueprint exported) {
-        JsonNode blueprint = json(exported);
-        int left = Integer.MAX_VALUE;
-        int top = Integer.MAX_VALUE;
-        for (JsonNode entity : blueprint.path("entities")) {
-            // The outermost buildings are belts and pipes, one tile large.
-            left = Math.min(left, (int) Math.floor(entity.path("position").path("x").asDouble()));
-            top = Math.min(top, (int) Math.floor(entity.path("position").path("y").asDouble()));
-        }
-        GameSimulation game = new GameSimulation(dataset, plan, blueprint);
+        GameSimulation game = new GameSimulation(dataset, plan, json(exported));
+        int left = game.left();
+        int top = game.top();
         for (Port port : exported.ports()) {
             if (port.isInput()) {
                 game.supply(port.itemId(), port.x() + left, port.y() + top);
@@ -87,11 +89,12 @@ class BlueprintExporterTest {
         return game;
     }
 
-    /** Plays the blueprint and compares what leaves it with the plan. */
+    /** Plays the blueprint and compares what leaves it with the plan. Slow machines deliver in bursts, so large factories count longer. */
     private static void assertWorks(ProductionPlan plan, GameSimulation game, int warmUpSeconds) {
-        Map<String, Double> made = game.run(warmUpSeconds, 120);
+        int countedSeconds = Math.max(120, warmUpSeconds / 5);
+        Map<String, Double> made = game.run(warmUpSeconds, countedSeconds);
         plan.targets().forEach(t -> assertThat(made.getOrDefault(t.itemId(), 0.0) / t.perSecond())
-                .as(t.itemId() + " " + game.crafts(120)).isGreaterThan(0.95));
+                .as(t.itemId() + " " + game.crafts(countedSeconds)).isGreaterThan(0.95));
     }
 
     private void assertWorks(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement, int warmUpSeconds) {
@@ -119,6 +122,68 @@ class BlueprintExporterTest {
 
         assertThat(exported.ports()).filteredOn(p -> p.itemId().equals("copper-ore")).hasSizeGreaterThan(1);
         assertWorks(plan, game(SPACE_AGE, plan, exported), 900);
+    }
+
+    /** The first layout, with a row for every recipe, took 5400 tiles for the first factory and 19400 for the second. */
+    @Test
+    void factoriesAreCompact() {
+        BlueprintContent small = export(SPACE_AGE, plan(SPACE_AGE).perMinute("automation-science-pack", 60)
+                .perMinute("logistic-science-pack", 60).build(), LayoutArrangement.CHAIN).content();
+        BlueprintContent large = export(SPACE_AGE, plan(SPACE_AGE).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30)
+                .perMinute("chemical-science-pack", 30).build(), LayoutArrangement.CHAIN).content();
+
+        assertThat(small.width() * small.height()).isLessThan(1800);
+        assertThat(large.width() * large.height()).isLessThan(4500);
+    }
+
+    @Test
+    void samePlanGivesTheSameBlueprint() {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("logistic-science-pack", 60).build();
+
+        assertThat(export(SPACE_AGE, plan, LayoutArrangement.CHAIN).text()).isEqualTo(export(SPACE_AGE, plan, LayoutArrangement.CHAIN).text());
+    }
+
+    /** Cables go straight from their machines into the ones that make circuits. */
+    @Test
+    void inserterPassesCablesOnWithoutABelt() {
+        ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", 20).build();
+        JsonNode blueprint = json(export(SPACE_AGE, plan, LayoutArrangement.CHAIN));
+        GameSimulation game = new GameSimulation(SPACE_AGE, plan, blueprint);
+
+        assertThat(game.handsOver("copper-cable", "electronic-circuit")).isTrue();
+    }
+
+    /** The simulation checks that every machine and inserter has power and that wires are not too long. */
+    @ParameterizedTest
+    @CsvSource({"small-electric-pole,", "substation,", "medium-electric-pole,legendary", "small-electric-pole,rare"})
+    void playerChoosesThePoles(String poleId, String qualityId) {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("automation-science-pack", 60).perMinute("logistic-science-pack", 60).build();
+        ExportedBlueprint exported = export(plan, new PoleChoice(poleId, qualityId));
+
+        assertThat(json(exported).path("entities")).filteredOn(e -> e.path("name").asText().endsWith("pole") || e.path("name").asText().equals("substation"))
+                .isNotEmpty().allMatch(e -> e.path("name").asText().equals(poleId) && Objects.equals(e.path("quality").asText(null), qualityId));
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 2400);
+    }
+
+    @Test
+    void refusesUnknownPoles() {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("automation-science-pack", 60).build();
+
+        assertThatThrownBy(() -> export(plan, new PoleChoice("wooden-stick", null))).isInstanceOf(InvalidRequestException.class);
+        assertThatThrownBy(() -> export(plan, new PoleChoice(null, "shiny"))).isInstanceOf(InvalidRequestException.class);
+    }
+
+    /** The game never says what a furnace smelts, but its belts lead to machines that need something. */
+    @Test
+    void readingBackFindsOutWhatFurnacesSmelt() {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30)
+                .perMinute("chemical-science-pack", 30).build();
+
+        BlueprintContent content = export(SPACE_AGE, plan, LayoutArrangement.CHAIN).content();
+
+        assertThat(content.machines()).allMatch(m -> m.recipeId() != null || m.suggestedRecipeId() != null);
+        assertThat(content.machines()).filteredOn(m -> m.recipeId() == null).extracting(MachineGroup::suggestedRecipeId)
+                .containsExactlyInAnyOrder("iron-plate", "copper-plate", "steel-plate");
     }
 
     /** Surplus leaves only after the long belts of the loop are full, so this looks at the machines instead. */

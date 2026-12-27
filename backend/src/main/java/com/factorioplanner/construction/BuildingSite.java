@@ -41,6 +41,15 @@ final class BuildingSite {
         return entities;
     }
 
+    /** Tiles of the smallest rectangle around everything. */
+    long area() {
+        int left = entities.stream().mapToInt(PlacedEntity::left).min().orElse(0);
+        int top = entities.stream().mapToInt(PlacedEntity::top).min().orElse(0);
+        int right = entities.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0);
+        int bottom = entities.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
+        return (long) (right - left) * (bottom - top);
+    }
+
     /** A belt through the given corners, both ends included. The last tile keeps the direction of the last section. */
     void belt(Belt belt, Tile... corners) {
         for (int i = 0; i + 1 < corners.length; i++) {
@@ -66,6 +75,13 @@ final class BuildingSite {
     /** A splitter for a belt that runs north or south. It takes the given tile and the one to the east. */
     void splitter(Belt belt, Tile west, Direction direction, String preferredOutput) {
         add(new PlacedEntity(belt.splitterId(), west.x(), west.y(), 2, 1, direction, new SplitterOutput(preferredOutput)));
+    }
+
+    /** A splitter on two neighbouring tiles. */
+    void splitter(Belt belt, Tile first, Tile second, Direction direction, String preferredOutput) {
+        boolean isUpright = first.x() == second.x();
+        add(new PlacedEntity(belt.splitterId(), Math.min(first.x(), second.x()), Math.min(first.y(), second.y()), isUpright ? 1 : 2,
+                isUpright ? 2 : 1, direction, new SplitterOutput(preferredOutput)));
     }
 
     void pipe(Tile tile) {

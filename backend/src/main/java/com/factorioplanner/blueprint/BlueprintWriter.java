@@ -6,6 +6,7 @@ import com.factorioplanner.construction.PlacedEntity;
 import com.factorioplanner.construction.PlacedEntity.InserterFilter;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
 import com.factorioplanner.construction.PlacedEntity.Plain;
+import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
@@ -60,7 +61,7 @@ public final class BlueprintWriter {
         ArrayNode entities = blueprint.putArray("entities");
         for (int i = 0; i < numbers.length; i++) {
             PlacedEntity entity = factory.entities().get(i);
-            if (!modern && entity.details() instanceof Sign) {
+            if (!isKnown(entity, modern)) {
                 written.add(null);
                 continue;
             }
@@ -85,11 +86,26 @@ public final class BlueprintWriter {
         return encode(root);
     }
 
+    /** Entities that the game version has; the others are left out of the blueprint. */
+    static List<PlacedEntity> known(ConstructedFactory factory, String gameVersion) {
+        boolean modern = version(gameVersion) >>> 48 >= 2;
+        return factory.entities().stream().filter(e -> isKnown(e, modern)).toList();
+    }
+
+    private static boolean isKnown(PlacedEntity entity, boolean modern) {
+        return modern || !(entity.details() instanceof Sign);
+    }
+
     private void writeDetails(ObjectNode node, PlacedEntity entity, boolean modern) {
         switch (entity.details()) {
             case Plain() -> {
             }
             case MachineWork work -> writeWork(node, work, modern);
+            case PoleKind(String qualityId) -> {
+                if (modern && qualityId != null) {
+                    node.put("quality", qualityId);
+                }
+            }
             case UndergroundEnd(boolean isEntrance) -> node.put("type", isEntrance ? "input" : "output");
             case SplitterOutput(String preferred) -> {
                 if (preferred != null) {

@@ -4,6 +4,8 @@ import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
+import com.factorioplanner.construction.PlacedEntity;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
@@ -36,12 +38,13 @@ public final class BlueprintExporter {
     public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings) {
     }
 
-    ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name) {
-        ConstructedFactory factory = builder.build(dataset, plan, layout);
+    ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles) {
+        ConstructedFactory factory = builder.build(dataset, plan, layout, poles);
         String text = writer.write(factory, dataset.content().gameVersion(), name, description(dataset, factory),
                 factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId).distinct().toList());
-        int left = factory.entities().stream().mapToInt(e -> e.left()).min().orElse(0);
-        int top = factory.entities().stream().mapToInt(e -> e.top()).min().orElse(0);
+        List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());
+        int left = written.stream().mapToInt(e -> e.left()).min().orElse(0);
+        int top = written.stream().mapToInt(e -> e.top()).min().orElse(0);
         return new ExportedBlueprint(text, importer.read(dataset, decoder.decode(text)).getFirst(),
                 factory.ports().stream().map(p -> new Port(p.itemId(), p.isInput(), p.perSecond(), p.x() - left, p.y() - top)).toList(),
                 factory.omissions(), factory.warnings());

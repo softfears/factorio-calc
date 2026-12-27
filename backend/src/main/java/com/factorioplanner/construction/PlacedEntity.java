@@ -27,6 +27,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record UndergroundEnd(boolean isEntrance) implements Details {
     }
 
+    /** @param qualityId {@code null} for the normal one */
+    public record PoleKind(String qualityId) implements Details {
+    }
+
     /** @param preferred side that gets items first, seen in the direction of movement; {@code null}: both equally */
     public record SplitterOutput(String preferred) implements Details {
     }

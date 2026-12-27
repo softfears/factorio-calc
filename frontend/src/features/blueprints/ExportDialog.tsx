@@ -3,12 +3,13 @@ import { Check, Copy, Download, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
+import { Field, Select } from '../../components/fields';
 import { ItemIcon, MachineIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintPort, ExportedBlueprint, OmissionReason } from '../../types/blueprint';
+import type { BlueprintPort, ExportedBlueprint, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import { groupPorts } from '../../utils/blueprintPorts';
 import { downloadBlob, safeFileName } from '../../utils/files';
@@ -19,13 +20,17 @@ import styles from './blueprints.module.css';
 
 const PREVIEW = { width: 820, height: 420 };
 const NO_RECIPES = {};
+/** The big pole is for long distances: its supply area hardly reaches beyond the pole itself. */
+const DEFAULT_POLE = 'medium-electric-pole';
+const POLES = [DEFAULT_POLE, 'small-electric-pole', 'substation'];
+const NORMAL = 'normal';
 
 const REASONS: Record<OmissionReason, string> = {
   NEEDS_PLACE: 'miejsce zależy od złoża, wody lub gleby',
   POWER_PLANT: 'elektrownię zbuduj osobno i podłącz ją do słupów',
   NEEDS_SORTING: 'produkty wychodzą wymieszane, więc trzeba je sortować',
   ROCKET: 'silos z otoczeniem ustaw ręcznie',
-  TOO_MANY_ITEMS: 'za dużo różnych składników na jeden rząd maszyn',
+  TOO_MANY_ITEMS: 'za dużo różnych składników, żeby taśmy dosięgły maszyny',
 };
 
 function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[]; isInput: boolean }) {
@@ -92,13 +97,36 @@ function Summary({ exported }: { exported: ExportedBlueprint }) {
   );
 }
 
+function PoleFields({ poles, onChange }: { poles: PoleChoice; onChange: (poles: PoleChoice) => void }) {
+  const { electricPoles, qualities } = useGameIndex().dataset;
+  const options = POLES.flatMap((id) => electricPoles.filter((pole) => pole.id === id)).map(({ id, name }) => ({ value: id, label: name }));
+  return (
+    <div className={styles.poles}>
+      <Field label="Słupy">
+        <Select label="Słupy" value={poles.poleId ?? DEFAULT_POLE} options={options} onChange={(poleId) => onChange({ ...poles, poleId })} />
+      </Field>
+      {qualities.length > 1 && (
+        <Field label="Jakość słupów">
+          <Select
+            label="Jakość słupów"
+            value={poles.qualityId ?? NORMAL}
+            options={qualities.map(({ id, name }) => ({ value: id, label: name }))}
+            onChange={(qualityId) => onChange({ ...poles, qualityId })}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
 /** Turns the drawn factory into a blueprint to paste into the game. */
 export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClose: () => void }) {
   const { plan, name } = useProjectStore();
+  const [poles, setPoles] = useState<PoleChoice>({});
   const [copied, setCopied] = useState<'done' | 'failed'>();
   const exporting = useQuery({
-    queryKey: ['blueprint-export', plan, layout, name],
-    queryFn: ({ signal }) => blueprintApi.export(plan, layout, name, signal),
+    queryKey: ['blueprint-export', plan, layout, name, poles],
+    queryFn: ({ signal }) => blueprintApi.export(plan, layout, name, poles, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -133,13 +161,21 @@ export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClo
         )
       }
     >
-      {exporting.isFetching && <p className={styles.hint}>Układam maszyny, taśmy i rury…</p>}
+      <PoleFields
+        poles={poles}
+        onChange={(chosen) => {
+          setPoles(chosen);
+          setCopied(undefined);
+        }}
+      />
+      {exporting.isFetching && <p className={styles.hint}>Szukam ciasnego ułożenia maszyn, taśm i rur. Duża fabryka zajmuje do kilkunastu sekund…</p>}
       {exporting.error && <ErrorBanner error={exporting.error} />}
       {exported && (
         <>
           <p className={styles.steps}>
             Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. Układ na
-            siatce dobiera program, więc wygląda inaczej niż schemat w planerze.
+            siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Piece w grze nie mają
+            takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
           {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
           <Summary exported={exported} />
