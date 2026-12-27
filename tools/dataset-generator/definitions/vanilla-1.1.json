@@ -1,0 +1,26 @@
+{
+  "id": "vanilla-1.1",
+  "name": "Factorio 1.1 (Vanilla)",
+  "variant": "VANILLA",
+  "tag": "1.1.110",
+  "mods": ["base"],
+  "featureFlags": [],
+  "iconSet": "1.1",
+  "maximumProductivity": null,
+  "crossRecipeDefaults": {
+    "petroleum-gas": "advanced-oil-processing",
+    "light-oil": "advanced-oil-processing",
+    "heavy-oil": "advanced-oil-processing",
+    "solid-fuel": "solid-fuel-from-light-oil",
+    "uranium-235": "uranium-processing",
+    "uranium-238": "uranium-processing"
+  },
+  "conversionRecipes": ["heavy-oil-cracking", "light-oil-cracking"],
+  "defaultFuels": {"chemical": "coal", "nuclear": "uranium-fuel-cell"},
+  "defaultMachines": ["assembling-machine-2", "stone-furnace", "electric-mining-drill", "boiler"],
+  "pipelineThroughput": {
+    "perSecond": 1000,
+    "description": "Bezpieczna wartość planistyczna dla dłuższego odcinka rur między pompami; w wersji 1.1 przepływ maleje z długością rurociągu.",
+    "source": "https://wiki.factorio.com/Fluid_system"
+  }
+}

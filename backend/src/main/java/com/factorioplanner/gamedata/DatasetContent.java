@@ -1,0 +1,36 @@
+package com.factorioplanner.gamedata;
+
+import com.factorioplanner.item.Item;
+import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.logistics.Inserter;
+import com.factorioplanner.logistics.InserterCapacityLevel;
+import com.factorioplanner.logistics.Pipeline;
+import com.factorioplanner.machine.Beacon;
+import com.factorioplanner.machine.Machine;
+import com.factorioplanner.machine.Module;
+import com.factorioplanner.machine.Quality;
+import com.factorioplanner.recipe.Recipe;
+
+import java.util.List;
+
+/** The dataset file as it is written on disk and sent to the client. */
+public record DatasetContent(
+        String id,
+        String name,
+        String gameVersion,
+        String variant,
+        DatasetSource source,
+        List<Item> items,
+        List<Recipe> recipes,
+        List<Machine> machines,
+        List<Module> modules,
+        List<Beacon> beacons,
+        List<Belt> belts,
+        List<Inserter> inserters,
+        List<InserterCapacityLevel> inserterCapacityLevels,
+        int maximumBeltStackSize,
+        Pipeline pipeline,
+        List<Quality> qualities,
+        List<ProductivityResearch> productivityResearch,
+        DatasetDefaults defaults) {
+}

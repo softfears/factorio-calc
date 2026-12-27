@@ -1,0 +1,78 @@
+{
+  "id": "space-age-2.1",
+  "name": "Factorio 2.1: Space Age",
+  "variant": "SPACE_AGE",
+  "tag": "2.1.28",
+  "mods": [
+    "base",
+    "elevated-rails",
+    "quality",
+    "recycler",
+    "space-age"
+  ],
+  "featureFlags": [
+    "quality",
+    "space_travel",
+    "spoiling",
+    "freezing",
+    "segmented_units",
+    "expansion_shaders",
+    "rail_bridges"
+  ],
+  "iconSet": "spa",
+  "maximumProductivity": 3.0,
+  "crossRecipeDefaults": {
+    "petroleum-gas": "advanced-oil-processing",
+    "light-oil": "advanced-oil-processing",
+    "heavy-oil": "advanced-oil-processing",
+    "solid-fuel": "solid-fuel-from-light-oil",
+    "uranium-235": "uranium-processing",
+    "uranium-238": "uranium-processing",
+    "holmium-ore": "scrap-recycling",
+    "ammonia": "ammoniacal-solution-separation",
+    "ice": "ammoniacal-solution-separation",
+    "spoilage": "spoil:yumako-mash",
+    "nutrients": "nutrients-from-bioflux",
+    "yumako-seed": "yumako-processing",
+    "jellynut-seed": "jellynut-processing",
+    "jelly": "jellynut-processing",
+    "yumako-mash": "yumako-processing",
+    "calcite": "mine:calcite",
+    "wood": "grow:tree-plant",
+    "carbon": "carbon",
+    "sulfur": "sulfur",
+    "molten-iron": "iron-ore-melting",
+    "molten-copper": "copper-ore-melting",
+    "lithium": "lithium",
+    "tree-seed": "tree-seed",
+    "fluoroketone-hot": "fluoroketone",
+    "fluoroketone-cold": "fluoroketone-cooling",
+    "steam": "boil:boiler",
+    "metallic-asteroid-chunk": null,
+    "carbonic-asteroid-chunk": null,
+    "oxide-asteroid-chunk": null,
+    "raw-fish": null
+  },
+  "conversionRecipes": [
+    "heavy-oil-cracking",
+    "light-oil-cracking"
+  ],
+  "defaultFuels": {
+    "chemical": "coal",
+    "nuclear": "uranium-fuel-cell",
+    "nutrients": "nutrients",
+    "food": "bioflux",
+    "fusion": "fusion-power-cell"
+  },
+  "defaultMachines": [
+    "assembling-machine-2",
+    "stone-furnace",
+    "electric-mining-drill",
+    "boiler"
+  ],
+  "pipelineThroughput": {
+    "perSecond": 1200,
+    "description": "Rurociąg zasilany jedną pompą normalnej jakości. W wersji 2.x sam segment rur nie ogranicza przepływu, ogranicza go pompa.",
+    "source": "https://www.factorio.com/blog/post/fff-430"
+  }
+}
