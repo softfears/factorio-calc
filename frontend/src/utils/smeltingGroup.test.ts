@@ -3,7 +3,7 @@ import type { FactoryLayout, LayoutNode } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { groupBox } from './groups';
 import { insertFragment } from './layoutEdit';
-import { separateSmelting } from './smelting';
+import { separateSmelting } from './smeltingGroup';
 
 const size = { width: 200, height: 100 };
 const machines = (id: string): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, machineCount: 1, x: 0, y: 0 });

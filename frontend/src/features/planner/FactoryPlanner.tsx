@@ -53,7 +53,7 @@ import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
 import { targetsCovering } from '../../utils/sciencePacks';
-import { separateSmelting } from '../../utils/smelting';
+import { separateSmelting } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { BlueprintDialog } from '../blueprints/BlueprintDialog';
 import { ExportDialog } from '../blueprints/ExportDialog';

@@ -3,7 +3,7 @@ import { isBus } from './bus';
 import { arrangeAlongBus } from './busLayout';
 import { factoriesOf } from './factories';
 import { arrangeApart, type Size } from './layers';
-import { separateSmelting } from './smelting';
+import { separateSmelting } from './smeltingGroup';
 
 type SizeOf = (nodeId: string) => Size;
 

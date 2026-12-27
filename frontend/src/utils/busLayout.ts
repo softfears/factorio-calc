@@ -1,7 +1,7 @@
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
 import { arrangeApart, arrangeInLayers, type Size } from './layers';
 import { isBus, laneHeight } from './bus';
-import { separateSmelting } from './smelting';
+import { separateSmelting } from './smeltingGroup';
 
 /** Common practice: four belts side by side, then a gap, with at most two items in a group. */
 const BELTS_IN_GROUP = 4;
