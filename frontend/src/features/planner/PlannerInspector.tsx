@@ -137,7 +137,7 @@ function BusFields({ data, layout, onChange }: { data: FactoryNodeData } & Omit<
   const flow = state?.inputs[0]?.perSecond ?? 0;
   return (
     <>
-      <p className={calculation.sub}>Linia main busa. Wszyscy, którzy z niej biorą, dzielą się jej przepustowością.</p>
+      <p className={calculation.sub}>Linia main busa: jeden przedmiot na równoległych taśmach wzdłuż całej fabryki. Wszystkie bloki, które z niej biorą, dzielą się jej przepustowością.</p>
       <dl className={calculation.facts}>
         <dt>Przepływ</dt>
         <dd>{formatRate(flow, unit)}</dd>
@@ -186,7 +186,7 @@ export function NodeInspector({ data, layout, onChange, onDelete }: { data: Fact
   );
 }
 
-const END_NAMES = { SOURCE: 'dostawa', SINK: 'odbiór', BUS: 'magistrala', MACHINES: 'maszyny' };
+const END_NAMES = { SOURCE: 'dostawa', SINK: 'odbiór', BUS: 'main bus', MACHINES: 'maszyny' };
 
 export function EdgeInspector({ data, layout, onChange, onDelete }: { data: FlowEdgeData } & EditProps) {
   const index = useGameIndex();
@@ -243,7 +243,7 @@ const GESTURES = [
   ['Uzupełnij składniki', 'klawisz A dobudowuje produkcję aż do surowców'],
   ['Kopiuj i wklej', 'Ctrl+C, Ctrl+X i Ctrl+V, także między projektami'],
   ['Dodaj blueprint', 'skopiuj go w Factorio (Eksportuj do tekstu) i wklej tu Ctrl+V albo upuść na schemat'],
-  ['Przenieś do gry', 'układa całą fabrykę jako blueprint z maszynami, taśmami, rurami i słupami'],
+  ['Przenieś do gry', 'pokazuje prawdziwy układ na siatce gry i daje blueprint z maszynami, taśmami, rurami i słupami'],
   ['Edytuj', 'kliknij maszyny lub linię przepływu, prawy przycisk otwiera menu'],
   ['Zaznacz kilka', 'Shift i przeciągnięcie albo Ctrl i kliknięcie'],
   ['Usuń', 'klawisz Delete'],

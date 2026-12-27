@@ -1,4 +1,4 @@
-import type { BlueprintContent, ExportedBlueprint, FactoryPart, PlacedBlueprint, PoleChoice } from '../types/blueprint';
+import type { BlueprintContent, ExportedBlueprint, FactoryPart, FactoryStyle, PlacedBlueprint, PoleChoice } from '../types/blueprint';
 import type { CalculationResult } from '../types/calculation';
 import type { DatasetSummary, GameDataset } from '../types/gameData';
 import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
@@ -43,8 +43,13 @@ export const blueprintApi = {
   place: (plan: ProductionPlan, text: string, index: number, recipes: Record<string, string>) =>
     request<PlacedBlueprint>('/blueprints/place', { method: 'POST', body: { plan, text, index, recipes } }),
   /** Lays the drawn factory out on the grid of the game. */
-  export: (plan: ProductionPlan, layout: FactoryLayout, name: string, poles: PoleChoice, part: FactoryPart, signal?: AbortSignal) =>
-    request<ExportedBlueprint>('/blueprints/export', { method: 'POST', body: { plan, layout, name, poles, part }, signal }),
+  export: (
+    plan: ProductionPlan,
+    layout: FactoryLayout,
+    name: string,
+    choices: { poles: PoleChoice; part: FactoryPart; style: FactoryStyle },
+    signal?: AbortSignal,
+  ) => request<ExportedBlueprint>('/blueprints/export', { method: 'POST', body: { plan, layout, name, ...choices }, signal }),
 };
 
 export const projectApi = {

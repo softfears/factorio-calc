@@ -206,7 +206,7 @@ export function FactoryPlanner() {
       if (isAdded) addFactory(drawn, choice);
       else arrange(drawn);
       if (arrangement === 'MAIN_BUS' && !drawn.nodes.some(isBus)) {
-        const message = 'Ten łańcuch jest za krótki na main bus: żaden przedmiot nie ma czego zasilać po drodze.';
+        const message = 'Ta fabryka jest za mała na main bus: żaden przedmiot nie ma czego zasilać po drodze. Schemat łączy etapy wprost.';
         useToastStore.getState().show({ tone: 'info', message });
       }
     },
@@ -453,6 +453,13 @@ export function FactoryPlanner() {
               <span className={styles.legendFluid}>ciecze</span>
               {layout.edges.some((edge) => index.isEnergy(edge.itemId)) && <span className={styles.legendEnergy}>prąd i ciepło</span>}
               <span className={styles.legendCritical}>za mała przepustowość</span>
+              {layout.nodes.some(isBus) && <span className={styles.legendBus}>linia main busa: jeden przedmiot na równoległych taśmach</span>}
+              <p>
+                To schemat połączeń. Prawdziwy układ taśm i maszyn pokaże{' '}
+                <button type="button" onClick={() => setOpened('eksport')}>
+                  Przenieś do gry
+                </button>
+              </p>
             </Panel>
           )}
         </ReactFlow>
@@ -471,7 +478,7 @@ export function FactoryPlanner() {
                 </div>
               }
             >
-              Zacznij od main busa albo łańcucha policzonego w kalkulatorze, wklej blueprint skopiowany w grze albo
+              Wybierz zwartą fabrykę albo main bus, wklej blueprint skopiowany w grze albo
               kliknij dwukrotnie puste miejsce i dodawaj maszyny po kolei.
             </EmptyState>
           </div>

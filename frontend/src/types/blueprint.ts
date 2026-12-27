@@ -76,6 +76,9 @@ export interface OmittedMachines {
 /** Furnaces can be left out of a blueprint or get one of their own. */
 export type FactoryPart = 'ALL' | 'WITHOUT_SMELTING' | 'SMELTING';
 
+/** `COMPACT` packs all machines together, `MAIN_BUS` puts production areas beside long parallel belts. */
+export type FactoryStyle = 'COMPACT' | 'MAIN_BUS';
+
 export interface ExportedBlueprint {
   /** What the player pastes into the game. */
   text: string;

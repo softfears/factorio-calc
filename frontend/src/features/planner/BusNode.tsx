@@ -6,9 +6,10 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
 import { isOnBelt, planBeltId } from '../../utils/belts';
+import { beltColor } from '../../utils/blueprintView';
 import { drawnBelts, laneHeight } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
-import { formatInteger, formatPercent, formatRate } from '../../utils/format';
+import { formatInteger, formatPercent, formatRate, plural } from '../../utils/format';
 import { FLOW_STATUS_LABELS } from '../../utils/labels';
 import type { FactoryFlowNode } from './flowTypes';
 import styles from './planner.module.css';
@@ -26,28 +27,30 @@ export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX
   const itemId = node.itemId ?? '';
   const name = index.itemName(itemId);
   const lines = node.lines ?? 1;
+  const beltId = node.beltId ?? planBelt;
+  const count = `${formatInteger(lines)} ${index.isFluid(itemId) ? plural(lines, 'rura', 'rury', 'rur') : plural(lines, 'taśma', 'taśmy', 'taśm')}`;
   const status = state?.status ?? 'OK';
   const isCritical = status === 'BOTTLENECK' || status === 'STARVED' || status === 'BLOCKED';
   const labels = Array.from({ length: Math.max(1, Math.ceil(laneLength / LABEL_EVERY)) }, (_, at) => at * LABEL_EVERY);
   return (
     <div
       className={cx(styles.lane, index.isFluid(itemId) && styles.fluidLane, index.isEnergy(itemId) && styles.energyLane, isCritical && styles.laneCritical, selected && styles.selected)}
-      style={{ width: laneLength, height: laneHeight(lines), '--lane-length': `${laneLength}px` } as CSSProperties}
-      title={`${name}: ${FLOW_STATUS_LABELS[status]}, wykorzystanie ${formatPercent(state?.utilization ?? 0)}`}
+      style={{ width: laneLength, height: laneHeight(lines), '--lane-length': `${laneLength}px`, '--belt': beltColor(beltId) } as CSSProperties}
+      title={`Linia main busa, ${name}${index.isEnergy(itemId) ? '' : `, ${count}`}: ${FLOW_STATUS_LABELS[status]}, wykorzystanie ${formatPercent(state?.utilization ?? 0)}`}
     >
       <Handle
         id={itemId}
         type="target"
         position={Position.Left}
         className={cx(styles.handle, connecting === 'source' && styles.laneTarget)}
-        aria-label={`Wejście magistrali: ${name}`}
+        aria-label={`Wejście linii main busa: ${name}`}
       />
       <Handle
         id={itemId}
         type="source"
         position={Position.Right}
         className={cx(styles.handle, connecting === 'target' && styles.laneTarget)}
-        aria-label={`Wyjście magistrali: ${name}`}
+        aria-label={`Wyjście linii main busa: ${name}`}
       />
       {Array.from({ length: drawnBelts(lines) }, (_, belt) => (
         <span key={belt} className={styles.belt} />
@@ -62,11 +65,9 @@ export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX
             {isCritical && <CircleAlert size={14} aria-hidden />}
             <ItemIcon id={itemId} size={20} />
             <span className={styles.name}>{name}</span>
-            <span className={styles.detail}>
-              {formatRate(state?.inputs[0]?.perSecond ?? 0, unitOf(itemId))}
-              {!index.isEnergy(itemId) && `, ${formatInteger(lines)}×${index.isFluid(itemId) ? ' rura' : ''}`}
-            </span>
-            {isOnBelt(itemId, index) && <ItemIcon id={node.beltId ?? planBelt} size={18} />}
+            {!index.isEnergy(itemId) && <span className={styles.laneCount}>{count}</span>}
+            <span className={styles.detail}>{formatRate(state?.inputs[0]?.perSecond ?? 0, unitOf(itemId))}</span>
+            {isOnBelt(itemId, index) && <ItemIcon id={beltId} size={18} />}
           </span>
         ))}
       </EdgeLabelRenderer>

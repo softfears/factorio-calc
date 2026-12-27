@@ -62,48 +62,76 @@
 }
 
 .drawing {
-  position: relative;
-  justify-self: center;
+  display: grid;
+  gap: 6px;
+}
+
+.frame {
+  overflow: auto;
+  border-radius: var(--radius);
   background: var(--canvas);
+  cursor: grab;
 }
 
-.drawing svg {
+.frame:active {
+  cursor: grabbing;
+}
+
+.frame canvas {
+  position: sticky;
+  top: 0;
+  left: 0;
   display: block;
-  width: 100%;
-  height: 100%;
 }
 
-.machine {
-  fill: #4a4f55;
+.drawingBar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
-.belt {
-  fill: #8a6d2f;
+.legend {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
-.inserter {
-  fill: var(--accent);
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.pipe {
-  fill: var(--fluid);
+.legend i {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--swatch);
 }
 
-.beacon {
-  fill: #6a5a8c;
-}
-
-.other {
-  fill: #33373b;
-}
-
-.icon {
-  position: absolute;
-  transform: translate(-50%, -50%);
+.legend .underground {
+  border: 3px solid var(--swatch);
+  background: var(--canvas);
 }
 
 .steps {
   margin-bottom: 14px;
+}
+
+.style {
+  margin-bottom: 14px;
+}
+
+.style > h3 {
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+
+.style > p {
+  margin-top: 8px;
 }
 
 .part {

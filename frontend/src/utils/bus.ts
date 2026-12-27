@@ -1,3 +1,4 @@
+import type { FactoryStyle } from '../types/blueprint';
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
 import { factoriesOf } from './factories';
 
@@ -10,6 +11,9 @@ const SMALLEST_LENGTH = 400;
 const END_MARGIN = 120;
 
 export const isBus = (node: LayoutNode | undefined): boolean => node?.type === 'BUS';
+
+/** A factory drawn with a main bus is built with one, unless the player decides otherwise. */
+export const styleOf = (layout: FactoryLayout): FactoryStyle => (layout.nodes.some(isBus) ? 'MAIN_BUS' : 'COMPACT');
 
 /** One stripe for every belt, up to a readable limit. */
 export const drawnBelts = (lines = 1) => Math.min(lines, DRAWN_BELTS);
