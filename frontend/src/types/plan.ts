@@ -50,6 +50,9 @@ export interface PowerSettings {
   groupedReactors: boolean;
 }
 
+/** Furnaces at the head of the factory, or as a part and a blueprint of their own. */
+export type Smelting = 'INCLUDED' | 'SEPARATE';
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -69,4 +72,6 @@ export interface ProductionPlan {
   planetId?: string;
   /** `undefined` means that power comes from outside. */
   power?: PowerSettings;
+  /** `INCLUDED` when missing. Does not change any amounts. */
+  smelting?: Smelting;
 }

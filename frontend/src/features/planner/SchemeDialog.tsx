@@ -10,7 +10,9 @@ import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { hasGoals } from '../../utils/plan';
 import { sciencePacksFor, usualPacks } from '../../utils/sciencePacks';
 import { PowerEditor } from '../power/PowerEditor';
+import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
+import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
 import { DEFAULT_PACKS_PER_MINUTE, starterGoals, toTargets } from './starterGoals';
 
@@ -88,11 +90,14 @@ interface SchemeDialogProps {
 export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeDialogProps) {
   const index = useGameIndex();
   const plan = useProjectStore((state) => state.plan);
+  /** Settings changed here reach the project only with the factory. */
+  const [draft, setDraft] = useState(plan);
   const [arrangement, setArrangement] = useState<LayoutArrangement>('MAIN_BUS');
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
   const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(() => new Set(usualPacks(packs)));
-  const [power, setPower] = useState(plan.power);
+  const { power } = draft;
+  const setPower = (next: PowerSettings | undefined) => setDraft((current) => ({ ...current, power: next }));
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState(DEFAULT_PACKS_PER_MINUTE);
@@ -108,7 +113,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
   const targets = goalId === CALCULATOR ? plan.targets : toTargets(items, perMinute);
   const name = goalId === PACKS ? `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}` : options.find(({ value }) => value === goalId)?.label;
-  const chosen: ProductionPlan = { ...plan, targets, power };
+  const chosen: ProductionPlan = { ...draft, targets };
   const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0;
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
@@ -172,6 +177,13 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           </button>
         ))}
       </div>
+      {goalId !== ONLY_POWER && (
+        <>
+          <h3 className={styles.dialogPart}>Przepalanie rudy</h3>
+          <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
+          <SmeltingEquipment plan={chosen} onChange={setDraft} />
+        </>
+      )}
       <h3 className={styles.dialogPart}>Skąd prąd</h3>
       <PowerEditor plan={plan} power={power} onChange={choosePower} />
       {mode === 'add' && !isEmpty && <p className={styles.note}>Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.</p>}

@@ -7,6 +7,7 @@ import com.factorioplanner.production.PowerSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RateUnit;
+import com.factorioplanner.production.Smelting;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,6 +33,7 @@ public final class Plans {
     private LogisticsSettings logistics;
     private String planetId;
     private PowerSettings power;
+    private Smelting smelting;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -111,8 +113,13 @@ public final class Plans {
         return this;
     }
 
+    public Plans separateSmelting() {
+        smelting = Smelting.SEPARATE;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting);
     }
 }

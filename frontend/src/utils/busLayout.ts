@@ -1,6 +1,7 @@
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
-import { arrangeInLayers, type Size } from './layers';
+import { arrangeApart, arrangeInLayers, type Size } from './layers';
 import { isBus, laneHeight } from './bus';
+import { separateSmelting } from './smeltingGroup';
 
 /** Common practice: four belts side by side, then a gap, with at most two items in a group. */
 const BELTS_IN_GROUP = 4;
@@ -94,7 +95,8 @@ export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf): FactoryL
 
   const supply = blocks.filter(({ takes }) => takes.size === 0);
   const consumers = inOrderOfSupply(blocks.filter(({ takes }) => takes.size > 0));
-  const head = arrangeInLayers(supply.flatMap(({ nodes }) => nodes), supply.flatMap(({ edges }) => edges), sizeOf);
+  const smelting = separateSmelting(layout);
+  const head = arrangeApart(supply.flatMap(({ nodes }) => nodes), supply.flatMap(({ edges }) => edges), sizeOf, (id) => smelting.has(id), 'DOWN');
 
   /** Lanes follow the order of what feeds them, so lines from the furnaces do not cross. */
   const headY = new Map(head.nodes.map((node) => [node.id, node.y]));

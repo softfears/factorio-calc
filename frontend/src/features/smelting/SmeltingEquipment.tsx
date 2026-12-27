@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useCalculationOf } from '../../hooks/useCalculation';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
@@ -163,7 +164,8 @@ interface SmeltingEquipmentProps {
 export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
   const index = useGameIndex();
   const { result, error, isUpdating, isPlanned } = useCalculationOf(plan);
-  const empty = planWithoutModules(plan, index);
+  /** Kept between renders, because a new plan would be calculated again and again. */
+  const empty = useMemo(() => planWithoutModules(plan, index), [plan, index]);
   const { result: emptyResult } = useCalculationOf(empty ?? plan);
   const now = result && !error ? summarizeSmelting(result, index) : undefined;
   const before = empty && emptyResult && summarizeSmelting(emptyResult, index);
