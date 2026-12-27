@@ -63,9 +63,13 @@ public final class LogisticsCalculator {
         return new ItemTransport(kind, beltId, capacity, required, WholeUnits.toBuild(required));
     }
 
-    /** Items per second moved between two containers: full hand every full turn. */
+    /** Items per second moved by the plan's inserter between two containers. */
     public double inserterCapacity() {
-        Inserter inserter = inserter();
+        return inserterCapacity(inserter());
+    }
+
+    /** Items per second moved between two containers: full hand every full turn. */
+    public double inserterCapacity(Inserter inserter) {
         InserterCapacityLevel level = dataset.content().inserterCapacityLevels().get(settings.inserterCapacityLevel());
         int hand = (inserter.bulk() ? level.bulkHand() : level.hand()) + inserter.stackSizeBonus();
         return hand * TICKS_PER_SECOND / inserter.cycleTicks();

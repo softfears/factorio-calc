@@ -58,3 +58,7 @@ której nie obsłuży żadna maszyna, zatrzymuje uruchomienie z opisem błędu.
 | `surfaces` | miejsca, w których receptura działa; bez pola działa wszędzie |
 | `neighbourBonusFrom` | maszyna, której sąsiedztwo zwiększa produkcję, na przykład reaktor |
 | `machineless` | proces bez maszyny, na przykład psucie się |
+
+Eksport do gry potrzebuje jeszcze kilku pól: przyłączy rur maszyny (`fluidInputs`, `fluidOutputs`), `fluidPort` przy
+cieczach w recepturze, `undergroundId`, `splitterId` i `undergroundDistance` taśmy, `reach` podajnika oraz sekcji
+`electricPoles`. Maszyna moda bez przyłączy nie trafi do blueprintu z recepturą, która używa cieczy.

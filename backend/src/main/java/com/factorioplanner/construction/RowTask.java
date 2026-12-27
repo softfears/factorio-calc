@@ -1,0 +1,97 @@
+package com.factorioplanner.construction;
+
+import com.factorioplanner.calculation.Process;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.machine.Machine;
+import com.factorioplanner.recipe.Ingredient;
+import com.factorioplanner.recipe.Product;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What the machines of one element of the plan have to do.
+ *
+ * @param machines    how many to place
+ * @param utilization share of time they are planned to work
+ * @param inputs      solid items one machine takes per second when working without a break
+ * @param outputs     solid items one machine makes per second when working without a break
+ * @param belts       belt tier by item
+ */
+record RowTask(String nodeId, Process process, int machines, double utilization, Map<String, Double> inputs,
+               Map<String, Double> outputs, List<Fluid> fluids, Map<String, Belt> belts) {
+
+    /** Part of a rocket: the silo keeps it inside, no inserter can take it out. */
+    private static final String KEPT_IN_SILO = "rocket-part";
+
+    /** @param port number of the machine's connection for this direction, from 0 */
+    record Fluid(String item, boolean isOutput, int port) {
+    }
+
+    static RowTask create(String nodeId, Process process, int machines, double utilization, GameDataset dataset) {
+        double crafts = process.performance().craftsPerSecond();
+        List<Fluid> fluids = new ArrayList<>();
+        assignPorts(process.recipe().ingredients().stream().filter(i -> dataset.item(i.item()).isFluid())
+                .collect(LinkedHashMap::new, (map, i) -> map.put(i.item(), port(i)), Map::putAll), false, fluids);
+        assignPorts(process.recipe().products().stream().filter(p -> dataset.item(p.item()).isFluid())
+                .collect(LinkedHashMap::new, (map, p) -> map.put(p.item(), port(p)), Map::putAll), true, fluids);
+        return new RowTask(nodeId, process, machines, utilization, solids(process.consumption(), crafts, dataset),
+                solids(process.production(), crafts, dataset), fluids, new LinkedHashMap<>());
+    }
+
+    private static int port(Ingredient ingredient) {
+        return ingredient.fluidPort() == null ? 0 : ingredient.fluidPort();
+    }
+
+    private static int port(Product product) {
+        return product.fluidPort() == null ? 0 : product.fluidPort();
+    }
+
+    /** Fluids with a reserved connection keep it, the others take the free ones in the order of the recipe. */
+    private static void assignPorts(Map<String, Integer> reserved, boolean isOutput, List<Fluid> fluids) {
+        int next = 1;
+        for (Map.Entry<String, Integer> fluid : reserved.entrySet()) {
+            int port = fluid.getValue();
+            if (port == 0) {
+                while (reserved.containsValue(next)) {
+                    next++;
+                }
+                port = next++;
+            }
+            fluids.add(new Fluid(fluid.getKey(), isOutput, port - 1));
+        }
+    }
+
+    private static Map<String, Double> solids(Map<String, Double> perCraft, double crafts, GameDataset dataset) {
+        Map<String, Double> rates = new LinkedHashMap<>();
+        perCraft.forEach((item, amount) -> {
+            if (dataset.item(item).isSolid() && !item.equals(KEPT_IN_SILO)) {
+                rates.put(item, amount * crafts);
+            }
+        });
+        return rates;
+    }
+
+    Machine machine() {
+        return process.performance().machine();
+    }
+
+    int width() {
+        return machine().size().get(0);
+    }
+
+    int height() {
+        return machine().size().get(1);
+    }
+
+    double fullRate(String item, boolean isOutput) {
+        return (isOutput ? outputs : inputs).getOrDefault(item, 0.0);
+    }
+
+    double plannedRate(String item, boolean isOutput) {
+        return fullRate(item, isOutput) * utilization;
+    }
+}

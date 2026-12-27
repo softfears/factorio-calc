@@ -1,0 +1,168 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.construction.ConstructedFactory;
+import com.factorioplanner.construction.Direction;
+import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.construction.PlacedEntity.InserterFilter;
+import com.factorioplanner.construction.PlacedEntity.MachineWork;
+import com.factorioplanner.construction.PlacedEntity.Plain;
+import com.factorioplanner.construction.PlacedEntity.Sign;
+import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
+import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
+import com.factorioplanner.production.ModuleSelection;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.stream.Stream;
+import java.util.zip.Deflater;
+import java.util.zip.DeflaterOutputStream;
+
+/**
+ * Writes a factory as the text that the game imports.
+ *
+ * @see <a href="https://wiki.factorio.com/Blueprint_string_format">Blueprint string format</a>
+ */
+public final class BlueprintWriter {
+
+    /** Slots for modules in crafting machines, as the game numbers inventories. */
+    private static final int MODULE_INVENTORY = 4;
+    /** Copper wire of a pole in {@code defines.wire_connector_id}. */
+    private static final int COPPER = 5;
+    private static final int MOST_ICONS = 4;
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    /**
+     * @param gameVersion for example 2.1.28; the format changed in 2.0
+     * @param icons       items shown on the blueprint, the first four are used
+     */
+    String write(ConstructedFactory factory, String gameVersion, String label, String description, List<String> icons) {
+        long version = version(gameVersion);
+        boolean modern = version >>> 48 >= 2;
+        ObjectNode root = mapper.createObjectNode();
+        ObjectNode blueprint = root.putObject("blueprint");
+        blueprint.put("item", "blueprint").put("label", label).put("description", description).put("version", version);
+        ArrayNode signals = blueprint.putArray("icons");
+        for (int i = 0; i < Math.min(MOST_ICONS, icons.size()); i++) {
+            signals.addObject().put("index", i + 1).putObject("signal").put("type", "item").put("name", icons.get(i));
+        }
+
+        int[] numbers = new int[factory.entities().size()];
+        List<ObjectNode> written = new ArrayList<>();
+        ArrayNode entities = blueprint.putArray("entities");
+        for (int i = 0; i < numbers.length; i++) {
+            PlacedEntity entity = factory.entities().get(i);
+            if (!modern && entity.details() instanceof Sign) {
+                written.add(null);
+                continue;
+            }
+            numbers[i] = entities.size() + 1;
+            ObjectNode node = entities.addObject().put("entity_number", numbers[i]).put("name", entity.name());
+            node.putObject("position").put("x", entity.centreX()).put("y", entity.centreY());
+            if (entity.direction() != Direction.NORTH) {
+                node.put("direction", entity.direction().ordinal() * (modern ? 4 : 2));
+            }
+            writeDetails(node, entity, modern);
+            written.add(node);
+        }
+        if (modern) {
+            ArrayNode wires = blueprint.putArray("wires");
+            factory.wires().forEach(w -> wires.addArray().add(numbers[w.from()]).add(COPPER).add(numbers[w.to()]).add(COPPER));
+        } else {
+            factory.wires().forEach(w -> {
+                written.get(w.from()).withArray("neighbours").add(numbers[w.to()]);
+                written.get(w.to()).withArray("neighbours").add(numbers[w.from()]);
+            });
+        }
+        return encode(root);
+    }
+
+    private void writeDetails(ObjectNode node, PlacedEntity entity, boolean modern) {
+        switch (entity.details()) {
+            case Plain() -> {
+            }
+            case MachineWork work -> writeWork(node, work, modern);
+            case UndergroundEnd(boolean isEntrance) -> node.put("type", isEntrance ? "input" : "output");
+            case SplitterOutput(String preferred) -> {
+                if (preferred != null) {
+                    node.put("output_priority", preferred);
+                }
+            }
+            case InserterFilter(String itemId) -> {
+                ObjectNode filter = node.putArray("filters").addObject().put("index", 1).put("name", itemId);
+                if (modern) {
+                    filter.put("quality", "normal").put("comparator", "=");
+                    node.put("use_filters", true);
+                }
+            }
+            case Sign sign -> {
+                node.put("text", sign.text()).put("always_show", true);
+                node.putObject("icon").put("type", sign.isFluid() ? "fluid" : "item").put("name", sign.itemId());
+            }
+        }
+    }
+
+    private static void writeWork(ObjectNode node, MachineWork work, boolean modern) {
+        if (work.recipeId() != null) {
+            node.put("recipe", work.recipeId());
+            if (modern) {
+                node.put("recipe_quality", "normal");
+            }
+        }
+        if (modern && work.setup().qualityId() != null) {
+            node.put("quality", work.setup().qualityId());
+        }
+        if (work.setup().modules().isEmpty()) {
+            return;
+        }
+        if (!modern) {
+            ObjectNode items = node.putObject("items");
+            work.setup().modules().forEach(m -> items.put(m.moduleId(), m.count()));
+            return;
+        }
+        ArrayNode items = node.putArray("items");
+        int slot = 0;
+        for (ModuleSelection module : work.setup().modules()) {
+            ObjectNode request = items.addObject();
+            ObjectNode id = request.putObject("id").put("name", module.moduleId());
+            if (module.qualityId() != null) {
+                id.put("quality", module.qualityId());
+            }
+            ArrayNode places = request.putObject("items").putArray("in_inventory");
+            for (int i = 0; i < module.count(); i++) {
+                places.addObject().put("inventory", MODULE_INVENTORY).put("stack", slot++);
+            }
+        }
+    }
+
+    /** Four 16-bit numbers: major, minor, patch and developer version. */
+    private static long version(String text) {
+        List<Integer> parts = Stream.of(text.split("\\.")).map(Integer::parseInt).toList();
+        long version = 0;
+        for (int i = 0; i < 4; i++) {
+            version = version << 16 | (i < parts.size() ? parts.get(i) : 0);
+        }
+        return version;
+    }
+
+    private String encode(JsonNode root) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION);
+        try (DeflaterOutputStream out = new DeflaterOutputStream(bytes, deflater)) {
+            out.write(mapper.writeValueAsBytes(root));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            deflater.end();
+        }
+        return "0" + Base64.getEncoder().encodeToString(bytes.toByteArray());
+    }
+}

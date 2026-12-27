@@ -45,3 +45,37 @@ Pakiet `blueprint` czyta [tekst eksportowany z gry](https://wiki.factorio.com/Bl
 - Blueprint bez maszyn, na przykład rozdzielacz taśm lub skrzyżowanie torów, ma podgląd, ale nie da się go dodać do
   planu.
 - Podgląd zna rozmiary maszyn z danych gry i typowych budynków. Pozostałe elementy rysuje jako jedno pole.
+
+## Eksport do gry
+
+„Przenieś do gry” wysyła plan i schemat do `POST /api/v1/blueprints/export`. Pakiet `construction` układa fabrykę na
+siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależnie od zestawu danych.
+
+### Układ
+
+- Maszyny jednej receptury stoją w rzędzie. Rzędy idą z góry na dół, od surowców do produktów.
+- Przy rzędzie biegną najwyżej cztery taśmy, po dwie z każdej strony. Do dalszej sięgają długie podajniki. Gdy brakuje
+  miejsca lub podajniki nie nadążają, dwa składniki dzielą taśmę, każdy na swoim pasie.
+- Przedmioty przechodzą między rzędami pionowymi taśmami po lewej, przez rozdzielacze i taśmy podziemne. Kiedy jedna
+  taśma nie wystarcza, kolejna przejmuje nadmiar poprzedniej.
+- Podajnik kładzie przedmioty tylko na dalszym pasie, więc rzędy oddają produkt na zmianę z góry i z dołu.
+- Ciecze płyną rurami po prawej. Rury różnych cieczy nigdy się nie stykają.
+- Średnie słupy zasilają maszyny i podajniki i tworzą jedną sieć. Prąd trzeba do niej doprowadzić.
+- Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
+
+### Czego nie ma w blueprincie
+
+- Kopalni, pomp i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
+- Recyklerów i silosów rakiet.
+- Receptur z tak wieloma składnikami, że nie mieszczą się przy rzędzie (Spidertron).
+- Beaconów. Okno ostrzega, które maszyny będą przez to wolniejsze.
+
+Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
+którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
+modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 20 000 budynków.
+
+### Jak to jest sprawdzane
+
+`GameSimulation` w testach czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg
+słupów. Nie korzysta z kodu, który układał fabrykę. Testy sprawdzają, czy przykładowe fabryki osiągają cel, i czy
+maszyny każdej receptury mieszczą się na siatce. Symulacja jest uproszczona i nie zastępuje próby w samej grze.

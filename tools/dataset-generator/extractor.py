@@ -96,7 +96,8 @@ class DatasetExtractor:
             "inserters": self.inserters(),
             "inserterCapacityLevels": self.inserter_capacity_levels(),
             "maximumBeltStackSize": self.maximum_belt_stack(),
-            "pipeline": self.definition["pipelineThroughput"],
+            "electricPoles": self.electric_poles(),
+            "pipeline": {**self.definition["pipelineThroughput"], "undergroundDistance": self._underground_pipe_distance()},
             "qualities": self.qualities(),
             "productivityResearch": self.productivity_research(),
             "accumulator": self.power.accumulator(),
@@ -197,7 +198,7 @@ class DatasetExtractor:
     def _ingredient(entry) -> dict:
         if isinstance(entry, list):
             return {"item": entry[0], "amount": entry[1]}
-        return {"item": entry["name"], "amount": entry["amount"]}
+        return compact({"item": entry["name"], "amount": entry["amount"], "fluidPort": entry.get("fluidbox_index")})
 
     @staticmethod
     def _product(entry) -> dict:
@@ -218,6 +219,7 @@ class DatasetExtractor:
             "probability": clean(probability) if probability != 1 else None,
             "catalyst": clean(min(catalyst, amount) * probability) or None,
             "temperature": entry.get("temperature"),
+            "fluidPort": entry.get("fluidbox_index"),
         })
 
     @staticmethod
@@ -395,6 +397,8 @@ class DatasetExtractor:
             "baseProductivity": base or None,
             "maximumIngredients": p.get("ingredient_count"),
             "size": self._size(p),
+            "fluidInputs": self._fluid_ports(p, "input") if kind == "CRAFTING" else None,
+            "fluidOutputs": self._fluid_ports(p, "output") if kind == "CRAFTING" else None,
             "surfaces": self._surfaces(p),
             "qualityAffectsSpeed": kind in ("CRAFTING", "PUMPING", "GENERATOR") and not self.legacy,
             "icon": self.icons.get(p["name"]),
@@ -404,6 +408,26 @@ class DatasetExtractor:
     def _size(p: dict) -> list[int]:
         (x1, y1), (x2, y2) = p.get("collision_box") or [[-1, -1], [1, 1]]
         return [round(x2 - x1 + 0.4), round(y2 - y1 + 0.4)]
+
+    def _fluid_ports(self, p: dict, production_type: str) -> list[dict]:
+        """Pipe connections of a machine facing north: the side and the tile along it, from the left or from the top."""
+        boxes = p.get("fluid_boxes") or []
+        boxes = boxes if isinstance(boxes, list) else [b for b in boxes.values() if isinstance(b, dict)]
+        width, height = self._size(p)
+        ports = []
+        for box in boxes:
+            if box["production_type"] != production_type:
+                continue
+            x, y = box["pipe_connections"][0]["position"]
+            # Before 2.0 the position was the tile outside the machine, since then it is the tile inside.
+            column, row = round(x + (width - 1) / 2), round(y + (height - 1) / 2)
+            if not self.legacy:
+                side = ("NORTH", "EAST", "SOUTH", "WEST")[box["pipe_connections"][0]["direction"] // 4]
+            else:
+                side = ("NORTH" if row < 0 else "SOUTH" if row >= height
+                        else "WEST" if column < 0 else "EAST")
+            ports.append({"side": side, "offset": column if side in ("NORTH", "SOUTH") else row})
+        return ports
 
     def _energy(self, p: dict, usage: str, default_drain: bool = False) -> dict:
         source = p["energy_source"]
@@ -446,8 +470,15 @@ class DatasetExtractor:
         }) for name, p in self.raw["beacon"].items()]
 
     def belts(self) -> list[dict]:
-        rows = [{"id": n, "name": self.item_names[n], "itemsPerSecond": clean(p["speed"] * 480), "icon": self.icons.get(n)}
-                for n, p in self.raw["transport-belt"].items()]
+        rows = []
+        for name, p in self.raw["transport-belt"].items():
+            underground = p.get("related_underground_belt") or name.replace("transport-belt", "underground-belt")
+            rows.append({"id": name, "name": self.item_names[name], "itemsPerSecond": clean(p["speed"] * 480),
+                         "undergroundId": underground,
+                         "undergroundDistance": self.raw["underground-belt"][underground]["max_distance"],
+                         "splitterId": next(n for n, s in self.raw["splitter"].items()
+                                            if s["speed"] == p["speed"] and n in self.item_prototypes),
+                         "icon": self.icons.get(name)})
         return sorted(rows, key=lambda b: b["itemsPerSecond"])
 
     def inserters(self) -> list[dict]:
@@ -458,10 +489,17 @@ class DatasetExtractor:
             bulk = bool(p.get("bulk") or (p.get("stack") and self.legacy))
             rows.append(compact({
                 "id": name, "name": self.item_names[name], "cycleTicks": INSERTER_CYCLE_TICKS[name], "bulk": bulk,
-                "stackSizeBonus": p.get("stack_size_bonus"), "beltStacking": (p.get("max_belt_stack_size") or 1) > 1,
+                "reach": abs(round(p["pickup_position"][1])), "stackSizeBonus": p.get("stack_size_bonus"), "beltStacking": (p.get("max_belt_stack_size") or 1) > 1,
                 "icon": self.icons.get(name),
             }))
         return sorted(rows, key=lambda i: (-i["cycleTicks"], i.get("bulk", False), i.get("stackSizeBonus", 0)))
+
+    def electric_poles(self) -> list[dict]:
+        rows = [{"id": n, "name": self.item_names[n], "size": self._size(p)[0],
+                 "wireReach": clean(p["maximum_wire_distance"]), "supplyDistance": clean(p["supply_area_distance"]),
+                 "icon": self.icons.get(n)}
+                for n, p in self.raw["electric-pole"].items() if n in self.item_prototypes]
+        return sorted(rows, key=lambda p: (p["size"], p["wireReach"]))
 
     def inserter_capacity_levels(self) -> list[dict]:
         """Hand size after each 'inserter capacity bonus' technology."""
@@ -481,6 +519,10 @@ class DatasetExtractor:
     def maximum_belt_stack(self) -> int:
         return 1 + sum(e["modifier"] for t in self.raw["technology"].values() for e in t.get("effects") or []
                        if e["type"] == "belt-stack-size-bonus")
+
+    def _underground_pipe_distance(self) -> int:
+        connections = self.raw["pipe-to-ground"]["pipe-to-ground"]["fluid_box"]["pipe_connections"]
+        return next(c["max_underground_distance"] for c in connections if c.get("max_underground_distance"))
 
     def qualities(self) -> list[dict]:
         rows = []

@@ -22,11 +22,12 @@ Pakiety w `com.factorioplanner`:
 | `power`, `planet` | źródła prądu z porą dnia i układem reaktorów oraz planety |
 | `logistics` | przepustowość taśm, podajników i rurociągów |
 | `factory` | narysowany układ: generowanie i analiza rzeczywistego przepływu |
-| `blueprint` | blueprinty z gry: odczyt tekstu, dopasowanie do danych gry, zamiana na fragment układu |
+| `construction` | układanie narysowanej fabryki na siatce gry: rzędy maszyn, taśmy, rury, słupy |
+| `blueprint` | blueprinty z gry: odczyt i zapis tekstu, dopasowanie do danych gry, zamiana na fragment układu |
 | `project` | zapisane projekty; `persistence` to JPA, `api` to kontroler i DTO |
 | `common`, `configuration` | obsługa błędów, narzędzia wspólne, konfiguracja Springa |
 
-- Silnik (`production`, `calculation`, `power`, `planet`, `logistics`, `factory`, `blueprint`) to zwykłe klasy Javy. Test `EngineIndependenceTest`
+- Silnik (`production`, `calculation`, `power`, `planet`, `logistics`, `factory`, `construction`, `blueprint`) to zwykłe klasy Javy. Test `EngineIndependenceTest`
   pilnuje, żeby nie zależał od Springa ani JPA.
 - Kontrolery tylko przekazują żądanie dalej. Encja `ProjectEntity` nie wychodzi poza `project.persistence`.
 - Błędy mają jeden format, `application/problem+json`, z listą `violations` (ścieżka i komunikat). Obsługuje je
@@ -62,6 +63,7 @@ strony, bo jest też w `localStorage`.
 | Adres w hashu zamiast biblioteki routera | Płaskie zakładki nie potrzebują routera. |
 | Main bus jako osobny typ elementu `BUS` | Wszyscy odbiorcy dzielą jedną przepustowość, czego nie odda zbiór połączeń. |
 | Blueprint zamieniany na maszyny i receptury, bez śledzenia taśm | Planer liczy przepływy, a nie położenie na siatce. |
+| Fabryka do gry w rzędach o stałym schemacie, bez szukania najciaśniejszego układu | Poprawność wynika z zasad ułożenia, a wynik jest zawsze ten sam. Kosztem jest miejsce. |
 | Dagre | Automatyczne ułożenie dużego grafu warstwami to osobny, trudny problem. |
 | Titillium Web w paczce | Czytelny krój bez łączenia się z zewnętrznym serwerem fontów. |
 | Interfejs po polsku, nazwy przedmiotów po angielsku | Nazwy są takie jak w danych gry i na wiki. |

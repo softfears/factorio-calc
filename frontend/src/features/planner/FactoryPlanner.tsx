@@ -53,6 +53,7 @@ import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
 import { ErrorBanner } from '../calculation/Messages';
 import { BlueprintDialog } from '../blueprints/BlueprintDialog';
+import { ExportDialog } from '../blueprints/ExportDialog';
 import { useBlueprintPaste } from '../blueprints/useBlueprintPaste';
 import { AddElement, type AddRequest } from './AddElement';
 import { BusNode } from './BusNode';
@@ -117,7 +118,7 @@ export function FactoryPlanner() {
   const canvas = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState<AddRequest>();
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1100);
-  /** The guide links straight to the choice of a scheme. */
+  /** Dialog in the address; the guide links straight to the choice of a scheme. */
   const [opened, setOpened] = useSelection('planner');
   const [importing, setImporting] = useState<Import>();
   const [isDropping, setIsDropping] = useState(false);
@@ -334,6 +335,7 @@ export function FactoryPlanner() {
         selectedCount={view.selectedCount}
         onGenerate={() => setOpened('schemat')}
         onImport={() => importInTheMiddle('')}
+        onExport={() => setOpened('eksport')}
         onArrange={() => arrange(layout)}
         onAdd={() => setCatalogAt(middle())}
         onBalance={changes.balance}
@@ -453,6 +455,7 @@ export function FactoryPlanner() {
           onClose={() => setOpened(undefined)}
         />
       )}
+      {opened === 'eksport' && !isEmpty && <ExportDialog layout={layout} onClose={() => setOpened(undefined)} />}
       {importing && (
         <BlueprintDialog
           initialText={importing.text}

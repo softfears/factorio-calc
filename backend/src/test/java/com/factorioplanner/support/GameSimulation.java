@@ -1,0 +1,735 @@
+package com.factorioplanner.support;
+
+import com.factorioplanner.calculation.Process;
+import com.factorioplanner.calculation.ProcessFactory;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.machine.FluidPort;
+import com.factorioplanner.machine.Machine;
+import com.factorioplanner.power.ElectricPole;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ModuleSelection;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.recipe.Recipe;
+import com.fasterxml.jackson.databind.JsonNode;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Runs the JSON of a blueprint by the rules of the game: belts with two lanes, side-loading, splitters, underground
+ * belts, inserters, pipes and poles. It knows nothing about the code that made the blueprint.
+ *
+ * <p>Simplified: inserters pick up without chasing items, fluids spread at once, underground belts take no time.
+ */
+public final class GameSimulation {
+
+    private static final int[] DX = {0, 1, 0, -1};
+    private static final int[] DY = {-1, 0, 1, 0};
+    private static final int LEFT = 0;
+    private static final int RIGHT = 1;
+    private static final int SLOTS = 4;
+    private static final double TICKS_PER_STEP = 2;
+    private static final double STEPS_PER_SECOND = 60 / TICKS_PER_STEP;
+
+    private record Point(int x, int y) {
+        Point next(int direction) {
+            return new Point(x + DX[direction], y + DY[direction]);
+        }
+    }
+
+    private static class Thing {
+        String name;
+        int left;
+        int top;
+        int width;
+        int height;
+        int direction;
+        JsonNode json;
+    }
+
+    /** One tile of a belt, one end of an underground belt, or one half of a splitter. */
+    private static final class BeltTile {
+        Point at;
+        int direction;
+        double tilesPerTick;
+        double progress;
+        final String[][] slots = new String[2][SLOTS];
+        BeltTile next;
+        /** How items enter the next tile. */
+        boolean isSideLoading;
+        int sideLane;
+        boolean isExit;
+        boolean isEntrance;
+        Split split;
+        String endlessItem;
+        boolean isDrain;
+    }
+
+    private static final class Split {
+        final BeltTile[] halves = new BeltTile[2];
+        int preferred = -1;
+        final int[] turn = new int[2];
+    }
+
+    private static final class Works {
+        Thing thing;
+        Machine machine;
+        Process process;
+        final Map<String, Double> stock = new HashMap<>();
+        final Map<String, Double> products = new HashMap<>();
+        final Map<String, Pipes> pipesIn = new HashMap<>();
+        final Map<String, Pipes> pipesOut = new HashMap<>();
+        double remaining = -1;
+        int crafts;
+        MachineSetup setup;
+    }
+
+    private static final class Pipes {
+        String fluid;
+        double amount;
+        boolean isEndless;
+        boolean isDrain;
+        final Set<Point> tiles = new HashSet<>();
+    }
+
+    private static final class Arm {
+        BeltTile fromBelt;
+        BeltTile toBelt;
+        Works from;
+        Works to;
+        int dropLane;
+        String filter;
+        double halfTurnSteps;
+        double wait;
+        String held;
+        boolean isLoaded;
+        int hand;
+        int count;
+    }
+
+    private final GameDataset dataset;
+    private final ProductionPlan plan;
+    private final int directionsPerTurn;
+    private final Map<Point, Thing> things = new HashMap<>();
+    private final Map<Point, BeltTile> lanes = new LinkedHashMap<>();
+    private final List<BeltTile> order = new ArrayList<>();
+    private final List<Works> works = new ArrayList<>();
+    private final Map<Thing, Works> worksOf = new HashMap<>();
+    private final List<Arm> arms = new ArrayList<>();
+    private final Map<Point, Pipes> pipes = new HashMap<>();
+    private final Set<Pipes> networks = new HashSet<>();
+    private final Map<String, Double> delivered = new HashMap<>();
+    private boolean isCounting;
+
+    public GameSimulation(GameDataset dataset, ProductionPlan plan, JsonNode blueprint) {
+        this.dataset = dataset;
+        this.plan = plan;
+        this.directionsPerTurn = dataset.content().gameVersion().startsWith("1") ? 2 : 4;
+        List<Thing> all = new ArrayList<>();
+        for (JsonNode entity : blueprint.path("entities")) {
+            all.add(place(entity));
+        }
+        all.forEach(this::readBelts);
+        connectBelts();
+        all.forEach(this::readMachine);
+        all.forEach(this::readInserter);
+        connectPipes(all);
+        checkPower(all, blueprint);
+    }
+
+    // --- reading ---------------------------------------------------------------------------------
+
+    private Thing place(JsonNode json) {
+        Thing thing = new Thing();
+        thing.json = json;
+        thing.name = json.path("name").asText();
+        thing.direction = json.path("direction").asInt() / directionsPerTurn;
+        List<Integer> size = dataset.findMachine(thing.name).map(Machine::size).orElse(List.of(1, 1));
+        if (thing.name.endsWith("splitter")) {
+            size = List.of(2, 1);
+        }
+        boolean isTurned = thing.direction % 2 == 1;
+        thing.width = size.get(isTurned ? 1 : 0);
+        thing.height = size.get(isTurned ? 0 : 1);
+        double left = json.path("position").path("x").asDouble() - thing.width / 2.0;
+        double top = json.path("position").path("y").asDouble() - thing.height / 2.0;
+        require(left == Math.rint(left) && top == Math.rint(top), thing.name + " is off the grid");
+        thing.left = (int) left;
+        thing.top = (int) top;
+        for (int x = 0; x < thing.width; x++) {
+            for (int y = 0; y < thing.height; y++) {
+                require(things.put(new Point(thing.left + x, thing.top + y), thing) == null, "overlap at " + thing.left + "," + thing.top);
+            }
+        }
+        return thing;
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    private void readBelts(Thing thing) {
+        for (Belt belt : dataset.content().belts()) {
+            boolean isBelt = thing.name.equals(belt.id());
+            boolean isUnderground = thing.name.equals(belt.undergroundId());
+            if (isBelt || isUnderground) {
+                BeltTile lane = lane(new Point(thing.left, thing.top), thing.direction, belt);
+                lane.isEntrance = isUnderground && thing.json.path("type").asText().equals("input");
+                lane.isExit = isUnderground && !lane.isEntrance;
+            } else if (thing.name.equals(belt.splitterId())) {
+                Split split = new Split();
+                for (int i = 0; i < 2; i++) {
+                    Point at = thing.direction % 2 == 0 ? new Point(thing.left + i, thing.top) : new Point(thing.left, thing.top + i);
+                    split.halves[i] = lane(at, thing.direction, belt);
+                    split.halves[i].split = split;
+                }
+                String preferred = thing.json.path("output_priority").asText("");
+                if (!preferred.isEmpty()) {
+                    // Left of a belt that moves south is east.
+                    boolean firstIsLeft = thing.direction == 0 || thing.direction == 1;
+                    split.preferred = preferred.equals("left") == firstIsLeft ? 0 : 1;
+                }
+            }
+        }
+    }
+
+    private BeltTile lane(Point at, int direction, Belt belt) {
+        BeltTile lane = new BeltTile();
+        lane.at = at;
+        lane.direction = direction;
+        lane.tilesPerTick = belt.itemsPerSecond() / 480;
+        lanes.put(at, lane);
+        return lane;
+    }
+
+    private void connectBelts() {
+        for (BeltTile lane : lanes.values()) {
+            if (lane.isEntrance) {
+                lane.next = undergroundExit(lane);
+                continue;
+            }
+            BeltTile next = lanes.get(lane.at.next(lane.direction));
+            if (next == null || next.direction == (lane.direction + 2) % 4) {
+                continue;
+            }
+            if (next.direction == lane.direction) {
+                require(!next.isExit, "belt runs into the end of an underground belt at " + next.at);
+                lane.next = next;
+                continue;
+            }
+            // Belts pass by splitters and underground belts sideways without entering in a useful way.
+            require(!next.isExit && !next.isEntrance && next.split == null, "belt enters from the side at " + next.at);
+            lane.next = next;
+            boolean isCurve = !feeds(next, next.direction) && !(feeds(next, (next.direction + 1) % 4) && feeds(next, (next.direction + 3) % 4));
+            lane.isSideLoading = !isCurve;
+            // Moving to the right of the target's direction means coming from its left.
+            lane.sideLane = lane.direction == (next.direction + 1) % 4 ? LEFT : RIGHT;
+        }
+        Set<BeltTile> seen = new HashSet<>();
+        for (BeltTile lane : lanes.values()) {
+            Deque<BeltTile> path = new ArrayDeque<>();
+            for (BeltTile l = lane; l != null && seen.add(l); l = l.next) {
+                path.push(l);
+            }
+            order.addAll(path);
+        }
+    }
+
+    /** Whether a belt moving in this direction runs into the tile. */
+    private boolean feeds(BeltTile target, int direction) {
+        BeltTile source = lanes.get(target.at.next((direction + 2) % 4));
+        return source != null && source.direction == direction && !source.isEntrance;
+    }
+
+    private BeltTile undergroundExit(BeltTile entrance) {
+        Thing own = things.get(entrance.at);
+        int reach = dataset.content().belts().stream().filter(b -> own.name.equals(b.undergroundId())).findFirst().orElseThrow().undergroundDistance();
+        Point at = entrance.at;
+        for (int i = 1; i <= reach; i++) {
+            at = at.next(entrance.direction);
+            BeltTile other = lanes.get(at);
+            if (other != null && things.get(at).name.equals(own.name) && other.direction == entrance.direction) {
+                require(other.isExit, "underground belt at " + entrance.at + " meets another entrance");
+                return other;
+            }
+        }
+        throw new AssertionError("underground belt without an exit at " + entrance.at);
+    }
+
+    private void readMachine(Thing thing) {
+        dataset.findMachine(thing.name).ifPresent(machine -> {
+            Works w = new Works();
+            w.thing = thing;
+            w.machine = machine;
+            List<ModuleSelection> modules = new ArrayList<>();
+            JsonNode items = thing.json.path("items");
+            if (items.isArray()) {
+                items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), null, i.path("items").path("in_inventory").size())));
+            } else {
+                items.properties().forEach(e -> modules.add(new ModuleSelection(e.getKey(), null, e.getValue().asInt())));
+            }
+            w.setup = new MachineSetup(machine.id(), null, modules, List.of());
+            if (thing.json.hasNonNull("recipe")) {
+                setRecipe(w, dataset.recipe(thing.json.path("recipe").asText()));
+            }
+            works.add(w);
+            worksOf.put(thing, w);
+        });
+    }
+
+    private void setRecipe(Works w, Recipe recipe) {
+        require(w.machine.canRun(recipe), w.machine.id() + " cannot run " + recipe.id());
+        w.process = new ProcessFactory(dataset, plan).create(recipe, w.setup, 0);
+    }
+
+    private void readInserter(Thing thing) {
+        dataset.findInserter(thing.name).ifPresent(inserter -> {
+            Arm arm = new Arm();
+            Point at = new Point(thing.left, thing.top);
+            Point pickup = at;
+            Point drop = at;
+            int dropDirection = (thing.direction + 2) % 4;
+            for (int i = 0; i < inserter.reach(); i++) {
+                pickup = pickup.next(thing.direction);
+                drop = drop.next(dropDirection);
+            }
+            arm.fromBelt = lanes.get(pickup);
+            arm.from = worksOf.get(things.get(pickup));
+            arm.toBelt = lanes.get(drop);
+            arm.to = worksOf.get(things.get(drop));
+            require((arm.fromBelt != null) != (arm.from != null) && (arm.toBelt != null) != (arm.to != null),
+                    "inserter at " + at + " has nothing to work with");
+            if (arm.toBelt != null) {
+                require((arm.toBelt.direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
+                arm.dropLane = dropDirection == (arm.toBelt.direction + 1) % 4 ? RIGHT : LEFT;
+            }
+            JsonNode filter = thing.json.path("filters").path(0).path("name");
+            arm.filter = filter.isMissingNode() ? null : filter.asText();
+            require(!inserter.id().contains("filter") || arm.filter != null, "filter inserter without a filter does nothing");
+            var level = dataset.content().inserterCapacityLevels().get(plan.logistics().inserterCapacityLevel());
+            arm.hand = (inserter.bulk() ? level.bulkHand() : level.hand()) + inserter.stackSizeBonus();
+            arm.halfTurnSteps = inserter.cycleTicks() / 2.0 / TICKS_PER_STEP;
+            arms.add(arm);
+        });
+    }
+
+    // --- pipes and poles -------------------------------------------------------------------------
+
+    private void connectPipes(List<Thing> all) {
+        for (Thing thing : all) {
+            if (thing.name.equals("pipe") || thing.name.equals("pipe-to-ground")) {
+                Point at = new Point(thing.left, thing.top);
+                if (!pipes.containsKey(at)) {
+                    fill(at, new Pipes());
+                }
+            }
+        }
+        for (Works w : works) {
+            if (w.process != null) {
+                Recipe recipe = w.process.recipe();
+                attach(w, recipe.ingredients().stream().filter(i -> dataset.item(i.item()).isFluid()).map(i -> i.item()).toList(),
+                        recipe.ingredients().stream().filter(i -> dataset.item(i.item()).isFluid()).map(i -> i.fluidPort()).toList(),
+                        w.machine.fluidInputs(), w.pipesIn);
+                attach(w, recipe.products().stream().filter(i -> dataset.item(i.item()).isFluid()).map(i -> i.item()).toList(),
+                        recipe.products().stream().filter(i -> dataset.item(i.item()).isFluid()).map(i -> i.fluidPort()).toList(),
+                        w.machine.fluidOutputs(), w.pipesOut);
+            }
+        }
+    }
+
+    private void fill(Point at, Pipes network) {
+        if (network.tiles.contains(at)) {
+            return;
+        }
+        network.tiles.add(at);
+        networks.add(network);
+        pipes.put(at, network);
+        for (int direction = 0; direction < 4; direction++) {
+            if (opens(at, direction) && opens(at.next(direction), (direction + 2) % 4)) {
+                fill(at.next(direction), network);
+            }
+        }
+        Thing thing = things.get(at);
+        if (thing.name.equals("pipe-to-ground")) {
+            int direction = (thing.direction + 2) % 4;
+            Point other = at;
+            for (int i = 1; i <= dataset.content().pipeline().undergroundDistance(); i++) {
+                other = other.next(direction);
+                Thing found = things.get(other);
+                if (found != null && found.name.equals("pipe-to-ground") && found.direction % 2 == thing.direction % 2) {
+                    require(found.direction == direction, "underground pipe at " + at + " meets a pipe that faces the same way");
+                    fill(other, network);
+                    return;
+                }
+            }
+            throw new AssertionError("underground pipe without another end at " + at);
+        }
+    }
+
+    private boolean opens(Point at, int direction) {
+        Thing thing = things.get(at);
+        return thing != null && (thing.name.equals("pipe") || thing.name.equals("pipe-to-ground") && thing.direction == direction);
+    }
+
+    private void attach(Works w, List<String> fluids, List<Integer> reserved, List<FluidPort> ports, Map<String, Pipes> connected) {
+        Set<Integer> used = new HashSet<>(reserved);
+        int free = 1;
+        for (int i = 0; i < fluids.size(); i++) {
+            Integer number = reserved.get(i);
+            while (number == null) {
+                number = used.contains(free) ? null : free;
+                free++;
+            }
+            FluidPort port = ports.get(number - 1).turned(w.thing.direction, w.thing.width);
+            int side = port.side().ordinal();
+            Point inside = switch (port.side()) {
+                case NORTH -> new Point(w.thing.left + port.offset(), w.thing.top);
+                case SOUTH -> new Point(w.thing.left + port.offset(), w.thing.top + w.thing.height - 1);
+                case WEST -> new Point(w.thing.left, w.thing.top + port.offset());
+                case EAST -> new Point(w.thing.left + w.thing.width - 1, w.thing.top + port.offset());
+            };
+            Point outside = inside.next(side);
+            require(opens(outside, (side + 2) % 4), w.process.recipe().id() + ": no pipe for " + fluids.get(i) + " at " + outside);
+            Pipes network = pipes.get(outside);
+            require(network.fluid == null || network.fluid.equals(fluids.get(i)), "pipe mixes " + network.fluid + " with " + fluids.get(i));
+            network.fluid = fluids.get(i);
+            connected.put(fluids.get(i), network);
+        }
+    }
+
+    private void checkPower(List<Thing> all, JsonNode blueprint) {
+        Map<Integer, Thing> poles = new LinkedHashMap<>();
+        Map<Integer, Integer> network = new HashMap<>();
+        ElectricPole kind = null;
+        for (int i = 0; i < all.size(); i++) {
+            Thing thing = all.get(i);
+            ElectricPole pole = dataset.content().electricPoles().stream().filter(p -> p.id().equals(thing.name)).findFirst().orElse(null);
+            if (pole != null) {
+                kind = pole;
+                poles.put(i + 1, thing);
+                network.put(i + 1, i + 1);
+            }
+        }
+        List<int[]> wires = new ArrayList<>();
+        blueprint.path("wires").forEach(w -> wires.add(new int[]{w.get(0).asInt(), w.get(2).asInt()}));
+        poles.forEach((number, thing) -> thing.json.path("neighbours").forEach(n -> wires.add(new int[]{number, n.asInt()})));
+        for (int[] wire : wires) {
+            Thing a = poles.get(wire[0]);
+            Thing b = poles.get(wire[1]);
+            require(Math.hypot(a.left - b.left, a.top - b.top) <= kind.wireReach(), "wire is too long");
+            int from = network.get(wire[0]);
+            int to = network.get(wire[1]);
+            network.replaceAll((k, v) -> v == from ? to : v);
+        }
+        require(new HashSet<>(network.values()).size() == 1, "poles are not one network");
+        for (Thing thing : all) {
+            boolean needsPower = dataset.findInserter(thing.name).isPresent()
+                    || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
+            double reach = kind.supplyDistance();
+            require(!needsPower || poles.values().stream().anyMatch(p -> p.left + 0.5 - reach < thing.left + thing.width
+                    && p.left + 0.5 + reach > thing.left && p.top + 0.5 - reach < thing.top + thing.height
+                    && p.top + 0.5 + reach > thing.top), "no power for " + thing.name + " at " + thing.left + "," + thing.top);
+        }
+    }
+
+    // --- edges of the blueprint ------------------------------------------------------------------
+
+    /** Brings the item to the belt or pipe at this tile without a limit. */
+    public void supply(String item, int x, int y) {
+        Point at = new Point(x, y);
+        if (dataset.item(item).isFluid()) {
+            Pipes network = pipes.get(at);
+            require(network.fluid.equals(item), "pipe for " + item + " carries " + network.fluid);
+            network.isEndless = true;
+        } else {
+            lanes.get(at).endlessItem = item;
+        }
+    }
+
+    /** Takes away everything that arrives at this tile. */
+    public void collect(String item, int x, int y) {
+        Point at = new Point(x, y);
+        if (dataset.item(item).isFluid()) {
+            pipes.get(at).isDrain = true;
+        } else {
+            lanes.get(at).isDrain = true;
+        }
+    }
+
+    /** Puts items into every machine that uses them, as a player does to start a closed loop. */
+    public void start(String item, int amount) {
+        works.stream().filter(w -> w.process != null && w.process.consumption().containsKey(item))
+                .forEach(w -> w.stock.merge(item, (double) amount, Double::sum));
+    }
+
+    // --- running ---------------------------------------------------------------------------------
+
+    /** A belt that ends must feed an inserter or leave the blueprint; anything else is a gap in the layout. */
+    private void checkDeadEnds() {
+        Map<BeltTile, List<BeltTile>> sources = new HashMap<>();
+        lanes.values().stream().filter(l -> l.next != null).forEach(l -> sources.computeIfAbsent(l.next, n -> new ArrayList<>()).add(l));
+        Set<BeltTile> emptied = new HashSet<>();
+        arms.stream().filter(a -> a.fromBelt != null).forEach(a -> emptied.add(a.fromBelt));
+        for (BeltTile end : lanes.values()) {
+            // One half of a splitter often leads nowhere on purpose.
+            if (end.next != null || end.isDrain || end.split != null) {
+                continue;
+            }
+            BeltTile at = end;
+            while (!emptied.contains(at)) {
+                List<BeltTile> before = sources.getOrDefault(at, List.of());
+                require(before.size() == 1 && before.getFirst().split == null, "belt leads nowhere at " + end.at);
+                at = before.getFirst();
+            }
+        }
+    }
+
+    /** @return units per second that left the blueprint after the warm-up */
+    public Map<String, Double> run(int warmUpSeconds, int seconds) {
+        checkDeadEnds();
+        for (int i = 0; i < warmUpSeconds * STEPS_PER_SECOND; i++) {
+            step();
+        }
+        isCounting = true;
+        for (int i = 0; i < seconds * STEPS_PER_SECOND; i++) {
+            step();
+        }
+        Map<String, Double> rates = new HashMap<>();
+        delivered.forEach((item, amount) -> rates.put(item, amount / seconds));
+        return rates;
+    }
+
+    /** Crafts per second by recipe since the warm-up, to see where a factory got stuck. */
+    public Map<String, Double> crafts(int seconds) {
+        Map<String, Double> crafts = new TreeMap<>();
+        works.stream().filter(w -> w.process != null)
+                .forEach(w -> crafts.merge(w.process.recipe().id(), (double) w.crafts / seconds, Double::sum));
+        return crafts;
+    }
+
+    private void step() {
+        for (BeltTile lane : order) {
+            lane.progress += lane.tilesPerTick * TICKS_PER_STEP * SLOTS;
+            if (lane.progress >= 1 - 1e-9) {
+                lane.progress -= 1;
+                advance(lane);
+            }
+        }
+        works.forEach(this::work);
+        arms.forEach(this::move);
+        for (Pipes network : networks) {
+            if (network.isDrain) {
+                count(network.fluid, network.amount);
+                network.amount = 0;
+            }
+        }
+    }
+
+    private void count(String item, double amount) {
+        if (isCounting) {
+            delivered.merge(item, amount, Double::sum);
+        }
+    }
+
+    private void advance(BeltTile lane) {
+        for (int side = 0; side < 2; side++) {
+            String[] slots = lane.slots[side];
+            if (slots[SLOTS - 1] != null) {
+                if (lane.isDrain) {
+                    count(slots[SLOTS - 1], 1);
+                    slots[SLOTS - 1] = null;
+                } else if (lane.split != null ? passSplitter(lane.split, side, slots[SLOTS - 1]) : pass(lane, side, slots[SLOTS - 1])) {
+                    slots[SLOTS - 1] = null;
+                }
+            }
+            for (int i = SLOTS - 1; i > 0; i--) {
+                if (slots[i] == null) {
+                    slots[i] = slots[i - 1];
+                    slots[i - 1] = null;
+                }
+            }
+            if (lane.endlessItem != null && slots[0] == null) {
+                slots[0] = lane.endlessItem;
+            }
+        }
+    }
+
+    private static boolean pass(BeltTile lane, int side, String item) {
+        BeltTile next = lane.next;
+        if (next == null) {
+            return false;
+        }
+        int target = lane.isSideLoading ? lane.sideLane : side;
+        int slot = lane.isSideLoading ? 1 : 0;
+        if (next.slots[target][slot] != null) {
+            return false;
+        }
+        next.slots[target][slot] = item;
+        return true;
+    }
+
+    private static boolean passSplitter(Split split, int side, String item) {
+        int first = split.preferred >= 0 ? split.preferred : split.turn[side];
+        for (int output : new int[]{first, 1 - first}) {
+            if (pass(split.halves[output], side, item)) {
+                split.turn[side] = 1 - output;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void work(Works w) {
+        if (w.process == null) {
+            return;
+        }
+        double crafts = w.process.performance().craftsPerSecond();
+        if (w.remaining > 0) {
+            w.remaining -= 1 / STEPS_PER_SECOND;
+        }
+        if (w.remaining <= 0 && w.remaining > -1) {
+            for (Map.Entry<String, Double> product : w.process.production().entrySet()) {
+                Pipes network = w.pipesOut.get(product.getKey());
+                if (network != null) {
+                    network.amount += product.getValue();
+                } else {
+                    w.products.merge(product.getKey(), product.getValue(), Double::sum);
+                }
+            }
+            double late = w.remaining;
+            w.remaining = -1;
+            if (canStart(w)) {
+                start(w);
+                w.remaining = 1 / crafts + late;
+            }
+        } else if (w.remaining <= -1 && canStart(w)) {
+            start(w);
+            w.remaining = 1 / crafts;
+        }
+    }
+
+    private boolean canStart(Works w) {
+        for (Map.Entry<String, Double> need : w.process.consumption().entrySet()) {
+            Pipes network = w.pipesIn.get(need.getKey());
+            double available = network == null ? w.stock.getOrDefault(need.getKey(), 0.0) : network.isEndless ? 1e9 : network.amount;
+            if (available < need.getValue() - 1e-9) {
+                return false;
+            }
+        }
+        for (Map.Entry<String, Double> product : w.process.production().entrySet()) {
+            Pipes network = w.pipesOut.get(product.getKey());
+            double room = Math.max(4, 2 * product.getValue());
+            if (network == null ? !product.getKey().equals("rocket-part") && w.products.getOrDefault(product.getKey(), 0.0) >= room
+                    : network.amount >= 1000 + 100.0 * network.tiles.size()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void start(Works w) {
+        w.crafts += isCounting ? 1 : 0;
+        w.process.consumption().forEach((item, amount) -> {
+            Pipes network = w.pipesIn.get(item);
+            if (network == null) {
+                w.stock.merge(item, -amount, Double::sum);
+            } else if (!network.isEndless) {
+                network.amount -= amount;
+            }
+        });
+    }
+
+    private void move(Arm arm) {
+        if (arm.wait > 0) {
+            arm.wait--;
+            return;
+        }
+        if (!arm.isLoaded) {
+            // Over a belt the hand waits until it is full, unless the machine has enough. From a machine it takes what is ready.
+            while (arm.count < arm.hand) {
+                String item = arm.from != null ? takeProduct(arm) : takeFromBelt(arm);
+                if (item == null) {
+                    break;
+                }
+                arm.held = item;
+                arm.count++;
+            }
+            if (arm.count == arm.hand || arm.count > 0 && (arm.from != null || !accepts(arm.to, arm.held))) {
+                arm.isLoaded = true;
+                arm.wait += arm.halfTurnSteps - 1;
+            }
+            return;
+        }
+        while (arm.count > 0 && drop(arm)) {
+            arm.count--;
+        }
+        if (arm.count == 0) {
+            arm.held = null;
+            arm.isLoaded = false;
+            arm.wait += arm.halfTurnSteps - 1;
+        }
+    }
+
+    private static String takeProduct(Arm arm) {
+        for (Map.Entry<String, Double> product : arm.from.products.entrySet()) {
+            if (product.getValue() >= 1 - 1e-9 && (arm.filter == null || arm.filter.equals(product.getKey()))
+                    && (arm.held == null || arm.held.equals(product.getKey()))) {
+                product.setValue(product.getValue() - 1);
+                return product.getKey();
+            }
+        }
+        return null;
+    }
+
+    private String takeFromBelt(Arm arm) {
+        for (String[] lane : arm.fromBelt.slots) {
+            for (int i = SLOTS - 1; i >= 0; i--) {
+                if (lane[i] != null && (arm.held == null || arm.held.equals(lane[i])) && accepts(arm.to, lane[i])) {
+                    String item = lane[i];
+                    lane[i] = null;
+                    arm.to.stock.merge(item + "/coming", 1.0, Double::sum);
+                    return item;
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean accepts(Works w, String item) {
+        if (w.process == null) {
+            dataset.recipes().stream().filter(r -> w.machine.canRun(r) && r.consumes(item)).findFirst().ifPresent(r -> setRecipe(w, r));
+            if (w.process == null) {
+                return false;
+            }
+        }
+        Double need = w.process.consumption().get(item);
+        return need != null && w.stock.getOrDefault(item, 0.0) + w.stock.getOrDefault(item + "/coming", 0.0) < Math.max(2, 2 * need);
+    }
+
+    private static boolean drop(Arm arm) {
+        if (arm.to != null) {
+            arm.to.stock.merge(arm.held + "/coming", -1.0, Double::sum);
+            arm.to.stock.merge(arm.held, 1.0, Double::sum);
+            return true;
+        }
+        String[] lane = arm.toBelt.slots[arm.dropLane];
+        for (int i = 1; i < SLOTS; i++) {
+            if (lane[i] == null) {
+                lane[i] = arm.held;
+                return true;
+            }
+        }
+        return false;
+    }
+}

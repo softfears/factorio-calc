@@ -1,0 +1,55 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.construction.ConstructedFactory;
+import com.factorioplanner.construction.ConstructedFactory.Omission;
+import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.factory.FactoryLayout;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.ProductionPlan;
+
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** Turns the plan of a factory into a blueprint for the game. */
+public final class BlueprintExporter {
+
+    private final FactoryBuilder builder;
+    private final BlueprintWriter writer;
+    private final BlueprintDecoder decoder;
+    private final BlueprintImporter importer;
+
+    public BlueprintExporter(FactoryBuilder builder, BlueprintWriter writer, BlueprintDecoder decoder, BlueprintImporter importer) {
+        this.builder = builder;
+        this.writer = writer;
+        this.decoder = decoder;
+        this.importer = importer;
+    }
+
+    /**
+     * @param text      what the player pastes into the game
+     * @param content   the same text read back, for the preview
+     * @param ports     belts and pipes to connect; positions count from the corner of the preview
+     * @param omissions machines that the player has to place
+     */
+    public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings) {
+    }
+
+    ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name) {
+        ConstructedFactory factory = builder.build(dataset, plan, layout);
+        String text = writer.write(factory, dataset.content().gameVersion(), name, description(dataset, factory),
+                factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId).distinct().toList());
+        int left = factory.entities().stream().mapToInt(e -> e.left()).min().orElse(0);
+        int top = factory.entities().stream().mapToInt(e -> e.top()).min().orElse(0);
+        return new ExportedBlueprint(text, importer.read(dataset, decoder.decode(text)).getFirst(),
+                factory.ports().stream().map(p -> new Port(p.itemId(), p.isInput(), p.perSecond(), p.x() - left, p.y() - top)).toList(),
+                factory.omissions(), factory.warnings());
+    }
+
+    private static String description(GameDataset dataset, ConstructedFactory factory) {
+        return Stream.of(true, false).map(isInput -> (isInput ? "Wejścia u góry, od lewej: " : "Wyjścia u dołu, od lewej: ")
+                + factory.ports().stream().filter(p -> p.isInput() == isInput).map(p -> dataset.item(p.itemId()).name())
+                .collect(Collectors.joining(", ")) + ".").collect(Collectors.joining("\n"));
+    }
+}

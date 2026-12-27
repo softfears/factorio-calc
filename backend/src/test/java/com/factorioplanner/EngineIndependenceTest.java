@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EngineIndependenceTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"production", "calculation", "logistics", "factory", "blueprint"})
+    @ValueSource(strings = {"production", "calculation", "logistics", "factory", "blueprint", "construction"})
     void engineDoesNotImportFrameworks(String module) throws IOException {
         try (Stream<Path> files = Files.walk(Path.of("src/main/java/com/factorioplanner", module))) {
             List<String> imports = files.filter(p -> p.toString().endsWith(".java") && !p.toString().endsWith("Controller.java")).flatMap(EngineIndependenceTest::lines)
