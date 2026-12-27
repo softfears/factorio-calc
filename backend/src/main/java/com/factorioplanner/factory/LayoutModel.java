@@ -97,7 +97,7 @@ final class LayoutModel {
         return null;
     }
 
-    private boolean offers(String nodeId, String item) {
+    boolean offers(String nodeId, String item) {
         LayoutNode node = nodes.get(nodeId);
         return switch (node.type()) {
             case MACHINES -> processes.get(nodeId).net(item) > 0;
@@ -123,6 +123,18 @@ final class LayoutModel {
         }
         Integer count = nodes.get(nodeId).machineCount();
         return (count == null ? 0 : count) * process.performance().craftsPerSecond();
+    }
+
+    /** Craft rate the machines are meant to reach: the locked stream or all of them working. */
+    double intendedCrafts(String nodeId) {
+        NodeLock lock = nodes.get(nodeId).lock();
+        if (lock != null && lock.keepsStream()) {
+            double net = Math.abs(processes.get(nodeId).net(lock.itemId()));
+            if (net > 0) {
+                return lock.ratePerSecond() / net;
+            }
+        }
+        return capacity(nodeId);
     }
 
     boolean hasIncoming(String nodeId, String item) {

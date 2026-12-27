@@ -1,0 +1,118 @@
+package com.factorioplanner.factory;
+
+import com.factorioplanner.common.Violation;
+import com.factorioplanner.common.WholeUnits;
+import com.factorioplanner.factory.LayoutModel.Connection;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.PlanValidator;
+import com.factorioplanner.production.ProductionPlan;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Changes the numbers of machines and lines so that everything drawn fits the locked values and targets. Each
+ * connected part of the drawing is balanced on its own, so a second design beside the first one stays as it is.
+ */
+public final class LayoutBalancer {
+
+    private static final double NOTICEABLE = 1e-4;
+
+    public LayoutChange balance(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
+        new PlanValidator(dataset).validate(plan);
+        LayoutModel model = new LayoutModel(dataset, plan, layout);
+        Map<String, Integer> machines = new HashMap<>();
+        Map<String, Integer> lines = new HashMap<>();
+        List<Violation> conflicts = new ArrayList<>();
+        for (Set<String> part : parts(model)) {
+            BalanceSolver solver = new BalanceSolver(model, part);
+            if (!solver.hasAnchor()) {
+                continue;
+            }
+            BalanceSolver.Balance balance = solver.solve();
+            for (String id : part) {
+                size(model, id, balance, machines, lines);
+            }
+            solver.connections().forEach(c -> lines.put(c.edge().id(),
+                    atLeastOne(balance.flows().get(c.edge().id()) * c.edge().lines() / c.capacity())));
+            balance.missed().forEach((id, share) -> {
+                if (share > NOTICEABLE) {
+                    conflicts.add(new Violation(id, conflict(dataset, model.nodes.get(id))));
+                }
+            });
+        }
+        return new LayoutChange(new FactoryLayout(
+                layout.nodes().stream().map(n -> resized(n, machines, lines)).toList(),
+                layout.edges().stream().map(e -> lines.containsKey(e.id()) ? e.withLines(lines.get(e.id())) : e).toList(),
+                layout.groups()), List.of(), conflicts);
+    }
+
+    private static void size(LayoutModel model, String id, BalanceSolver.Balance balance,
+                             Map<String, Integer> machines, Map<String, Integer> lines) {
+        LayoutNode node = model.nodes.get(id);
+        if (node.type() == NodeType.BUS) {
+            int current = node.lines() == null ? 1 : node.lines();
+            double flow = balance.through().get(id);
+            lines.put(id, atLeastOne(flow * current / model.busCapacities.get(id)));
+        } else if (node.type() == NodeType.MACHINES && model.processes.get(id).performance() != null) {
+            boolean keepsCount = node.lock() != null && !node.lock().keepsStream();
+            if (!keepsCount) {
+                double crafts = node.lock() != null ? model.intendedCrafts(id) : balance.crafts().get(id);
+                machines.put(id, atLeastOne(crafts / model.processes.get(id).performance().craftsPerSecond()));
+            }
+        }
+    }
+
+    private static LayoutNode resized(LayoutNode node, Map<String, Integer> machines, Map<String, Integer> lines) {
+        if (machines.containsKey(node.id())) {
+            return node.withMachineCount(machines.get(node.id()));
+        }
+        return lines.containsKey(node.id()) ? node.withLines(lines.get(node.id())) : node;
+    }
+
+    private static int atLeastOne(double required) {
+        return Math.max(1, WholeUnits.toBuild(required));
+    }
+
+    private static String conflict(GameDataset dataset, LayoutNode node) {
+        return switch (node.type()) {
+            case SINK -> dataset.item(node.itemId()).name() + ": tego celu nie da się osiągnąć przy obecnych blokadach i limitach dostaw.";
+            case SOURCE -> dataset.item(node.itemId()).name() + ": tej dostawy nie da się w całości zużyć przy pozostałych blokadach.";
+            default -> dataset.recipe(node.recipeId()).name()
+                    + ": zablokowana wartość nie pasuje do pozostałych blokad, celów i limitów dostaw.";
+        };
+    }
+
+    private static List<Set<String>> parts(LayoutModel model) {
+        Map<String, List<String>> neighbours = new HashMap<>();
+        for (Connection connection : model.connections) {
+            String source = connection.edge().source();
+            String target = connection.edge().target();
+            neighbours.computeIfAbsent(source, k -> new ArrayList<>()).add(target);
+            neighbours.computeIfAbsent(target, k -> new ArrayList<>()).add(source);
+        }
+        List<Set<String>> parts = new ArrayList<>();
+        Set<String> visited = new HashSet<>();
+        for (String start : model.nodes.keySet()) {
+            if (!visited.add(start)) {
+                continue;
+            }
+            Set<String> part = new LinkedHashSet<>();
+            Deque<String> open = new ArrayDeque<>(List.of(start));
+            while (!open.isEmpty()) {
+                String id = open.pop();
+                part.add(id);
+                neighbours.getOrDefault(id, List.of()).stream().filter(visited::add).forEach(open::push);
+            }
+            parts.add(part);
+        }
+        return parts;
+    }
+}

@@ -18,4 +18,8 @@ public record LayoutEdge(
         @NotBlank String itemId,
         String beltId,
         @Min(1) @Max(10_000) int lines) {
+
+    LayoutEdge withLines(int count) {
+        return new LayoutEdge(id, source, target, itemId, beltId, count);
+    }
 }
