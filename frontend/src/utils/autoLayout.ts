@@ -2,7 +2,8 @@ import type { FactoryLayout } from '../types/layout';
 import { isBus } from './bus';
 import { arrangeAlongBus } from './busLayout';
 import { factoriesOf } from './factories';
-import { arrangeInLayers, type Size } from './layers';
+import { arrangeApart, type Size } from './layers';
+import { separateSmelting } from './smelting';
 
 type SizeOf = (nodeId: string) => Size;
 
@@ -11,9 +12,9 @@ const FACTORY_GAP = 160;
 
 /** Arranges the diagram: along the main bus if there is one, otherwise from raw materials to products. */
 function arrangeOne(layout: FactoryLayout, sizeOf: SizeOf): FactoryLayout {
-  return layout.nodes.some(isBus)
-    ? arrangeAlongBus(layout, sizeOf)
-    : { ...layout, nodes: arrangeInLayers(layout.nodes, layout.edges, sizeOf).nodes };
+  if (layout.nodes.some(isBus)) return arrangeAlongBus(layout, sizeOf);
+  const smelting = separateSmelting(layout);
+  return { ...layout, nodes: arrangeApart(layout.nodes, layout.edges, sizeOf, (id) => smelting.has(id), 'RIGHT').nodes };
 }
 
 /** Factories that were added separately or have their own main bus go one below another; loose elements share a place. */
@@ -29,7 +30,7 @@ export function autoLayout(layout: FactoryLayout, sizeOf: SizeOf): FactoryLayout
   for (const section of sections) {
     const nodes = layout.nodes.filter(({ id }) => sectionOf(id) === section);
     const edges = layout.edges.filter(({ source }) => sectionOf(source) === section);
-    const arranged = arrangeOne({ nodes, edges }, sizeOf).nodes;
+    const arranged = arrangeOne({ nodes, edges, groups: layout.groups }, sizeOf).nodes;
     const left = Math.min(...arranged.map(({ x }) => x));
     const highest = Math.min(...arranged.map(({ y }) => y));
     const lowest = Math.max(...arranged.map(({ id, y }) => y + sizeOf(id).height));

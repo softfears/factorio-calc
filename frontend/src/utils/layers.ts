@@ -6,6 +6,33 @@ export interface Size {
   height: number;
 }
 
+/** Leaves room for the frame and the name of a group. */
+const PART_GAP = 120;
+
+/** Arranges the two parts on their own, so that a frame around one of them does not cover the other. */
+export function arrangeApart(
+  nodes: LayoutNode[],
+  edges: LayoutEdge[],
+  sizeOf: (nodeId: string) => Size,
+  isFirst: (nodeId: string) => boolean,
+  direction: 'RIGHT' | 'DOWN',
+): { nodes: LayoutNode[] } & Size {
+  const parts = [true, false].map((first) => nodes.filter(({ id }) => isFirst(id) === first)).filter((part) => part.length > 0);
+  if (parts.length < 2) return arrangeInLayers(nodes, edges, sizeOf);
+  let width = 0;
+  let height = 0;
+  const placed = parts.flatMap((part) => {
+    const ids = new Set(part.map(({ id }) => id));
+    const arranged = arrangeInLayers(part, edges.filter(({ source, target }) => ids.has(source) && ids.has(target)), sizeOf);
+    const x = direction === 'RIGHT' && width > 0 ? width + PART_GAP : 0;
+    const y = direction === 'DOWN' && height > 0 ? height + PART_GAP : 0;
+    width = Math.max(width, x + arranged.width);
+    height = Math.max(height, y + arranged.height);
+    return arranged.nodes.map((node) => ({ ...node, x: node.x + x, y: node.y + y }));
+  });
+  return { nodes: placed, width, height };
+}
+
 /** Arranges elements in layers from the first producers on the left to the last consumers on the right, from (0, 0). */
 export function arrangeInLayers(
   nodes: LayoutNode[],

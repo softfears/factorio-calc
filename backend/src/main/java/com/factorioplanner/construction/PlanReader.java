@@ -9,6 +9,7 @@ import com.factorioplanner.factory.LayoutAnalysis.NodeState;
 import com.factorioplanner.factory.LayoutEdge;
 import com.factorioplanner.factory.LayoutNode;
 import com.factorioplanner.factory.NodeType;
+import com.factorioplanner.factory.SmeltingPart;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
@@ -22,7 +23,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /** Reads from the plan which machines to lay out and which item streams connect them. */
@@ -39,7 +42,7 @@ final class PlanReader {
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
     final List<ItemNet> nets = new ArrayList<>();
 
-    PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis) {
+    PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part) {
         this.dataset = dataset;
         this.logistics = new LogisticsCalculator(dataset, plan.logistics());
         this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
@@ -47,13 +50,14 @@ final class PlanReader {
         this.flows = analysis.edges().stream().collect(Collectors.toMap(EdgeState::id, Function.identity()));
         // An edge without a state is not a real connection.
         this.edges = layout.edges().stream().filter(e -> flows.containsKey(e.id())).toList();
-        readTasks(new ProcessFactory(dataset, plan));
+        Set<String> smelting = part == FactoryPart.ALL ? Set.of() : new SmeltingPart(dataset).nodesOf(layout.nodes(), edges);
+        readTasks(new ProcessFactory(dataset, plan), id -> part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING));
         readNets();
     }
 
-    private void readTasks(ProcessFactory processes) {
+    private void readTasks(ProcessFactory processes, Predicate<String> isIncluded) {
         for (LayoutNode node : nodes.values()) {
-            if (node.type() != NodeType.MACHINES) {
+            if (node.type() != NodeType.MACHINES || !isIncluded.test(node.id())) {
                 continue;
             }
             int count = node.machineCount() == null ? 0 : node.machineCount();
@@ -104,14 +108,16 @@ final class PlanReader {
             items(task, true).stream().filter(items(task, false)::contains)
                     .forEach(i -> join(byEnd, end(task.nodeId(), i, true), end(task.nodeId(), i, false)));
         }
-        for (LayoutEdge edge : edges) {
+        // What passes between two elements outside never enters the blueprint.
+        List<LayoutEdge> own = edges.stream().filter(e -> !isOutside(e.source()) || !isOutside(e.target())).toList();
+        for (LayoutEdge edge : own) {
             String from = end(edge.source(), edge.itemId(), true);
             String to = end(edge.target(), edge.itemId(), false);
             byEnd.computeIfAbsent(from, k -> new ItemNet(edge.itemId()));
             byEnd.computeIfAbsent(to, k -> new ItemNet(edge.itemId()));
             join(byEnd, from, to);
         }
-        for (LayoutEdge edge : edges) {
+        for (LayoutEdge edge : own) {
             ItemNet net = byEnd.get(end(edge.source(), edge.itemId(), true));
             double flow = flows.get(edge.id()).perSecond();
             if (isOutside(edge.source())) {

@@ -9,17 +9,22 @@ import com.factorioplanner.logistics.ItemTransport;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.Smelting;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Draws a calculated production chain as a factory. Positions are assigned by the client's auto-layout. */
 public final class LayoutGenerator {
 
     /** The element that stands for the power used by the whole factory. */
     static final String POWER_DEMAND = targetNode(PowerSource.ELECTRICITY);
+
+    /** The client keeps the elements of this group together when it arranges the diagram. */
+    static final String SMELTING_GROUP = "group/smelting";
 
     public FactoryLayout generate(GameDataset dataset, ProductionPlan plan, CalculationResult result) {
         return generate(dataset, plan, result, LayoutArrangement.CHAIN);
@@ -36,7 +41,14 @@ public final class LayoutGenerator {
             nodes = router.nodes();
             streams = router.streams();
         }
-        return new FactoryLayout(nodes, streams.stream().map(s -> edge(s, dataset, logistics)).toList());
+        List<LayoutEdge> edges = streams.stream().map(s -> edge(s, dataset, logistics)).toList();
+        return new FactoryLayout(nodes, edges, plan.smelting() == Smelting.SEPARATE ? smeltingGroup(dataset, nodes, edges) : List.of());
+    }
+
+    private static List<LayoutGroup> smeltingGroup(GameDataset dataset, List<LayoutNode> nodes, List<LayoutEdge> edges) {
+        Set<String> smelting = new SmeltingPart(dataset).nodesOf(nodes, edges);
+        return smelting.isEmpty() ? List.of() : List.of(new LayoutGroup(SMELTING_GROUP, "Przepalanie",
+                nodes.stream().map(LayoutNode::id).filter(smelting::contains).toList()));
     }
 
     private static List<LayoutNode> nodes(CalculationResult result) {

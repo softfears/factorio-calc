@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
  * (<a href="https://wiki.factorio.com/Tutorial:Main_bus">wiki: main bus</a>); docs/budowa-fabryk.md gives the reasons.
  *
  * <ul>
- *   <li>Smelted plates always start the bus. Ore and fuel go straight to the furnaces.</li>
+ *   <li>Smelted plates, steel included, always start the bus. Ore and fuel go straight to the furnaces, and so do
+ *   the plates that steel is made of.</li>
  *   <li>Other items join it when at least two production stages need them.</li>
  *   <li>Items that take more belts than their ingredients, such as copper cable, are made next to each consumer.</li>
  *   <li>Refinery products stay at the refinery, but the solids made from them go on the bus.</li>
@@ -35,6 +36,7 @@ final class MainBusRouter {
 
     private final GameDataset dataset;
     private final LogisticsCalculator logistics;
+    private final SmeltingPart smelting;
     private final Map<String, Double> machinesRequired = new HashMap<>();
     private final Map<String, LayoutNode> nodes = new LinkedHashMap<>();
     /** Stand at the head of the bus, next to the raw materials. */
@@ -45,6 +47,7 @@ final class MainBusRouter {
                   List<LayoutNode> nodes, List<ItemStream> streams) {
         this.dataset = dataset;
         this.logistics = logistics;
+        this.smelting = new SmeltingPart(dataset);
         for (Step step : result.steps()) {
             machinesRequired.put(step.recipeId(), step.machinesRequired());
         }
@@ -84,15 +87,15 @@ final class MainBusRouter {
         if (item.isEnergy()) {
             return false;
         }
+        List<LayoutNode> elsewhere = consumers.stream().filter(n -> !smelters.contains(n.id())).toList();
         if (item.isFluid()) {
-            return consumers.size() >= 2 && producers.stream().noneMatch(this::isRefinery);
+            return !elsewhere.isEmpty() && consumers.size() >= 2 && producers.stream().noneMatch(this::isRefinery);
         }
         if (producers.stream().allMatch(this::isRaw)) {
-            long elsewhere = consumers.stream().filter(n -> !smelters.contains(n.id())).count();
-            return elsewhere >= 2 || elsewhere == 1 && consumers.size() > 1;
+            return elsewhere.size() >= 2 || elsewhere.size() == 1 && consumers.size() > 1;
         }
         if (producers.stream().anyMatch(n -> n.type() == NodeType.SOURCE || smelters.contains(n.id()) || usesRefineryProduct(n))) {
-            return true;
+            return !elsewhere.isEmpty();
         }
         return consumers.size() >= 2 && producers.stream().noneMatch(this::isBulky);
     }
@@ -111,10 +114,13 @@ final class MainBusRouter {
         };
     }
 
-    /** Turns nothing but raw materials into one solid. */
+    /** A furnace, or anything else that turns nothing but raw materials into one solid. */
     private boolean isSmelter(LayoutNode node) {
         if (node.type() != NodeType.MACHINES || isRaw(node)) {
             return false;
+        }
+        if (smelting.contains(node.recipeId())) {
+            return true;
         }
         Recipe recipe = recipe(node);
         List<ItemStream> inputs = streams.stream().filter(s -> s.target().equals(node.id())).toList();
@@ -154,9 +160,9 @@ final class MainBusRouter {
         Map<String, Double> entering = new LinkedHashMap<>();
         Map<String, Double> leaving = new LinkedHashMap<>();
         List<ItemStream> rest = new ArrayList<>();
-        boolean raw = ends(itemId, true).stream().allMatch(this::isRaw);
+        boolean isForSmelters = ends(itemId, true).stream().allMatch(n -> isRaw(n) || smelters.contains(n.id()));
         for (ItemStream stream : streams) {
-            if (stream.itemId().equals(itemId) && !(raw && smelters.contains(stream.target()))) {
+            if (stream.itemId().equals(itemId) && !(isForSmelters && smelters.contains(stream.target()))) {
                 entering.merge(stream.source(), stream.perSecond(), Double::sum);
                 leaving.merge(stream.target(), stream.perSecond(), Double::sum);
             } else {

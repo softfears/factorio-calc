@@ -69,8 +69,15 @@ class MainBusTest {
     }
 
     @Test
-    void platesUseOnlyTheBus() {
-        assertThat(bus.edges().stream().filter(e -> e.itemId().equals("iron-plate")))
+    void steelIsSmeltedBeforeTheBus() {
+        assertThat(itemsOnBus(bus)).contains("steel-plate");
+        assertThat(bus.edges().stream().filter(e -> e.target().equals("recipe/steel-plate")).map(LayoutEdge::source))
+                .containsExactlyInAnyOrder("recipe/iron-plate", "recipe/mine:coal");
+    }
+
+    @Test
+    void platesUseOnlyTheBusAfterSmelting() {
+        assertThat(bus.edges().stream().filter(e -> e.itemId().equals("iron-plate") && !e.target().equals("recipe/steel-plate")))
                 .allMatch(e -> e.source().equals("bus/iron-plate") || e.target().equals("bus/iron-plate"));
     }
 

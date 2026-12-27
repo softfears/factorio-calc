@@ -29,6 +29,7 @@ import java.util.Set;
  * @param resourceYieldPercent yield of oil fields and similar
  * @param planetId             where the factory stands; {@code null} mixes the recipes of all planets
  * @param power                the factory's own power plant; {@code null} means that power comes from outside
+ * @param smelting             whether the furnaces are built with the factory; does not change any amounts
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -45,7 +46,8 @@ public record ProductionPlan(
         @Positive @DecimalMax("100000") Double resourceYieldPercent,
         @Valid LogisticsSettings logistics,
         String planetId,
-        @Valid PowerSettings power) {
+        @Valid PowerSettings power,
+        Smelting smelting) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -60,12 +62,13 @@ public record ProductionPlan(
         researchLevels = researchLevels == null ? Map.of() : Map.copyOf(researchLevels);
         resourceYieldPercent = resourceYieldPercent == null ? 100.0 : resourceYieldPercent;
         logistics = logistics == null ? LogisticsSettings.DEFAULT : logistics;
+        smelting = smelting == null ? Smelting.INCLUDED : smelting;
     }
 
     /** The same settings for other goals. Electricity is made only if it is one of them. */
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand());
+                planetId, power == null ? null : power.withoutDemand(), smelting);
     }
 }

@@ -9,6 +9,7 @@ import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
+import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutArrangement;
@@ -37,7 +38,9 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.InflaterInputStream;
 
@@ -47,6 +50,7 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 /** Exported blueprints are read back and played by {@link GameSimulation}. */
 class BlueprintExporterTest {
@@ -60,11 +64,11 @@ class BlueprintExporterTest {
     }
 
     private ExportedBlueprint export(ProductionPlan plan, PoleChoice poles) {
-        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles);
+        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles, FactoryPart.ALL);
     }
 
     private ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {
-        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT);
+        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT, FactoryPart.ALL);
     }
 
     private static JsonNode json(ExportedBlueprint exported) {
@@ -218,6 +222,52 @@ class BlueprintExporterTest {
         assertThat(content.machines()).filteredOn(m -> "electronic-circuit".equals(m.recipeId())).singleElement()
                 .satisfies(m -> assertThat(m.setup().modules()).containsExactly(new ModuleSelection("productivity-module", null, 4)));
         assertThat(content.warnings()).isEmpty();
+    }
+
+    /** Together the two parts are the whole factory, and what one of them gives away is what the other one takes. */
+    @ParameterizedTest
+    @EnumSource(LayoutArrangement.class)
+    void smeltingCanHaveItsOwnBlueprint(LayoutArrangement arrangement) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("logistic-science-pack", 30).perMinute("rail", 30).separateSmelting().build();
+        FactoryLayout layout = layout(VANILLA_2, plan, arrangement);
+        ExportedBlueprint furnaces = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING);
+        ExportedBlueprint rest = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+
+        assertThat(machines(furnaces)).containsOnly("stone-furnace");
+        assertThat(machines(rest)).isNotEmpty().doesNotContain("stone-furnace");
+        assertThat(items(furnaces, true)).containsExactlyInAnyOrder("iron-ore", "copper-ore", "coal");
+        assertThat(items(furnaces, false)).containsExactlyInAnyOrder("iron-plate", "copper-plate", "steel-plate");
+        assertThat(items(rest, true)).containsExactlyInAnyOrder("iron-plate", "copper-plate", "steel-plate", "stone");
+        assertThat(items(rest, false)).containsExactlyInAnyOrder("logistic-science-pack", "rail");
+        for (String plate : List.of("iron-plate", "copper-plate", "steel-plate")) {
+            assertThat(perSecond(furnaces, plate)).as(plate).isCloseTo(perSecond(rest, plate), within(1e-6));
+        }
+        assertThat(furnaces.omissions()).extracting(Omission::recipeId).contains("mine:iron-ore", "mine:copper-ore").doesNotContain("mine:stone");
+        assertThat(rest.omissions()).extracting(Omission::recipeId).containsExactly("mine:stone");
+        assertWorks(plan, game(VANILLA_2, plan, rest), 900);
+        Map<String, Double> smelted = game(VANILLA_2, plan, furnaces).run(900, 120);
+        assertThat(smelted.get("steel-plate") / perSecond(furnaces, "steel-plate")).isGreaterThan(0.95);
+    }
+
+    private static List<String> machines(ExportedBlueprint exported) {
+        return exported.content().machines().stream().map(MachineGroup::machineId).toList();
+    }
+
+    private static Set<String> items(ExportedBlueprint exported, boolean isInput) {
+        return exported.ports().stream().filter(p -> p.isInput() == isInput).map(Port::itemId).collect(Collectors.toSet());
+    }
+
+    private static double perSecond(ExportedBlueprint exported, String item) {
+        return exported.ports().stream().filter(p -> p.itemId().equals(item)).mapToDouble(Port::perSecond).sum();
+    }
+
+    @Test
+    void refusesASmeltingBlueprintWithoutFurnaces() {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("iron-gear-wheel", 60).imported("iron-plate").build();
+        FactoryLayout layout = layout(SPACE_AGE, plan, LayoutArrangement.CHAIN);
+
+        assertThatThrownBy(() -> exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING))
+                .isInstanceOf(InvalidRequestException.class).hasMessageContaining("nie ma pieców");
     }
 
     @Test
