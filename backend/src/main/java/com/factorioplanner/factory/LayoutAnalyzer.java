@@ -15,9 +15,13 @@ import com.factorioplanner.logistics.Bottleneck;
 import com.factorioplanner.logistics.Bottleneck.Severity;
 import com.factorioplanner.logistics.Bottleneck.Type;
 import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.planet.Planet;
+import com.factorioplanner.power.Daylight;
+import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.production.MachinePerformance;
 import com.factorioplanner.production.PlanValidator;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.RecipeSelector;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -43,6 +47,8 @@ public final class LayoutAnalyzer {
 
     private static final class Report {
         private final GameDataset dataset;
+        private final Planet planet;
+        private final RecipeSelector place;
         private final LayoutModel model;
         private final LayoutFlowSolver.Flows flows;
         private final StepAssembler assembler;
@@ -50,10 +56,14 @@ public final class LayoutAnalyzer {
         private boolean shortage;
         private double averageWatts;
         private double peakWatts;
+        private double generatedWatts;
+        private int accumulators;
         private int machines;
 
         Report(GameDataset dataset, ProductionPlan plan, LayoutModel model, LayoutFlowSolver.Flows flows) {
             this.dataset = dataset;
+            this.planet = dataset.planetOrHome(plan.planetId());
+            this.place = new RecipeSelector(dataset, plan);
             this.model = model;
             this.flows = flows;
             this.assembler = new StepAssembler(dataset, new LogisticsCalculator(dataset, plan.logistics()));
@@ -65,7 +75,8 @@ public final class LayoutAnalyzer {
             List<NodeState> nodes = model.nodes.values().stream().map(this::node).toList();
             List<EdgeState> edges = model.connections.stream().map(this::edge).toList();
             bottlenecks.sort(Comparator.comparing(Bottleneck::severity).reversed());
-            return new LayoutAnalysis(nodes, edges, targets, bottlenecks, model.violations, averageWatts, peakWatts, machines);
+            return new LayoutAnalysis(nodes, edges, targets, bottlenecks, model.violations, averageWatts, peakWatts,
+                    generatedWatts, accumulators, machines);
         }
 
         private List<TargetState> targets() {
@@ -101,7 +112,7 @@ public final class LayoutAnalyzer {
                         dataset.item(node.itemId()).name() + ": dostawa jest w pełni wykorzystana, a cele nie są osiągnięte.");
             }
             return new NodeState(node.id(), status, 0, utilization, null, 0, 0, List.of(),
-                    List.of(new Amount(node.itemId(), sent)), List.of(), full(node), 0, null);
+                    List.of(new Amount(node.itemId(), sent)), List.of(), full(node), 0, 0, null);
         }
 
         private NodeState sink(LayoutNode node) {
@@ -113,7 +124,7 @@ public final class LayoutAnalyzer {
                         dataset.item(node.itemId()).name() + ": cel jest osiągnięty w " + MessageNumbers.percent(share) + ".");
             }
             return new NodeState(node.id(), status, 0, share, null, 0, 0,
-                    List.of(new Amount(node.itemId(), received)), List.of(), full(node), List.of(), 0, null);
+                    List.of(new Amount(node.itemId(), received)), List.of(), full(node), List.of(), 0, 0, null);
         }
 
         private NodeState bus(LayoutNode node) {
@@ -132,7 +143,7 @@ public final class LayoutAnalyzer {
                         + ": linia magistrali jest pełna. Dodaj równoległą linię" + (item.isFluid() ? "." : " lub użyj szybszej taśmy."));
             }
             List<Amount> flows = List.of(new Amount(item.id(), flow));
-            return new NodeState(node.id(), status, 0, utilization, null, 0, 0, flows, flows, List.of(), List.of(), 0, null);
+            return new NodeState(node.id(), status, 0, utilization, null, 0, 0, flows, flows, List.of(), List.of(), 0, 0, null);
         }
 
         private NodeState machines(LayoutNode node, Process process) {
@@ -152,16 +163,24 @@ public final class LayoutAnalyzer {
                 peakWatts += power.peakElectricWatts();
                 machines += built;
             }
+            double generated = Math.max(0, process.net(PowerSource.ELECTRICITY)) * full * PowerSource.WATTS_PER_UNIT;
+            int stored = Daylight.accumulators(process.recipe().kind(), planet, generated, dataset.content().accumulator());
+            generatedWatts += generated;
+            accumulators += stored;
             return new NodeState(node.id(), status(node, process, crafts, utilization), working, utilization,
                     performance == null ? null : performance.machine().id(),
                     performance == null ? 0 : performance.speed(), performance == null ? 0 : performance.productivity(),
                     amounts(process, crafts, -1), amounts(process, crafts, 1),
-                    amounts(process, full, -1), amounts(process, full, 1), watts,
+                    amounts(process, full, -1), amounts(process, full, 1), watts, stored,
                     performance == null ? null : performance.setup());
         }
 
         private Status status(LayoutNode node, Process process, double crafts, double utilization) {
             String name = process.recipe().name();
+            if (!place.worksHere(process.recipe())
+                    || process.performance() != null && !place.worksHere(process.performance().machine())) {
+                report(Type.MACHINE, Severity.CRITICAL, node.id(), 0, name + ": to nie działa tutaj (" + planet.name() + ").");
+            }
             List<String> unsupplied = process.items().stream()
                     .filter(i -> process.net(i) < 0 && !model.hasIncoming(node.id(), i)).toList();
             List<String> blocked = process.items().stream()

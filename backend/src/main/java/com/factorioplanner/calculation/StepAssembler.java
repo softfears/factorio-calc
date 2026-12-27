@@ -25,7 +25,7 @@ public final class StepAssembler {
         this.logistics = logistics;
     }
 
-    Step assemble(Process process, double crafts) {
+    Step assemble(Process process, double crafts, Map<String, Integer> reactors) {
         List<Amount> inputs = amounts(process.inputs(), crafts);
         List<Amount> outputs = amounts(process.production(), crafts);
         MachinePerformance performance = process.performance();
@@ -35,7 +35,7 @@ public final class StepAssembler {
                     crafts * process.recipe().seconds());
         }
         double required = crafts / performance.craftsPerSecond();
-        int built = WholeUnits.toBuild(required);
+        int built = built(process, required, reactors);
         return new Step(
                 process.id(), process.recipe().kind(), performance.machine().id(), performance.setup(), crafts,
                 required, built, built == 0 ? 0 : required / built,
@@ -45,6 +45,12 @@ public final class StepAssembler {
                 process.fuelItem() == null ? null : new Amount(process.fuelItem(), process.fuelPerCraft() * crafts),
                 power(performance, required, built), beacons(performance, built),
                 inserters(process, crafts, built), 0);
+    }
+
+    /** Machines to place. Reactors of a group are all needed, because each of them adds to its neighbours. */
+    static int built(Process process, double required, Map<String, Integer> reactors) {
+        Integer group = reactors.get(process.performance().machine().id());
+        return group != null ? group : WholeUnits.toBuild(required);
     }
 
     public StepPower power(MachinePerformance performance, double required, int built) {
@@ -80,7 +86,7 @@ public final class StepAssembler {
     }
 
     private double solids(Map<String, Double> amounts) {
-        return amounts.entrySet().stream().filter(e -> !dataset.item(e.getKey()).isFluid())
+        return amounts.entrySet().stream().filter(e -> dataset.item(e.getKey()).isSolid())
                 .mapToDouble(Map.Entry::getValue).sum();
     }
 

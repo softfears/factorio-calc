@@ -3,6 +3,7 @@ package com.factorioplanner.support;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.PowerSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RateUnit;
@@ -29,6 +30,8 @@ public final class Plans {
     private Double yield;
     private Boolean includeFuel;
     private LogisticsSettings logistics;
+    private String planetId;
+    private PowerSettings power;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -98,8 +101,18 @@ public final class Plans {
         return this;
     }
 
+    public Plans on(String planet) {
+        planetId = planet;
+        return this;
+    }
+
+    public Plans poweredBy(PowerSettings settings) {
+        power = settings;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics);
+                null, includeFuel, research, yield, logistics, planetId, power);
     }
 }

@@ -140,9 +140,7 @@ public final class LayoutCompleter {
                 .map(e -> new ProductionTarget(e.getKey(), e.getValue(), RateUnit.PER_SECOND)).toList();
         Set<String> imported = new HashSet<>(plan.importedItems());
         imported.addAll(provided);
-        return new ProductionPlan(plan.datasetId(), targets, plan.recipeChoices(), imported, plan.conversionRecipes(),
-                plan.machineChoices(), plan.machineSetups(), plan.recipeSetups(), plan.fuelChoices(), plan.includeFuel(),
-                plan.researchLevels(), plan.resourceYieldPercent(), plan.logistics());
+        return plan.forGoals(targets, imported);
     }
 
     /** Replaces the targets of a generated chain with the elements in need, and its deliveries with existing producers. */

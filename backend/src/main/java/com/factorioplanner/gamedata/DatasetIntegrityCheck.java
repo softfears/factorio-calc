@@ -1,9 +1,12 @@
 package com.factorioplanner.gamedata;
 
+import com.factorioplanner.planet.Planet;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /** Rejects incomplete recipes and dangling references before they can distort a calculation. */
@@ -19,6 +22,8 @@ final class DatasetIntegrityCheck {
     void run() {
         dataset.recipes().forEach(this::checkRecipe);
         checkDefaults(dataset.content().defaults());
+        dataset.content().powerSources().forEach(s -> checkRecipes("źródło energii " + s.id(), s.recipes()));
+        dataset.content().planets().forEach(this::checkPlanet);
         if (dataset.content().qualities().isEmpty()) {
             problems.add("brak definicji jakości");
         }
@@ -45,6 +50,23 @@ final class DatasetIntegrityCheck {
         if (!recipe.machineless() && dataset.machinesFor(recipe).isEmpty()) {
             problems.add("żadna maszyna nie obsługuje receptury " + recipe.id());
         }
+    }
+
+    private void checkPlanet(Planet planet) {
+        checkRecipes("planeta " + planet.id(), planet.recipes());
+        planet.powerSources().stream().filter(id -> dataset.findPowerSource(id).isEmpty())
+                .forEach(id -> problems.add("planeta " + planet.id() + " podaje nieznane źródło energii " + id));
+        Stream.of(planet.resources(), planet.imports(), planet.fuels().values()).flatMap(Collection::stream)
+                .filter(id -> dataset.findItem(id).isEmpty())
+                .forEach(id -> problems.add("planeta " + planet.id() + " odwołuje się do nieznanego przedmiotu " + id));
+    }
+
+    private void checkRecipes(String owner, Map<String, String> recipes) {
+        recipes.forEach((item, recipe) -> {
+            if (dataset.findRecipe(recipe).filter(r -> r.produces(item)).isEmpty()) {
+                problems.add(owner + ": receptura " + recipe + " nie wytwarza " + item);
+            }
+        });
     }
 
     private void checkDefaults(DatasetDefaults defaults) {

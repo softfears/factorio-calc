@@ -3,18 +3,27 @@ package com.factorioplanner.factory;
 import com.factorioplanner.calculation.Process;
 import com.factorioplanner.calculation.ProcessFactory;
 import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.common.MessageNumbers;
 import com.factorioplanner.common.Violation;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.power.ReactorGrid;
+import com.factorioplanner.production.MachinePerformance;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.PlanValidator;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.recipe.Ingredient;
+import com.factorioplanner.recipe.Product;
+import com.factorioplanner.recipe.Recipe;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** A drawn layout translated to processes and capacities, with impossible connections set aside. */
 final class LayoutModel {
@@ -26,6 +35,8 @@ final class LayoutModel {
     final Map<String, Process> processes = new LinkedHashMap<>();
     /** Units per second that all belts or pipes of a bus carry together, by node id. */
     final Map<String, Double> busCapacities = new LinkedHashMap<>();
+    /** Neighbour bonus of elements that are groups of reactors, by node id. */
+    final Map<String, Double> reactorBonus = new LinkedHashMap<>();
     final List<Connection> connections = new ArrayList<>();
     /** Connections that match no production dependency. They carry nothing. */
     final List<Violation> violations = new ArrayList<>();
@@ -49,6 +60,8 @@ final class LayoutModel {
         List<Violation> errors = new ArrayList<>();
         ProcessFactory factory = new ProcessFactory(dataset, plan);
         PlanValidator validator = new PlanValidator(dataset);
+        Set<String> reactors = dataset.recipes().stream().map(Recipe::neighbourBonusFrom).filter(Objects::nonNull).collect(Collectors.toSet());
+        boolean grouped = plan.power() == null || plan.power().groupedReactors();
         for (LayoutNode node : layout.nodes()) {
             String path = "nodes[" + node.id() + "]";
             if (nodes.put(node.id(), node) != null) {
@@ -59,7 +72,11 @@ final class LayoutModel {
                     int before = errors.size();
                     validator.validateSetup(path + ".setup", recipe, setup, plan, errors);
                     if (errors.size() == before) {
-                        processes.put(node.id(), node.setup() == null ? factory.create(recipe) : factory.create(recipe, setup));
+                        processes.put(node.id(), factory.create(recipe, node.setup(), neighbourBonus(node, recipe, dataset, plan, layout)));
+                        MachinePerformance performance = processes.get(node.id()).performance();
+                        if (grouped && performance != null && reactors.contains(performance.machine().id())) {
+                            reactorBonus.put(node.id(), ReactorGrid.bonus(count(node)));
+                        }
                     }
                 }, () -> errors.add(new Violation(path + ".recipeId", "Nieznana receptura: " + node.recipeId())));
             } else if (dataset.findItem(node.itemId()).isEmpty()) {
@@ -76,11 +93,30 @@ final class LayoutModel {
     }
 
     private static double lineCapacity(String itemId, String beltId, GameDataset dataset, LogisticsCalculator logistics) {
-        Item item = dataset.item(itemId);
-        if (item.isFluid()) {
-            return logistics.pipelineCapacity();
+        return logistics.lineCapacity(dataset.item(itemId), beltId == null ? null : dataset.belt(beltId));
+    }
+
+    /**
+     * Reactors of one element stand together. A generator takes plasma from all reactors in the drawing, so it gets
+     * their average bonus.
+     */
+    private static double neighbourBonus(
+            LayoutNode node, Recipe recipe, GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
+        String reactor = recipe.neighbourBonusFrom();
+        if (reactor == null || plan.power() != null && !plan.power().groupedReactors()) {
+            return 0;
         }
-        return logistics.beltCapacity(beltId == null ? logistics.defaultBelt() : dataset.belt(beltId));
+        if (dataset.findMachine(reactor).filter(m -> m.canRun(recipe)).isPresent()) {
+            return ReactorGrid.bonus(count(node));
+        }
+        List<Integer> groups = layout.nodes().stream().filter(n -> dataset.findRecipe(n.recipeId())
+                .filter(r -> dataset.machine(reactor).canRun(r)).isPresent()).map(LayoutModel::count).toList();
+        int reactors = groups.stream().mapToInt(Integer::intValue).sum();
+        return reactors == 0 ? 0 : groups.stream().mapToDouble(n -> n * ReactorGrid.bonus(n)).sum() / reactors;
+    }
+
+    private static int count(LayoutNode node) {
+        return node.machineCount() == null ? 0 : node.machineCount();
     }
 
     private String problemWith(LayoutEdge edge, GameDataset dataset) {
@@ -94,7 +130,22 @@ final class LayoutModel {
         if (!accepts(edge.target(), edge.itemId())) {
             return "Element końcowy nie zużywa: " + item + ".";
         }
-        return null;
+        return tooCold(edge);
+    }
+
+    /** Steam of a boiler reaches a turbine, but gives only a fraction of its power. */
+    private String tooCold(LayoutEdge edge) {
+        Process source = processes.get(edge.source());
+        Process target = processes.get(edge.target());
+        if (source == null || target == null) {
+            return null;
+        }
+        Double needed = target.recipe().ingredients().stream().filter(i -> i.item().equals(edge.itemId()))
+                .map(Ingredient::minimumTemperature).filter(Objects::nonNull).findFirst().orElse(null);
+        Double given = source.recipe().products().stream().filter(p -> p.item().equals(edge.itemId()))
+                .map(Product::temperature).filter(Objects::nonNull).findFirst().orElse(null);
+        return needed == null || given == null || given >= needed ? null
+                : "Para jest za zimna: ma " + MessageNumbers.decimal(given) + "°C, a potrzeba " + MessageNumbers.decimal(needed) + "°C.";
     }
 
     boolean offers(String nodeId, String item) {

@@ -3,7 +3,9 @@
   "name": "Factorio 1.1 (Vanilla)",
   "variant": "VANILLA",
   "tag": "1.1.110",
-  "mods": ["base"],
+  "mods": [
+    "base"
+  ],
   "featureFlags": [],
   "iconSet": "1.1",
   "maximumProductivity": null,
@@ -13,14 +15,74 @@
     "heavy-oil": "advanced-oil-processing",
     "solid-fuel": "solid-fuel-from-light-oil",
     "uranium-235": "uranium-processing",
-    "uranium-238": "uranium-processing"
+    "uranium-238": "uranium-processing",
+    "electricity": null,
+    "heat": "burn:uranium-fuel-cell"
   },
-  "conversionRecipes": ["heavy-oil-cracking", "light-oil-cracking"],
-  "defaultFuels": {"chemical": "coal", "nuclear": "uranium-fuel-cell"},
-  "defaultMachines": ["assembling-machine-2", "stone-furnace", "electric-mining-drill", "boiler"],
+  "conversionRecipes": [
+    "heavy-oil-cracking",
+    "light-oil-cracking"
+  ],
+  "defaultFuels": {
+    "chemical": "coal",
+    "nuclear": "uranium-fuel-cell"
+  },
+  "defaultMachines": [
+    "assembling-machine-2",
+    "stone-furnace",
+    "electric-mining-drill",
+    "boiler"
+  ],
   "pipelineThroughput": {
     "perSecond": 1000,
     "description": "Bezpieczna wartość planistyczna dla dłuższego odcinka rur między pompami; w wersji 1.1 przepływ maleje z długością rurociągu.",
     "source": "https://wiki.factorio.com/Fluid_system"
-  }
+  },
+  "powerSources": [
+    {
+      "id": "steam",
+      "name": "Para z kotłów",
+      "description": "Boilery spalają paliwo, a silniki parowe robią z pary prąd.",
+      "recipes": {
+        "electricity": "generate:steam-engine",
+        "steam": "boil:boiler"
+      },
+      "fuelCategory": "chemical"
+    },
+    {
+      "id": "solar",
+      "name": "Panele słoneczne",
+      "description": "Nie zużywają niczego, ale na noc potrzebują akumulatorów.",
+      "recipes": {
+        "electricity": "generate:solar-panel"
+      }
+    },
+    {
+      "id": "nuclear",
+      "name": "Reaktory nuklearne",
+      "description": "Ciepło z ogniw uranowych zamienia wodę w parę 500°C dla turbin.",
+      "recipes": {
+        "electricity": "generate:steam-turbine",
+        "steam": "boil:heat-exchanger",
+        "heat": "burn:uranium-fuel-cell"
+      },
+      "reactor": "nuclear-reactor"
+    }
+  ],
+  "planets": [
+    {
+      "id": "nauvis",
+      "name": "Nauvis",
+      "description": "Planeta startowa: żelazo, miedź, węgiel, kamień, ropa i uran.",
+      "powerSources": [
+        "steam",
+        "solar",
+        "nuclear"
+      ],
+      "resources": [
+        "wood",
+        "raw-fish"
+      ]
+    }
+  ]
 }

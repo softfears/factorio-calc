@@ -1,9 +1,13 @@
 package com.factorioplanner.factory;
 
+import com.factorioplanner.calculation.StepAssembler;
 import com.factorioplanner.common.Violation;
 import com.factorioplanner.common.WholeUnits;
 import com.factorioplanner.factory.LayoutModel.Connection;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.power.ReactorGrid;
 import com.factorioplanner.production.PlanValidator;
 import com.factorioplanner.production.ProductionPlan;
 
@@ -25,8 +29,41 @@ public final class LayoutBalancer {
 
     private static final double NOTICEABLE = 1e-4;
 
+    /** The power plant feeds its own machines and reactors help each other, so one pass changes the input of the next. */
+    private static final int MAXIMUM_PASSES = 10;
+
     public LayoutChange balance(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
         new PlanValidator(dataset).validate(plan);
+        LayoutChange change = pass(dataset, plan, layout);
+        for (int i = 1; i < MAXIMUM_PASSES; i++) {
+            LayoutChange next = pass(dataset, plan, withPowerDemand(dataset, plan, change.layout()));
+            if (next.layout().equals(change.layout())) {
+                return next;
+            }
+            change = next;
+        }
+        return change;
+    }
+
+    /** Asks the drawn power plant for what the drawn machines draw at most. */
+    private static FactoryLayout withPowerDemand(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
+        if (plan.power() == null || !plan.power().coverFactory()) {
+            return layout;
+        }
+        LayoutModel model = new LayoutModel(dataset, plan, layout);
+        StepAssembler assembler = new StepAssembler(dataset, new LogisticsCalculator(dataset, plan.logistics()));
+        double watts = model.processes.entrySet().stream().filter(e -> e.getValue().performance() != null).mapToDouble(e -> {
+            Integer count = model.nodes.get(e.getKey()).machineCount();
+            int built = count == null ? 0 : count;
+            return assembler.power(e.getValue().performance(), built, built).peakElectricWatts();
+        }).sum();
+        double megawatts = watts / PowerSource.WATTS_PER_UNIT + plan.power().extraMegawatts();
+        return new FactoryLayout(layout.nodes().stream()
+                .map(n -> n.id().equals(LayoutGenerator.POWER_DEMAND) && n.lock() == null && megawatts > 0 ? n.withRate(megawatts) : n)
+                .toList(), layout.edges(), layout.groups());
+    }
+
+    private static LayoutChange pass(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
         LayoutModel model = new LayoutModel(dataset, plan, layout);
         Map<String, Integer> machines = new HashMap<>();
         Map<String, Integer> lines = new HashMap<>();
@@ -65,7 +102,9 @@ public final class LayoutBalancer {
             boolean keepsCount = node.lock() != null && !node.lock().keepsStream();
             if (!keepsCount) {
                 double crafts = node.lock() != null ? model.intendedCrafts(id) : balance.crafts().get(id);
-                machines.put(id, atLeastOne(crafts / model.processes.get(id).performance().craftsPerSecond()));
+                double required = crafts / model.processes.get(id).performance().craftsPerSecond();
+                machines.put(id, model.reactorBonus.containsKey(id)
+                        ? ReactorGrid.smallestFor(required * (1 + model.reactorBonus.get(id))) : atLeastOne(required));
             }
         }
     }

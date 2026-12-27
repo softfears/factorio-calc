@@ -17,7 +17,7 @@ final class ResourceCost {
     }
 
     double ofImport(String item) {
-        return dataset.item(item).isFluid() ? FLUID : SOLID;
+        return dataset.item(item).isSolid() ? SOLID : FLUID;
     }
 
     double ofCraft(Process process) {

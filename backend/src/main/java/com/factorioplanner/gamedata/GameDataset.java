@@ -7,6 +7,8 @@ import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.machine.Module;
 import com.factorioplanner.machine.Quality;
+import com.factorioplanner.planet.Planet;
+import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.Collection;
@@ -28,6 +30,8 @@ public final class GameDataset {
     private final Map<String, Belt> belts;
     private final Map<String, Inserter> inserters;
     private final Map<String, Quality> qualities;
+    private final Map<String, PowerSource> powerSources;
+    private final Map<String, Planet> planets;
 
     public GameDataset(DatasetContent content) {
         this.content = content;
@@ -39,6 +43,8 @@ public final class GameDataset {
         this.belts = index("belts", content.belts(), Belt::id);
         this.inserters = index("inserters", content.inserters(), Inserter::id);
         this.qualities = index("qualities", content.qualities(), Quality::id);
+        this.powerSources = index("powerSources", content.powerSources(), PowerSource::id);
+        this.planets = index("planets", content.planets(), Planet::id);
         new DatasetIntegrityCheck(this).run();
     }
 
@@ -94,6 +100,20 @@ public final class GameDataset {
 
     public Optional<Inserter> findInserter(String id) {
         return Optional.ofNullable(inserters.get(id));
+    }
+
+    public Optional<PowerSource> findPowerSource(String id) {
+        return Optional.ofNullable(powerSources.get(id));
+    }
+
+    /** Empty for a missing id: such a plan is not tied to any planet. */
+    public Optional<Planet> findPlanet(String id) {
+        return id == null ? Optional.empty() : Optional.ofNullable(planets.get(id));
+    }
+
+    /** Where the game starts, for plans that are not tied to any planet. */
+    public Planet planetOrHome(String id) {
+        return findPlanet(id).orElseGet(() -> planets.values().stream().findFirst().orElse(Planet.UNKNOWN));
     }
 
     /** A missing id means normal quality. */

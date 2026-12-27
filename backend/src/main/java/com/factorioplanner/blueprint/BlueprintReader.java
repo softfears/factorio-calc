@@ -111,7 +111,7 @@ final class BlueprintReader {
 
     /** Drops modules and beacons that this game version would not accept, and says so. */
     static MachineSetup allowedSetup(GameDataset dataset, Recipe recipe, MachineSetup setup, Set<String> warnings) {
-        ProductionPlan plain = new ProductionPlan(dataset.id(), null, null, null, null, null, null, null, null, null, null, null, null);
+        ProductionPlan plain = new ProductionPlan(dataset.id(), null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         List<Violation> problems = new ArrayList<>();
         new PlanValidator(dataset).validateSetup("", recipe, setup, plain, problems);
         if (problems.isEmpty()) {

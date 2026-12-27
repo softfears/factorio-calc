@@ -50,7 +50,7 @@ class ProjectServiceTest {
     }
 
     private static Draft draft(String name, ProductionPlan plan) {
-        return new Draft(name, null, plan, null, null);
+        return new Draft(name, null, plan, null, null, null);
     }
 
     @Test
@@ -75,7 +75,7 @@ class ProjectServiceTest {
     @Test
     void copyOfALongNameStaysWithinTheLimit() {
         UUID id = UUID.randomUUID();
-        when(projects.find(id)).thenReturn(Optional.of(new Project(id, "a".repeat(120), "opis", PLAN, null,
+        when(projects.find(id)).thenReturn(Optional.of(new Project(id, "a".repeat(120), "opis", PLAN, null, List.of(),
                 ProjectSettings.DEFAULT, 3, NOW, NOW)));
 
         Project copy = service.duplicate(id);

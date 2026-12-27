@@ -1,16 +1,22 @@
 package com.factorioplanner.calculation;
 
+import com.factorioplanner.calculation.CalculationResult.Amount;
 import com.factorioplanner.calculation.CalculationResult.Flow;
 import com.factorioplanner.calculation.CalculationResult.ItemBalance;
 import com.factorioplanner.calculation.CalculationResult.MachineSummary;
 import com.factorioplanner.calculation.CalculationResult.Notice;
 import com.factorioplanner.calculation.CalculationResult.Power;
+import com.factorioplanner.calculation.CalculationResult.PowerPlant;
 import com.factorioplanner.calculation.CalculationResult.Step;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.planet.Planet;
+import com.factorioplanner.power.Daylight;
+import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.production.PlanValidator;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
+import com.factorioplanner.production.RecipeSelector;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,36 +31,40 @@ public final class ProductionCalculator {
 
     public CalculationResult calculate(GameDataset dataset, ProductionPlan plan) {
         new PlanValidator(dataset).validate(plan);
-        RateSolver.Outcome outcome = new RateSolver(dataset, plan, new ProcessFactory(dataset, plan)).solve();
-        return new Assembly(dataset, plan, outcome).result();
+        return new Assembly(dataset, plan, new PowerPlanner(dataset, plan).solve()).result();
     }
 
     private static final class Assembly {
         private final GameDataset dataset;
+        private final ProductionPlan plan;
+        private final PowerPlanner.Outcome sized;
         private final RateSolver.Outcome outcome;
         private final LogisticsCalculator logistics;
         private final List<Process> running;
         private final Map<String, Double> demand;
 
-        Assembly(GameDataset dataset, ProductionPlan plan, RateSolver.Outcome outcome) {
+        Assembly(GameDataset dataset, ProductionPlan plan, PowerPlanner.Outcome sized) {
             this.dataset = dataset;
-            this.outcome = outcome;
+            this.plan = plan;
+            this.sized = sized;
+            this.outcome = sized.rates();
             this.logistics = new LogisticsCalculator(dataset, plan.logistics());
             this.running = outcome.chain().processes().stream().filter(p -> crafts(p) > 0).toList();
-            this.demand = plan.targets().stream()
+            this.demand = sized.plan().targets().stream()
                     .collect(Collectors.toMap(ProductionTarget::itemId, ProductionTarget::perSecond));
         }
 
         CalculationResult result() {
             StepAssembler assembler = new StepAssembler(dataset, logistics);
-            List<Step> steps = running.stream().map(p -> assembler.assemble(p, crafts(p))).toList();
+            List<Step> steps = running.stream().map(p -> assembler.assemble(p, crafts(p), sized.reactors())).toList();
             List<ItemBalance> items = balances();
             List<Flow> flows = flows(items);
             double beaconWatts = running.stream().filter(p -> p.performance() != null)
                     .mapToDouble(p -> assembler.beaconWatts(p.performance(), builtFor(p, steps))).sum();
             List<Cycle> cycles = cycles();
-            return new CalculationResult(dataset.id(), steps, items, flows, machines(steps), power(steps, beaconWatts),
-                    new BottleneckAnalyzer(dataset).analyze(steps, items), cycles, notices(cycles, items));
+            return new CalculationResult(dataset.id(), steps, items, flows, machines(steps), power(steps, beaconWatts), powerPlant(steps),
+                    new BottleneckAnalyzer(dataset).analyze(steps, items), cycles,
+                    notices(cycles, items, steps));
         }
 
         private double crafts(Process process) {
@@ -117,6 +127,26 @@ public final class ProductionCalculator {
                     steps.stream().mapToDouble(s -> s.power().heatWatts()).sum());
         }
 
+        private PowerPlant powerPlant(List<Step> steps) {
+            if (plan.power() == null || !demand.containsKey(PowerSource.ELECTRICITY)) {
+                return null;
+            }
+            Planet planet = dataset.planetOrHome(plan.planetId());
+            double capacity = 0;
+            int accumulators = 0;
+            for (Step step : steps) {
+                double produced = step.outputs().stream().filter(a -> a.itemId().equals(PowerSource.ELECTRICITY))
+                        .mapToDouble(Amount::perSecond).sum() * PowerSource.WATTS_PER_UNIT;
+                if (produced > 0) {
+                    double full = produced / step.utilization();
+                    capacity += full;
+                    accumulators += Daylight.accumulators(step.kind(), planet, full, dataset.content().accumulator());
+                }
+            }
+            return new PowerPlant(plan.power().sourceId(), demand.get(PowerSource.ELECTRICITY) * PowerSource.WATTS_PER_UNIT,
+                    capacity, accumulators);
+        }
+
         private List<Cycle> cycles() {
             List<Cycle> cycles = new ArrayList<>();
             outcome.brokenLoops().forEach(b -> cycles.add(cycle(b.loop(), b.importedItem())));
@@ -129,8 +159,13 @@ public final class ProductionCalculator {
                     importedItem == null, importedItem);
         }
 
-        private List<Notice> notices(List<Cycle> cycles, List<ItemBalance> items) {
+        private List<Notice> notices(List<Cycle> cycles, List<ItemBalance> items, List<Step> steps) {
             List<Notice> notices = new ArrayList<>();
+            if (!sized.isSustained()) {
+                notices.add(new Notice("POWER_NOT_SUSTAINABLE",
+                        "Ta elektrownia zużywa więcej prądu, niż daje. Wybierz inne źródło energii albo paliwo."));
+            }
+            addPlaceNotices(items, steps, notices);
             for (Cycle cycle : cycles) {
                 String recipes = names(cycle.recipeIds().stream().map(id -> dataset.recipe(id).name()).toList());
                 notices.add(cycle.sustainable()
@@ -141,10 +176,32 @@ public final class ProductionCalculator {
                                 + recipes + "). Obliczenia zakładają dostawę z zewnątrz: "
                                 + dataset.item(cycle.importedItem()).name() + ". Zmień recepturę, aby usunąć cykl."));
             }
-            items.stream().filter(i -> i.surplus() > 0).forEach(i -> notices.add(new Notice("SURPLUS",
+            items.stream().filter(i -> i.surplus() > 0 && !dataset.item(i.itemId()).isEnergy()).forEach(i -> notices.add(new Notice("SURPLUS",
                     "Produkt uboczny bez odbiorcy: " + dataset.item(i.itemId()).name()
                             + ". Bez odbioru zablokuje produkcję.")));
             return notices;
+        }
+
+        private void addPlaceNotices(List<ItemBalance> items, List<Step> steps, List<Notice> notices) {
+            Planet planet = dataset.findPlanet(plan.planetId()).orElse(null);
+            if (planet == null) {
+                return;
+            }
+            RecipeSelector place = new RecipeSelector(dataset, plan);
+            List<String> delivered = items.stream()
+                    .filter(i -> i.imported() > NEGLIGIBLE && !place.isCollected(i.itemId()) && !plan.importedItems().contains(i.itemId()))
+                    .map(i -> dataset.item(i.itemId()).name()).toList();
+            if (!delivered.isEmpty()) {
+                notices.add(new Notice("OFF_PLANET_SUPPLY", planet.name() + ": tego nie zrobisz na miejscu, więc plan zakłada dostawę: "
+                        + names(delivered) + "."));
+            }
+            List<String> misplaced = steps.stream().filter(s -> !place.worksHere(dataset.recipe(s.recipeId()))
+                            || s.machineId() != null && !place.worksHere(dataset.machine(s.machineId())))
+                    .map(s -> dataset.recipe(s.recipeId()).name()).toList();
+            if (!misplaced.isEmpty()) {
+                notices.add(new Notice("WRONG_PLANET", planet.name() + ": te receptury lub maszyny tutaj nie działają: "
+                        + names(misplaced) + "."));
+            }
         }
 
         private static String names(List<String> names) {

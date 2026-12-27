@@ -3,8 +3,8 @@ package com.factorioplanner.logistics;
 /**
  * What it takes to move one item stream.
  *
- * @param kind         belt for items, pipe for fluids
- * @param beltId       {@code null} for pipes
+ * @param kind         belt for items, pipe for fluids, wire for electricity and heat
+ * @param beltId       {@code null} for pipes and wires
  * @param unitCapacity throughput of one belt or pipeline per second
  * @param required     theoretical number of belts or pipelines
  * @param built        number to place
@@ -12,7 +12,7 @@ package com.factorioplanner.logistics;
 public record ItemTransport(Kind kind, String beltId, double unitCapacity, double required, int built) {
 
     public enum Kind {
-        BELT, PIPE
+        BELT, PIPE, WIRE
     }
 
     public double utilization() {

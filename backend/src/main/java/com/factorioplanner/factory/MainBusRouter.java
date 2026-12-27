@@ -81,6 +81,9 @@ final class MainBusRouter {
         if (consumers.isEmpty() || item.spoilSeconds() != null) {
             return false;
         }
+        if (item.isEnergy()) {
+            return false;
+        }
         if (item.isFluid()) {
             return consumers.size() >= 2 && producers.stream().noneMatch(this::isRefinery);
         }
@@ -115,7 +118,7 @@ final class MainBusRouter {
         }
         Recipe recipe = recipe(node);
         List<ItemStream> inputs = streams.stream().filter(s -> s.target().equals(node.id())).toList();
-        return recipe.products().size() == 1 && !dataset.item(recipe.products().getFirst().item()).isFluid()
+        return recipe.products().size() == 1 && dataset.item(recipe.products().getFirst().item()).isSolid()
                 && !inputs.isEmpty() && inputs.stream().allMatch(s -> isRaw(nodes.get(s.source())));
     }
 
@@ -135,8 +138,8 @@ final class MainBusRouter {
             return false;
         }
         Recipe recipe = recipe(node);
-        double in = recipe.ingredients().stream().filter(i -> !dataset.item(i.item()).isFluid()).mapToDouble(i -> i.amount()).sum();
-        double out = recipe.products().stream().filter(p -> !dataset.item(p.item()).isFluid()).mapToDouble(p -> p.amount()).sum();
+        double in = recipe.ingredients().stream().filter(i -> dataset.item(i.item()).isSolid()).mapToDouble(i -> i.amount()).sum();
+        double out = recipe.products().stream().filter(p -> dataset.item(p.item()).isSolid()).mapToDouble(p -> p.amount()).sum();
         return in > 0 && out > in;
     }
 

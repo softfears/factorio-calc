@@ -9,6 +9,9 @@ import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.machine.Module;
 import com.factorioplanner.machine.Quality;
+import com.factorioplanner.planet.Planet;
+import com.factorioplanner.power.Accumulator;
+import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.List;
@@ -32,5 +35,13 @@ public record DatasetContent(
         Pipeline pipeline,
         List<Quality> qualities,
         List<ProductivityResearch> productivityResearch,
+        Accumulator accumulator,
+        List<PowerSource> powerSources,
+        List<Planet> planets,
         DatasetDefaults defaults) {
+
+    public DatasetContent {
+        powerSources = powerSources == null ? List.of() : List.copyOf(powerSources);
+        planets = planets == null ? List.of() : List.copyOf(planets);
+    }
 }

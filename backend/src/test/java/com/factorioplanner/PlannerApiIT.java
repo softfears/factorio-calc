@@ -144,7 +144,7 @@ class PlannerApiIT {
         JsonNode imported = read(send(post("/api/v1/projects/import"), file.toString()).andExpect(status().isCreated()));
         assertThat(imported.get("plan")).isEqualTo(created.get("plan"));
 
-        send(post("/api/v1/projects/import"), file.toString().replace("\"formatVersion\":1", "\"formatVersion\":99"))
+        send(post("/api/v1/projects/import"), file.toString().replace("\"formatVersion\":2", "\"formatVersion\":99"))
                 .andExpect(status().isBadRequest());
         mvc.perform(delete(url));
         mvc.perform(delete("/api/v1/projects/" + imported.get("id").asText()));

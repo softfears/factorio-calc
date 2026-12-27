@@ -7,7 +7,11 @@ import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.List;
 
-/** Complete answer of the engine. All rates are per second, all power values are watts. */
+/**
+ * Complete answer of the engine. All rates are per second, all power values are watts.
+ *
+ * @param powerPlant {@code null} when power comes from outside
+ */
 public record CalculationResult(
         String datasetId,
         List<Step> steps,
@@ -15,6 +19,7 @@ public record CalculationResult(
         List<Flow> flows,
         List<MachineSummary> machines,
         Power power,
+        PowerPlant powerPlant,
         List<Bottleneck> bottlenecks,
         List<Cycle> cycles,
         List<Notice> notices) {
@@ -94,6 +99,16 @@ public record CalculationResult(
 
     public record Power(
             double averageElectricWatts, double peakElectricWatts, double beaconWatts, double fuelWatts, double heatWatts) {
+    }
+
+    /**
+     * The factory's own power plant.
+     *
+     * @param demandWatts   what it has to deliver
+     * @param capacityWatts what the placed generators can deliver, on average over a day
+     * @param accumulators  accumulators that carry the factory through the night or the day
+     */
+    public record PowerPlant(String sourceId, double demandWatts, double capacityWatts, int accumulators) {
     }
 
     public record Notice(String code, String message) {

@@ -15,6 +15,7 @@ import java.util.Set;
  * @param depletingYield      output scales with the yield of the resource field (oil and similar)
  * @param fixedDuration       crafting speed does not shorten it (rocket launch animation)
  * @param powerWatts          overrides the power draw of the machine while this recipe runs
+ * @param neighbourBonusFrom  reactor whose neighbours add energy to this recipe, or {@code null}
  */
 public record Recipe(
         String id,
@@ -31,7 +32,8 @@ public record Recipe(
         boolean machineless,
         boolean depletingYield,
         boolean fixedDuration,
-        Double powerWatts) {
+        Double powerWatts,
+        String neighbourBonusFrom) {
 
     public Recipe {
         categories = categories == null ? List.of() : List.copyOf(categories);

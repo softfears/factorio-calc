@@ -6,6 +6,8 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.gamedata.ProductivityResearch;
 import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
+import com.factorioplanner.planet.Planet;
+import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.ArrayList;
@@ -29,6 +31,7 @@ public final class PlanValidator {
         List<Violation> violations = new ArrayList<>();
         checkTargets(plan, violations);
         checkRecipes(plan, violations);
+        checkPlace(plan, violations);
         checkMachines(plan, violations);
         checkFuels(plan, violations);
         checkResearch(plan, violations);
@@ -66,6 +69,32 @@ public final class PlanValidator {
         if (plan.conversionRecipes() != null) {
             plan.conversionRecipes().stream().filter(id -> dataset.findRecipe(id).isEmpty())
                     .forEach(id -> violations.add(new Violation("conversionRecipes", "Nieznana receptura: " + id)));
+        }
+    }
+
+    private void checkPlace(ProductionPlan plan, List<Violation> violations) {
+        Optional<Planet> planet = dataset.findPlanet(plan.planetId());
+        if (plan.planetId() != null && planet.isEmpty()) {
+            violations.add(new Violation("planetId", "Nieznana planeta: " + plan.planetId()));
+        }
+        PowerSettings power = plan.power();
+        if (power == null) {
+            return;
+        }
+        Optional<PowerSource> source = dataset.findPowerSource(power.sourceId());
+        if (source.isEmpty()) {
+            violations.add(new Violation("power.sourceId", "Nieznane źródło energii: " + power.sourceId()));
+            return;
+        }
+        if (planet.isPresent() && !planet.get().powerSources().contains(power.sourceId())) {
+            violations.add(new Violation("power.sourceId", source.get().name() + ": tego źródła nie da się użyć tutaj ("
+                    + planet.get().name() + ")"));
+        }
+        boolean burns = power.fuelItemId() == null || dataset.findItem(power.fuelItemId())
+                .filter(i -> i.fuel() != null && i.fuel().categories().contains(source.get().fuelCategory())).isPresent();
+        if (!burns) {
+            violations.add(new Violation("power.fuelItemId",
+                    "Przedmiot " + power.fuelItemId() + " nie jest paliwem dla: " + source.get().name()));
         }
     }
 

@@ -8,6 +8,8 @@ import com.factorioplanner.production.LogisticsSettings;
 /** Throughput of the belts, inserters and pipelines chosen in the plan. */
 public final class LogisticsCalculator {
 
+    /** Stands for "no limit" of wires and heat pipes; finite, because it is sent to the client. */
+    public static final double UNLIMITED = 1e12;
     private static final double TICKS_PER_SECOND = 60;
 
     private final GameDataset dataset;
@@ -38,12 +40,22 @@ public final class LogisticsCalculator {
         return dataset.content().pipeline().perSecond();
     }
 
+    /** Units per second of one belt, pipeline or wire. {@code null} belt means the plan's belt. */
+    public double lineCapacity(Item item, Belt belt) {
+        return switch (item.type()) {
+            case ITEM -> beltCapacity(belt == null ? defaultBelt() : belt);
+            case FLUID -> pipelineCapacity();
+            case ENERGY -> UNLIMITED;
+        };
+    }
+
     public ItemTransport transport(Item item, double perSecond) {
-        if (item.isFluid()) {
-            return transport(ItemTransport.Kind.PIPE, null, pipelineCapacity(), perSecond);
-        }
-        Belt belt = defaultBelt();
-        return transport(ItemTransport.Kind.BELT, belt.id(), beltCapacity(belt), perSecond);
+        double capacity = lineCapacity(item, null);
+        return switch (item.type()) {
+            case ITEM -> transport(ItemTransport.Kind.BELT, defaultBelt().id(), capacity, perSecond);
+            case FLUID -> transport(ItemTransport.Kind.PIPE, null, capacity, perSecond);
+            case ENERGY -> transport(ItemTransport.Kind.WIRE, null, capacity, perSecond);
+        };
     }
 
     private static ItemTransport transport(ItemTransport.Kind kind, String beltId, double capacity, double perSecond) {

@@ -59,7 +59,7 @@ final class BlueprintLayoutBuilder {
         var setup = BlueprintReader.allowedSetup(dataset, recipe, group.setup(), warnings);
         String id = "blueprint/" + group.id();
         nodes.add(new LayoutNode(id, NodeType.MACHINES, recipe.id(), null, group.count(), setup, null, 0, 0));
-        groups.add(new Group(id, new ProcessFactory(dataset, plan).create(recipe, setup), group.count()));
+        groups.add(new Group(id, new ProcessFactory(dataset, plan).create(recipe, setup, 0), group.count()));
     }
 
     Set<String> warnings() {
@@ -94,10 +94,9 @@ final class BlueprintLayoutBuilder {
     }
 
     private void addEdge(String source, String target, String item, double perSecond) {
-        boolean fluid = dataset.item(item).isFluid();
-        double capacity = fluid ? logistics.pipelineCapacity()
-                : logistics.beltCapacity(beltId == null ? logistics.defaultBelt() : dataset.belt(beltId));
-        edges.add(new LayoutEdge(source + ">" + target + ">" + item, source, target, item, fluid ? null : beltId,
+        boolean solid = dataset.item(item).isSolid();
+        double capacity = logistics.lineCapacity(dataset.item(item), beltId == null ? null : dataset.belt(beltId));
+        edges.add(new LayoutEdge(source + ">" + target + ">" + item, source, target, item, solid ? beltId : null,
                 Math.max(1, WholeUnits.toBuild(perSecond / capacity))));
     }
 

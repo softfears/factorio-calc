@@ -56,6 +56,10 @@ public record LayoutNode(
         return new LayoutNode(id, type, recipeId, itemId, machineCount, setup, ratePerSecond, beltId, count, lock, builtCount, x, y);
     }
 
+    LayoutNode withRate(double perSecond) {
+        return new LayoutNode(id, type, recipeId, itemId, machineCount, setup, perSecond, beltId, lines, lock, builtCount, x, y);
+    }
+
     LayoutNode withId(String newId) {
         return new LayoutNode(newId, type, recipeId, itemId, machineCount, setup, ratePerSecond, beltId, lines, lock, builtCount, x, y);
     }
