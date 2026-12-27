@@ -73,11 +73,11 @@ Pola całego prostokąta fabryki ze średnimi słupami, z hutą w środku. „Lu
 
 | Fabryka | Luźno | Zwarcie | Ile razy mniej | Produkcja w grze / cel na sekundę |
 |---|---|---|---|---|
-| Czerwona i zielona nauka, 60/min każda | 5412 | 1500 | 3,6 | tylko w symulacji |
-| Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3551 | 5,5 | 0,60, 0,50 i 0,49 / 0,50 |
+| Czerwona i zielona nauka, 60/min każda | 5412 | 1525 | 3,5 | tylko w symulacji |
+| Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3172 | 6,1 | wcześniejszy układ: 0,60, 0,50 i 0,49 / 0,50 |
 | Zielone układy 2/s | 1976 | 756 | 2,6 | 2,00 / 2 |
-| Zielone układy 20/s | 22 016 | 5040 | 4,4 | 19,9 / 20 |
-| Procesory (Processing unit), 20/min | 18 368 | 3700 | 5,0 | 0,32 / 0,33 |
+| Zielone układy 20/s | 22 016 | 4774 | 4,6 | wcześniejszy układ: 19,9 / 20 |
+| Procesory (Processing unit), 20/min | 18 368 | 2842 | 6,5 | wcześniejszy układ: 0,32 / 0,33 |
 | Kovarex | 5439 | 1015 | 5,4 | 0,087 / 0,083 |
 
 Dziesięć razy mniej da się osiągnąć dopiero mocniejszym sprzętem: modułami, beaconami, szybszymi maszynami i taśmami.
