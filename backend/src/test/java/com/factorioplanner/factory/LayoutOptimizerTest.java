@@ -176,4 +176,29 @@ class LayoutOptimizerTest {
                 analysis.peakElectricWatts() * 0.999, analysis.peakElectricWatts() * 1.001);
         assertThat(count(both, "part-1/recipe/automation-science-pack")).isEqualTo(count(both, "recipe/automation-science-pack"));
     }
+
+    /** The smallest factory may let machines wait, but it still delivers every target, also after optimising. */
+    @ParameterizedTest
+    @CsvSource({
+            "nauvis, , 45, automation-science-pack logistic-science-pack military-science-pack chemical-science-pack production-science-pack utility-science-pack",
+            "nauvis, steam, 700, logistic-science-pack chemical-science-pack",
+            "vulcanus, , 200, metallurgic-science-pack",
+            "fulgora, lightning-collector, 90, electromagnetic-science-pack",
+            "gleba, heating-tower, 90, agricultural-science-pack",
+            "aquilo, fusion, 45, cryogenic-science-pack"})
+    void smallestFactoryStillReachesItsTargets(String planet, String power, double perMinute, String packs) {
+        Plans goals = plan(SPACE_AGE).on(planet);
+        Stream.of(packs.split(" ")).forEach(pack -> goals.perMinute(pack, perMinute));
+        ProductionPlan plan = (power == null ? goals : goals.poweredBy(PowerSettings.of(power))).build();
+        for (LayoutArrangement arrangement : LayoutArrangement.values()) {
+            FactoryLayout drawn = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan), arrangement);
+            FactoryLayout optimized = optimizer.optimize(SPACE_AGE, plan, drawn).layout();
+            for (FactoryLayout before : List.of(drawn, optimized)) {
+                LayoutAnalysis analysis = analyze(SPACE_AGE, plan, balancer.balance(SPACE_AGE, plan, before).layout());
+                assertThat(analysis.targets()).as(arrangement.name())
+                        .allSatisfy(t -> assertThat(t.delivered()).isGreaterThan(t.demanded() * 0.9999));
+                assertThat(analysis.bottlenecks()).as(arrangement.name()).isEmpty();
+            }
+        }
+    }
 }

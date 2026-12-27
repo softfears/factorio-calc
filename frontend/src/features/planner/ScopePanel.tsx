@@ -1,4 +1,4 @@
-import { Copy, Gauge, Group, PackageCheck, Ungroup } from 'lucide-react';
+import { Copy, Gauge, Group, Minimize2, PackageCheck, Ungroup } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Field, fieldStyles, Segmented } from '../../components/fields';
@@ -23,13 +23,17 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'estimate', label: 'Kosztorys' },
 ];
 
-function Streams({ title, amounts, critical }: { title: string; amounts: Amount[]; critical?: boolean }) {
+/** Differences below this share come from rounding, not from the factory. */
+const REACHED = 0.9999;
+
+function Streams({ title, note, amounts, critical }: { title: string; note?: string; amounts: Amount[]; critical?: boolean }) {
   const index = useGameIndex();
   const unitOf = useUnitOf();
   if (amounts.length === 0) return null;
   return (
     <div className={calculation.part}>
       <h3 className={calculation.partTitle}>{title}</h3>
+      {note && <p className={calculation.sub}>{note}</p>}
       {amounts.map(({ itemId, perSecond }) => (
         <div key={itemId} className={calculation.amount}>
           <ItemIcon id={itemId} size={20} />
@@ -41,18 +45,33 @@ function Streams({ title, amounts, critical }: { title: string; amounts: Amount[
   );
 }
 
-function Balance({ layout, analysis, scope, isBusy, onOptimize }: ScopeProps & Pick<ScopePanelProps, 'isBusy' | 'onOptimize'>) {
+function Balance({ layout, analysis, scope, isBusy, onOptimize, onShrink }: ScopeProps & Pick<ScopePanelProps, 'isBusy' | 'onOptimize' | 'onShrink'>) {
   const { products, external, shortages } = scopeBalance(layout, analysis, scope);
   if (products.length + external.length + shortages.length === 0) return null;
+  const { targets } = analysis;
+  const reachesTargets = targets.length > 0 && targets.every(({ delivered, demanded }) => delivered >= demanded * REACHED);
   return (
     <>
-      <Streams title="Za mało przy pełnej pracy" amounts={shortages} critical />
+      <Streams
+        title={reachesTargets ? 'Brak zapasu' : 'Za mało przy pełnej pracy'}
+        note={reachesTargets ? 'Cele są osiągnięte. Gdyby jednak wszystkie maszyny pracowały naraz, zabrakłoby:' : undefined}
+        amounts={shortages}
+        critical={!reachesTargets}
+      />
       {shortages.length > 0 && (
         <div className={styles.optimize}>
           <Button variant="primary" icon={Gauge} disabled={isBusy} onClick={onOptimize}>
             {scope ? 'Optymalizuj całą fabrykę' : 'Optymalizuj'}
           </Button>
           <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy.</p>
+        </div>
+      )}
+      {shortages.length === 0 && reachesTargets && !scope && (
+        <div className={styles.optimize}>
+          <Button icon={Minimize2} disabled={isBusy} onClick={onShrink}>
+            Zmniejsz do minimum
+          </Button>
+          <p className={calculation.sub}>Dla oszczędnych: usuwa zapas maszyn. Cele zostają osiągnięte, ale część maszyn będzie czasem czekać na składniki.</p>
         </div>
       )}
       <Streams title="Gotowe produkty przy pełnej pracy" amounts={products} />
@@ -134,6 +153,7 @@ interface ScopePanelProps extends ScopeProps {
   onMarkBuilt: () => void;
   isBusy: boolean;
   onOptimize: () => void;
+  onShrink: () => void;
   onLocate: (elementId: string) => void;
 }
 
@@ -182,14 +202,14 @@ function ScopeHead({ scope, group, layout, analysis, onChange, onGroup, onUngrou
 
 /** Totals and the building list of the whole drawing, a group or whatever is selected. */
 export function ScopePanel(props: ScopePanelProps) {
-  const { layout, analysis, scope, isBusy, onOptimize, onLocate } = props;
+  const { layout, analysis, scope, isBusy, onOptimize, onShrink, onLocate } = props;
   const [tab, setTab] = useState<Tab>('summary');
   return (
     <div className={calculation.inspector}>
       <Segmented label="Widok panelu" value={tab} options={TABS} onChange={setTab} />
       {scope && <ScopeHead {...props} />}
       {tab === 'summary' && !scope && <LayoutSummary analysis={analysis} onLocate={onLocate} />}
-      {tab === 'summary' ? <Balance {...{ layout, analysis, scope, isBusy, onOptimize }} /> : <Estimate {...{ layout, analysis, scope }} />}
+      {tab === 'summary' ? <Balance {...{ layout, analysis, scope, isBusy, onOptimize, onShrink }} /> : <Estimate {...{ layout, analysis, scope }} />}
     </div>
   );
 }

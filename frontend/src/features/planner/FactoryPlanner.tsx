@@ -15,10 +15,10 @@ import {
 import '@xyflow/react/dist/base.css';
 import { useMutation } from '@tanstack/react-query';
 import {
-  Calculator,
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Gauge,
   Group,
   Lock,
   LockOpen,
@@ -345,7 +345,7 @@ export function FactoryPlanner() {
     ...(isEmpty
       ? []
       : [
-          { icon: Calculator, label: 'Przelicz', run: changes.balance },
+          { icon: Gauge, label: 'Optymalizuj', run: changes.optimize },
           { icon: Workflow, label: 'Ułóż', run: () => arrange(layout) },
           { icon: SquareDashedMousePointer, label: 'Zaznacz wszystko', shortcut: 'Ctrl+A', run: selectAll },
         ]),
@@ -378,7 +378,7 @@ export function FactoryPlanner() {
         onExport={() => setOpened('eksport')}
         onArrange={() => arrange(layout)}
         onAdd={() => openAddition('FACTORY', middle())}
-        onBalance={changes.balance}
+        onOptimize={changes.optimize}
         onComplete={() => completeInputs()}
         onUndo={undo}
         onRedo={redo}
@@ -484,6 +484,7 @@ export function FactoryPlanner() {
               onMarkBuilt={() => markBuilt(true)}
               isBusy={generation.isPending || changes.isBusy}
               onOptimize={changes.optimize}
+              onShrink={changes.shrink}
               onLocate={locate}
             />
           )}
