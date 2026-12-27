@@ -4,6 +4,8 @@ import { memo } from 'react';
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
+import { useProjectStore } from '../../stores/projectStore';
+import { isOnBelt, planBeltId } from '../../utils/belts';
 import { branchPath } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { formatPercent, formatRate } from '../../utils/format';
@@ -15,6 +17,7 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FactoryFlowEdge>
   const { id, data, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } = props;
   const index = useGameIndex();
   const unitOf = useUnitOf();
+  const planBelt = useProjectStore((state) => planBeltId(state.plan, index));
   const [bezier, bezierX, bezierY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   if (!data) return null;
   const { edge, state, problem, dimmed, branch } = data;
@@ -53,6 +56,7 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FactoryFlowEdge>
             <ItemIcon id={edge.itemId} size={16} />
             {formatRate(state?.perSecond ?? 0, unitOf(edge.itemId))}
             {edge.lines > 1 && <span className={styles.lines}>{edge.lines}×</span>}
+            {isOnBelt(edge.itemId, index) && <ItemIcon id={edge.beltId ?? planBelt} size={14} />}
           </div>
         </EdgeLabelRenderer>
       )}

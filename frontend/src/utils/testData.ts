@@ -87,7 +87,10 @@ export const dataset: GameDataset = {
     },
   ],
   beacons: [],
-  belts: [{ id: 'transport-belt', name: 'Transport belt', itemsPerSecond: 15 }],
+  belts: [
+    { id: 'transport-belt', name: 'Transport belt', itemsPerSecond: 15 },
+    { id: 'fast-transport-belt', name: 'Fast transport belt', itemsPerSecond: 30 },
+  ],
   inserters: [],
   inserterCapacityLevels: [],
   maximumBeltStackSize: 1,

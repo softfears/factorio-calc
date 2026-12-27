@@ -22,4 +22,8 @@ public record LayoutEdge(
     LayoutEdge withLines(int count) {
         return new LayoutEdge(id, source, target, itemId, beltId, count);
     }
+
+    LayoutEdge withBelt(String belt) {
+        return new LayoutEdge(id, source, target, itemId, belt, lines);
+    }
 }

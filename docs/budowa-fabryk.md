@@ -34,6 +34,17 @@ płyty, cegły, stal lub płynny metal. Odlewanie kół zębatych czy rur należ
 bez pieców dostaje oprócz płyt także płynny metal. Lit i holm też zostają w fabryce, bo powstają z półproduktów. Rudę z hodowli bakterii
 lub kruszenia asteroid nadal wytwarza fabryka, a blueprint pieców ją przyjmuje.
 
+## Rodzaj taśm
+
+Rodzaj wybiera się w oknach „Dodaj” i „Schemat fabryki”, a w gotowej fabryce w podsumowaniu planera albo w „Przenieś do
+gry”. Blueprint dostaje podziemne taśmy i rozdzielacze tego samego rodzaju. Pojedynczą linię zmienia się po kliknięciu.
+
+- Nowa fabryka nie zmienia taśm tych, które już stoją na schemacie.
+- Zmiana w gotowej fabryce (`BeltChanger`) zostawia maszyny, a taśmy równoległe liczy od nowa: tyle, ile trzeba przy pełnej
+  pracy maszyn, ale nie więcej, niż przenosiły dotąd. Rury zostają. Ten sam rodzaj zapisuje się w planie, więc dotyczy też
+  kalkulatora i kolejnych elementów. „Cofnij” przywraca schemat, ale nie ustawienie w planie.
+- Jeśli na połączonych liniach są różne taśmy, w blueprincie wszystkie dostają najszybszą z nich.
+
 ## Magistrala w obliczeniach
 
 Linia magistrali to element typu `BUS`: jeden przedmiot, rodzaj taśmy i liczba równoległych linii. Wszystko, co do niej

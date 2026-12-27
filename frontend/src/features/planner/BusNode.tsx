@@ -4,6 +4,8 @@ import { memo, type CSSProperties } from 'react';
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
+import { useProjectStore } from '../../stores/projectStore';
+import { isOnBelt, planBeltId } from '../../utils/belts';
 import { drawnBelts, laneHeight } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { formatInteger, formatPercent, formatRate } from '../../utils/format';
@@ -19,6 +21,7 @@ export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX
   const index = useGameIndex();
   const unitOf = useUnitOf();
   const connecting = useConnection((connection) => (connection.inProgress ? connection.fromHandle.type : undefined));
+  const planBelt = useProjectStore((state) => planBeltId(state.plan, index));
   const { node, state, laneLength = 0 } = data;
   const itemId = node.itemId ?? '';
   const name = index.itemName(itemId);
@@ -61,8 +64,9 @@ export const BusNode = memo(function BusNode({ data, selected, positionAbsoluteX
             <span className={styles.name}>{name}</span>
             <span className={styles.detail}>
               {formatRate(state?.inputs[0]?.perSecond ?? 0, unitOf(itemId))}
-              {!index.isEnergy(itemId) && `, ${formatInteger(lines)}× ${index.isFluid(itemId) ? 'rura' : 'taśma'}`}
+              {!index.isEnergy(itemId) && `, ${formatInteger(lines)}×${index.isFluid(itemId) ? ' rura' : ''}`}
             </span>
+            {isOnBelt(itemId, index) && <ItemIcon id={node.beltId ?? planBelt} size={18} />}
           </span>
         ))}
       </EdgeLabelRenderer>

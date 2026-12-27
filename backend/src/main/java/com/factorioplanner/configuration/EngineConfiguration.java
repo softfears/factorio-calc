@@ -6,6 +6,7 @@ import com.factorioplanner.blueprint.BlueprintImporter;
 import com.factorioplanner.blueprint.BlueprintWriter;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutBalancer;
 import com.factorioplanner.factory.LayoutCompleter;
@@ -48,6 +49,11 @@ class EngineConfiguration {
     @Bean
     LayoutOptimizer layoutOptimizer(LayoutBalancer balancer, LayoutCompleter completer) {
         return new LayoutOptimizer(balancer, completer);
+    }
+
+    @Bean
+    BeltChanger beltChanger() {
+        return new BeltChanger();
     }
 
     @Bean

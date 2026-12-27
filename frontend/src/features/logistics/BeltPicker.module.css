@@ -1,0 +1,53 @@
+.belts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.belt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: none;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.belt:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.belt[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.belt:disabled {
+  opacity: 0.6;
+}
+
+.belt b {
+  display: block;
+}
+
+.belt span span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.drawn {
+  margin: 16px 0;
+}
+
+.drawn h3 {
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+
+.drawn p {
+  margin-top: 8px;
+  color: var(--text-muted);
+}

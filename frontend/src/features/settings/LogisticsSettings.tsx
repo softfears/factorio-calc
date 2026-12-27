@@ -3,6 +3,7 @@ import { Section } from '../../components/Section';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LogisticsSettings as Settings } from '../../types/plan';
+import { beltTiers } from '../../utils/belts';
 import { formatNumber, formatRate } from '../../utils/format';
 
 export function LogisticsSettings() {
@@ -11,13 +12,13 @@ export function LogisticsSettings() {
   const unit = useProjectStore((state) => state.settings.rateUnit);
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const change = (part: Settings) => updatePlan({ logistics: { ...logistics, ...part } });
-  const belts = [...dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
+  const belts = beltTiers(dataset.belts);
   const inserters = dataset.inserters;
   const defaultInserter = inserters.find((inserter) => inserter.id === 'inserter') ?? inserters[0];
 
   return (
     <Section title="Logistyka">
-      <SettingRow label="Taśmociąg">
+      <SettingRow label="Taśmociąg" hint="Dla kalkulatora i nowych fabryk. Taśmy na gotowym schemacie zmienisz w podsumowaniu planera.">
         <Select
           label="Taśmociąg"
           value={logistics.beltId ?? belts[0]?.id ?? ''}

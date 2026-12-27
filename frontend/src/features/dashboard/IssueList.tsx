@@ -7,6 +7,7 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { routeHref } from '../../hooks/useRoute';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CalculationResult } from '../../types/calculation';
+import { beltTiers } from '../../utils/belts';
 import { cx } from '../../utils/classNames';
 import { formatInteger, formatPercent, formatRate, plural } from '../../utils/format';
 import styles from './dashboard.module.css';
@@ -53,12 +54,16 @@ function FasterBelt() {
   const { dataset } = useGameIndex();
   const logistics = useProjectStore((state) => state.plan.logistics);
   const updatePlan = useProjectStore((state) => state.updatePlan);
-  const belts = [...dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
+  const isDrawn = useProjectStore((state) => (state.layout?.nodes.length ?? 0) > 0);
+  const belts = beltTiers(dataset.belts);
   const current = Math.max(0, belts.findIndex((belt) => belt.id === logistics.beltId));
   const faster = belts[current + 1];
   if (!faster) return null;
   return (
-    <Button onClick={() => updatePlan({ logistics: { ...logistics, beltId: faster.id } })}>Użyj {faster.name}</Button>
+    <>
+      <Button onClick={() => updatePlan({ logistics: { ...logistics, beltId: faster.id } })}>Użyj {faster.name}</Button>
+      {isDrawn && <p>To zmienia obliczenia i nowe fabryki. Taśmy na gotowym schemacie zmienisz w podsumowaniu planera.</p>}
+    </>
   );
 }
 

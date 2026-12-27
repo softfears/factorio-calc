@@ -15,6 +15,7 @@ import { groupPorts } from '../../utils/blueprintPorts';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { ErrorBanner } from '../calculation/Messages';
+import { DrawnBelts } from '../logistics/DrawnBelts';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
 
@@ -126,8 +127,15 @@ const PARTS: Record<FactoryPart, { label: string; hint: string; suffix: string }
 };
 const PART_OPTIONS = (['ALL', 'WITHOUT_SMELTING', 'SMELTING'] as const).map((value) => ({ value, label: PARTS[value].label }));
 
+interface ExportDialogProps {
+  layout: FactoryLayout;
+  isBusy: boolean;
+  onChangeBelts: (beltId: string) => void;
+  onClose: () => void;
+}
+
 /** Turns the drawn factory into a blueprint to paste into the game. */
-export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClose: () => void }) {
+export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportDialogProps) {
   const { plan, name } = useProjectStore();
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
@@ -182,6 +190,14 @@ export function ExportDialog({ layout, onClose }: { layout: FactoryLayout; onClo
         />
         <p className={styles.hint}>{PARTS[part].hint}</p>
       </div>
+      <DrawnBelts
+        layout={layout}
+        isBusy={isBusy}
+        onChange={(beltId) => {
+          onChangeBelts(beltId);
+          setCopied(undefined);
+        }}
+      />
       <PoleFields
         poles={poles}
         onChange={(chosen) => {
