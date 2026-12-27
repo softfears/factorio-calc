@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -132,6 +133,44 @@ class PlannerApiIT {
                 .andExpect(status().isBadRequest());
         mvc.perform(delete(url));
         mvc.perform(delete("/api/v1/projects/" + imported.get("id").asText()));
+    }
+
+    @Test
+    void drawsAndKeepsAMainBus() throws Exception {
+        String plan = PLAN.replace("electronic-circuit", "logistic-science-pack");
+        JsonNode layout = read(send(post("/api/v1/factory-layouts/generate").param("arrangement", "MAIN_BUS"), plan)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.nodes[?(@.type == 'BUS')].itemId", hasItem("iron-plate"))));
+        send(post("/api/v1/factory-layouts/analyze"), "{\"plan\": " + plan + ", \"layout\": " + layout + "}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.targets[0].delivered", closeTo(1, 1e-6)));
+
+        ObjectNode project = json.createObjectNode().put("name", "Main bus");
+        project.set("plan", json.readTree(plan));
+        project.set("layout", layout);
+        JsonNode saved = read(send(post("/api/v1/projects"), project.toString()).andExpect(status().isCreated()));
+        assertThat(saved.get("layout")).isEqualTo(layout);
+        mvc.perform(delete("/api/v1/projects/" + saved.get("id").asText())).andExpect(status().isNoContent());
+
+        send(post("/api/v1/factory-layouts/generate").param("arrangement", "SPIRAL"), plan).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void placesABlueprintFromTheGame() throws Exception {
+        String furnaces = """
+                {"blueprint": {"label": "Piece", "entities": [
+                  {"name": "stone-furnace", "position": {"x": 1, "y": 1}}, {"name": "stone-furnace", "position": {"x": 3, "y": 1}}]}}""";
+        ObjectNode request = json.createObjectNode().put("datasetId", "vanilla-2.1").put("text", furnaces);
+        JsonNode group = read(send(post("/api/v1/blueprints/read"), request.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].label").value("Piece"))).at("/0/machines/0");
+        assertThat(group.get("count").asInt()).isEqualTo(2);
+
+        ObjectNode place = json.createObjectNode().put("text", furnaces).put("index", 0);
+        place.set("plan", json.readTree(PLAN));
+        place.putObject("recipes").put(group.get("id").asText(), "iron-plate");
+        send(post("/api/v1/blueprints/place"), place.toString()).andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"recipeId\":\"iron-plate\"")));
+
+        send(post("/api/v1/blueprints/place"), place.put("index", 5).toString()).andExpect(status().isUnprocessableEntity());
+        send(post("/api/v1/blueprints/read"), request.put("text", "0abc").toString()).andExpect(status().isUnprocessableEntity());
     }
 
     @Test

@@ -35,7 +35,7 @@ z zewnątrz i opisana w komunikacie.
 
 Planer nie powtarza wyniku kalkulatora. Dla narysowanych maszyn i linii szuka stanu ustalonego: najpierw największego
 wspólnego udziału wszystkich celów, potem jak najwięcej każdego z osobna. Ograniczeniami są liczba maszyn,
-przepustowość każdej linii i limity dostaw. Tak jak w grze produkt bez odbioru zatrzymuje maszynę.
+przepustowość każdej linii i magistrali oraz limity dostaw. Tak jak w grze produkt bez odbioru zatrzymuje maszynę.
 
 Połączenie jest dozwolone tylko wtedy, gdy jego początek wytwarza dany przedmiot, a koniec go zużywa. Sprawdza to
 interfejs przy rysowaniu i backend przy analizie.

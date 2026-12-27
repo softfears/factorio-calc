@@ -21,10 +21,11 @@ Pakiety w `com.factorioplanner`:
 | `calculation` | łańcuch produkcji, programowanie liniowe, cykle, wynik |
 | `logistics` | przepustowość taśm, podajników i rurociągów |
 | `factory` | narysowany układ: generowanie i analiza rzeczywistego przepływu |
+| `blueprint` | blueprinty z gry: odczyt tekstu, dopasowanie do danych gry, zamiana na fragment układu |
 | `project` | zapisane projekty; `persistence` to JPA, `api` to kontroler i DTO |
 | `common`, `configuration` | obsługa błędów, narzędzia wspólne, konfiguracja Springa |
 
-- Silnik (`production`, `calculation`, `logistics`, `factory`) to zwykłe klasy Javy. Test `EngineIndependenceTest`
+- Silnik (`production`, `calculation`, `logistics`, `factory`, `blueprint`) to zwykłe klasy Javy. Test `EngineIndependenceTest`
   pilnuje, żeby nie zależał od Springa ani JPA.
 - Kontrolery tylko przekazują żądanie dalej. Encja `ProjectEntity` nie wychodzi poza `project.persistence`.
 - Błędy mają jeden format, `application/problem+json`, z listą `violations` (ścieżka i komunikat). Obsługuje je
@@ -40,7 +41,7 @@ Pakiety w `com.factorioplanner`:
 | `utils` | czyste funkcje: formatowanie, indeks danych, edycja układu, auto-layout |
 | `components` | elementy wspólne: przyciski, pola, okna, tabele, ikony |
 | `features` | funkcje: przedmioty, receptury, wyposażenie, obliczenia, planer, projekty, ustawienia |
-| `pages` | sześć zakładek |
+| `pages` | siedem zakładek |
 
 Dane z serwera są w TanStack Query, a to, co edytuje użytkownik, w Zustand. Niezapisany projekt przetrwa odświeżenie
 strony, bo jest też w `localStorage`.
@@ -55,7 +56,9 @@ strony, bo jest też w `localStorage`.
 | Własny solver (sympleks dualny) | Zadania są małe, a dzięki dostępowi do tablicy sympleksu program potrafi wskazać sprzeczny cykl. |
 | Wydobycie, pompowanie i spalanie to też receptury | Silnik nie ma wyjątków dla surowców. |
 | `version` przy zapisie projektu | Dwie karty przeglądarki nie nadpiszą sobie zmian po cichu (odpowiedź 409). |
-| Adres w hashu zamiast biblioteki routera | Sześć płaskich zakładek nie potrzebuje routera. |
+| Adres w hashu zamiast biblioteki routera | Płaskie zakładki nie potrzebują routera. |
+| Main bus jako osobny typ elementu `BUS` | Wszyscy odbiorcy dzielą jedną przepustowość, czego nie odda zbiór połączeń. |
+| Blueprint zamieniany na maszyny i receptury, bez śledzenia taśm | Planer liczy przepływy, a nie położenie na siatce. |
 | Dagre | Automatyczne ułożenie dużego grafu warstwami to osobny, trudny problem. |
 | Titillium Web w paczce | Czytelny krój bez łączenia się z zewnętrznym serwerem fontów. |
 | Interfejs po polsku, nazwy przedmiotów po angielsku | Nazwy są takie jak w danych gry i na wiki. |
