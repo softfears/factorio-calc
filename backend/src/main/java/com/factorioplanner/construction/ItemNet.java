@@ -23,8 +23,36 @@ final class ItemNet {
     boolean isDelivered;
     List<Track> tracks = new ArrayList<>();
 
+    /** The net of the plan that this one is a part of, or this one. */
+    final ItemNet whole;
+
     ItemNet(String item) {
         this.item = item;
+        this.whole = this;
+    }
+
+    private ItemNet(ItemNet other) {
+        this.item = other.item;
+        this.whole = other.whole;
+        this.producers.addAll(other.producers);
+        this.consumers.addAll(other.consumers);
+        this.belt = other.belt;
+        this.supply = other.supply;
+        this.delivery = other.delivery;
+        this.isSupplied = other.isSupplied;
+        this.isDelivered = other.isDelivered;
+    }
+
+    /** The same net in one of several equal parts of the factory. */
+    ItemNet part(int parts) {
+        ItemNet part = copy();
+        part.supply /= parts;
+        part.delivery /= parts;
+        return part;
+    }
+
+    ItemNet copy() {
+        return new ItemNet(this);
     }
 
     /** A row of machines that puts the item on a belt or takes it from one. */

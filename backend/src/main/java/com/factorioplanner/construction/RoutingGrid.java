@@ -7,27 +7,27 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Who uses which tile while belts and pipes look for their way. Routes are numbered from 1, blocks never move.
- * Tiles are numbered row by row.
+ * Who uses which tile while belts and pipes look for their way. Blocks never move. Tiles are numbered row by row.
+ * Everything that belongs together, such as all belts of an item, has a job number from 1. An owner is a job and one
+ * of its routes, so that a route can move without the others.
  */
 final class RoutingGrid {
 
     static final int FREE = 0;
     static final int BLOCK = -1;
+    private static final int ROUTE_BITS = 16;
     /** A pipe that opens to all four sides. */
     private static final int ALL_SIDES = 15;
 
     /** What lies on one tile. */
     enum Kind {
-        BELT, BELT_ENTRANCE, BELT_EXIT, SPLITTER, PIPE, UNDERGROUND_PIPE
+        BELT, BELT_ENTRANCE, BELT_EXIT, PIPE, UNDERGROUND_PIPE
     }
 
     /**
      * @param direction where a belt moves; where an underground pipe opens
-     * @param other     second tile of a splitter, otherwise -1
-     * @param preferred output side of a splitter that gets items first
      */
-    record Piece(int tile, Kind kind, Direction direction, Belt belt, int other, String preferred) {
+    record Piece(int tile, Kind kind, Direction direction, Belt belt) {
     }
 
     private record Span(int[] tiles, int[] owners) {
@@ -35,12 +35,27 @@ final class RoutingGrid {
 
     /** Everything that one route has put on the grid. */
     static final class Route {
+        final int owner;
         final List<Piece> pieces = new ArrayList<>();
         private final List<Span> spans = new ArrayList<>();
         private final List<Integer> closed = new ArrayList<>();
         /** Tiles where the route enters or leaves the blueprint. */
         final List<Integer> inputs = new ArrayList<>();
         final List<Integer> outputs = new ArrayList<>();
+        /** Second tiles of the splitters that connect it to other routes. */
+        private final List<Integer> beside = new ArrayList<>();
+
+        Route(int job, int number) {
+            owner = job << ROUTE_BITS | number;
+        }
+    }
+
+    static int job(int owner) {
+        return owner >> ROUTE_BITS;
+    }
+
+    static int number(int owner) {
+        return owner & (1 << ROUTE_BITS) - 1;
     }
 
     final int width;
@@ -148,42 +163,41 @@ final class RoutingGrid {
         return tile(block.left + tile.x() + offset.x(), block.top + tile.y() + offset.y());
     }
 
-    /** Lets the pipe along a block belong to a route, so that others keep their distance. */
-    void addTrunk(int tile, int route) {
-        pipeOwner[tile] = route;
+    /** Lets the pipe along a block belong to a job, so that others keep their distance. */
+    void addTrunk(int tile, int job) {
+        pipeOwner[tile] = job << ROUTE_BITS;
         pipeOpenings[tile] = ALL_SIDES;
     }
 
     // --- routes ----------------------------------------------------------------------------------
 
-    void put(int number, Route route, Piece piece) {
+    void put(Route route, Piece piece) {
         route.pieces.add(piece);
-        owner[piece.tile()] = number;
+        owner[piece.tile()] = route.owner;
         if (piece.kind() == Kind.PIPE || piece.kind() == Kind.UNDERGROUND_PIPE) {
-            pipeOwner[piece.tile()] = number;
+            pipeOwner[piece.tile()] = route.owner;
             pipeOpenings[piece.tile()] = piece.kind() == Kind.PIPE ? ALL_SIDES : 1 << piece.direction().ordinal();
         }
     }
 
-    /** Turns a piece of belt into half of a splitter that also takes the tile beside it. */
-    void split(int number, Route route, int tile, int beside, Belt belt, Direction direction, String preferred) {
-        route.pieces.removeIf(p -> p.tile() == tile);
-        route.pieces.add(new Piece(tile, Kind.SPLITTER, direction, belt, beside, preferred));
-        owner[beside] = number;
+    /** Takes the tile beside a belt for the splitter that connects this route to it. */
+    void split(Route route, int beside) {
+        owner[beside] = route.owner;
+        route.beside.add(beside);
     }
 
-    void close(int number, Route route, int tile) {
+    void close(Route route, int tile) {
         if (closedToBelts[tile] == FREE) {
-            closedToBelts[tile] = number;
+            closedToBelts[tile] = route.owner;
             route.closed.add(tile);
         }
     }
 
-    void dig(int number, Route route, boolean isPipe, Direction direction, int from, int to) {
+    void dig(Route route, boolean isPipe, Direction direction, int from, int to) {
         int[] owners = below(isPipe, direction);
         List<Integer> tiles = new ArrayList<>();
         for (int tile = from; ; tile = next(tile, direction)) {
-            owners[tile] = number;
+            owners[tile] = route.owner;
             tiles.add(tile);
             if (tile == to) {
                 break;
@@ -194,14 +208,11 @@ final class RoutingGrid {
 
     void remove(Route route) {
         for (Piece piece : route.pieces) {
-            for (int tile : new int[]{piece.tile(), piece.other()}) {
-                if (tile >= 0) {
-                    owner[tile] = FREE;
-                    pipeOwner[tile] = FREE;
-                    pipeOpenings[tile] = 0;
-                }
-            }
+            owner[piece.tile()] = FREE;
+            pipeOwner[piece.tile()] = FREE;
+            pipeOpenings[piece.tile()] = 0;
         }
+        route.beside.forEach(t -> owner[t] = FREE);
         route.spans.forEach(s -> Arrays.stream(s.tiles()).forEach(t -> s.owners()[t] = FREE));
         route.closed.forEach(t -> closedToBelts[t] = FREE);
     }
@@ -210,13 +221,13 @@ final class RoutingGrid {
      * @param sides openings of the pipe to be placed
      * @return owner of a pipe that would touch it: {@link #FREE} for nobody, {@link #BLOCK} when it can never lie here
      */
-    int touching(int number, int tile, int sides) {
+    int touching(int job, int tile, int sides) {
         if (closedToPipes[tile] && sides == ALL_SIDES) {
             return BLOCK;
         }
         for (Direction direction : Direction.values()) {
             int beside = next(tile, direction);
-            if (beside >= 0 && (sides >> direction.ordinal() & 1) != 0 && pipeOwner[beside] != FREE && pipeOwner[beside] != number
+            if (beside >= 0 && (sides >> direction.ordinal() & 1) != 0 && pipeOwner[beside] != FREE && job(pipeOwner[beside]) != job
                     && (pipeOpenings[beside] >> direction.opposite().ordinal() & 1) != 0) {
                 return owner[beside] == BLOCK ? BLOCK : pipeOwner[beside];
             }
@@ -224,7 +235,7 @@ final class RoutingGrid {
         return FREE;
     }
 
-    int touchingPipe(int number, int tile) {
-        return touching(number, tile, ALL_SIDES);
+    int touchingPipe(int job, int tile) {
+        return touching(job, tile, ALL_SIDES);
     }
 }
