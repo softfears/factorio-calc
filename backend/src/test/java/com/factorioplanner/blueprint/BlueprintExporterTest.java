@@ -47,6 +47,7 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** Exported blueprints are read back and played by {@link GameSimulation}. */
 class BlueprintExporterTest {
@@ -218,6 +219,28 @@ class BlueprintExporterTest {
         assertThat(content.machines()).filteredOn(m -> "electronic-circuit".equals(m.recipeId())).singleElement()
                 .satisfies(m -> assertThat(m.setup().modules()).containsExactly(new ModuleSelection("productivity-module", null, 4)));
         assertThat(content.warnings()).isEmpty();
+    }
+
+    /** Two modules in every electric furnace: they change its speed, the ore it takes and the inserters it needs. */
+    @ParameterizedTest
+    @CsvSource({"speed-module-3, normal, normal", "speed-module-3, legendary, legendary", "productivity-module-3, normal, rare"})
+    void furnacesWithModulesWork(String module, String moduleQuality, String furnaceQuality) {
+        ModuleSelection modules = new ModuleSelection(module, moduleQuality, 2);
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("electronic-circuit", 240).perMinute("steel-plate", 60)
+                .machine("smelting", "electric-furnace")
+                .machineSetup("electric-furnace", new MachineSetup(null, furnaceQuality, List.of(modules), null)).build();
+
+        ExportedBlueprint exported = export(SPACE_AGE, plan, LayoutArrangement.CHAIN);
+
+        assertThat(exported.content().machines()).filteredOn(m -> "electric-furnace".equals(m.machineId())).isNotEmpty()
+                .allSatisfy(m -> assertThat(m.setup().modules()).extracting(ModuleSelection::moduleId, ModuleSelection::count)
+                        .containsExactly(tuple(module, 2)));
+        assertThat(json(exported).path("entities")).filteredOn(e -> e.path("name").asText().equals("electric-furnace"))
+                .allSatisfy(e -> {
+                    assertThat(e.path("quality").asText()).isEqualTo(furnaceQuality);
+                    assertThat(e.path("items")).allSatisfy(i -> assertThat(i.path("id").path("quality").asText()).isEqualTo(moduleQuality));
+                });
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 900);
     }
 
     @Test
