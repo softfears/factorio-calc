@@ -1,0 +1,105 @@
+package com.factorioplanner.support;
+
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.ProductionTarget;
+import com.factorioplanner.production.RateUnit;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Readable construction of plans in tests. */
+public final class Plans {
+
+    private final String datasetId;
+    private final List<ProductionTarget> targets = new ArrayList<>();
+    private final Map<String, String> recipes = new HashMap<>();
+    private final Set<String> imports = new HashSet<>();
+    private final Map<String, String> machines = new HashMap<>();
+    private final Map<String, MachineSetup> machineSetups = new HashMap<>();
+    private final Map<String, MachineSetup> recipeSetups = new HashMap<>();
+    private final Map<String, Integer> research = new HashMap<>();
+    private List<String> conversion;
+    private Double yield;
+    private Boolean includeFuel;
+    private LogisticsSettings logistics;
+
+    private Plans(String datasetId) {
+        this.datasetId = datasetId;
+    }
+
+    public static Plans plan(GameDataset dataset) {
+        return new Plans(dataset.id());
+    }
+
+    public Plans perMinute(String item, double amount) {
+        targets.add(new ProductionTarget(item, amount, RateUnit.PER_MINUTE));
+        return this;
+    }
+
+    public Plans perSecond(String item, double amount) {
+        targets.add(new ProductionTarget(item, amount, RateUnit.PER_SECOND));
+        return this;
+    }
+
+    public Plans recipe(String item, String recipe) {
+        recipes.put(item, recipe);
+        return this;
+    }
+
+    public Plans imported(String... items) {
+        imports.addAll(List.of(items));
+        return this;
+    }
+
+    public Plans machine(String category, String machine) {
+        machines.put(category, machine);
+        return this;
+    }
+
+    public Plans machineSetup(String machine, MachineSetup setup) {
+        machineSetups.put(machine, setup);
+        return this;
+    }
+
+    public Plans recipeSetup(String recipe, MachineSetup setup) {
+        recipeSetups.put(recipe, setup);
+        return this;
+    }
+
+    public Plans research(String id, int level) {
+        research.put(id, level);
+        return this;
+    }
+
+    public Plans conversion(String... ids) {
+        conversion = List.of(ids);
+        return this;
+    }
+
+    public Plans yield(double percent) {
+        yield = percent;
+        return this;
+    }
+
+    public Plans withoutFuel() {
+        includeFuel = false;
+        return this;
+    }
+
+    public Plans logistics(LogisticsSettings settings) {
+        logistics = settings;
+        return this;
+    }
+
+    public ProductionPlan build() {
+        return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
+                null, includeFuel, research, yield, logistics);
+    }
+}
