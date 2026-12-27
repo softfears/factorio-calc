@@ -1,4 +1,4 @@
-import type { BlueprintContent, PlacedBlueprint } from '../types/blueprint';
+import type { BlueprintContent, ExportedBlueprint, PlacedBlueprint } from '../types/blueprint';
 import type { CalculationResult } from '../types/calculation';
 import type { DatasetSummary, GameDataset } from '../types/gameData';
 import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
@@ -36,6 +36,9 @@ export const blueprintApi = {
   /** @param recipes recipes chosen for machine groups that the blueprint leaves open */
   place: (plan: ProductionPlan, text: string, index: number, recipes: Record<string, string>) =>
     request<PlacedBlueprint>('/blueprints/place', { method: 'POST', body: { plan, text, index, recipes } }),
+  /** Lays the drawn factory out on the grid of the game. */
+  export: (plan: ProductionPlan, layout: FactoryLayout, name: string, signal?: AbortSignal) =>
+    request<ExportedBlueprint>('/blueprints/export', { method: 'POST', body: { plan, layout, name }, signal }),
 };
 
 export const projectApi = {

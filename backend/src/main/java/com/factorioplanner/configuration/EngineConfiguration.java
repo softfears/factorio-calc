@@ -1,8 +1,11 @@
 package com.factorioplanner.configuration;
 
 import com.factorioplanner.blueprint.BlueprintDecoder;
+import com.factorioplanner.blueprint.BlueprintExporter;
 import com.factorioplanner.blueprint.BlueprintImporter;
+import com.factorioplanner.blueprint.BlueprintWriter;
 import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutBalancer;
 import com.factorioplanner.factory.LayoutCompleter;
@@ -49,6 +52,11 @@ class EngineConfiguration {
     @Bean
     BlueprintImporter blueprintImporter(LayoutAnalyzer analyzer) {
         return new BlueprintImporter(analyzer);
+    }
+
+    @Bean
+    BlueprintExporter blueprintExporter(LayoutAnalyzer analyzer, BlueprintDecoder decoder, BlueprintImporter importer) {
+        return new BlueprintExporter(new FactoryBuilder(analyzer), new BlueprintWriter(), decoder, importer);
     }
 
     @Bean

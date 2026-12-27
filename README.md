@@ -48,7 +48,8 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
    wybranego rodzaju (para, słońce, reaktory nuklearne, pioruny, fuzja i inne), wkleić lub upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można
    wpisywać i blokować. „Przelicz” dopasowuje resztę schematu do zablokowanych wartości, „Uzupełnij składniki” dobudowuje
    produkcję aż do surowców. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
-   rzeczywisty przepływ przez narysowane maszyny i linie.
+   rzeczywisty przepływ przez narysowane maszyny i linie. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
+   daje blueprint z maszynami, taśmami, podajnikami, rurami i słupami.
 4. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
 5. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
 6. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.

@@ -7,6 +7,10 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   URL.revokeObjectURL(url);
 }
 
+export function safeFileName(name: string): string {
+  return name.replace(/[\\/:*?"<>|]/g, '_');
+}
+
 export function projectFileName(projectName: string): string {
-  return `${projectName.replace(/[\\/:*?"<>|]/g, '_')}.json`;
+  return `${safeFileName(projectName)}.json`;
 }

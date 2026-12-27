@@ -1,0 +1,67 @@
+package com.factorioplanner.construction;
+
+import com.factorioplanner.production.MachineSetup;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A building on the grid.
+ *
+ * @param width  tiles taken from west to east, after turning
+ * @param height tiles taken from north to south, after turning
+ */
+public record PlacedEntity(String name, int left, int top, int width, int height, Direction direction, Details details) {
+
+    /** What the player would set in the building's window. */
+    public sealed interface Details {
+    }
+
+    public record Plain() implements Details {
+    }
+
+    /** @param recipeId {@code null} for furnaces, which choose by themselves */
+    public record MachineWork(String recipeId, MachineSetup setup) implements Details {
+    }
+
+    public record UndergroundEnd(boolean isEntrance) implements Details {
+    }
+
+    /** @param preferred side that gets items first, seen in the direction of movement; {@code null}: both equally */
+    public record SplitterOutput(String preferred) implements Details {
+    }
+
+    /** The inserter moves only this item. */
+    public record InserterFilter(String itemId) implements Details {
+    }
+
+    /** A sign with an item on it. */
+    public record Sign(String itemId, boolean isFluid, String text) implements Details {
+    }
+
+    static final Details PLAIN = new Plain();
+    /** Building for {@link Sign}; the writer leaves it out where the game does not have it. */
+    public static final String SIGN = "display-panel";
+
+    static PlacedEntity small(String name, Tile tile, Direction direction, Details details) {
+        return new PlacedEntity(name, tile.x(), tile.y(), 1, 1, direction, details);
+    }
+
+    public double centreX() {
+        return left + width / 2.0;
+    }
+
+    public double centreY() {
+        return top + height / 2.0;
+    }
+
+    List<Tile> tiles() {
+        List<Tile> tiles = new ArrayList<>();
+        for (int x = left; x < left + width; x++) {
+            for (int y = top; y < top + height; y++) {
+                tiles.add(new Tile(x, y));
+            }
+        }
+        return tiles;
+    }
+}

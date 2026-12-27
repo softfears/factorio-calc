@@ -3,8 +3,9 @@ import { MachineIcon, RecipeIcon } from '../../components/GameIcon';
 import type { BlueprintContent, DrawnEntity } from '../../types/blueprint';
 import styles from './blueprints.module.css';
 
-const LARGEST_WIDTH = 440;
-const LARGEST_HEIGHT = 260;
+/** Frame of the dialog around the drawing. */
+const MARGINS = 80;
+const LARGEST = { width: 440, height: 260 };
 const LARGEST_TILE = 22;
 /** More icons than this would only be noise. */
 const ICONS = 150;
@@ -19,12 +20,14 @@ function kindOf({ name, groupId }: DrawnEntity): string | undefined {
 }
 
 /** The blueprint seen from above, tile by tile. */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes }: {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, largest = LARGEST }: {
   content: BlueprintContent;
   recipes: Record<string, string>;
+  /** Pixels that the drawing may take. */
+  largest?: { width: number; height: number };
 }) {
   if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo rysunek jest za duży.</p>;
-  const tile = Math.min(LARGEST_TILE, LARGEST_WIDTH / content.width, LARGEST_HEIGHT / content.height);
+  const tile = Math.min(LARGEST_TILE, Math.min(largest.width, window.innerWidth - MARGINS) / content.width, largest.height / content.height);
   const groups = new Map(content.machines.map((group) => [group.id, group]));
   const machines = content.drawing.filter(({ groupId }) => groupId !== undefined);
   return (

@@ -11,6 +11,7 @@ import com.factorioplanner.machine.Module;
 import com.factorioplanner.machine.Quality;
 import com.factorioplanner.planet.Planet;
 import com.factorioplanner.power.Accumulator;
+import com.factorioplanner.power.ElectricPole;
 import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.recipe.Recipe;
 
@@ -32,6 +33,7 @@ public record DatasetContent(
         List<Inserter> inserters,
         List<InserterCapacityLevel> inserterCapacityLevels,
         int maximumBeltStackSize,
+        List<ElectricPole> electricPoles,
         Pipeline pipeline,
         List<Quality> qualities,
         List<ProductivityResearch> productivityResearch,
@@ -41,6 +43,7 @@ public record DatasetContent(
         DatasetDefaults defaults) {
 
     public DatasetContent {
+        electricPoles = electricPoles == null ? List.of() : List.copyOf(electricPoles);
         powerSources = powerSources == null ? List.of() : List.copyOf(powerSources);
         planets = planets == null ? List.of() : List.copyOf(planets);
     }

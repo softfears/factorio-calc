@@ -1,7 +1,9 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.blueprint.BlueprintImporter.PlacedBlueprint;
 import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.DatasetRegistry;
 import com.factorioplanner.production.ProductionPlan;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,14 +40,19 @@ class BlueprintController {
             Map<String, String> recipes) {
     }
 
+    record ExportRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank @Size(max = 200) String name) {
+    }
+
     private final DatasetRegistry registry;
     private final BlueprintDecoder decoder;
     private final BlueprintImporter importer;
+    private final BlueprintExporter exporter;
 
-    BlueprintController(DatasetRegistry registry, BlueprintDecoder decoder, BlueprintImporter importer) {
+    BlueprintController(DatasetRegistry registry, BlueprintDecoder decoder, BlueprintImporter importer, BlueprintExporter exporter) {
         this.registry = registry;
         this.decoder = decoder;
         this.importer = importer;
+        this.exporter = exporter;
     }
 
     @PostMapping("/read")
@@ -63,5 +70,12 @@ class BlueprintController {
         }
         return importer.place(registry.get(request.plan().datasetId()), request.plan(), blueprints.get(request.index()),
                 request.recipes() == null ? Map.of() : request.recipes());
+    }
+
+    @PostMapping("/export")
+    @Operation(summary = "Układa narysowaną fabrykę na siatce gry i zwraca tekst blueprintu do wklejenia",
+            description = "Kopalnie, pompy, elektrownie i recyklery trzeba postawić w grze ręcznie; odpowiedź je wymienia.")
+    ExportedBlueprint export(@Valid @RequestBody ExportRequest request) {
+        return exporter.export(registry.get(request.plan().datasetId()), request.plan(), request.layout(), request.name());
     }
 }

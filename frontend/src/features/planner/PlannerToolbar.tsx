@@ -1,4 +1,4 @@
-import { Calculator, ClipboardPaste, Maximize, PanelRight, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, Wrench } from 'lucide-react';
+import { Calculator, ClipboardPaste, Gamepad2, Maximize, PanelRight, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, Wrench } from 'lucide-react';
 import { Button, IconButton } from '../../components/Button';
 import styles from './planner.module.css';
 
@@ -10,6 +10,7 @@ interface PlannerToolbarProps {
   selectedCount: number;
   onGenerate: () => void;
   onImport: () => void;
+  onExport: () => void;
   onArrange: () => void;
   onAdd: () => void;
   onBalance: () => void;
@@ -36,7 +37,15 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
         Schemat fabryki
       </Button>
       <Button icon={ClipboardPaste} title="Dodaje blueprint skopiowany z Factorio (Ctrl+V)" onClick={props.onImport}>
-        Blueprint
+        Wklej blueprint
+      </Button>
+      <Button
+        icon={Gamepad2}
+        disabled={props.isEmpty}
+        title="Układa narysowaną fabrykę na siatce gry i daje blueprint do wklejenia w Factorio"
+        onClick={props.onExport}
+      >
+        Przenieś do gry
       </Button>
       <span className={styles.divider} />
       <Button

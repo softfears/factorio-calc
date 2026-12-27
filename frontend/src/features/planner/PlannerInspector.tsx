@@ -243,6 +243,7 @@ const GESTURES = [
   ['Uzupełnij składniki', 'klawisz A dobudowuje produkcję aż do surowców'],
   ['Kopiuj i wklej', 'Ctrl+C, Ctrl+X i Ctrl+V, także między projektami'],
   ['Dodaj blueprint', 'skopiuj go w Factorio (Eksportuj do tekstu) i wklej tu Ctrl+V albo upuść na schemat'],
+  ['Przenieś do gry', 'układa całą fabrykę jako blueprint z maszynami, taśmami, rurami i słupami'],
   ['Edytuj', 'kliknij maszyny lub linię przepływu, prawy przycisk otwiera menu'],
   ['Zaznacz kilka', 'Shift i przeciągnięcie albo Ctrl i kliknięcie'],
   ['Usuń', 'klawisz Delete'],

@@ -189,6 +189,23 @@ class PlannerApiIT {
     }
 
     @Test
+    void exportsTheDrawnFactoryToTheGame() throws Exception {
+        ObjectNode request = json.createObjectNode().put("name", "Moja fabryka");
+        request.set("plan", json.readTree(PLAN));
+        request.set("layout", read(send(post("/api/v1/factory-layouts/generate"), PLAN)));
+        JsonNode exported = read(send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.label").value("Moja fabryka"))
+                .andExpect(jsonPath("$.ports[?(@.isInput == false)].itemId").value("electronic-circuit"))
+                .andExpect(jsonPath("$.omissions[*].reason").value(hasItem("NEEDS_PLACE"))));
+
+        ObjectNode back = json.createObjectNode().put("datasetId", "vanilla-2.1").put("text", exported.get("text").asText());
+        send(post("/api/v1/blueprints/read"), back.toString()).andExpect(status().isOk()).andExpect(jsonPath("$[0].label").value("Moja fabryka"));
+
+        request.set("layout", json.readTree("{\"nodes\": [], \"edges\": []}"));
+        send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
     void documentsItself() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/v1/projects/{id}/export']").exists());

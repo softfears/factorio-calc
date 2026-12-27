@@ -1,0 +1,193 @@
+package com.factorioplanner.construction;
+
+import com.factorioplanner.calculation.Process;
+import com.factorioplanner.calculation.ProcessFactory;
+import com.factorioplanner.factory.FactoryLayout;
+import com.factorioplanner.factory.LayoutAnalysis;
+import com.factorioplanner.factory.LayoutAnalysis.EdgeState;
+import com.factorioplanner.factory.LayoutAnalysis.NodeState;
+import com.factorioplanner.factory.LayoutEdge;
+import com.factorioplanner.factory.LayoutNode;
+import com.factorioplanner.factory.NodeType;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.machine.MachineKind;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.recipe.Recipe;
+import com.factorioplanner.recipe.RecipeKind;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Reads from the plan which machines to lay out and which item streams connect them. */
+final class PlanReader {
+
+    private final GameDataset dataset;
+    private final LogisticsCalculator logistics;
+    private final Map<String, LayoutNode> nodes;
+    private final Map<String, NodeState> states;
+    private final Map<String, EdgeState> flows;
+    private final List<LayoutEdge> edges;
+
+    final Map<String, RowTask> tasks = new LinkedHashMap<>();
+    final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
+    final List<ItemNet> nets = new ArrayList<>();
+
+    PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis) {
+        this.dataset = dataset;
+        this.logistics = new LogisticsCalculator(dataset, plan.logistics());
+        this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+        this.states = analysis.nodes().stream().collect(Collectors.toMap(NodeState::id, Function.identity()));
+        this.flows = analysis.edges().stream().collect(Collectors.toMap(EdgeState::id, Function.identity()));
+        // An edge without a state is not a real connection.
+        this.edges = layout.edges().stream().filter(e -> flows.containsKey(e.id())).toList();
+        readTasks(new ProcessFactory(dataset, plan));
+        readNets();
+    }
+
+    private void readTasks(ProcessFactory processes) {
+        for (LayoutNode node : nodes.values()) {
+            if (node.type() != NodeType.MACHINES) {
+                continue;
+            }
+            int count = node.machineCount() == null ? 0 : node.machineCount();
+            Recipe recipe = dataset.recipe(node.recipeId());
+            Process process = processes.create(recipe, node.setup(), 0);
+            if (process.performance() == null || count == 0) {
+                continue;
+            }
+            ConstructedFactory.Reason reason = reasonToOmit(process);
+            if (reason == null) {
+                double utilization = Math.min(1, states.get(node.id()).utilization());
+                RowTask task = RowTask.create(node.id(), process, count, utilization > 1e-6 ? utilization : 1, dataset);
+                if (RowDesigner.isPossible(task)) {
+                    tasks.put(node.id(), task);
+                    continue;
+                }
+                reason = ConstructedFactory.Reason.TOO_MANY_ITEMS;
+            }
+            omissions.add(new ConstructedFactory.Omission(node.id(), process.performance().machine().id(), recipe.id(), count, reason));
+        }
+    }
+
+    private static ConstructedFactory.Reason reasonToOmit(Process process) {
+        return switch (process.recipe().kind()) {
+            case CRAFTING -> process.performance().machine().kind() == MachineKind.CRAFTING ? null : ConstructedFactory.Reason.TOO_MANY_ITEMS;
+            case MINING, PUMPING, GROWING -> ConstructedFactory.Reason.NEEDS_PLACE;
+            case RECYCLING -> ConstructedFactory.Reason.NEEDS_SORTING;
+            case ROCKET_LAUNCH -> ConstructedFactory.Reason.ROCKET;
+            default -> ConstructedFactory.Reason.POWER_PLANT;
+        };
+    }
+
+    // --- streams ---------------------------------------------------------------------------------
+
+    private void readNets() {
+        Map<String, ItemNet> byEnd = new HashMap<>();
+        for (RowTask task : tasks.values()) {
+            for (boolean isOutput : new boolean[]{false, true}) {
+                for (String item : items(task, isOutput)) {
+                    ItemNet net = new ItemNet(item);
+                    (isOutput ? net.producers : net.consumers).add(task.nodeId());
+                    byEnd.put(end(task.nodeId(), item, isOutput), net);
+                }
+            }
+        }
+        // A recipe that returns part of its ingredients feeds itself.
+        for (RowTask task : tasks.values()) {
+            items(task, true).stream().filter(items(task, false)::contains)
+                    .forEach(i -> join(byEnd, end(task.nodeId(), i, true), end(task.nodeId(), i, false)));
+        }
+        for (LayoutEdge edge : edges) {
+            String from = end(edge.source(), edge.itemId(), true);
+            String to = end(edge.target(), edge.itemId(), false);
+            byEnd.computeIfAbsent(from, k -> new ItemNet(edge.itemId()));
+            byEnd.computeIfAbsent(to, k -> new ItemNet(edge.itemId()));
+            join(byEnd, from, to);
+        }
+        for (LayoutEdge edge : edges) {
+            ItemNet net = byEnd.get(end(edge.source(), edge.itemId(), true));
+            double flow = flows.get(edge.id()).perSecond();
+            if (isOutside(edge.source())) {
+                net.isSupplied = true;
+            }
+            if (isOutside(edge.target())) {
+                net.isDelivered = true;
+                net.delivery += flow;
+            }
+            if (dataset.item(net.item).isSolid()) {
+                net.belt = faster(net.belt, edge.beltId() == null ? logistics.defaultBelt() : dataset.belt(edge.beltId()));
+            }
+        }
+        byEnd.values().stream().distinct().filter(n -> !n.producers.isEmpty() || !n.consumers.isEmpty())
+                .filter(n -> !dataset.item(n.item).isEnergy()).forEach(this::complete);
+    }
+
+    private static List<String> items(RowTask task, boolean isOutput) {
+        List<String> items = new ArrayList<>((isOutput ? task.outputs() : task.inputs()).keySet());
+        task.fluids().stream().filter(f -> f.isOutput() == isOutput).forEach(f -> items.add(f.item()));
+        return items;
+    }
+
+    /** All users of a bus are one stream, so both of its ends are the same. */
+    private String end(String nodeId, String item, boolean isOutput) {
+        boolean isBus = nodes.get(nodeId).type() == NodeType.BUS;
+        return nodeId + "\n" + item + "\n" + (isBus || isOutput);
+    }
+
+    private static void join(Map<String, ItemNet> byEnd, String first, String second) {
+        ItemNet kept = byEnd.get(first);
+        ItemNet merged = byEnd.get(second);
+        if (kept != merged) {
+            kept.producers.addAll(merged.producers);
+            kept.consumers.addAll(merged.consumers);
+            byEnd.replaceAll((end, net) -> net == merged ? kept : net);
+        }
+    }
+
+    private boolean isOutside(String nodeId) {
+        return !tasks.containsKey(nodeId) && nodes.get(nodeId).type() != NodeType.BUS;
+    }
+
+    private void complete(ItemNet net) {
+        if (dataset.item(net.item).isSolid() && net.belt == null) {
+            net.belt = logistics.defaultBelt();
+        }
+        double made = net.producers.stream().mapToDouble(p -> rate(p, net.item, true)).sum();
+        double used = net.consumers.stream().mapToDouble(c -> rate(c, net.item, false)).sum();
+        net.isSupplied |= net.producers.isEmpty();
+        net.supply = net.isSupplied ? Math.max(0, used + net.delivery - made) : 0;
+        // Whatever nobody uses has to leave, or it would stop the machines.
+        if (net.consumers.isEmpty() || !net.isSupplied && made > used * 1.0001) {
+            net.isDelivered = true;
+        }
+        if (net.isDelivered && net.delivery == 0) {
+            net.delivery = Math.max(0, made - used);
+        }
+        for (String id : net.producers) {
+            tasks.get(id).belts().put(net.item, net.belt);
+        }
+        for (String id : net.consumers) {
+            tasks.get(id).belts().put(net.item, net.belt);
+        }
+        nets.add(net);
+    }
+
+    /** Planned units per second of all machines of the element. */
+    private double rate(String nodeId, String item, boolean isOutput) {
+        RowTask task = tasks.get(nodeId);
+        Process process = task.process();
+        return (isOutput ? process.production() : process.consumption()).getOrDefault(item, 0.0)
+                * process.performance().craftsPerSecond() * task.utilization() * task.machines();
+    }
+
+    private static Belt faster(Belt first, Belt second) {
+        return first == null || second.itemsPerSecond() > first.itemsPerSecond() ? second : first;
+    }
+}

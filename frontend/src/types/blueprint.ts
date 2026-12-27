@@ -42,3 +42,34 @@ export interface PlacedBlueprint {
   layout: FactoryLayout;
   warnings: string[];
 }
+
+/** Where the player connects a belt or a pipe to an exported factory. */
+export interface BlueprintPort {
+  itemId: string;
+  /** Inputs are at the northern edge, outputs at the southern one. */
+  isInput: boolean;
+  perSecond: number;
+  /** Tile, counted from the corner of the drawing. */
+  x: number;
+  y: number;
+}
+
+/** Why the player has to place machines by hand. */
+export type OmissionReason = 'NEEDS_PLACE' | 'POWER_PLANT' | 'NEEDS_SORTING' | 'ROCKET' | 'TOO_MANY_ITEMS';
+
+export interface OmittedMachines {
+  nodeId: string;
+  machineId: string;
+  recipeId: string;
+  count: number;
+  reason: OmissionReason;
+}
+
+export interface ExportedBlueprint {
+  /** What the player pastes into the game. */
+  text: string;
+  content: BlueprintContent;
+  ports: BlueprintPort[];
+  omissions: OmittedMachines[];
+  warnings: string[];
+}
