@@ -13,6 +13,7 @@ import { buildList, missingIngredients, scopeBalance, type BuildEntry } from '..
 import { formatInteger, formatPercent, formatPower, formatRate, plural } from '../../utils/format';
 import { renameGroup } from '../../utils/groups';
 import calculation from '../calculation/calculation.module.css';
+import { DrawnBelts } from '../logistics/DrawnBelts';
 import { LayoutSummary } from './PlannerInspector';
 import styles from './tools.module.css';
 
@@ -154,6 +155,7 @@ interface ScopePanelProps extends ScopeProps {
   isBusy: boolean;
   onOptimize: () => void;
   onShrink: () => void;
+  onChangeBelts: (beltId: string) => void;
   onLocate: (elementId: string) => void;
 }
 
@@ -202,13 +204,14 @@ function ScopeHead({ scope, group, layout, analysis, onChange, onGroup, onUngrou
 
 /** Totals and the building list of the whole drawing, a group or whatever is selected. */
 export function ScopePanel(props: ScopePanelProps) {
-  const { layout, analysis, scope, isBusy, onOptimize, onShrink, onLocate } = props;
+  const { layout, analysis, scope, isBusy, onOptimize, onShrink, onChangeBelts, onLocate } = props;
   const [tab, setTab] = useState<Tab>('summary');
   return (
     <div className={calculation.inspector}>
       <Segmented label="Widok panelu" value={tab} options={TABS} onChange={setTab} />
       {scope && <ScopeHead {...props} />}
       {tab === 'summary' && !scope && <LayoutSummary analysis={analysis} onLocate={onLocate} />}
+      {tab === 'summary' && !scope && <DrawnBelts layout={layout} isBusy={isBusy} onChange={onChangeBelts} />}
       {tab === 'summary' ? <Balance {...{ layout, analysis, scope, isBusy, onOptimize, onShrink }} /> : <Estimate {...{ layout, analysis, scope }} />}
     </div>
   );

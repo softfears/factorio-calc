@@ -28,6 +28,9 @@ export const layoutApi = {
   /** Without `nodeIds` it supplies every element. */
   complete: (plan: ProductionPlan, layout: FactoryLayout, nodeIds: string[], reuse: boolean) =>
     request<LayoutChange>('/factory-layouts/complete', { method: 'POST', body: { plan, layout, nodeIds, reuse } }),
+  /** Gives everything drawn one belt tier. `plan` still has the old belts. */
+  changeBelts: (plan: ProductionPlan, layout: FactoryLayout, beltId: string) =>
+    request<FactoryLayout>('/factory-layouts/belts', { method: 'POST', body: { plan, layout, beltId } }),
   analyze: (plan: ProductionPlan, layout: FactoryLayout, signal?: AbortSignal) =>
     request<LayoutAnalysis>('/factory-layouts/analyze', { method: 'POST', body: { plan, layout }, signal }),
 };

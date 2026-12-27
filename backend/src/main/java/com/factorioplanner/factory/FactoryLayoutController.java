@@ -9,6 +9,7 @@ import com.factorioplanner.production.ProductionPlan;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +38,10 @@ class FactoryLayoutController {
             @Size(max = 1000) List<String> nodeIds, boolean reuse) {
     }
 
+    /** @param plan the plan before the change of belts */
+    record BeltRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank String beltId) {
+    }
+
     private final DatasetRegistry registry;
     private final ProductionCalculator calculator;
     private final LayoutGenerator generator;
@@ -44,10 +49,11 @@ class FactoryLayoutController {
     private final LayoutBalancer balancer;
     private final LayoutCompleter completer;
     private final LayoutOptimizer optimizer;
+    private final BeltChanger beltChanger;
 
     FactoryLayoutController(
             DatasetRegistry registry, ProductionCalculator calculator, LayoutGenerator generator, LayoutAnalyzer analyzer,
-            LayoutBalancer balancer, LayoutCompleter completer, LayoutOptimizer optimizer) {
+            LayoutBalancer balancer, LayoutCompleter completer, LayoutOptimizer optimizer, BeltChanger beltChanger) {
         this.registry = registry;
         this.calculator = calculator;
         this.generator = generator;
@@ -55,6 +61,7 @@ class FactoryLayoutController {
         this.balancer = balancer;
         this.completer = completer;
         this.optimizer = optimizer;
+        this.beltChanger = beltChanger;
     }
 
     @PostMapping("/generate")
@@ -91,5 +98,11 @@ class FactoryLayoutController {
     @Operation(summary = "Dokłada maszyny, linie i brakujące składniki, aż wszystko może pracować bez przerwy")
     LayoutChange optimize(@Valid @RequestBody AnalysisRequest request) {
         return optimizer.optimize(registry.get(request.plan().datasetId()), request.plan(), request.layout());
+    }
+
+    @PostMapping("/belts")
+    @Operation(summary = "Zmienia rodzaj wszystkich taśm i na nowo liczy taśmy równoległe")
+    FactoryLayout changeBelts(@Valid @RequestBody BeltRequest request) {
+        return beltChanger.change(registry.get(request.plan().datasetId()), request.plan(), request.layout(), request.beltId());
     }
 }

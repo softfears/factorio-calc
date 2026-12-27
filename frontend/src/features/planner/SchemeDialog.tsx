@@ -7,8 +7,10 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
+import { planBeltId } from '../../utils/belts';
 import { hasGoals } from '../../utils/plan';
 import { sciencePacksFor, usualPacks } from '../../utils/sciencePacks';
+import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
@@ -177,6 +179,11 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           </button>
         ))}
       </div>
+      <h3 className={styles.dialogPart}>Jakie taśmy</h3>
+      <BeltPicker
+        beltId={planBeltId(draft, index)}
+        onChange={(beltId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, beltId } }))}
+      />
       {goalId !== ONLY_POWER && (
         <>
           <h3 className={styles.dialogPart}>Przepalanie rudy</h3>

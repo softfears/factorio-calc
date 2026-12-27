@@ -10,11 +10,13 @@ import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
@@ -127,6 +129,21 @@ class BlueprintExporterTest {
 
         assertThat(exported.ports()).filteredOn(p -> p.itemId().equals("copper-ore")).hasSizeGreaterThan(1);
         assertWorks(plan, game(SPACE_AGE, plan, exported), 900);
+    }
+
+    /** Changing the tier on the drawing reaches belts, underground belts and splitters of the blueprint. */
+    @ParameterizedTest
+    @CsvSource({"transport-belt", "fast-transport-belt", "express-transport-belt", "turbo-transport-belt"})
+    void chosenBeltsAreInTheBlueprint(String beltId) {
+        ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", 10).build();
+        FactoryLayout layout = new BeltChanger().change(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS), beltId);
+        ExportedBlueprint exported = exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.ALL);
+
+        Belt belt = SPACE_AGE.belt(beltId);
+        Set<String> used = json(exported).path("entities").findValuesAsText("name").stream()
+                .filter(n -> n.contains("belt") || n.contains("splitter")).collect(Collectors.toSet());
+        assertThat(used).contains(beltId, belt.undergroundId()).isSubsetOf(beltId, belt.undergroundId(), belt.splitterId());
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 600);
     }
 
     /** The first layout, with a row for every recipe, took 5400 tiles for the first factory and 19400 for the second. */

@@ -45,6 +45,7 @@ import { showError, useToastStore } from '../../stores/toastStore';
 import type { FactoryLayout, LayoutNode } from '../../types/layout';
 import type { ProductionPlan } from '../../types/plan';
 import { autoLayout } from '../../utils/autoLayout';
+import { keepBelts } from '../../utils/belts';
 import { isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { fragmentFromText, fragmentOf, fragmentToText } from '../../utils/fragment';
@@ -107,7 +108,13 @@ const ADDITIONS: { value: Addition; label: string }[] = [
 ];
 
 /** What the dialog decides besides goals and power. */
-const equipmentOf = ({ smelting, machineChoices, machineSetups, recipeSetups }: ProductionPlan) => ({ smelting, machineChoices, machineSetups, recipeSetups });
+const equipmentOf = ({ smelting, machineChoices, machineSetups, recipeSetups, logistics }: ProductionPlan) => ({
+  smelting,
+  machineChoices,
+  machineSetups,
+  recipeSetups,
+  logistics,
+});
 
 /** Between factories that were added one after another. */
 const FACTORY_GAP = 160;
@@ -170,7 +177,7 @@ export function FactoryPlanner() {
   /** Puts a generated factory below everything drawn so far, as a group of its own. */
   const addFactory = (drawn: FactoryLayout, choice: SchemeChoice) => {
     const { layout: drawnBefore = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
-    const before = keepEquipment(drawnBefore, analysis, current, choice.plan, index);
+    const before = keepBelts(keepEquipment(drawnBefore, analysis, current, choice.plan, index), current, choice.plan, index);
     const bottom = Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height));
     const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: bottom + FACTORY_GAP };
     const fragment = tidy(drawn);
@@ -493,6 +500,7 @@ export function FactoryPlanner() {
               isBusy={generation.isPending || changes.isBusy}
               onOptimize={changes.optimize}
               onShrink={changes.shrink}
+              onChangeBelts={changes.changeBelts}
               onLocate={locate}
             />
           )}
@@ -510,7 +518,9 @@ export function FactoryPlanner() {
           onClose={() => setOpened(undefined)}
         />
       )}
-      {opened === 'eksport' && !isEmpty && <ExportDialog layout={layout} onClose={() => setOpened(undefined)} />}
+      {opened === 'eksport' && !isEmpty && (
+        <ExportDialog layout={layout} isBusy={changes.isBusy} onChangeBelts={changes.changeBelts} onClose={() => setOpened(undefined)} />
+      )}
       {importing && (
         <BlueprintDialog
           initialText={importing.text}

@@ -76,6 +76,8 @@ class PlannerApiIT {
         JsonNode layout = read(send(post("/api/v1/factory-layouts/generate"), PLAN).andExpect(status().isOk()));
         send(post("/api/v1/factory-layouts/analyze"), "{\"plan\": " + PLAN + ", \"layout\": " + layout + "}")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.targets[0].delivered", closeTo(1, 1e-6)));
+        send(post("/api/v1/factory-layouts/belts"), "{\"plan\": " + PLAN + ", \"layout\": " + layout + ", \"beltId\": \"fast-transport-belt\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.edges[0].beltId").value("fast-transport-belt"));
     }
 
     @Test

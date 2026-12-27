@@ -68,7 +68,7 @@ function sayOptimized(before: FactoryLayout, after: FactoryLayout, nameOf: (reci
 /** Automatic changes calculated by the backend. An answer is dropped when the drawing changed in the meantime. */
 export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], suppliedIds: string[]) => void) {
   const index = useGameIndex();
-  const { plan, layout, setLayout } = useProjectStore();
+  const { plan, layout, setLayout, updatePlan } = useProjectStore();
   const keep = (changed: FactoryLayout, drawnBefore: FactoryLayout | undefined): boolean => {
     const now = useProjectStore.getState();
     if (now.layout !== drawnBefore || now.plan.planetId !== plan.planetId) {
@@ -126,9 +126,23 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
     onError: showError,
   });
 
+  const beltChange = useMutation({
+    mutationFn: ({ drawn, beltId }: { drawn: FactoryLayout; beltId: string }) => layoutApi.changeBelts(plan, drawn, beltId),
+    onSuccess: (changed, { drawn, beltId }) => {
+      if (!keep(changed, drawn)) return;
+      // What is drawn later gets the same belts.
+      updatePlan({ logistics: { ...useProjectStore.getState().plan.logistics, beltId } });
+      const [before, after] = [totals(drawn).lines, totals(changed).lines];
+      const count = before === after ? '' : ` Linii na schemacie: ${formatInteger(before)} → ${formatInteger(after)}.`;
+      say(`Cała fabryka ma teraz ${index.itemName(beltId)}.${count}`);
+    },
+    onError: showError,
+  });
+
   return {
-    isBusy: shrinking.isPending || completion.isPending || optimization.isPending,
+    isBusy: beltChange.isPending || shrinking.isPending || completion.isPending || optimization.isPending,
     shrink: () => layout && shrinking.mutate(layout),
+    changeBelts: (beltId: string) => layout && beltChange.mutate({ drawn: layout, beltId }),
     optimize: () => layout && optimization.mutate(layout),
     complete: (completed: Completion) => completion.mutate(completed),
   };

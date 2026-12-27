@@ -7,6 +7,7 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
 import type { FactoryLayout, LayoutAnalysis, LayoutNode } from '../../types/layout';
 import type { MachineSetup } from '../../types/plan';
+import { beltTiers, planBeltId } from '../../utils/belts';
 import { formatInteger, formatNumber, formatPercent, formatPower, formatRate, fromUnit, toUnit, unitLabel } from '../../utils/format';
 import { FLOW_STATUS_LABELS } from '../../utils/labels';
 import { changeEdge, changeNode } from '../../utils/layoutEdit';
@@ -107,8 +108,7 @@ function LineFields({ itemId, beltId, lines, onChange }: {
   onChange: (change: { beltId?: string; lines?: number }) => void;
 }) {
   const index = useGameIndex();
-  const planBelt = useProjectStore((state) => state.plan.logistics.beltId);
-  const belts = [...index.dataset.belts].sort((a, b) => a.itemsPerSecond - b.itemsPerSecond);
+  const planBelt = useProjectStore((state) => planBeltId(state.plan, index));
   const isFluid = index.isFluid(itemId);
   if (index.isEnergy(itemId)) return null;
   const linesLabel = isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi';
@@ -118,8 +118,8 @@ function LineFields({ itemId, beltId, lines, onChange }: {
         <Field label="Taśmociąg">
           <Select
             label="Taśmociąg"
-            value={beltId ?? planBelt ?? belts[0]?.id ?? ''}
-            options={belts.map(({ id, name }) => ({ value: id, label: name }))}
+            value={beltId ?? planBelt}
+            options={beltTiers(index.dataset.belts).map(({ id, name }) => ({ value: id, label: name }))}
             onChange={(chosen) => onChange({ beltId: chosen })}
           />
         </Field>
