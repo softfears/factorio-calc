@@ -30,7 +30,7 @@
     "uranium-238": "uranium-processing",
     "holmium-ore": "scrap-recycling",
     "ammonia": "ammoniacal-solution-separation",
-    "ice": "ammoniacal-solution-separation",
+    "ice": "oxide-asteroid-crushing",
     "spoilage": "spoil:yumako-mash",
     "nutrients": "nutrients-from-bioflux",
     "yumako-seed": "yumako-processing",
