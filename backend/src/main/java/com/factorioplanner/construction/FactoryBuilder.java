@@ -22,11 +22,14 @@ import java.util.stream.Stream;
 /**
  * Lays a planned factory out on the game's grid. Items enter from the north and leave in the south. The machines are
  * packed into blocks; only if belts cannot reach all of them that way, they stand in rows with room for every belt.
+ * With a main bus, areas packed the same way stand beside it.
  */
 public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 20_000;
+    /** Most of a bus is plain belt, which the game pastes quickly. */
+    private static final int LARGEST_BUS_FACTORY = 60_000;
     private static final int EDGE = 4;
     private static final String ROOMY_LAYOUT_POLE = "medium-electric-pole";
 
@@ -66,6 +69,16 @@ public final class FactoryBuilder {
         checkDataset(dataset, reader.nets);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Pole pole = pole(dataset, poles);
+        if (style == FactoryStyle.MAIN_BUS) {
+            CompactBuilder.Result bus = new BusBuilder(designer, reader.tasks, reader.nets, pole, dataset.content().pipeline().undergroundDistance()).build();
+            if (bus == null) {
+                throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
+            }
+            if (bus.site().entities().size() > LARGEST_BUS_FACTORY) {
+                throw invalid("Ta fabryka z main busem ma ponad " + LARGEST_BUS_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części albo wybierz szybsze taśmy.");
+            }
+            return finish(dataset, reader, analysis, pole, bus);
+        }
         CompactBuilder.Result compact = new CompactBuilder(designer, reader.tasks.values(), reader.nets, pole,
                 dataset.content().pipeline().undergroundDistance()).build();
         if (compact != null && compact.site().entities().size() <= LARGEST_FACTORY) {

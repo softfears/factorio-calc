@@ -25,6 +25,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Runs the JSON of a blueprint by the rules of the game: belts with two lanes, side-loading, splitters, underground
@@ -38,6 +40,8 @@ public final class GameSimulation {
     private static final int[] DY = {-1, 0, 1, 0};
     private static final int LEFT = 0;
     private static final int RIGHT = 1;
+    /** Tiles from end to end, since version 2.0. */
+    private static final int LARGEST_PIPELINE = 320;
     private static final int SLOTS = 4;
     private static final double TICKS_PER_STEP = 2;
     private static final double STEPS_PER_SECOND = 60 / TICKS_PER_STEP;
@@ -74,12 +78,20 @@ public final class GameSimulation {
         Split split;
         String endlessItem;
         boolean isDrain;
+        /** Items that left the blueprint here since the warm-up. */
+        int arrived;
     }
 
     private static final class Split {
         final BeltTile[] halves = new BeltTile[2];
+        /** Half that gets items first, -1 for none. */
         int preferred = -1;
+        /** Half whose items go first, -1 for none. */
+        int preferredInput = -1;
+        /** The only item that leaves through the preferred half, which takes nothing else. */
+        String filter;
         final int[] turn = new int[2];
+        final int[] inputTurn = new int[2];
     }
 
     private static final class Works {
@@ -160,6 +172,9 @@ public final class GameSimulation {
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);
         }
+        if (thing.name.equals("pump")) {
+            size = List.of(1, 2);
+        }
         boolean isTurned = thing.direction % 2 == 1;
         thing.width = size.get(isTurned ? 1 : 0);
         thing.height = size.get(isTurned ? 0 : 1);
@@ -197,14 +212,24 @@ public final class GameSimulation {
                     split.halves[i] = lane(at, thing.direction, belt);
                     split.halves[i].split = split;
                 }
-                String preferred = thing.json.path("output_priority").asText("");
-                if (!preferred.isEmpty()) {
-                    // Left of a belt that moves south is east.
-                    boolean firstIsLeft = thing.direction == 0 || thing.direction == 1;
-                    split.preferred = preferred.equals("left") == firstIsLeft ? 0 : 1;
-                }
+                split.preferred = half(thing, "output_priority");
+                split.preferredInput = half(thing, "input_priority");
+                JsonNode filter = thing.json.path("filter");
+                split.filter = filter.isObject() ? filter.path("name").asText() : filter.asText(null);
+                require(split.filter == null || split.preferred >= 0, "splitter filter without a side at " + thing.left + "," + thing.top);
             }
         }
+    }
+
+    /** @return index of the splitter half that the setting names, -1 without one */
+    private static int half(Thing splitter, String setting) {
+        String side = splitter.json.path(setting).asText("");
+        if (side.isEmpty() || side.equals("none")) {
+            return -1;
+        }
+        // Left of a belt that moves south is east.
+        boolean firstIsLeft = splitter.direction == 0 || splitter.direction == 1;
+        return side.equals("left") == firstIsLeft ? 0 : 1;
     }
 
     private BeltTile lane(Point at, int direction, Belt belt) {
@@ -334,9 +359,15 @@ public final class GameSimulation {
             if (thing.name.equals("pipe") || thing.name.equals("pipe-to-ground")) {
                 Point at = new Point(thing.left, thing.top);
                 if (!pipes.containsKey(at)) {
-                    fill(at, new Pipes());
+                    Pipes network = new Pipes();
+                    fill(at, network, true);
+                    networks.add(network);
+                    network.tiles.forEach(t -> pipes.put(t, network));
                 }
             }
+        }
+        if (!dataset.content().gameVersion().startsWith("1")) {
+            checkPipeLengths();
         }
         for (Works w : works) {
             if (w.process != null) {
@@ -351,16 +382,30 @@ public final class GameSimulation {
         }
     }
 
-    private void fill(Point at, Pipes network) {
-        if (network.tiles.contains(at)) {
+    /** Pipes without a pump between them work only up to a limited size. */
+    private void checkPipeLengths() {
+        Set<Point> seen = new HashSet<>();
+        for (Point at : pipes.keySet()) {
+            if (seen.contains(at) || things.get(at).name.equals("pump")) {
+                continue;
+            }
+            Pipes segment = new Pipes();
+            fill(at, segment, false);
+            seen.addAll(segment.tiles);
+            int width = segment.tiles.stream().mapToInt(Point::x).max().orElseThrow() - segment.tiles.stream().mapToInt(Point::x).min().orElseThrow();
+            int height = segment.tiles.stream().mapToInt(Point::y).max().orElseThrow() - segment.tiles.stream().mapToInt(Point::y).min().orElseThrow();
+            require(Math.max(width, height) < LARGEST_PIPELINE, "pipeline too long at " + at);
+        }
+    }
+
+    private void fill(Point at, Pipes network, boolean crossesPumps) {
+        if (network.tiles.contains(at) || !crossesPumps && things.get(at).name.equals("pump")) {
             return;
         }
         network.tiles.add(at);
-        networks.add(network);
-        pipes.put(at, network);
         for (int direction = 0; direction < 4; direction++) {
             if (opens(at, direction) && opens(at.next(direction), (direction + 2) % 4)) {
-                fill(at.next(direction), network);
+                fill(at.next(direction), network, crossesPumps);
             }
         }
         Thing thing = things.get(at);
@@ -372,7 +417,7 @@ public final class GameSimulation {
                 Thing found = things.get(other);
                 if (found != null && found.name.equals("pipe-to-ground") && found.direction % 2 == thing.direction % 2) {
                     require(found.direction == direction, "underground pipe at " + at + " meets a pipe that faces the same way");
-                    fill(other, network);
+                    fill(other, network, crossesPumps);
                     return;
                 }
             }
@@ -382,6 +427,9 @@ public final class GameSimulation {
 
     private boolean opens(Point at, int direction) {
         Thing thing = things.get(at);
+        if (thing != null && thing.name.equals("pump")) {
+            return direction % 2 == thing.direction % 2;
+        }
         return thing != null && (thing.name.equals("pipe") || thing.name.equals("pipe-to-ground") && thing.direction == direction);
     }
 
@@ -447,7 +495,7 @@ public final class GameSimulation {
         }
         require(new HashSet<>(network.values()).size() == 1, "poles are not one network");
         for (Thing thing : all) {
-            boolean needsPower = dataset.findInserter(thing.name).isPresent()
+            boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent()
                     || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
             double reach = kind.supplyDistance() + level;
             double middle = kind.size() / 2.0;
@@ -539,6 +587,17 @@ public final class GameSimulation {
         return rates;
     }
 
+    /** Number of items that left the blueprint at this tile since the warm-up. */
+    public int arrivedAt(int x, int y) {
+        return lanes.get(new Point(x, y)).arrived;
+    }
+
+    /** Items that lie on this belt tile now. */
+    public Set<String> itemsAt(int x, int y) {
+        BeltTile lane = lanes.get(new Point(x, y));
+        return lane == null ? Set.of() : Stream.of(lane.slots).flatMap(Stream::of).filter(Objects::nonNull).collect(Collectors.toSet());
+    }
+
     /** Crafts per second by recipe since the warm-up, to see where a factory got stuck. */
     public Map<String, Double> crafts(int seconds) {
         Map<String, Double> crafts = new TreeMap<>();
@@ -577,8 +636,9 @@ public final class GameSimulation {
             if (slots[SLOTS - 1] != null) {
                 if (lane.isDrain) {
                     count(slots[SLOTS - 1], 1);
+                    lane.arrived += isCounting ? 1 : 0;
                     slots[SLOTS - 1] = null;
-                } else if (lane.split != null ? passSplitter(lane.split, side, slots[SLOTS - 1]) : pass(lane, side, slots[SLOTS - 1])) {
+                } else if (lane.split != null ? leaveSplitter(lane, side) : pass(lane, side, slots[SLOTS - 1])) {
                     slots[SLOTS - 1] = null;
                 }
             }
@@ -608,7 +668,27 @@ public final class GameSimulation {
         return true;
     }
 
+    /** When both halves hold an item but only one of them fits, they take turns unless one has priority. */
+    private static boolean leaveSplitter(BeltTile half, int side) {
+        Split split = half.split;
+        int own = split.halves[0] == half ? 0 : 1;
+        int first = split.preferredInput >= 0 ? split.preferredInput : split.inputTurn[side];
+        String[] other = split.halves[1 - own].slots[side];
+        if (first != own && other[SLOTS - 1] != null && passSplitter(split, side, other[SLOTS - 1])) {
+            other[SLOTS - 1] = null;
+            split.inputTurn[side] = own;
+        }
+        if (passSplitter(split, side, half.slots[side][SLOTS - 1])) {
+            split.inputTurn[side] = 1 - own;
+            return true;
+        }
+        return false;
+    }
+
     private static boolean passSplitter(Split split, int side, String item) {
+        if (split.filter != null) {
+            return pass(split.halves[split.filter.equals(item) ? split.preferred : 1 - split.preferred], side, item);
+        }
         int first = split.preferred >= 0 ? split.preferred : split.turn[side];
         for (int output : new int[]{first, 1 - first}) {
             if (pass(split.halves[output], side, item)) {

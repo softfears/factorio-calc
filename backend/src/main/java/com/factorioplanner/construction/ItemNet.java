@@ -21,6 +21,8 @@ final class ItemNet {
     double delivery;
     boolean isSupplied;
     boolean isDelivered;
+    /** The plan draws it as part of a main bus. */
+    boolean isOnBus;
     List<Track> tracks = new ArrayList<>();
 
     ItemNet(String item) {

@@ -120,6 +120,7 @@ final class PlanReader {
         for (LayoutEdge edge : own) {
             ItemNet net = byEnd.get(end(edge.source(), edge.itemId(), true));
             double flow = flows.get(edge.id()).perSecond();
+            net.isOnBus |= nodes.get(edge.source()).type() == NodeType.BUS || nodes.get(edge.target()).type() == NodeType.BUS;
             if (isOutside(edge.source())) {
                 net.isSupplied = true;
             }
@@ -165,8 +166,8 @@ final class PlanReader {
         if (dataset.item(net.item).isSolid() && net.belt == null) {
             net.belt = logistics.defaultBelt();
         }
-        double made = net.producers.stream().mapToDouble(p -> rate(p, net.item, true)).sum();
-        double used = net.consumers.stream().mapToDouble(c -> rate(c, net.item, false)).sum();
+        double made = net.producers.stream().mapToDouble(p -> rate(tasks.get(p), net.item, true)).sum();
+        double used = net.consumers.stream().mapToDouble(c -> rate(tasks.get(c), net.item, false)).sum();
         net.isSupplied |= net.producers.isEmpty();
         net.supply = net.isSupplied ? Math.max(0, used + net.delivery - made) : 0;
         // Whatever nobody uses has to leave, or it would stop the machines.
@@ -186,8 +187,7 @@ final class PlanReader {
     }
 
     /** Planned units per second of all machines of the element. */
-    private double rate(String nodeId, String item, boolean isOutput) {
-        RowTask task = tasks.get(nodeId);
+    static double rate(RowTask task, String item, boolean isOutput) {
         Process process = task.process();
         return (isOutput ? process.production() : process.consumption()).getOrDefault(item, 0.0)
                 * process.performance().craftsPerSecond() * task.utilization() * task.machines();
