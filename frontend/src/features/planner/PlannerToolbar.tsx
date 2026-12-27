@@ -1,4 +1,4 @@
-import { Calculator, ClipboardPaste, Gamepad2, Maximize, PanelRight, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, Wrench } from 'lucide-react';
+import { ClipboardPaste, Gamepad2, Gauge, Maximize, PanelRight, Plus, Redo2, Trash2, Undo2, WandSparkles, Workflow, Wrench } from 'lucide-react';
 import { Button, IconButton } from '../../components/Button';
 import styles from './planner.module.css';
 
@@ -13,7 +13,7 @@ interface PlannerToolbarProps {
   onExport: () => void;
   onArrange: () => void;
   onAdd: () => void;
-  onBalance: () => void;
+  onOptimize: () => void;
   onComplete: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -50,12 +50,12 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
       <span className={styles.divider} />
       <Button
         variant="ghost"
-        icon={Calculator}
+        icon={Gauge}
         disabled={props.isEmpty || props.isBusy}
-        title="Dopasowuje liczbę maszyn i taśm do zablokowanych wartości i celów"
-        onClick={props.onBalance}
+        title="Dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało"
+        onClick={props.onOptimize}
       >
-        Przelicz
+        Optymalizuj
       </Button>
       <Button
         variant="ghost"

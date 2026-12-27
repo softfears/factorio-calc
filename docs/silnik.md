@@ -39,9 +39,9 @@ przepustowość każdej linii i magistrali oraz limity dostaw. Tak jak w grze pr
 uboczny bez odbioru zatrzymuje maszynę. Wyjątkiem jest koniec schematu, czyli maszyny, od których nie prowadzi żadne
 połączenie: przyjmujemy, że ich produkty ktoś odbiera na bieżąco. Pracują tym, co zostawią im cele.
 
-### Przeliczanie i uzupełnianie
+### Optymalizacja i uzupełnianie
 
-**Przelicz** dobiera liczbę maszyn i linii tak, aby dostarczyć cele i zablokowane wartości. Blokada trzyma liczbę maszyn
+Podstawą jest bilans. Dobiera liczbę maszyn i linii tak, aby dostarczyć cele i zablokowane wartości. Blokada trzyma liczbę maszyn
 albo dokładny strumień, a dostawcy liczą się od strumienia, nie od zaokrąglonej liczby maszyn. Gdy blokady się
 wykluczają, program pokazuje, która wartość nie pasuje do reszty. Niepodłączone wejście lub wyjście nie jest ograniczeniem.
 
@@ -50,19 +50,21 @@ maszyny i moduły bierze z planu i ustawień. Program nie porównuje przy tym al
 surowców, liczby budynków ani energii. Najpierw korzysta z produkcji, która już jest na schemacie, a wariant „osobnym łańcuchem” buduje
 wszystko od nowa.
 
-**Optymalizuj** pojawia się w podsumowaniu pod listą „Za mało przy pełnej pracy”. Samo przeliczenie nie usuwa tych braków,
+**Optymalizuj** to główny przycisk do liczb na schemacie. Sam bilans wystarcza do celów, ale zostawia maszyny bez zapasu,
 bo zaokrągla każdy etap osobno: 4 maszyny zamiast 3,1 zużywają więcej, niż przewidziano dla ich dostawców. Program po
 kolei:
 
 1. dobudowuje brakujące składniki, jak „Uzupełnij składniki”,
-2. dopasowuje liczby do celów i blokad, jak „Przelicz”,
+2. dopasowuje liczby do celów i blokad według bilansu,
 3. dokłada maszyny, taśmy i rury, aż wszystkie postawione maszyny mogą pracować naraz bez przerwy.
 
 W kroku 3 nic się nie zmniejsza, a przyrost jest możliwie mały względem tego, co już stoi. Elektrownia rośnie razem z
 fabryką. Zablokowane elementy i limity dostaw zostają, a program mówi, czego przez nie nadal zabraknie. Fabryka robi tyle
 samo co wcześniej, jeśli ma podany cel. Zapas maszyn kosztuje miejsce i moc szczytową.
 
-Dostawa narysowana na schemacie liczy się w tej liście tak samo jak produkcja.
+**Zmniejsz do minimum** w podsumowaniu wykonuje sam bilans, dla tych, którzy wolą mniej maszyn. Cele są wtedy nadal
+osiągnięte, dlatego podsumowanie pisze o braku zapasu, a nie o niedoborze. „Za mało przy pełnej pracy” zostaje dla fabryk,
+które celów nie osiągają albo ich nie mają. Dostawa narysowana na schemacie liczy się w tej liście tak samo jak produkcja.
 
 Połączenie jest dozwolone tylko wtedy, gdy jego początek wytwarza dany przedmiot, a koniec go zużywa. Sprawdza to
 interfejs przy rysowaniu i backend przy analizie.

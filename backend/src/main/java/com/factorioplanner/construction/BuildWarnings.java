@@ -31,7 +31,7 @@ final class BuildWarnings {
 
     List<String> list(LayoutAnalysis analysis) {
         if (analysis.targets().stream().anyMatch(t -> t.delivered() < t.demanded() * NEARLY)) {
-            warnings.add("Narysowana fabryka nie osiąga wszystkich celów, więc blueprint też ich nie osiągnie. Najpierw użyj „Przelicz”.");
+            warnings.add("Narysowana fabryka nie osiąga wszystkich celów, więc blueprint też ich nie osiągnie. Najpierw użyj „Optymalizuj”.");
         }
         add("Podajniki lub taśmy przy maszynach nie nadążą za planem. Pomogą szybsze taśmy albo badania podajników w Ustawieniach",
                 rows.stream().filter(r -> share(r) < NEARLY).map(r -> name(r) + " (" + MessageNumbers.percent(share(r)) + ")"));

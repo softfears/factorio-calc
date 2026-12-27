@@ -79,14 +79,16 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
     return true;
   };
 
-  const balance = useMutation({
+  /** The fewest machines that still reach the targets. Some of them wait for ingredients from time to time. */
+  const shrinking = useMutation({
     mutationFn: (drawn: FactoryLayout) => layoutApi.balance(plan, drawn),
     onSuccess: (change, drawn) => {
       const resized = countResized(drawn, change.layout);
       if (resized > 0 && !keep(change.layout, drawn)) return;
       sayConflicts(change);
-      if (resized > 0) say(`Dopasowano ${formatInteger(resized)} ${plural(resized, 'element', 'elementy', 'elementów')} schematu.`);
-      else if (change.conflicts.length === 0) say('Liczby już do siebie pasują.', 'info');
+      const removed = totals(drawn).machines - totals(change.layout).machines;
+      if (removed > 0) say(`Usunięto ${formatInteger(removed)} ${plural(removed, 'maszynę', 'maszyny', 'maszyn')} zapasu. Cele zostają osiągnięte.`);
+      else if (change.conflicts.length === 0) say('Fabryka ma już najmniej maszyn, ile się da.', 'info');
     },
     onError: showError,
   });
@@ -125,8 +127,8 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
   });
 
   return {
-    isBusy: balance.isPending || completion.isPending || optimization.isPending,
-    balance: () => layout && balance.mutate(layout),
+    isBusy: shrinking.isPending || completion.isPending || optimization.isPending,
+    shrink: () => layout && shrinking.mutate(layout),
     optimize: () => layout && optimization.mutate(layout),
     complete: (completed: Completion) => completion.mutate(completed),
   };

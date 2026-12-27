@@ -28,7 +28,7 @@ kosmicznego, który powstaje tylko na platformie.
   tego, co mają dostarczać wszystkie narysowane fabryki. Usunięcie fabryki ani Cofnij ich nie zmniejsza.
 - „Schemat fabryki” rysuje wszystko od nowa i zastępuje cele.
 - Kilka elektrowni na jednym schemacie dzieli się poborem proporcjonalnie do mocy, dla której je narysowano. Fabryka
-  dodana bez elektrowni korzysta z istniejącej, którą powiększy „Przelicz” lub „Optymalizuj”.
+  dodana bez elektrowni korzysta z istniejącej, którą powiększy „Optymalizuj”.
 
 ### Roztrzaskana Planeta
 
@@ -61,7 +61,7 @@ produktem.
 - Do tego dochodzi zapas podany w MW. Bez dopasowania do fabryki ta liczba jest całą mocą, co pozwala narysować samą
   elektrownię.
 - Gdy źródło zużywa więcej prądu, niż wytwarza, program mówi, że elektrownia się nie utrzyma.
-- „Przelicz” na schemacie dopasowuje elektrownię do narysowanych maszyn.
+- „Optymalizuj” na schemacie dopasowuje elektrownię do narysowanych maszyn.
 
 ### Pora dnia
 

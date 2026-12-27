@@ -47,7 +47,7 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
    Planeta) z edytowalnym schematem. Można go wygenerować jako main bus albo łańcuch bezpośredni, z elektrownią
    wybranego rodzaju (para, słońce, reaktory nuklearne, pioruny, fuzja i inne), wkleić lub upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można
    wpisywać i blokować. Przycisk „Dodaj” za każdym razem pyta, które pakiety nauki ma robić nowa fabryka, i stawia ją pod
-   poprzednimi. „Optymalizuj” dokłada maszyny, taśmy i składniki, gdy przy pełnej pracy czegoś jest za mało. „Przelicz” dopasowuje resztę schematu do zablokowanych wartości, „Uzupełnij składniki” dobudowuje
+   poprzednimi. „Optymalizuj” dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało, „Uzupełnij składniki” dobudowuje
    produkcję aż do surowców. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
    rzeczywisty przepływ przez narysowane maszyny i linie. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
    daje blueprint z maszynami, taśmami, podajnikami, rurami i słupami.
