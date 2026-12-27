@@ -1,0 +1,102 @@
+package com.factorioplanner.factory;
+
+import com.factorioplanner.common.Violation;
+import com.factorioplanner.factory.FullLoadSolver.FullLoad;
+import com.factorioplanner.factory.FullLoadSolver.Need;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.ProductionPlan;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Makes a drawing consistent in one step: supplies missing ingredients, fits sizes to targets and locks, and then
+ * adds machines and lines until everything placed can work without a break.
+ *
+ * <p>Balancing alone is not enough, because it rounds every stage up on its own. Four machines instead of 3.1 take
+ * more than the machines before them were sized for.
+ */
+public final class LayoutOptimizer {
+
+    private static final double NOTICEABLE = 1e-4;
+
+    /** Each pass rounds up one more stage of the chain; a power plant needs a few more, because it feeds itself. */
+    private static final int MAXIMUM_PASSES = 100;
+
+    private final LayoutBalancer balancer;
+    private final LayoutCompleter completer;
+
+    public LayoutOptimizer(LayoutBalancer balancer, LayoutCompleter completer) {
+        this.balancer = balancer;
+        this.completer = completer;
+    }
+
+    public LayoutChange optimize(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
+        LayoutChange completed = completer.complete(dataset, plan, layout, Set.of(), true);
+        LayoutChange balanced = balancer.balance(dataset, plan, completed.layout());
+
+        FactoryLayout current = balanced.layout();
+        Map<Need, Double> missing = Map.of();
+        for (int i = 0; i < MAXIMUM_PASSES; i++) {
+            LayoutModel model = new LayoutModel(dataset, plan, current);
+            FullLoad load = new FullLoadSolver(model).solve();
+            missing = load.missing();
+            FactoryLayout grown = LayoutBalancer.withPowerDemand(dataset, plan, grow(model, load, current));
+            if (grown.equals(current)) {
+                break;
+            }
+            current = grown;
+        }
+        return new LayoutChange(current, completed.addedNodeIds(), conflicts(dataset, current, balanced.conflicts(), missing));
+    }
+
+    private static FactoryLayout grow(LayoutModel model, FullLoad load, FactoryLayout layout) {
+        return new FactoryLayout(
+                layout.nodes().stream().map(n -> grow(model, load, n)).toList(),
+                layout.edges().stream().map(e -> model.connections.stream().filter(c -> c.edge().id().equals(e.id())).findFirst()
+                        .map(c -> e.withLines(Math.max(e.lines(),
+                                FullLoadSolver.lines(load.flows().get(e.id()), e.lines(), c.capacity())))).orElse(e)).toList(),
+                layout.groups());
+    }
+
+    private static LayoutNode grow(LayoutModel model, FullLoad load, LayoutNode node) {
+        if (node.type() == NodeType.BUS) {
+            int current = node.lines() == null ? 1 : node.lines();
+            double through = model.connections.stream().filter(c -> c.edge().source().equals(node.id()))
+                    .mapToDouble(c -> load.flows().get(c.edge().id())).sum();
+            int needed = FullLoadSolver.lines(through, current, model.busCapacities.get(node.id()));
+            return needed > current ? node.withLines(needed) : node;
+        }
+        if (node.type() != NodeType.MACHINES || node.machineCount() == null || node.lock() != null
+                || model.processes.get(node.id()).performance() == null) {
+            return node;
+        }
+        int needed = LayoutBalancer.machines(model, node.id(), load.crafts().get(node.id()));
+        return needed > node.machineCount() ? node.withMachineCount(needed) : node;
+    }
+
+    /** One message per element. What balancing already reported explains more than the missing ingredient. */
+    private static List<Violation> conflicts(
+            GameDataset dataset, FactoryLayout layout, List<Violation> known, Map<Need, Double> missing) {
+        Map<String, List<String>> items = new LinkedHashMap<>();
+        missing.forEach((need, share) -> {
+            if (share > NOTICEABLE && known.stream().noneMatch(c -> c.path().equals(need.nodeId()))) {
+                items.computeIfAbsent(need.nodeId(), k -> new ArrayList<>()).add(dataset.item(need.itemId()).name());
+            }
+        });
+        Map<String, LayoutNode> nodes = new HashMap<>();
+        layout.nodes().forEach(n -> nodes.put(n.id(), n));
+        List<Violation> conflicts = new ArrayList<>(known);
+        items.forEach((id, names) -> {
+            LayoutNode node = nodes.get(id);
+            String name = node.recipeId() == null ? dataset.item(node.itemId()).name() : dataset.recipe(node.recipeId()).name();
+            conflicts.add(new Violation(id, name + ": przy pełnej pracy nadal zabraknie (" + String.join(", ", names)
+                    + "). Odblokuj dostawcę albo zwiększ limit dostawy."));
+        });
+        return conflicts;
+    }
+}

@@ -17,6 +17,19 @@ Przedmiot, który na planecie dałoby się zrobić wyłącznie z dostaw, przyje�
 powstają na miejscu. Lista takich przedmiotów jest liczona przy generowaniu danych z tego, co planeta naprawdę daje.
 Receptura lub maszyna, która nie działa na danej planecie, jest dozwolona po ręcznym wyborze, ale dostaje ostrzeżenie.
 
+### Wybór pakietów nauki
+
+„Dodaj” i „Schemat fabryki” pokazują wszystkie pakiety, które da się zrobić na danej planecie, od najniższego tieru do
+najwyższego. Można wybrać jeden albo dowolny zestaw. Lista wynika z danych gry: receptura musi działać na planecie, a
+pakiet nie może być na liście przedmiotów, które przyjeżdżają gotowe. Dlatego Nauvis w Space Age ma sześć pakietów, bez
+kosmicznego, który powstaje tylko na platformie.
+
+- „Dodaj” stawia kolejną fabrykę pod obecnymi, jako osobną grupę z własnym main busem. Cele w kalkulatorze rosną do sumy
+  tego, co mają dostarczać wszystkie narysowane fabryki. Usunięcie fabryki ani Cofnij ich nie zmniejsza.
+- „Schemat fabryki” rysuje wszystko od nowa i zastępuje cele.
+- Kilka elektrowni na jednym schemacie dzieli się poborem proporcjonalnie do mocy, dla której je narysowano. Fabryka
+  dodana bez elektrowni korzysta z istniejącej, którą powiększy „Przelicz” lub „Optymalizuj”.
+
 ### Roztrzaskana Planeta
 
 Na Shattered Planet w grze nie da się lądować ani budować. Zakładka opisuje więc platformę kosmiczną w drodze do niej:

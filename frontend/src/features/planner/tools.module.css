@@ -303,3 +303,8 @@
     height: 72vh;
   }
 }
+
+.optimize {
+  display: grid;
+  gap: 6px;
+}

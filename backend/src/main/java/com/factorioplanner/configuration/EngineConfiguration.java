@@ -10,6 +10,7 @@ import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutBalancer;
 import com.factorioplanner.factory.LayoutCompleter;
 import com.factorioplanner.factory.LayoutGenerator;
+import com.factorioplanner.factory.LayoutOptimizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -42,6 +43,11 @@ class EngineConfiguration {
     @Bean
     LayoutCompleter layoutCompleter(ProductionCalculator calculator, LayoutGenerator generator, LayoutBalancer balancer) {
         return new LayoutCompleter(calculator, generator, balancer);
+    }
+
+    @Bean
+    LayoutOptimizer layoutOptimizer(LayoutBalancer balancer, LayoutCompleter completer) {
+        return new LayoutOptimizer(balancer, completer);
     }
 
     @Bean

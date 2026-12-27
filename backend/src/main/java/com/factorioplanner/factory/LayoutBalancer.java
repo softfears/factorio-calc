@@ -28,6 +28,7 @@ import java.util.Set;
 public final class LayoutBalancer {
 
     private static final double NOTICEABLE = 1e-4;
+    private static final double ROUNDING = 1e-9;
 
     /** The power plant feeds its own machines and reactors help each other, so one pass changes the input of the next. */
     private static final int MAXIMUM_PASSES = 10;
@@ -45,8 +46,11 @@ public final class LayoutBalancer {
         return change;
     }
 
-    /** Asks the drawn power plant for what the drawn machines draw at most. */
-    private static FactoryLayout withPowerDemand(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
+    /**
+     * Asks the drawn power plants for what the drawn machines draw at most. Several factories with their own plants
+     * share the demand in proportion to what each plant was drawn for.
+     */
+    static FactoryLayout withPowerDemand(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
         if (plan.power() == null || !plan.power().coverFactory()) {
             return layout;
         }
@@ -58,9 +62,21 @@ public final class LayoutBalancer {
             return assembler.power(e.getValue().performance(), built, built).peakElectricWatts();
         }).sum();
         double megawatts = watts / PowerSource.WATTS_PER_UNIT + plan.power().extraMegawatts();
+        double drawn = layout.nodes().stream().filter(LayoutBalancer::isPowerDemand).mapToDouble(LayoutNode::ratePerSecond).sum();
+        double change = megawatts / drawn;
+        // Rounding noise would look like another change and keep the passes going.
+        if (drawn == 0 || megawatts <= 0 || Math.abs(change - 1) < ROUNDING) {
+            return layout;
+        }
         return new FactoryLayout(layout.nodes().stream()
-                .map(n -> n.id().equals(LayoutGenerator.POWER_DEMAND) && n.lock() == null && megawatts > 0 ? n.withRate(megawatts) : n)
+                .map(n -> isPowerDemand(n) && n.lock() == null ? n.withRate(n.ratePerSecond() * change) : n)
                 .toList(), layout.edges(), layout.groups());
+    }
+
+    /** The generated element, also after its factory was added next to another one and got a prefix. */
+    private static boolean isPowerDemand(LayoutNode node) {
+        return node.type() == NodeType.SINK && node.ratePerSecond() != null
+                && (node.id().equals(LayoutGenerator.POWER_DEMAND) || node.id().endsWith("/" + LayoutGenerator.POWER_DEMAND));
     }
 
     private static LayoutChange pass(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
@@ -102,11 +118,16 @@ public final class LayoutBalancer {
             boolean keepsCount = node.lock() != null && !node.lock().keepsStream();
             if (!keepsCount) {
                 double crafts = node.lock() != null ? model.intendedCrafts(id) : balance.crafts().get(id);
-                double required = crafts / model.processes.get(id).performance().craftsPerSecond();
-                machines.put(id, model.reactorBonus.containsKey(id)
-                        ? ReactorGrid.smallestFor(required * (1 + model.reactorBonus.get(id))) : atLeastOne(required));
+                machines.put(id, machines(model, id, crafts));
             }
         }
+    }
+
+    /** Fewest machines of an element that reach the given craft rate. */
+    static int machines(LayoutModel model, String id, double crafts) {
+        double required = crafts / model.processes.get(id).performance().craftsPerSecond();
+        return model.reactorBonus.containsKey(id)
+                ? ReactorGrid.smallestFor(required * (1 + model.reactorBonus.get(id))) : atLeastOne(required);
     }
 
     private static LayoutNode resized(LayoutNode node, Map<String, Integer> machines, Map<String, Integer> lines) {
@@ -116,7 +137,7 @@ public final class LayoutBalancer {
         return lines.containsKey(node.id()) ? node.withLines(lines.get(node.id())) : node;
     }
 
-    private static int atLeastOne(double required) {
+    static int atLeastOne(double required) {
         return Math.max(1, WholeUnits.toBuild(required));
     }
 

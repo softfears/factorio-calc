@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
@@ -8,7 +8,9 @@ import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { hasGoals } from '../../utils/plan';
+import { sciencePacksFor, usualPacks } from '../../utils/sciencePacks';
 import { PowerEditor } from '../power/PowerEditor';
+import { PackPicker } from './PackPicker';
 import styles from './planner.module.css';
 import { DEFAULT_PACKS_PER_MINUTE, starterGoals, toTargets } from './starterGoals';
 
@@ -60,32 +62,56 @@ const SCHEMES: { id: LayoutArrangement; name: string; text: string; sketch: () =
   },
 ];
 
-/** Goal of a drawing with nothing but a power plant. */
+/** Goals that are not a list of typical products. */
+const PACKS = 'packs';
+const CALCULATOR = 'calculator';
 const ONLY_POWER = 'power';
 const DEFAULT_MEGAWATTS = 40;
 
+export interface SchemeChoice {
+  /** Settings of the project with the goals of this factory. */
+  plan: ProductionPlan;
+  arrangement: LayoutArrangement;
+  name: string;
+}
+
 interface SchemeDialogProps {
-  replacesDrawing: boolean;
-  onChoose: (plan: ProductionPlan, arrangement: LayoutArrangement) => void;
+  /** `add` puts the factory next to what is drawn, `replace` draws everything anew. */
+  mode: 'add' | 'replace';
+  isEmpty: boolean;
+  tabs?: ReactNode;
+  onChoose: (choice: SchemeChoice) => void;
   onClose: () => void;
 }
 
-/** Chooses how to draw the whole factory; without targets in the plan it also asks what to make. */
-export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialogProps) {
+/** Chooses what a factory makes and how to draw it. */
+export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeDialogProps) {
   const index = useGameIndex();
   const plan = useProjectStore((state) => state.plan);
-  const updatePlan = useProjectStore((state) => state.updatePlan);
   const [arrangement, setArrangement] = useState<LayoutArrangement>('MAIN_BUS');
+  const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
-  const [goalId, setGoalId] = useState<string>(goals[0]?.id ?? '');
-  const [perMinute, setPerMinute] = useState(goals[0]?.perMinute ?? DEFAULT_PACKS_PER_MINUTE);
+  const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(() => new Set(usualPacks(packs)));
   const [power, setPower] = useState(plan.power);
-
   const hasTargets = plan.targets.length > 0;
+  const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
+  const [perMinute, setPerMinute] = useState(DEFAULT_PACKS_PER_MINUTE);
+
+  const options = [
+    { value: PACKS, label: 'Pakiety nauki' },
+    ...goals.map(({ id, name }) => ({ value: id, label: name })),
+    ...(hasTargets ? [{ value: CALCULATOR, label: 'Cele z kalkulatora' }] : []),
+    ...(power ? [{ value: ONLY_POWER, label: 'Sama elektrownia' }] : []),
+  ];
   const goal = goals.find(({ id }) => id === goalId);
-  const isOnlyPower = !hasTargets && goalId === ONLY_POWER;
-  const targets = hasTargets ? plan.targets : goal ? toTargets(goal.items, perMinute) : [];
+  const wanted = packs.filter(({ itemId }) => chosenPacks.has(itemId));
+  const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
+  const targets = goalId === CALCULATOR ? plan.targets : toTargets(items, perMinute);
+  const name = goalId === PACKS ? `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}` : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...plan, targets, power };
+  const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0;
+  const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
+
   const chooseGoal = (id: string) => {
     setGoalId(id);
     setPerMinute(goals.find((candidate) => candidate.id === id)?.perMinute ?? DEFAULT_PACKS_PER_MINUTE);
@@ -93,17 +119,16 @@ export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialo
   };
   const choosePower = (next: PowerSettings | undefined) => {
     setPower(next);
-    if (!next && isOnlyPower) chooseGoal(goals[0]?.id ?? '');
+    if (!next && goalId === ONLY_POWER) chooseGoal(PACKS);
   };
   const draw = () => {
-    updatePlan({ targets, power });
-    onChoose(chosen, arrangement);
+    onChoose({ plan: chosen, arrangement, name: name ?? '' });
     onClose();
   };
 
   return (
     <Dialog
-      title="Schemat fabryki"
+      title={mode === 'add' ? 'Co dodać do fabryki?' : 'Schemat fabryki'}
       onClose={onClose}
       width={760}
       footer={
@@ -111,45 +136,51 @@ export function SchemeDialog({ replacesDrawing, onChoose, onClose }: SchemeDialo
           <Button variant="ghost" onClick={onClose}>
             Anuluj
           </Button>
-          <Button variant="primary" disabled={!hasGoals(chosen)} onClick={draw}>
-            Narysuj
+          <Button variant="primary" disabled={!isReady} onClick={draw}>
+            {mode === 'add' ? 'Dodaj fabrykę' : 'Narysuj'}
           </Button>
         </>
       }
     >
+      {tabs}
+      <div className={styles.goal}>
+        <Field label="Co ma powstawać">
+          <Select label="Co ma powstawać" value={goalId} options={options} onChange={chooseGoal} />
+        </Field>
+        {(goalId === PACKS || goal) && (
+          <Field label="Ile każdego produktu na minutę">
+            <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} onChange={setPerMinute} />
+          </Field>
+        )}
+        {goalId === PACKS ? (
+          <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
+        ) : (
+          <div className={styles.goalItems}>
+            {targets.map(({ itemId }) => (
+              <ItemIcon key={itemId} id={itemId} size={28} />
+            ))}
+          </div>
+        )}
+      </div>
+      <h3 className={styles.dialogPart}>Jak ułożyć</h3>
       <div className={styles.schemes}>
-        {SCHEMES.map(({ id, name, text, sketch: Sketch }) => (
+        {SCHEMES.map(({ id, name: title, text, sketch: Sketch }) => (
           <button key={id} type="button" className={styles.scheme} aria-pressed={id === arrangement} onClick={() => setArrangement(id)}>
             <Sketch />
-            <b>{name}</b>
+            <b>{title}</b>
             <span>{text}</span>
           </button>
         ))}
       </div>
-      <div className={styles.goal}>
-        {!hasTargets && (goals.length > 0 || power) && (
-          <>
-            <Field label="Co ma powstawać">
-              <Select label="Co ma powstawać" value={goalId} options={[...goals.map(({ id, name }) => ({ value: id, label: name })), ...(power ? [{ value: ONLY_POWER, label: 'Sama elektrownia' }] : [])]} onChange={chooseGoal} />
-            </Field>
-            {!isOnlyPower && (
-              <Field label="Ile każdego produktu na minutę">
-                <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} onChange={setPerMinute} />
-              </Field>
-            )}
-          </>
-        )}
-        <div className={styles.goalItems}>
-          {hasTargets && <span>Cele z kalkulatora:</span>}
-          {targets.map(({ itemId }) => (
-            <ItemIcon key={itemId} id={itemId} size={28} />
-          ))}
-          {!hasTargets && goals.length === 0 && !power && <span>Najpierw dodaj produkt w kalkulatorze.</span>}
-        </div>
-      </div>
       <h3 className={styles.dialogPart}>Skąd prąd</h3>
       <PowerEditor plan={plan} power={power} onChange={choosePower} />
-      {replacesDrawing && <p className={styles.note}>Nowy schemat zastąpi obecny rysunek. Poprzedni przywrócisz przyciskiem Cofnij.</p>}
+      {mode === 'add' && !isEmpty && <p className={styles.note}>Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.</p>}
+      {mode === 'replace' && !isEmpty && (
+        <p className={styles.note}>
+          Nowy schemat zastąpi cały obecny rysunek. Poprzedni przywrócisz przyciskiem Cofnij. Aby postawić kolejną fabrykę obok, użyj przycisku Dodaj.
+        </p>
+      )}
+      {replacesTargets && <p className={styles.note}>Wybrane produkty zastąpią też cele w kalkulatorze.</p>}
     </Dialog>
   );
 }

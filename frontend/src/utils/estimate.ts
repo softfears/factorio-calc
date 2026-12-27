@@ -69,9 +69,9 @@ export function missingIngredients(list: BuildList, index: GameIndex): BuildEntr
 export interface ScopeBalance {
   /** Made here and used by nobody here. */
   products: Amount[];
-  /** Used here and made by nobody here. */
+  /** Used here and made by nobody here, or topped up by a delivery drawn here. */
   external: Amount[];
-  /** Made here, but less than is used here. */
+  /** Made here, but less than is used here, even with the deliveries drawn here. */
   shortages: Amount[];
 }
 
@@ -88,13 +88,25 @@ export function scopeBalance(layout: FactoryLayout, analysis: LayoutAnalysis, sc
     sum(made, state.fullOutputs);
     sum(used, state.fullInputs);
   }
+  const deliveries = new Map<string, number>();
+  for (const { id, type, itemId, ratePerSecond = Infinity } of layout.nodes) {
+    if (type === 'SOURCE' && itemId && (!scope || scope.has(id))) deliveries.set(itemId, (deliveries.get(itemId) ?? 0) + ratePerSecond);
+  }
+  const gaps = [...used]
+    .map(([itemId, perSecond]) => ({ itemId, perSecond: perSecond - (made.get(itemId) ?? perSecond) }))
+    .filter(({ itemId, perSecond }) => perSecond > NOTICEABLE * (used.get(itemId) ?? 1));
   const amounts = (totals: Map<string, number>, keep: (itemId: string) => boolean) =>
     [...totals].filter(([itemId, perSecond]) => perSecond > 0 && keep(itemId)).map(([itemId, perSecond]) => ({ itemId, perSecond }));
   return {
     products: amounts(made, (id) => !used.has(id)),
-    external: amounts(used, (id) => !made.has(id)),
-    shortages: [...used]
-      .map(([itemId, perSecond]) => ({ itemId, perSecond: perSecond - (made.get(itemId) ?? perSecond) }))
+    external: [
+      ...amounts(used, (id) => !made.has(id)),
+      ...gaps
+        .map(({ itemId, perSecond }) => ({ itemId, perSecond: Math.min(perSecond, deliveries.get(itemId) ?? 0) }))
+        .filter(({ perSecond }) => perSecond > 0),
+    ],
+    shortages: gaps
+      .map(({ itemId, perSecond }) => ({ itemId, perSecond: perSecond - (deliveries.get(itemId) ?? 0) }))
       .filter(({ itemId, perSecond }) => perSecond > NOTICEABLE * (used.get(itemId) ?? 1)),
   };
 }

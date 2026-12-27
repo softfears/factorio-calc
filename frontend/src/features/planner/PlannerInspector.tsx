@@ -236,10 +236,11 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
 
 const GESTURES = [
   ['Połącz', 'przeciągnij od złącza do złącza z tym samym przedmiotem'],
-  ['Dodaj', 'kliknij dwukrotnie puste miejsce'],
+  ['Dodaj', 'przycisk Dodaj stawia kolejną fabrykę z wybranymi pakietami, dwuklik otwiera katalog'],
   ['Dołóż kolejny etap', 'upuść połączenie na pustym miejscu'],
   ['Zmień liczbę', 'kliknij ją na maszynach. Wpisana wartość zostaje zablokowana'],
   ['Przelicz', 'dopasowuje resztę fabryki do zablokowanych wartości i celów'],
+  ['Optymalizuj', 'w podsumowaniu, gdy czegoś jest za mało: dokłada maszyny, taśmy i składniki do pracy bez przerw'],
   ['Uzupełnij składniki', 'klawisz A dobudowuje produkcję aż do surowców'],
   ['Kopiuj i wklej', 'Ctrl+C, Ctrl+X i Ctrl+V, także między projektami'],
   ['Dodaj blueprint', 'skopiuj go w Factorio (Eksportuj do tekstu) i wklej tu Ctrl+V albo upuść na schemat'],

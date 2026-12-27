@@ -1,5 +1,5 @@
 import { ArrowDownToLine, Rows3, Truck, WandSparkles, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Checkbox, NumberField, SearchField } from '../../components/fields';
@@ -21,6 +21,8 @@ interface CatalogProps {
   /** Adds a target together with the whole production behind it. */
   onAddChain: (itemId: string, ratePerSecond: number) => void;
   onClose: () => void;
+  /** Switch to the other ways of adding something. */
+  tabs: ReactNode;
 }
 
 const SHOWN_AT_ONCE = 40;
@@ -55,7 +57,7 @@ function RecipeList({ title, recipes, onPick }: { title: string; recipes: Recipe
   );
 }
 
-function ItemDetails({ itemId, onAdd, onAddChain }: { itemId: string } & Omit<CatalogProps, 'onClose'>) {
+function ItemDetails({ itemId, onAdd, onAddChain }: { itemId: string } & Omit<CatalogProps, 'onClose' | 'tabs'>) {
   const index = useGameIndex();
   const unit = useUnitOf()(itemId);
   const [amount, setAmount] = useState(unit === 'PER_MINUTE' ? 60 : 1);
@@ -100,7 +102,7 @@ function ItemDetails({ itemId, onAdd, onAddChain }: { itemId: string } & Omit<Ca
 }
 
 /** Everything that can be put on the canvas, found by the item: how it is made, what it is for and where it enters or leaves. */
-export function Catalog({ onAdd, onAddChain, onClose }: CatalogProps) {
+export function Catalog({ onAdd, onAddChain, onClose, tabs }: CatalogProps) {
   const { dataset } = useGameIndex();
   const [search, setSearch] = useState('');
   const [itemId, setItemId] = useState<string>();
@@ -112,6 +114,7 @@ export function Catalog({ onAdd, onAddChain, onClose }: CatalogProps) {
   const chosen = itemId !== undefined && visible.some(({ id }) => id === itemId) ? itemId : phrase ? visible[0]?.id : undefined;
   return (
     <Dialog title="Co dodać do fabryki?" onClose={onClose} width={1040}>
+      {tabs}
       <div className={styles.catalog}>
         <div className={styles.items}>
           <SearchField value={search} onChange={setSearch} placeholder="Szukaj po angielskiej nazwie z gry" autoFocus />

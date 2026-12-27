@@ -151,4 +151,17 @@ describe('estimate', () => {
       shortages: [],
     });
   });
+
+  it('count a drawn delivery before calling anything too little', () => {
+    const user = { ...state('gear', 1), fullInputs: [{ itemId: 'iron-plate', perSecond: 5 }], fullOutputs: [] };
+    const nodes: LayoutNode[] = [plate, { id: 'gear', type: 'MACHINES', recipeId: 'gear', machineCount: 1, x: 0, y: 0 }];
+    const balance = (ratePerSecond?: number) =>
+      scopeBalance(
+        { nodes: [...nodes, { id: 's', type: 'SOURCE', itemId: 'iron-plate', ratePerSecond, x: 0, y: 0 }], edges: [] },
+        { ...analysis, nodes: [state('plate', 4), user] },
+      );
+    expect(balance().shortages).toEqual([]);
+    expect(balance().external).toContainEqual({ itemId: 'iron-plate', perSecond: 3 });
+    expect(balance(1).shortages).toEqual([{ itemId: 'iron-plate', perSecond: 2 }]);
+  });
 });

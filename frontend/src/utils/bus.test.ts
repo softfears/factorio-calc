@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutNode } from '../types/layout';
 import { autoLayout } from './autoLayout';
-import { branchPath, branchTracks, busEnd, laneHeight } from './bus';
+import { branchPath, branchTracks, laneHeight, laneLengths } from './bus';
 import { connect, insertFragment } from './layoutEdit';
 
 const node = (id: string, part: Partial<LayoutNode>): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, x: 0, y: 0, ...part });
@@ -49,7 +49,23 @@ describe('main bus', () => {
   });
 
   it('ends all lanes behind the last block', () => {
-    expect(busEnd(layout, SIZE.width)).toBeGreaterThan(at('science').x + SIZE.width);
+    expect(at('bus/iron').x + (laneLengths(layout, SIZE.width).get('bus/iron') ?? 0)).toBeGreaterThan(at('science').x + SIZE.width);
+  });
+
+  it('arranges two factories below each other, each along its own bus', () => {
+    const copy = sample();
+    const prefix = (id: string) => `part-1/${id}`;
+    const both = {
+      nodes: [...sample().nodes, ...copy.nodes.map((entry) => ({ ...entry, id: prefix(entry.id) }))],
+      edges: [...sample().edges, ...copy.edges.map((edge) => ({ ...edge, id: prefix(edge.id), source: prefix(edge.source), target: prefix(edge.target) }))],
+    };
+    const arranged = autoLayout(both, () => SIZE);
+    const [first, second] = [arranged.nodes.slice(0, copy.nodes.length), arranged.nodes.slice(copy.nodes.length)];
+    expect(Math.min(...second.map(({ y }) => y))).toBeGreaterThan(Math.max(...first.map(({ y }) => y + SIZE.height)));
+    expect(second.map(({ x }) => x)).toEqual(first.map(({ x }) => x));
+
+    const moved = { ...arranged, nodes: arranged.nodes.map((entry) => (entry.id === prefix('science') ? { ...entry, x: 9000 } : entry)) };
+    expect(laneLengths(moved, SIZE.width).get('bus/iron')).toBe(laneLengths(arranged, SIZE.width).get('bus/iron'));
   });
 
   it('gives different items next to one block separate tracks', () => {

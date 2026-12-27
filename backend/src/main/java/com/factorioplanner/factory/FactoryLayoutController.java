@@ -43,16 +43,18 @@ class FactoryLayoutController {
     private final LayoutAnalyzer analyzer;
     private final LayoutBalancer balancer;
     private final LayoutCompleter completer;
+    private final LayoutOptimizer optimizer;
 
     FactoryLayoutController(
             DatasetRegistry registry, ProductionCalculator calculator, LayoutGenerator generator, LayoutAnalyzer analyzer,
-            LayoutBalancer balancer, LayoutCompleter completer) {
+            LayoutBalancer balancer, LayoutCompleter completer, LayoutOptimizer optimizer) {
         this.registry = registry;
         this.calculator = calculator;
         this.generator = generator;
         this.analyzer = analyzer;
         this.balancer = balancer;
         this.completer = completer;
+        this.optimizer = optimizer;
     }
 
     @PostMapping("/generate")
@@ -83,5 +85,11 @@ class FactoryLayoutController {
     LayoutChange complete(@Valid @RequestBody CompletionRequest request) {
         return completer.complete(registry.get(request.plan().datasetId()), request.plan(), request.layout(),
                 Set.copyOf(Lists.copyOrEmpty(request.nodeIds())), request.reuse());
+    }
+
+    @PostMapping("/optimize")
+    @Operation(summary = "Dokłada maszyny, linie i brakujące składniki, aż wszystko może pracować bez przerwy")
+    LayoutChange optimize(@Valid @RequestBody AnalysisRequest request) {
+        return optimizer.optimize(registry.get(request.plan().datasetId()), request.plan(), request.layout());
     }
 }
