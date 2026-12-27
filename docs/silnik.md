@@ -21,9 +21,29 @@
 - produktywność = premia maszyny + moduły + badania, w wersji 2.x najwyżej +300%; nie powiela katalizatorów, czyli
   części składnika, która wraca z receptury
 - beacony w 2.x słabną z liczbą beaconów w zasięgu według profilu z danych gry
-- jakość modułu wzmacnia tylko jego korzystne działanie
+- jakość modułu wzmacnia tylko jego korzystne działanie, a wynik jest zaokrąglany w dół do pełnego procenta (przy
+  modułach jakości do 0,1%), tak jak w grze: Productivity module daje kolejno 4, 5, 6, 7 i 10%
 
 Średnia moc odpowiada wyliczonemu obciążeniu. Moc szczytowa zakłada, że pracują wszystkie postawione maszyny.
+
+### Moduły w piecach i liczba koparek
+
+Piec i jego moduły wybiera się raz, dla wszystkich pieców. Z danych gry 2.1.28:
+
+| | Stone furnace | Steel furnace | Electric furnace |
+| --- | --- | --- | --- |
+| Szybkość | 1 | 2 | 2 |
+| Gniazda na moduły | 0 | 0 | 2 przy każdej jakości |
+| Energia | 90 kW z paliwa | 90 kW z paliwa | 180 kW prądu i 6 kW stale |
+
+- Jakość pieca mnoży szybkość: Uncommon ×1,3, Rare ×1,6, Epic ×1,9, Legendary ×2,5. Liczba gniazd i pobór prądu się nie
+  zmieniają.
+- Produktywność działa na każdym etapie osobno, więc przy stali oszczędza rudę dwa razy: na płytach i na samej stali.
+- Moduły w piecach zmieniają zapotrzebowanie na rudę, a z niego wynika liczba koparek. Zliczane są koparki dla całej
+  fabryki, także do węgla i kamienia. Electric mining drill ma 3 gniazda, Big mining drill 4.
+- Jakość koparki nie przyspiesza wydobycia, tylko wolniej wyczerpuje złoże. Program nie liczy, na jak długo wystarczy złoże.
+- Wybór dla wszystkich pieców usuwa wyposażenie ustawione w kalkulatorze osobno dla receptur wytapiania. Piece, które
+  już stoją na schemacie, zachowują swoje przy dodawaniu kolejnej fabryki.
 
 ### Zależności cykliczne
 

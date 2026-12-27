@@ -73,12 +73,32 @@ function Before({ now, before, format }: { now: number; before?: number; format:
   return <span className={styles.before}>bez modułów {format(before)}</span>;
 }
 
-function Summary({ now, before }: { now: SmeltingSummary; before?: SmeltingSummary }) {
-  const index = useGameIndex();
-  const unitOf = useUnitOf();
+interface SummaryProps {
+  now: SmeltingSummary;
+  before?: SmeltingSummary;
+}
+
+/** Furnaces and drills of the whole factory. */
+function Totals({ now, before }: SummaryProps) {
   const { example } = now;
+  const furnacePower = ({ furnaceFuelWatts, furnaceWatts }: SmeltingSummary) => furnaceFuelWatts || furnaceWatts;
+  const totals = [
+    { label: 'Piece', value: (summary: SmeltingSummary) => summary.furnaces, format: formatInteger },
+    { label: now.furnaceFuelWatts > 0 ? 'Paliwo pieców' : 'Prąd pieców', value: furnacePower, format: formatPower },
+    { label: 'Koparki', value: (summary: SmeltingSummary) => summary.drills, format: formatInteger },
+    { label: 'Prąd koparek', value: (summary: SmeltingSummary) => summary.drillWatts, format: formatPower },
+  ];
   return (
     <>
+      <dl className={styles.totals}>
+        {totals.map(({ label, value, format }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{format(value(now))}</dd>
+            <Before now={value(now)} before={before && value(before)} format={format} />
+          </div>
+        ))}
+      </dl>
       {example && (
         <p className={styles.note}>
           Jeden piec: szybkość {formatNumber(example.speed)}×, produktywność {formatSignedPercent(example.productivity)}, zużycie energii{' '}
@@ -86,64 +106,51 @@ function Summary({ now, before }: { now: SmeltingSummary; before?: SmeltingSumma
           {example.qualityChance > 0 && `, szansa na lepszą jakość ${formatSignedPercent(example.qualityChance)}`}
         </p>
       )}
-      <dl className={styles.totals}>
-        <div>
-          <dt>Piece</dt>
-          <dd>{formatInteger(now.furnaces)}</dd>
-          <Before now={now.furnaces} before={before?.furnaces} format={formatInteger} />
-        </div>
-        <div>
-          <dt>{now.furnaceFuelWatts > 0 ? 'Paliwo pieców' : 'Prąd pieców'}</dt>
-          <dd>{formatPower(now.furnaceFuelWatts || now.furnaceWatts)}</dd>
-          <Before now={now.furnaceFuelWatts || now.furnaceWatts} before={before && (before.furnaceFuelWatts || before.furnaceWatts)} format={formatPower} />
-        </div>
-        <div>
-          <dt>Koparki</dt>
-          <dd>{formatInteger(now.drills)}</dd>
-          <Before now={now.drills} before={before?.drills} format={formatInteger} />
-        </div>
-        <div>
-          <dt>Prąd koparek</dt>
-          <dd>{formatPower(now.drillWatts)}</dd>
-          <Before now={now.drillWatts} before={before?.drillWatts} format={formatPower} />
-        </div>
-      </dl>
-      {now.mined.length > 0 && (
-        <table className={styles.mined}>
-          <thead>
-            <tr>
-              <th>Wydobycie dla całej fabryki</th>
-              <th>Ile trzeba</th>
-              <th>Koparki</th>
-              <th>Teoretycznie</th>
-            </tr>
-          </thead>
-          <tbody>
-            {now.mined.map(({ itemId, perSecond, drills, drillsRequired }) => {
-              const old = before?.mined.find((entry) => entry.itemId === itemId);
-              const rate = (value: number) => formatRate(value, unitOf(itemId));
-              return (
-                <tr key={itemId}>
-                  <th scope="row">
-                    <ItemIcon id={itemId} size={22} />
-                    {index.itemName(itemId)}
-                  </th>
-                  <td>
-                    {rate(perSecond)}
-                    <Before now={perSecond} before={old?.perSecond} format={rate} />
-                  </td>
-                  <td>
-                    <b>{formatInteger(drills)}</b>
-                    <Before now={drills} before={old?.drills} format={formatInteger} />
-                  </td>
-                  <td>{formatNumber(drillsRequired)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
     </>
+  );
+}
+
+/** Drills for every resource of the factory, fuel included. */
+function Mining({ now, before }: SummaryProps) {
+  const index = useGameIndex();
+  const unitOf = useUnitOf();
+  if (now.mined.length === 0) return null;
+  return (
+    <table className={styles.mined}>
+      <thead>
+        <tr>
+          <th>Wydobycie dla całej fabryki</th>
+          <th>Ile trzeba</th>
+          <th>Koparki</th>
+          <th>Teoretycznie</th>
+        </tr>
+      </thead>
+      <tbody>
+        {now.mined.map(({ itemId, perSecond, drills, drillsRequired }) => {
+          const old = before?.mined.find((entry) => entry.itemId === itemId);
+          const rate = (value: number) => formatRate(value, unitOf(itemId));
+          return (
+            <tr key={itemId}>
+              <th scope="row">
+                <span className={styles.item}>
+                  <ItemIcon id={itemId} size={22} />
+                  {index.itemName(itemId)}
+                </span>
+              </th>
+              <td>
+                {rate(perSecond)}
+                <Before now={perSecond} before={old?.perSecond} format={rate} />
+              </td>
+              <td>
+                <b>{formatInteger(drills)}</b>
+                <Before now={drills} before={old?.drills} format={formatInteger} />
+              </td>
+              <td>{formatNumber(drillsRequired)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -160,8 +167,15 @@ export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
   /** Kept between renders, because a new plan would be calculated again and again. */
   const empty = useMemo(() => planWithoutModules(plan, index), [plan, index]);
   const { result: emptyResult } = useCalculationOf(empty ?? plan);
+  const now = result && !error ? summarizeSmelting(result, index) : undefined;
+  const before = empty && emptyResult && summarizeSmelting(emptyResult, index);
   return (
     <div className={styles.editor}>
+      <div className={cx(styles.summary, isUpdating && styles.updating)} aria-live="polite">
+        {error && <ErrorBanner error={error} />}
+        {!isPlanned && <p className={styles.note}>Wybierz, co ma powstawać, a zobaczysz liczbę pieców i koparek.</p>}
+        {now && <Totals now={now} before={before} />}
+      </div>
       <div className={styles.columns}>
         <Equipment
           title="Piece"
@@ -176,13 +190,7 @@ export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
           {...{ plan, onChange }}
         />
       </div>
-      <div className={cx(styles.summary, isUpdating && styles.updating)} aria-live="polite">
-        {error && <ErrorBanner error={error} />}
-        {!isPlanned && <p className={styles.note}>Wybierz, co ma powstawać, a zobaczysz liczbę pieców i koparek.</p>}
-        {!error && result && (
-          <Summary now={summarizeSmelting(result, index)} before={empty && emptyResult && summarizeSmelting(emptyResult, index)} />
-        )}
-      </div>
+      {now && <Mining now={now} before={before} />}
     </div>
   );
 }

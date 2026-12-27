@@ -61,7 +61,12 @@
   margin: 0;
 }
 
+/* Stays in sight while the modules are being chosen. */
 .summary {
+  position: sticky;
+  z-index: 1;
+  /* Covers the padding of the dialog, or the content would show above. */
+  top: -16px;
   display: grid;
   gap: 12px;
   padding: 14px 16px;
@@ -69,8 +74,8 @@
   background: var(--raised);
 }
 
-.updating {
-  opacity: 0.6;
+.updating dd {
+  color: var(--text-muted);
 }
 
 .totals {
@@ -123,8 +128,11 @@
 }
 
 .mined tbody th {
+  font-weight: 400;
+}
+
+.item {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 400;
 }
