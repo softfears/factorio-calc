@@ -26,7 +26,11 @@ final class BusModulePlanner {
     final List<ItemNet> nets = new ArrayList<>();
     private final Set<ItemNet> shared = new LinkedHashSet<>();
 
-    BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets) {
+    /** Item ids of science packs. */
+    private final Collection<String> packs;
+
+    BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets, Collection<String> packs) {
+        this.packs = packs;
         tasks.forEach(t -> this.tasks.put(t.nodeId(), t));
         for (ItemNet net : nets) {
             ItemNet copy = copy(net);
@@ -143,19 +147,25 @@ final class BusModulePlanner {
 
     private boolean belongsOnBus(ItemNet net) {
         return net.isOnBus || net.isSupplied || net.isDelivered || net.consumers.size() > 1
+                || net.consumers.stream().anyMatch(this::isPackMaker)
                 || net.producers.stream().anyMatch(this::isFurnace) && !net.consumers.stream().allMatch(this::isFurnace);
+    }
+
+    /** Machines for packs stand together at the end of the bus, without those that make their ingredients. */
+    private boolean isPackMaker(String nodeId) {
+        return tasks.get(nodeId).outputs().keySet().stream().anyMatch(packs::contains);
     }
 
     private boolean isFurnace(String nodeId) {
         return tasks.get(nodeId).machine().categories().contains("smelting");
     }
 
-    /** So many that one belt of every item is enough for each part. */
+    /** So many that each part gets every item through one junction, which takes from both sides of a belt. */
     private static int partsFor(RowTask task) {
         double parts = (double) task.machines() / MOST_MACHINES;
         for (boolean isOutput : new boolean[]{false, true}) {
             for (String item : (isOutput ? task.outputs() : task.inputs()).keySet()) {
-                parts = Math.max(parts, PlanReader.rate(task, item, isOutput) / (task.belts().get(item).itemsPerSecond() * TrackPlanner.USABLE_SHARE));
+                parts = Math.max(parts, task.peakRate(item, isOutput) / (task.belts().get(item).itemsPerSecond() * BusBuilder.JUNCTION_SHARE));
             }
         }
         return Math.min(task.machines(), (int) Math.ceil(parts - 1e-6));

@@ -33,6 +33,9 @@ export interface MachineSetup {
 /** Where production blocks stand, seen on the game's map with the main bus running down. */
 export type BusSide = 'LEFT' | 'RIGHT' | 'BOTH';
 
+/** How tightly production blocks are packed around the main bus. */
+export type Compactness = 'LOOSE' | 'NORMAL' | 'TIGHT' | 'TIGHTEST';
+
 export interface LogisticsSettings {
   beltId?: string;
   beltStackSize?: number;
@@ -40,6 +43,8 @@ export interface LogisticsSettings {
   inserterCapacityLevel?: number;
   /** `BOTH` when missing. Does not change any amounts. */
   busSide?: BusSide;
+  /** `TIGHT` when missing. Does not change any amounts. */
+  compactness?: Compactness;
 }
 
 /** The factory's own power plant. */

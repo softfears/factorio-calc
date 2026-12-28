@@ -17,13 +17,13 @@ import com.factorioplanner.machine.MachineKind;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
-import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -63,6 +63,41 @@ final class PlanReader {
     /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
     private void addSpareMachines() {
         tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
+    }
+
+    /**
+     * Plates go into everything. Until the long belts of a main bus are full, every machine works without a break and takes
+     * more of them than planned, so the last ones on the way would get nothing. Furnaces therefore feed all machines at
+     * full speed.
+     */
+    void addFurnaces() {
+        while (hasAddedFurnaces()) {
+            // Steel needs iron, so more furnaces for one can mean more for the other.
+        }
+    }
+
+    private boolean hasAddedFurnaces() {
+        boolean isChanged = false;
+        for (RowTask task : List.copyOf(tasks.values())) {
+            if (!task.machine().categories().contains("smelting")) {
+                continue;
+            }
+            for (ItemNet net : nets) {
+                double planned = net.producers.contains(task.nodeId()) ? rate(task, net.item, true) : 0;
+                if (planned == 0 || net.isSupplied) {
+                    continue;
+                }
+                double taken = net.consumers.stream().map(tasks::get).filter(Objects::nonNull).mapToDouble(t -> t.peakRate(net.item, false)).sum() + net.delivery;
+                double made = net.producers.stream().map(tasks::get).filter(Objects::nonNull).mapToDouble(t -> rate(t, net.item, true)).sum();
+                int machines = (int) Math.ceil(taken * planned / made / task.fullRate(net.item, true) - 1e-6);
+                if (machines > task.machines()) {
+                    tasks.put(task.nodeId(), task.part(task.nodeId(), machines, task.utilization() * task.machines() / machines));
+                    isChanged = true;
+                    break;
+                }
+            }
+        }
+        return isChanged;
     }
 
     BuildTask task() {

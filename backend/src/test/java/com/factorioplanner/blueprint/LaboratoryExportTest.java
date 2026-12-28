@@ -195,7 +195,7 @@ class LaboratoryExportTest {
     @EnumSource(BusSide.class)
     void sixPacksShareThreeBelts(BusSide side) {
         ProductionPlan plan = Stream.of(SIX_PACKS).reduce(plan(VANILLA_2), (p, pack) -> p.perMinute(pack, 60), (a, b) -> a)
-                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, side)).build();
+                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, side, null)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS);
         GameSimulation game = game(VANILLA_2, plan, exported);
 

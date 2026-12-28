@@ -1,7 +1,7 @@
 package com.factorioplanner.construction;
 
 import com.factorioplanner.construction.PlacedEntity.Details;
-import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
+import com.factorioplanner.construction.PlacedEntity.SplitterPriority;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
 import com.factorioplanner.logistics.Belt;
 
@@ -90,14 +90,19 @@ final class BuildingSite {
 
     /** A splitter for a belt that runs north or south. It takes the given tile and the one to the east. */
     void splitter(Belt belt, Tile west, Direction direction, String preferredOutput) {
-        add(new PlacedEntity(belt.splitterId(), west.x(), west.y(), 2, 1, direction, new SplitterOutput(preferredOutput)));
+        add(new PlacedEntity(belt.splitterId(), west.x(), west.y(), 2, 1, direction, new SplitterPriority(null, preferredOutput)));
     }
 
     /** A splitter on two neighbouring tiles. */
     void splitter(Belt belt, Tile first, Tile second, Direction direction, String preferredOutput) {
+        prioritySplitter(belt, first, second, direction, new SplitterPriority(null, preferredOutput));
+    }
+
+    /** A splitter on two neighbouring tiles. */
+    void prioritySplitter(Belt belt, Tile first, Tile second, Direction direction, SplitterPriority priority) {
         boolean isUpright = first.x() == second.x();
         add(new PlacedEntity(belt.splitterId(), Math.min(first.x(), second.x()), Math.min(first.y(), second.y()), isUpright ? 1 : 2,
-                isUpright ? 2 : 1, direction, new SplitterOutput(preferredOutput)));
+                isUpright ? 2 : 1, direction, priority));
     }
 
     void pipe(Tile tile) {

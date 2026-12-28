@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutNode } from '../types/layout';
 import type { BusSide } from '../types/plan';
 import { autoLayout } from './autoLayout';
-import { branchPath, branchTracks, isBus, laneHeight, laneLengths, styleOf, withoutBusSide } from './bus';
+import { branchPath, branchTracks, isBus, laneHeight, laneLengths, styleOf, withoutBusChoices } from './bus';
 import { connect, insertFragment } from './layoutEdit';
 import { emptyPlan } from './plan';
 
@@ -66,9 +66,9 @@ describe('main bus', () => {
     expect(sides()).toEqual(sides('BOTH'));
   });
 
-  it('calculates the same for every side', () => {
-    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const } };
-    expect(withoutBusSide(plan).logistics).toEqual({ beltId: 'fast-transport-belt' });
+  it('calculates the same for every side and compactness', () => {
+    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const, compactness: 'LOOSE' as const } };
+    expect(withoutBusChoices(plan).logistics).toEqual({ beltId: 'fast-transport-belt' });
   });
 
   it('is exported with a main bus only when the drawing has one', () => {

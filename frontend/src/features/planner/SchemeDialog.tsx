@@ -21,6 +21,7 @@ import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
+import { CompactnessSlider } from './CompactnessSlider';
 import { BusSidePicker } from './BusSidePicker';
 import { ConfirmChoices } from './ConfirmChoices';
 import { missingChoices } from './missingChoices';
@@ -183,10 +184,16 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
       {arrangement === 'MAIN_BUS' && (
-        <BusSidePicker
-          side={draft.logistics.busSide}
-          onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
-        />
+        <>
+          <BusSidePicker
+            side={draft.logistics.busSide}
+            onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
+          />
+          <CompactnessSlider
+            compactness={draft.logistics.compactness}
+            onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
+          />
+        </>
       )}
       {goalId !== ONLY_POWER && hasRobots(draft, index) && (
         <>

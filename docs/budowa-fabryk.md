@@ -123,15 +123,17 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
 1. `BusModulePlanner` dzieli maszyny na obszary: jeden na wyrób, a receptury w obiegu zamkniętym razem. Piece stoją
    pierwsze, dalej każdy obszar po tych, z których bierze. Wnętrze obszaru układa `CompactBuilder`. Obszar, którego nie da
    się podłączyć, dzieli się na mniejsze.
-2. `BusColumns` przydziela kolumny. Taśmy biegną w grupach najwyżej po cztery, z dwoma wolnymi polami między grupami, bo
-   tyle potrzebuje rozdzielacz i taśma podziemna. Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć
-   inna. Płyny mają osobne grupy.
-3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą
-   pod ziemię. Za odgałęzieniem rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
-4. Odbiorcy często opróżniają tylko jedną stronę taśmy. Dlatego obszar, który bierze ponad pół taśmy, dostaje dwa
-   odgałęzienia, a każde zapełnia inną stronę jego taśmy. Bez tego pakiet użytkowy miał w grze dwie trzecie celu.
+2. `BusSchedule` wybiera kolejność i stronę obszarów, a `BusDesigner` buduje kilka takich układów naraz i zostawia ten, który
+   zajmuje najmniej miejsca.
+3. `BusColumns` przydziela kolumny. Taśmy biegną w grupach z dwoma wolnymi polami między nimi, bo tyle potrzebuje
+   rozdzielacz i taśma podziemna. Grupa ma najwyżej tyle taśm, ile przechodzi pod ziemią (cztery na żółtych, sześć na
+   szybszych). Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć inna. Płyny mają osobne grupy.
+4. Odgałęzienie to rozdzielacz na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą pod ziemię. Za odgałęzieniem
+   rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
 5. Wyrób obszaru wraca na main bus i rozdziela się na swoje taśmy w balanserach (niżej).
-6. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
+6. Maszyny wszystkich pakietów naukowych stoją w jednym bloku na samym dole, pod wszystkimi innymi: w kolejności z gry, do trzech
+   obok siebie po każdej stronie, z pierwszym rzędem maszyn na tej samej wysokości. Składniki pakietów zawsze idą busem.
+7. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
 
 Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
 po obu, co jest ustawieniem domyślnym. Przy obu stronach `BusSchedule` stawia każdy następny obszar tam, gdzie może stać
@@ -139,14 +141,50 @@ najwyżej, ale zawsze pod obszarami, z których bierze. Odgałęzienie wychodzi 
 następne idzie w drugą stronę, rozdzielacze dosuwają materiał z powrotem. Rysunek w planerze stosuje ten sam wybór: main
 bus biegnie na nim w prawo, więc to, co w grze stoi po prawej, jest na nim powyżej.
 
-Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
+#### Kompaktowość
 
-| Taśmy | Po jednej stronie | Po obu stronach |
+Suwak „Kompaktowość main busa” (`logistics.compactness`) ma cztery stopnie. Domyślny jest „Ciasny”. Gracze zagęszczają bus
+tak samo: mniej, ale pełniejszych taśm, grupy szerokie na zasięg taśmy podziemnej i produkcja po obu stronach
+([Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus),
+[wątek 1](https://forums.factorio.com/viewtopic.php?p=305527), [wątek 2](https://forums.factorio.com/viewtopic.php?p=351599)).
+
+| Stopień | Co zmienia |
+|---|---|
+| Luźny | każdy wyrób obszaru ma na busie własną taśmę, a taśmy różnych przedmiotów własne grupy |
+| Zwykły | obszary o tym samym wyrobie dzielą taśmy, grupy są pełne |
+| Ciasny | małe obszary stoją też jeden za drugim, w pasie do 70 pól od busa |
+| Najciaśniejszy | tak samo, w pasie do 100 pól |
+
+Sześć pakietów Nauvis po 60/min na szybkich taśmach, po obu stronach:
+
+| Stopień | Szerokość × długość w polach | Budynki |
 |---|---|---|
-| szybkie | 142 × 1204, 41 000 budynków | 190 × 680, 29 000 budynków |
-| żółte | 137 × 1542, 56 000 budynków | 181 × 915, 40 000 budynków |
+| Luźny | 206 × 861 | 36 700 |
+| Zwykły | 193 × 870 | 35 200 |
+| Ciasny | 197 × 750 | 33 900 |
+| Najciaśniejszy | 241 × 605 | 32 100 |
 
-To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
+Na żółtych taśmach ciasny bus ma 246 × 891 pól i 53 000 budynków. To dalej
+dużo więcej niż w zwartej fabryce. Układanie trwa od 20 sekund do minuty.
+
+W małej fabryce obszary czekają jeden na drugiego, więc stopnie niewiele się różnią.
+
+#### Skąd bierze się równy podział
+
+- **Priorytet.** Odgałęzienie zwykle go nie ma. Z priorytetem pierwsze obszary zapełniałyby najpierw wszystkie swoje maszyny i
+  taśmy, a ostatnie nie dostawały nic przez ponad godzinę gry: tak brakowało układów zaawansowanych w pakietach
+  chemicznych. Bez niego odgałęzienie dostaje od razu pół taśmy, a więcej, gdy inni mają dość. Priorytet zostaje tylko tam,
+  gdzie obszar stale potrzebuje ponad pół taśmy.
+- **Obie strony taśmy.** Maszyny często opróżniają tylko jedną stronę. Dlatego obszar, który bierze od 0,35 do 0,75 taśmy,
+  ma dwa odgałęzienia, które spotykają się czołowo, a mniejszy bierze z boku. Oba sposoby opróżniają obie strony busa
+  jednakowo. Wyrób, z którego ktoś jeszcze bierze, obszar oddaje na obie strony.
+- **Wspólna taśma.** Kilka wyrobów razem zapełnia taśmę do 85%, bo ostatni znajduje na niej tylko luki. Przy planowanych
+  100% trzecia część hut w środku busa stała, a na dole brakowało żelaza.
+- **Przejścia między grupami.** Rozdzielacz, przez który materiał wchodzi do następnej grupy, ma priorytet wejścia dla
+  taśmy, na którą wchodzi. Dosypuje więc tylko w luki. Bez tego obca taśma zabierała jej pół przepustowości, zator
+  sięgał aż do hut i blokował 9–16% pieców, choć na dole brakowało żelaza.
+- **Huty i ruda.** Piece i taśmy z rudą są policzone na wszystkie postawione maszyny, razem z zapasem. Dopóki taśmy się
+  zapełniają, każda maszyna pracuje bez przerwy i bierze więcej, niż wynika z planu.
 
 #### Balansery
 
@@ -162,20 +200,15 @@ się z samych rozdzielaczy i stoi:
 | 2 | jeden rozdzielacz | dokładny |
 | 4 | 6 rozdzielaczy w 8 rzędach (sieć Beneša) | dokładny, a z każdych dwóch wejść pełne dwa wyjścia |
 | 3 | 6 rzędów rozdzielaczy na zmianę z lewej i z prawej | różnica maleje poniżej 1/50 |
-| więcej | każda grupa osobno, potem dwukrotna wymiana między sąsiednimi grupami | prawie równy, do 15% różnicy |
+| więcej | każda grupa osobno, potem jedna wymiana między sąsiednimi grupami i jeszcze raz każda grupa | prawie równy, do 15% różnicy |
 
-Przed odgałęzieniami zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
+Między taśmami przed odgałęzieniem zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
 potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus) i
 [Balancer mechanics](https://wiki.factorio.com/Balancer_mechanics) na wiki gry.
 
-Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyła jedna taśma.
-Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem. Wyrób liczy się przy tym na pół taśmy, bo
-podajniki odkładają go tylko na jedną jej stronę.
-
-**Ograniczenie.** Przy bardzo dużej produkcji jednego przedmiotu na wolnych taśmach fabryka daje mniej, niż wynika z
-planu. Tam, gdzie dwie taśmy wchodzą w trzecią z boków, przechodzi około 0,8 taśmy, a piece potrzebują prawie całej.
-Układy elektroniczne 45/s na żółtych taśmach dają 89–94% celu zależnie od strony (symulacja). Do 38/s cel jest osiągany.
-Pomagają szybsze taśmy albo dwa mniejsze plany.
+Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyło trzy czwarte taśmy.
+Tyle przechodzi tam, gdzie dwie taśmy wchodzą w trzecią z boków.
+Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem.
 
 ### Laboratoria
 
@@ -258,6 +291,9 @@ części, na które `StreamDivider` dzieli duże strumienie. Gotowe produkty i p
 zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas nie nadążały z zapełnianiem taśm i
 magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
 celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
+
+W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo dopóki długie
+taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
 
 ### Gdzie stoją laboratoria
 
@@ -435,8 +471,14 @@ jest częścią testów w repozytorium, bo wymaga gry.
 
 Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
 po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono próbę na szybkich taśmach: sześć pakietów
-po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry). W grze
-nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry).
+
+Obecny układ (wspólny blok pakietów, nowe priorytety i liczba hut) sprawdzono z laboratoriami przy ustawieniu „Ciasny”.
+Sześć pakietów po 60/min na żółtych taśmach osiągnęło pełne tempo badań w 90. minucie i trzymało je dalej. Połowa fabryki na
+100 SPM na szybkich taśmach doszła do niego około 70. minuty, a układy zaawansowane i pakiety chemiczne pracowały wtedy bez
+przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. minucie, a potem spadała nawet do 9%.
+
+W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 
 Z laboratoriami i blokami po obu stronach te same sześć pakietów dało 100% tempa badań od 70. minuty do końca próby (3
 godziny 10 minut). Przed dodaniem zapasu maszyn tempo spadało w trzeciej godzinie na pół godziny do 92%, bo ostatni blok

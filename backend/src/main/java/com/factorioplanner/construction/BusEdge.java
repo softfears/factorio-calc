@@ -33,8 +33,8 @@ record BusEdge(boolean isEast, int axis) {
         return outwards().opposite();
     }
 
-    /** The output of a splitter on a belt of the bus that is nearer to the areas. */
-    String outerOutput() {
+    /** The side of a splitter on a belt of the bus that is nearer to the areas. */
+    String outerSide() {
         return isEast ? "left" : "right";
     }
 

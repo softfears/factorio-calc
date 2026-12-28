@@ -125,6 +125,11 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
         return (isOutput ? outputs : inputs).getOrDefault(item, 0.0);
     }
 
+    /** Of all machines together when none of them stops. */
+    double peakRate(String item, boolean isOutput) {
+        return fullRate(item, isOutput) * machines;
+    }
+
     double plannedRate(String item, boolean isOutput) {
         return fullRate(item, isOutput) * utilization;
     }

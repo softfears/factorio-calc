@@ -130,7 +130,7 @@ const CHOICES: { id: FactoryStyle; name: string; text: string; sketch: (busSide:
   {
     id: 'MAIN_BUS',
     name: 'Main bus',
-    text: 'Długie, równoległe taśmy w grupach po najwyżej cztery, z przerwami. Obok stoją bloki produkcji i biorą z nich to, czego potrzebują. Zajmuje więcej miejsca, ale łatwo dostawić kolejny blok.',
+    text: 'Długie, równoległe taśmy w grupach z przerwami. Obok stoją bloki produkcji i biorą z nich to, czego potrzebują. Zajmuje więcej miejsca, ale łatwo dostawić kolejny blok. Maszyny pakietów naukowych stoją razem na samym dole.',
     sketch: (busSide) => <BusSketch side={busSide} />,
   },
 ];

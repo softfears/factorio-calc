@@ -37,8 +37,13 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record PoleKind(String qualityId) implements Details {
     }
 
-    /** @param preferred side that gets items first, seen in the direction of movement; {@code null}: both equally */
-    public record SplitterOutput(String preferred) implements Details {
+    /**
+     * Sides are seen in the direction of movement; {@code null} means both equally.
+     *
+     * @param input  side from which items are taken first
+     * @param output side that gets items first
+     */
+    public record SplitterPriority(String input, String output) implements Details {
     }
 
     /** The inserter moves only these items. */

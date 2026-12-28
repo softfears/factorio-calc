@@ -115,7 +115,7 @@ public final class WorldPlan {
         String inserter = List.of("fast-inserter", "inserter").stream().filter(unlocked::contains)
                 .flatMap(id -> dataset.findInserter(id).stream()).map(Inserter::id).findFirst().orElse(null);
         int highest = dataset.content().inserterCapacityLevels().stream().mapToInt(l -> l.level()).max().orElse(0);
-        return new LogisticsSettings(belt, null, inserter, Math.min(highest, level(census, "inserter-capacity-bonus").orElse(0)), null);
+        return new LogisticsSettings(belt, null, inserter, Math.min(highest, level(census, "inserter-capacity-bonus").orElse(0)), null, null);
     }
 
     /** Equipment of most machines of the group. */

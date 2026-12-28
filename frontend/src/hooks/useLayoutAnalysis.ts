@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { layoutApi } from '../services/api';
 import { useProjectStore } from '../stores/projectStore';
 import type { FactoryLayout } from '../types/layout';
-import { withoutBusSide } from '../utils/bus';
+import { withoutBusChoices } from '../utils/bus';
 import { useDebounced } from './useDebounced';
 
 const EDIT_PAUSE_MS = 250;
@@ -18,7 +18,7 @@ export function useLayoutAnalysis() {
   const plan = useProjectStore((state) => state.plan);
   const layout = useProjectStore((state) => state.layout) ?? EMPTY;
   const input = useDebounced(
-    useMemo(() => ({ plan: withoutBusSide(plan), layout: withoutPositions(layout) }), [plan, layout]),
+    useMemo(() => ({ plan: withoutBusChoices(plan), layout: withoutPositions(layout) }), [plan, layout]),
     EDIT_PAUSE_MS,
   );
   const hasNodes = layout.nodes.length > 0;
