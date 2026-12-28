@@ -43,6 +43,13 @@ final class BusModule {
         return tasks.stream().anyMatch(t -> net.producers.contains(t.nodeId()) || net.consumers.contains(t.nodeId()));
     }
 
+    /** How many times more than planned the machines make or use when none of them stops. */
+    double rush(ItemNet net, boolean isOutput) {
+        double peak = tasks.stream().filter(t -> (isOutput ? net.producers : net.consumers).contains(t.nodeId())).mapToDouble(t -> t.peakRate(net.item, isOutput)).sum();
+        double planned = tasks.stream().filter(t -> (isOutput ? net.producers : net.consumers).contains(t.nodeId())).mapToDouble(t -> PlanReader.rate(t, net.item, isOutput)).sum();
+        return planned > 0 ? peak / planned : 1;
+    }
+
     ItemNet local(ItemNet net) {
         return nets.stream().filter(n -> n.item.equals(net.item) && isPart(n, net)).findFirst().orElse(NONE);
     }

@@ -10,7 +10,7 @@ import com.factorioplanner.construction.PlacedEntity.MachineWork;
 import com.factorioplanner.construction.PlacedEntity.Plain;
 import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.Sign;
-import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
+import com.factorioplanner.construction.PlacedEntity.SplitterPriority;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
 import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
@@ -138,9 +138,12 @@ public final class BlueprintWriter {
                 }
             }
             case UndergroundEnd(boolean isEntrance) -> node.put("type", isEntrance ? "input" : "output");
-            case SplitterOutput(String preferred) -> {
-                if (preferred != null) {
-                    node.put("output_priority", preferred);
+            case SplitterPriority(String input, String output) -> {
+                if (input != null) {
+                    node.put("input_priority", input);
+                }
+                if (output != null) {
+                    node.put("output_priority", output);
                 }
             }
             case BeaconWork(BeaconSelection beacon) ->

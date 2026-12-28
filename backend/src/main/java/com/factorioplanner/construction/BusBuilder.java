@@ -38,7 +38,10 @@ final class BusBuilder {
     static final double JUNCTION_SHARE = 0.75;
     /** What surely fits on one side of a belt. */
     private static final double SIDE_SHARE = 0.35;
-    /** What several outputs together get onto one belt. The last of them only finds gaps between the items of the others. */
+    /**
+     * What one belt surely carries when several areas share it. The last output only finds gaps between the items of the
+     * others, and areas do not empty both sides of a belt quite alike.
+     */
     private static final double SHARED_BELT = 0.85;
     /** Where two branches become one belt. */
     private static final int MEETING_POSITION = 1;
@@ -152,7 +155,7 @@ final class BusBuilder {
             if (item.isFluid()) {
                 item.columns = new int[1];
             } else {
-                item.suppliedLanes = net.isSupplied ? Math.max(1, (int) Math.ceil(net.supply * (1 + RowTask.SPARE) / item.usableBelt() - 1e-3)) : 0;
+                item.suppliedLanes = net.isSupplied ? suppliedLanes(net, modules) : 0;
                 item.tapsLeft += (int) modules.stream().filter(m -> m.touches(net) && m.uses(net)).flatMap(m -> m.ports(true).stream())
                         .filter(p -> p.itemId().equals(net.item) && isDouble(p, item)).count();
                 item.isEvenedOut = item.tapsLeft > 0 || net.delivery > item.usableBelt() / 2;
@@ -160,6 +163,12 @@ final class BusBuilder {
             }
             items.put(net, item);
         }
+    }
+
+    /** So many that all machines can start at once. Until their belts are full, none of them stops, and the last ones would get nothing. */
+    private static int suppliedLanes(ItemNet net, List<BusModule> modules) {
+        double rush = modules.stream().filter(m -> m.touches(net) && m.uses(net)).mapToDouble(m -> m.rush(net, false)).average().orElse(1);
+        return Math.max(1, (int) Math.ceil(net.supply * rush / (net.belt.itemsPerSecond() * SHARED_BELT) - 1e-3));
     }
 
     /** Decides which belt of the bus each output of an area goes to. */
@@ -170,12 +179,13 @@ final class BusBuilder {
             if (!module.touches(item.net) || !module.makes(item.net)) {
                 continue;
             }
+            double rush = module.rush(item.net, true);
             for (Port port : module.ports(false)) {
                 if (!port.itemId().equals(item.net.item)) {
                     continue;
                 }
                 // Only what is on both sides of a belt can share it.
-                double load = !isLoose && item.isEvenedOut && port.perSecond() <= belt * JUNCTION_SHARE ? port.perSecond() : belt;
+                double load = !isLoose && item.isEvenedOut && port.perSecond() <= belt * JUNCTION_SHARE ? Math.min(belt, port.perSecond() * rush) : belt;
                 int lane = IntStream.range(0, loads.size()).filter(i -> loads.get(i) + load <= belt * SHARED_BELT).findFirst().orElse(loads.size());
                 if (lane == loads.size()) {
                     loads.add(load);
@@ -466,12 +476,12 @@ final class BusBuilder {
      * once, and more as soon as the others have enough. Only a branch that needs more than that all the time goes first.
      */
     private static String priority(BusItem item, BusEdge edge, double needed) {
-        return item.lanes.size() > 1 && needed > item.usableBelt() / 2 ? edge.outerOutput() : null;
+        return item.lanes.size() > 1 && needed > item.usableBelt() / 2 ? edge.outerSide() : null;
     }
 
     private void split(Belt belt, BusEdge edge, BusLane lane, int beside, int row) {
         lane.split(row);
-        site.splitter(belt, new Tile(lane.x, row), new Tile(beside, row), Direction.SOUTH, edge.outerOutput());
+        site.splitter(belt, new Tile(lane.x, row), new Tile(beside, row), Direction.SOUTH, edge.outerSide());
     }
 
     /** From the corner above the area to the entrance in row {@code top}. */
@@ -545,7 +555,9 @@ final class BusBuilder {
         site.beltTile(belt, new Tile(far.x + edge.step(), row + 1), edge.outwards());
         site.beltTile(belt, new Tile(far.x + 2 * edge.step(), row + 1), Direction.SOUTH);
         near.split(row + 2);
-        site.splitter(belt, new Tile(near.x - edge.step(), row + 2), new Tile(near.x, row + 2), Direction.SOUTH, edge.outerOutput());
+        // Only fills the gaps. Otherwise what comes from the other group would hold up this one.
+        site.prioritySplitter(belt, new Tile(near.x - edge.step(), row + 2), new Tile(near.x, row + 2), Direction.SOUTH,
+                new PlacedEntity.SplitterPriority(edge.outerSide(), edge.outerSide()));
         rows.close(near.x - edge.step(), row + 3);
     }
 

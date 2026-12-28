@@ -165,7 +165,7 @@ final class BusModulePlanner {
         double parts = (double) task.machines() / MOST_MACHINES;
         for (boolean isOutput : new boolean[]{false, true}) {
             for (String item : (isOutput ? task.outputs() : task.inputs()).keySet()) {
-                parts = Math.max(parts, PlanReader.rate(task, item, isOutput) / (task.belts().get(item).itemsPerSecond() * BusBuilder.JUNCTION_SHARE));
+                parts = Math.max(parts, task.peakRate(item, isOutput) / (task.belts().get(item).itemsPerSecond() * BusBuilder.JUNCTION_SHARE));
             }
         }
         return Math.min(task.machines(), (int) Math.ceil(parts - 1e-6));

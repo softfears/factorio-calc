@@ -85,7 +85,7 @@ final class PlanReader {
                 if (planned == 0 || net.isSupplied) {
                     continue;
                 }
-                double taken = net.consumers.stream().map(tasks::get).filter(Objects::nonNull).mapToDouble(t -> t.fullRate(net.item, false) * t.machines()).sum() + net.delivery;
+                double taken = net.consumers.stream().map(tasks::get).filter(Objects::nonNull).mapToDouble(t -> t.peakRate(net.item, false)).sum() + net.delivery;
                 double made = net.producers.stream().map(tasks::get).filter(Objects::nonNull).mapToDouble(t -> rate(t, net.item, true)).sum();
                 int machines = (int) Math.ceil(taken * planned / made / task.fullRate(net.item, true) - 1e-6);
                 if (machines > task.machines()) {
