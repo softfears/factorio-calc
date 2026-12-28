@@ -121,6 +121,15 @@ class LaboratoryExportTest {
         assertWorks(plan, game(VANILLA_2, plan, exported), 600);
     }
 
+    /** Laboratories leave free rows for poles that take more than one tile. */
+    @ParameterizedTest
+    @CsvSource({"small-electric-pole", "medium-electric-pole", "substation", "big-electric-pole"})
+    void laboratoriesAdaptToThePoles(String poleId) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:rocket-silo", 60).imported(SIX_PACKS).build();
+
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan, FactoryStyle.COMPACT, poleId, FactoryPart.ALL)), 600);
+    }
+
     @Test
     void separateFurnacesHaveNoLaboratories() {
         ProductionPlan plan = plan(VANILLA_2).perMinute("research:advanced-circuit", 60).separateSmelting().build();
@@ -140,7 +149,7 @@ class LaboratoryExportTest {
         assertThat(export(VANILLA_2, fast, FactoryStyle.COMPACT).warnings()).anyMatch(w -> w.contains("428 sztuk"));
     }
 
-    /** Every belt tile beside an inserter carries at most two kinds of packs. */
+    /** Packs share belts, but never more than two kinds. */
     private static void assertLanesAreUnmixed(GameSimulation game, ExportedBlueprint exported) {
         Set<Set<String>> found = new HashSet<>();
         for (JsonNode e : json(exported).path("entities")) {
@@ -149,6 +158,6 @@ class LaboratoryExportTest {
                 found.add(items);
             }
         }
-        assertThat(found).isNotEmpty().allMatch(s -> s.size() <= 2);
+        assertThat(found).anyMatch(s -> s.size() == 2).allMatch(s -> s.size() <= 2);
     }
 }

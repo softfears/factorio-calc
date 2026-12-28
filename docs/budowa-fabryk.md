@@ -133,6 +133,29 @@ Wszystkie obszary stoją po prawej stronie, a materiał płynie z góry na dół
 38 000 budynków na polu 166 × 1131 z szybkimi taśmami albo 54 000 na 157 × 1509 z żółtymi, czyli dużo więcej niż w
 zwartej fabryce. Układa się to w 11–25 sekund.
 
+### Laboratoria
+
+Gdy na schemacie są laboratoria, `LaboratoryField` stawia je pod gotową fabryką, w obu układach tak samo:
+
+- **Dwa rodzaje pakietów na jednej taśmie**, każdy na swoim pasie, od najniższego tieru. Sześć pakietów to trzy taśmy. Trzy
+  rodzaje na taśmie wymagałyby mieszania ich na jednym pasie, a wtedy pakiet, którego bieżące badanie nie używa, zatrzymuje pozostałe.
+- W **main busie** wspólna taśma biegnie już wzdłuż magistrali (`PackColumn`), a obszar każdego pakietu dokłada go na jego
+  pas. W **zwartej fabryce** pakiety spotykają się w wąskim pasie nad laboratoriami (`PackChannel`).
+- Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
+  przejazd pod taśmą i zakręt po drugiej stronie.
+- Laboratorium stoi między dwiema wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą długi. Bez
+  trzeciej taśmy wystarcza jedna wiązka na dwie kolumny laboratoriów.
+- Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w wybranej technologii. Dzięki temu w grze
+  można zmienić badanie bez przebudowy. Pakiety, których fabryka nie robi, mają wejścia z lewej strony, tuż nad laboratoriami.
+- Inne wyroby, na przykład nadmiar z rafinerii, wychodzą wtedy z lewej strony zamiast u dołu.
+
+Ograniczenia:
+
+- Najwyżej osiem rodzajów pakietów. Przy większej liczbie laboratoria trafiają na listę maszyn do postawienia ręcznie.
+- Jeden pas przewozi około 425 sztuk pakietu na minutę na żółtej taśmie i 855 na czerwonej. Powyżej okno ostrzega.
+- Technologię wybiera się w grze, bo blueprint jej nie zapisuje.
+- Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
+
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
