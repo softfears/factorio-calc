@@ -52,8 +52,16 @@ final class CompactBuilder {
         static final Effort HUGE = new Effort(new int[][]{{7, 6}, {9, 8}, {12, 10}, {15, 13}}, 3, 4_000_000, 10, 3, 4, 4);
     }
 
-    /** @param scarce items that the machines make less of than they use */
-    record Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
+    /**
+     * @param scarce    items that the machines make less of than they use
+     * @param packLines belts that already carry packs for laboratories
+     */
+    record Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce,
+                  List<PackLine.End> packLines) {
+
+        Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
+            this(site, ports, stations, scarce, List.of());
+        }
     }
 
     /** Placed blocks without belts between them. */

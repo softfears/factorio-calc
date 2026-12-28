@@ -17,6 +17,7 @@ import com.factorioplanner.machine.MachineKind;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
+import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,6 +42,8 @@ final class PlanReader {
     final Map<String, RowTask> tasks = new LinkedHashMap<>();
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
     final List<ItemNet> nets = new ArrayList<>();
+    /** They stand below the factory, so for the machines their packs leave the blueprint. */
+    final Laboratories laboratories;
 
     PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part) {
         this.dataset = dataset;
@@ -53,11 +56,41 @@ final class PlanReader {
         Set<String> smelting = part == FactoryPart.ALL ? Set.of() : new SmeltingPart(dataset).nodesOf(layout.nodes(), edges);
         readTasks(new ProcessFactory(dataset, plan), id -> part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING));
         readNets();
+        this.laboratories = readLaboratories(plan, part);
+    }
+
+    private Laboratories readLaboratories(ProductionPlan plan, FactoryPart part) {
+        if (part == FactoryPart.SMELTING) {
+            return Laboratories.NONE;
+        }
+        ProcessFactory processes = new ProcessFactory(dataset, plan);
+        List<RowTask> found = new ArrayList<>();
+        for (LayoutNode node : nodes.values()) {
+            int count = node.machineCount() == null ? 0 : node.machineCount();
+            if (!isLaboratory(node) || count == 0) {
+                continue;
+            }
+            Process process = processes.create(dataset.recipe(node.recipeId()), node.setup(), 0);
+            if (process.performance() != null) {
+                double utilization = Math.min(1, states.get(node.id()).utilization());
+                found.add(RowTask.create(node.id(), process, count, utilization > 1e-6 ? utilization : 1, dataset));
+            }
+        }
+        if (Laboratories.packs(dataset, found, nets).size() > Laboratories.MOST_PACKS) {
+            found.forEach(t -> omissions.add(new ConstructedFactory.Omission(t.nodeId(), t.machine().id(), t.process().recipe().id(), t.machines(),
+                    ConstructedFactory.Reason.TOO_MANY_ITEMS)));
+            return Laboratories.NONE;
+        }
+        return Laboratories.create(dataset, found, nets, logistics.defaultBelt());
+    }
+
+    private boolean isLaboratory(LayoutNode node) {
+        return node.type() == NodeType.MACHINES && dataset.recipe(node.recipeId()).kind() == RecipeKind.RESEARCH;
     }
 
     private void readTasks(ProcessFactory processes, Predicate<String> isIncluded) {
         for (LayoutNode node : nodes.values()) {
-            if (node.type() != NodeType.MACHINES || !isIncluded.test(node.id())) {
+            if (node.type() != NodeType.MACHINES || isLaboratory(node) || !isIncluded.test(node.id())) {
                 continue;
             }
             int count = node.machineCount() == null ? 0 : node.machineCount();

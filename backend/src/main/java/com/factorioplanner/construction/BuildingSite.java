@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** The grid on which the factory is laid out. Two buildings can never share a tile. */
 final class BuildingSite {
@@ -36,6 +37,10 @@ final class BuildingSite {
 
     boolean isFree(Tile tile) {
         return !taken.containsKey(tile);
+    }
+
+    Optional<PlacedEntity> at(Tile tile) {
+        return Optional.ofNullable(taken.get(tile));
     }
 
     List<PlacedEntity> entities() {

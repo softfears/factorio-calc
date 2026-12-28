@@ -49,6 +49,10 @@ final class BusRows {
         return lane;
     }
 
+    void forget(BusLane lane) {
+        lanes.get(lane.x).remove(lane);
+    }
+
     /** Keeps a column for a pipe. */
     void reserve(int x, int firstRow) {
         pipes.put(x, firstRow);
