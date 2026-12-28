@@ -34,6 +34,8 @@ tego, jak budują gracze, i po próbach w Factorio 2.1.28. Cel: jak najmniej pó
 - Bloki, które coś sobie przekazują, stawiaj obok siebie. Droga taśmy liczy się tak samo jak powierzchnia.
 - Zostaw od 2 do 4 wolnych kolumn i od 1 do 3 wierszy na taśmy. Przy ponad 70 blokach potrzeba około 7 kolumn i
   6 wierszy, bo ciaśniejszych nie da się połączyć.
+- Odstępy są potrzebne tylko na czas prowadzenia taśm. Kiedy wszystko jest połączone, zsuwaj fabrykę po jednym rzędzie i
+  jednej kolumnie. Zwykle znika tak od 10 do 20% powierzchni.
 - Skrzyżowania prowadź pod ziemią. Zakręty i rozdzielacze stawiaj poza blokiem.
 - Rury prowadź pod ziemią, a rur z różnymi cieczami nigdy nie kładź obok siebie.
 - Jeśli jedna taśma nie wystarcza, następna przejmuje nadmiar poprzedniej przez rozdzielacz z priorytetem.
@@ -75,12 +77,12 @@ Pola całego prostokąta fabryki ze średnimi słupami, z hutą w środku. „Lu
 
 | Fabryka | Luźno | Zwarcie | Ile razy mniej | Produkcja w grze / cel na sekundę |
 |---|---|---|---|---|
-| Czerwona i zielona nauka, 60/min każda | 5412 | 1525 | 3,5 | tylko w symulacji |
-| Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3172 | 6,1 | wcześniejszy układ: 0,60, 0,50 i 0,49 / 0,50 |
-| Zielone układy 2/s | 1976 | 756 | 2,6 | 2,00 / 2 |
-| Zielone układy 20/s | 22 016 | 5152 | 4,3 | wcześniejszy układ: 19,9 / 20 |
-| Procesory (Processing unit), 20/min | 18 368 | 2842 | 6,5 | wcześniejszy układ: 0,32 / 0,33 |
-| Kovarex | 5439 | 1015 | 5,4 | 0,087 / 0,083 |
+| Czerwona i zielona nauka, 60/min każda | 5412 | 1395 | 3,9 | tylko w symulacji |
+| Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3192 | 6,1 | 0,50, 0,50 i 0,49 / 0,50 |
+| Zielone układy 2/s | 1976 | 621 | 3,2 | 2,00 / 2 |
+| Zielone układy 20/s | 22 016 | 4624 | 4,8 | 20,0 / 20 |
+| Procesory (Processing unit), 20/min | 18 368 | 2816 | 6,5 | 0,33 / 0,33 |
+| Kovarex | 5439 | 896 | 6,1 | 0,083 / 0,083 |
 
 Dziesięć razy mniej da się osiągnąć dopiero mocniejszym sprzętem: modułami, beaconami, szybszymi maszynami i taśmami.
 Przy tych samych maszynach same maszyny zajmują już dużą część pola.
@@ -93,4 +95,6 @@ Przy tych samych maszynach same maszyny zajmują już dużą część pola.
 - [Forum Factorio: zwarta fabryka 200 nauki na minutę](https://forums.factorio.com/viewtopic.php?p=467421): gęste bloki
   i krótkie połączenia.
 - [Forum Factorio: małe fabryki](https://forums.factorio.com/viewtopic.php?p=583458): szybkie maszyny zamiast wielu.
+- [Forum Factorio: baza na 10 SPM na polu 58 × 42](https://forums.factorio.com/viewtopic.php?p=615272): tylko 119 pustych
+  pól, podawanie z maszyny do maszyny i przeplatane taśmy.
 - Zasięgi słupów, porty cieczy i prędkość podajników: próby na serwerze Factorio 2.1.28.

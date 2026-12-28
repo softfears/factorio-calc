@@ -119,7 +119,8 @@ final class RobotStation {
                 .min(Comparator.comparingDouble(row -> Math.hypot(row.getFirst().x() - x, row.getFirst().y() - y)))
                 .orElseGet(() -> nearest(count, roboports.stream().min(Comparator.comparingDouble(r -> Math.hypot(r.centreX() - x, r.centreY() - y))).orElseThrow()));
         chests.forEach(t -> site.add(roboport.storeId(), t, Direction.NORTH, PlacedEntity.PLAIN));
-        chests.stream().flatMap(t -> Stream.of(Direction.values()).map(t::next)).filter(site::isFree).findFirst().ifPresent(t ->
+        chests.stream().flatMap(t -> Stream.of(Direction.values()).map(t::next)).filter(site::isFree).findFirst()
+                .or(() -> nearest(1, PlacedEntity.small(roboport.storeId(), chests.getFirst(), Direction.NORTH, PlacedEntity.PLAIN)).stream().findFirst()).ifPresent(t ->
                 site.add(PlacedEntity.SIGN, t, Direction.NORTH, new PlacedEntity.Sign(SpareParts.REPAIR_PACK, false, "Magazyn części dla robotów")));
         return chests;
     }

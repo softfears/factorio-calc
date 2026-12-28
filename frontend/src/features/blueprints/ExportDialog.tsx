@@ -10,7 +10,7 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
 import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BlueprintBook, BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import type { BusSide, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
@@ -219,6 +219,16 @@ const STYLES: Record<FactoryStyle, { ports: string; wait: string }> = {
   },
 };
 
+const TRANSFERS = [
+  { value: 'BOOK' as const, label: 'W częściach' },
+  { value: 'WHOLE' as const, label: 'W całości' },
+];
+
+const bookHint = ({ size, squares, columns, rows }: BlueprintBook) =>
+  `Dostaniesz księgę z ${squares} blueprintami po ${size} × ${size} pól (${columns} w poziomie, ${rows} w pionie). Same trafiają na wspólną siatkę mapy. ` +
+  'Litera to kolumna, a cyfra to rząd: B1 wklej na polu siatki zaraz na prawo od A1, a A2 zaraz pod A1. Taśmy, rury i słupy połączą się na stykach. ' +
+  'Teren musi być odkryty i widoczny, więc postaw po drodze radar. Z wciśniętym Shift blueprint wklei się też na drzewa i skały.';
+
 interface ExportDialogProps {
   layout: FactoryLayout;
   isBusy: boolean;
@@ -250,6 +260,9 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
     placeholderData: keepPreviousData,
   });
   const exported = exporting.data;
+  const [isWhole, setIsWhole] = useState(false);
+  const book = isWhole ? undefined : exported?.book;
+  const text = book?.text ?? exported?.text ?? '';
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
   const hasLabs = layout.nodes.some(isLab) && part !== 'SMELTING';
@@ -275,12 +288,12 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
               variant="ghost"
               icon={Download}
               className={styles.back}
-              onClick={() => downloadBlob(new Blob([exported.text], { type: 'text/plain' }), `${safeFileName(partName)}.txt`)}
+              onClick={() => downloadBlob(new Blob([text], { type: 'text/plain' }), `${safeFileName(partName)}.txt`)}
             >
               Pobierz plik
             </Button>
-            <Button variant="primary" icon={copied === 'done' ? Check : Copy} onClick={() => void copy(exported.text)}>
-              {copied === 'done' ? 'Skopiowano' : 'Kopiuj blueprint'}
+            <Button variant="primary" icon={copied === 'done' ? Check : Copy} onClick={() => void copy(text)}>
+              {copied === 'done' ? 'Skopiowano' : book ? 'Kopiuj księgę blueprintów' : 'Kopiuj blueprint'}
             </Button>
           </>
         )
@@ -303,23 +316,22 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
         </p>
         {style === 'MAIN_BUS' && (
-          <>
-            <BusSidePicker
-              side={busSide}
-              onChange={(chosen) => {
-                updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
-                setCopied(undefined);
-              }}
-            />
-            <CompactnessSlider
-              compactness={plan.logistics.compactness}
-              onChange={(compactness) => {
-                updatePlan({ logistics: { ...plan.logistics, compactness } });
-                setCopied(undefined);
-              }}
-            />
-          </>
+          <BusSidePicker
+            side={busSide}
+            onChange={(chosen) => {
+              updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
+              setCopied(undefined);
+            }}
+          />
         )}
+        <CompactnessSlider
+          style={style}
+          compactness={plan.logistics.compactness}
+          onChange={(compactness) => {
+            updatePlan({ logistics: { ...plan.logistics, compactness } });
+            setCopied(undefined);
+          }}
+        />
       </section>
       {hasRobots(plan, index) && (
         <section className={styles.style}>
@@ -408,7 +420,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
           <LoaderCircle size={22} aria-hidden />
           <span>
             {STYLES[style].wait}
-            <small>Duża fabryka może zająć nawet pół minuty.</small>
+            <small>Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.</small>
           </span>
         </p>
       )}
@@ -420,10 +432,28 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
+          {exported.book && (
+            <div className={styles.part}>
+              <Segmented
+                label="Jak przenieść do gry"
+                value={isWhole ? 'WHOLE' : 'BOOK'}
+                options={TRANSFERS}
+                onChange={(chosen) => {
+                  setIsWhole(chosen === 'WHOLE');
+                  setCopied(undefined);
+                }}
+              />
+              <p className={styles.hint}>
+                {isWhole
+                  ? 'Factorio stawia budynki tylko tam, gdzie teren jest odkryty i właśnie widoczny, na przykład przez radar. Tak duży blueprint może się więc nie wkleić.'
+                  : bookHint(exported.book)}
+              </p>
+            </div>
+          )}
           {exported.copies > 1 && (
             <p className={styles.steps}>
               <strong>
-                Wklej ten blueprint {exported.copies} {plural(exported.copies, 'raz', 'razy', 'razy')}, jeden obok drugiego.
+                Wklej {book ? 'całą księgę' : 'ten blueprint'} {exported.copies} {plural(exported.copies, 'raz', 'razy', 'razy')}, jeden obok drugiego.
               </strong>{' '}
               Cała fabryka nie zmieści się w jednym, więc podzieliłem ją na {exported.copies} {plural(exported.copies, 'taką samą część', 'takie same części', 'takich samych części')}. Liczby
               niżej dotyczą jednej z nich.

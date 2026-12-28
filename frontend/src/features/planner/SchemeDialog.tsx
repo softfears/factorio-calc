@@ -184,16 +184,17 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
       {arrangement === 'MAIN_BUS' && (
-        <>
-          <BusSidePicker
-            side={draft.logistics.busSide}
-            onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
-          />
-          <CompactnessSlider
-            compactness={draft.logistics.compactness}
-            onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
-          />
-        </>
+        <BusSidePicker
+          side={draft.logistics.busSide}
+          onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
+        />
+      )}
+      {arrangement && (
+        <CompactnessSlider
+          style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
+          compactness={draft.logistics.compactness}
+          onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
+        />
       )}
       {goalId !== ONLY_POWER && hasRobots(draft, index) && (
         <>
