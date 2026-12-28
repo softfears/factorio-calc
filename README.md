@@ -44,7 +44,7 @@ Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (dom
 1. **Dashboard**: fabryka czytana od lewej do prawej (jakie surowce dostarczyć, jakie maszyny postawić, co odebrać), problemy z podpowiedzią, jak je usunąć, i stan narysowanego schematu. Każdy wiersz prowadzi do szczegółów w odpowiedniej zakładce.
 2. **Kalkulator produkcji**: cele, etapy produkcji, wybór receptur, maszyn, modułów i beaconów dla każdego etapu.
 3. **Planer fabryki**: osobna fabryka na każdej planecie (Nauvis, Vulcanus, Fulgora, Gleba, Aquilo i Roztrzaskana
-   Planeta) z edytowalnym schematem. Można go wygenerować jako main bus albo łańcuch bezpośredni, z elektrownią
+   Planeta) z edytowalnym schematem. Można go wygenerować jako main bus albo zwartą fabrykę, z elektrownią
    wybranego rodzaju (para, słońce, reaktory nuklearne, pioruny, fuzja i inne), wkleić lub upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można
    wpisywać i blokować. Przycisk „Dodaj” za każdym razem pyta, które pakiety nauki ma robić nowa fabryka i czy przepalanie rudy ma być jej częścią, czy osobnym blueprintem, i stawia ją pod
    poprzednimi. „Optymalizuj” dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało, „Uzupełnij składniki” dobudowuje

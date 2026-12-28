@@ -77,7 +77,17 @@ Pakiet `blueprint` czyta [tekst eksportowany z gry](https://wiki.factorio.com/Bl
 „Przenieś do gry” wysyła plan i schemat do `POST /api/v1/blueprints/export`. Pakiet `construction` układa fabrykę na
 siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależnie od zestawu danych.
 
-### Układ
+### Dwa układy
+
+W oknach „Dodaj”, „Schemat fabryki” i „Przenieś do gry” wybiera się jeden z dwóch układów (`FactoryStyle`):
+
+- **Main bus**: równoległe taśmy z materiałami i obszary obok, z których każdy bierze z nich to, czego potrzebuje. Łatwo
+  go rozbudować, ale zajmuje dużo miejsca.
+- **Zwarta fabryka**: maszyny jak najbliżej siebie, bez wspólnych taśm.
+
+Bez wskazania układu eksport idzie za rysunkiem: plan z elementem `BUS` daje main bus, każdy inny zwartą fabrykę.
+
+### Zwarta fabryka
 
 Zasady układania i ich źródła są w [wytycznych planowania fabryk](wytyczne-fabryk.md). Kolejne kroki programu:
 
@@ -102,9 +112,30 @@ maszyn, około 22 000 budynków) układa się w kilkanaście sekund na czterech 
 Ten sam plan daje zawsze ten sam blueprint. Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
 Rodzaj i jakość słupów wybiera się w oknie eksportu.
 
+### Main bus
+
+`BusBuilder` układa fabrykę w takiej kolejności:
+
+1. `BusModulePlanner` dzieli maszyny na obszary: jeden na wyrób, a receptury w obiegu zamkniętym razem. Piece stoją
+   pierwsze, dalej każdy obszar po tych, z których bierze. Wnętrze obszaru układa `CompactBuilder`. Obszar, którego nie da
+   się podłączyć, dzieli się na mniejsze.
+2. `BusColumns` przydziela kolumny. Taśmy biegną w grupach najwyżej po cztery, z dwoma wolnymi polami między grupami, bo
+   tyle potrzebuje rozdzielacz i taśma podziemna. Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć
+   inna. Płyny mają osobne grupy.
+3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarom. Sąsiednie taśmy schodzą
+   pod ziemię. Za odgałęzieniem rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
+4. Odbiorcy często opróżniają tylko jedną stronę taśmy. Dlatego obszar, który bierze ponad pół taśmy, dostaje dwa
+   odgałęzienia, a każde zapełnia inną stronę jego taśmy. Bez tego pakiet użytkowy miał w grze dwie trzecie celu.
+5. Wyrób obszaru wraca na main bus i rozdziela się równo na swoje taśmy.
+6. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
+
+Wszystkie obszary stoją po prawej stronie, a materiał płynie z góry na dół. Sześć pakietów Nauvis po 60/min to około
+38 000 budynków na polu 166 × 1131 z szybkimi taśmami albo 54 000 na 157 × 1509 z żółtymi, czyli dużo więcej niż w
+zwartej fabryce. Układa się to w 11–25 sekund.
+
 ### Czego nie ma w blueprincie
 
-- Kopalni, pomp i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
+- Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
 - Recyklerów i silosów rakiet.
 - Receptur z tak wieloma składnikami, że taśmy nie dosięgną maszyny (Spidertron).
 - Beaconów. Okno ostrzega, które maszyny będą przez to wolniejsze.
@@ -123,3 +154,6 @@ Gotowe blueprinty wklejono też na serwerze Factorio: po jednym dla każdej rece
 1.1.110 oraz siedem większych fabryk w 2.1.28. Gra przyjęła wszystkie budynki i receptury. Większe fabryki pracowały od
 20 minut do 3 godzin czasu gry i osiągnęły od 97% celu wzwyż. Liczby są w [wytycznych](wytyczne-fabryk.md). Ta próba nie
 jest częścią testów w repozytorium, bo wymaga gry.
+
+Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
+po 60/min osiągnęły cel. W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
