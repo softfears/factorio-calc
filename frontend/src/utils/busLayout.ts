@@ -6,7 +6,8 @@ import { separateSmelting } from './smeltingGroup';
 /** Common practice: four belts side by side, then a gap, with at most two items in a group. */
 const BELTS_IN_GROUP = 4;
 const ITEMS_IN_GROUP = 2;
-const LANE_GAP = 8;
+/** Lanes of one group touch and look like one bed of belts. */
+const LANE_GAP = 0;
 const GROUP_GAP = 40;
 const SUPPLY_GAP = 220;
 const BUS_TO_BLOCKS = 110;

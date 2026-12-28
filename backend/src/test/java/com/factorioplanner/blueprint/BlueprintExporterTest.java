@@ -2,19 +2,16 @@ package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
-import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
-import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.FactoryLayout;
-import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutArrangement;
-import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.production.MachineSetup;
@@ -28,7 +25,6 @@ import com.factorioplanner.recipe.RecipeKind;
 import com.factorioplanner.support.GameSimulation;
 import com.factorioplanner.support.Plans;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,10 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.time.Duration;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -47,8 +40,11 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.InflaterInputStream;
 
+import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
+import static com.factorioplanner.blueprint.ExportedGames.game;
+import static com.factorioplanner.blueprint.ExportedGames.json;
+import static com.factorioplanner.blueprint.ExportedGames.layout;
 import static com.factorioplanner.support.Datasets.SPACE_AGE;
 import static com.factorioplanner.support.Datasets.VANILLA_1;
 import static com.factorioplanner.support.Datasets.VANILLA_2;
@@ -62,67 +58,31 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 /** Exported blueprints are read back and played by {@link GameSimulation}. */
 class BlueprintExporterTest {
 
-    private static final LayoutAnalyzer ANALYZER = new LayoutAnalyzer();
-    private final BlueprintExporter exporter = new BlueprintExporter(new FactoryBuilder(ANALYZER), new BlueprintWriter(),
-            new BlueprintDecoder(), new BlueprintImporter(ANALYZER));
-
-    private static FactoryLayout layout(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {
-        return new LayoutGenerator().generate(dataset, plan, new ProductionCalculator().calculate(dataset, plan), arrangement);
-    }
+    private final BlueprintExporter exporter = ExportedGames.exporter();
 
     private ExportedBlueprint export(ProductionPlan plan, PoleChoice poles) {
-        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles, FactoryPart.ALL);
+        return exporter.export(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.CHAIN), "Test", poles, FactoryPart.ALL, FactoryStyle.COMPACT);
     }
 
     private ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {
-        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT, FactoryPart.ALL);
+        return exporter.export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT);
     }
 
-    private static JsonNode json(ExportedBlueprint exported) {
-        try (InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(exported.text().substring(1))))) {
-            return new ObjectMapper().readTree(in.readAllBytes()).path("blueprint");
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static GameSimulation game(GameDataset dataset, ProductionPlan plan, ExportedBlueprint exported) {
-        GameSimulation game = new GameSimulation(dataset, plan, json(exported));
-        int left = game.left();
-        int top = game.top();
-        for (Port port : exported.ports()) {
-            if (port.isInput()) {
-                game.supply(port.itemId(), port.x() + left, port.y() + top);
-            } else {
-                game.collect(port.itemId(), port.x() + left, port.y() + top);
-            }
-        }
-        return game;
-    }
-
-    /** Plays the blueprint and compares what leaves it with the plan. Slow machines deliver in bursts, so large factories count longer. */
-    private static void assertWorks(ProductionPlan plan, GameSimulation game, int warmUpSeconds) {
-        int countedSeconds = Math.max(120, warmUpSeconds / 5);
-        Map<String, Double> made = game.run(warmUpSeconds, countedSeconds);
-        plan.targets().forEach(t -> assertThat(made.getOrDefault(t.itemId(), 0.0) / t.perSecond())
-                .as(t.itemId() + " " + game.crafts(countedSeconds)).isGreaterThan(0.95));
-    }
-
-    private void assertWorks(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement, int warmUpSeconds) {
+    private void assertExportWorks(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement, int warmUpSeconds) {
         assertWorks(plan, game(dataset, plan, export(dataset, plan, arrangement)), warmUpSeconds);
     }
 
     @ParameterizedTest
     @EnumSource(LayoutArrangement.class)
     void circuitFactoryWorks(LayoutArrangement arrangement) {
-        assertWorks(SPACE_AGE, plan(SPACE_AGE).perMinute("electronic-circuit", 120).build(), arrangement, 300);
+        assertExportWorks(SPACE_AGE, plan(SPACE_AGE).perMinute("electronic-circuit", 120).build(), arrangement, 300);
     }
 
     /** Many rows, shared items, fluids both ways and by-products. */
     @ParameterizedTest
     @EnumSource(LayoutArrangement.class)
     void scienceFactoryWorks(LayoutArrangement arrangement) {
-        assertWorks(VANILLA_2, plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30)
+        assertExportWorks(VANILLA_2, plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30)
                 .perMinute("chemical-science-pack", 30).build(), arrangement, 2400);
     }
 
@@ -141,7 +101,7 @@ class BlueprintExporterTest {
     void chosenBeltsAreInTheBlueprint(String beltId) {
         ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", 10).build();
         FactoryLayout layout = new BeltChanger().change(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS), beltId);
-        ExportedBlueprint exported = exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.ALL);
+        ExportedBlueprint exported = exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT);
 
         Belt belt = SPACE_AGE.belt(beltId);
         Set<String> used = json(exported).path("entities").findValuesAsText("name").stream()
@@ -281,8 +241,8 @@ class BlueprintExporterTest {
     void smeltingCanHaveItsOwnBlueprint(LayoutArrangement arrangement) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("logistic-science-pack", 30).perMinute("rail", 30).separateSmelting().build();
         FactoryLayout layout = layout(VANILLA_2, plan, arrangement);
-        ExportedBlueprint furnaces = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING);
-        ExportedBlueprint rest = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+        ExportedBlueprint furnaces = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING, FactoryStyle.COMPACT);
+        ExportedBlueprint rest = exporter.export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING, FactoryStyle.COMPACT);
 
         assertThat(machines(furnaces)).containsOnly("stone-furnace");
         assertThat(machines(rest)).isNotEmpty().doesNotContain("stone-furnace");
@@ -317,7 +277,7 @@ class BlueprintExporterTest {
         ProductionPlan plan = plan(SPACE_AGE).perMinute("iron-gear-wheel", 60).imported("iron-plate").build();
         FactoryLayout layout = layout(SPACE_AGE, plan, LayoutArrangement.CHAIN);
 
-        assertThatThrownBy(() -> exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING))
+        assertThatThrownBy(() -> exporter.export(SPACE_AGE, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.SMELTING, FactoryStyle.COMPACT))
                 .isInstanceOf(InvalidRequestException.class).hasMessageContaining("nie ma pieców");
     }
 

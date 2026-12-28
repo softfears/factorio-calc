@@ -18,7 +18,7 @@ import java.util.Map;
 public final class BlueprintImporter {
 
     /** Previews are left out when a book has more entities than this. */
-    private static final int MAXIMUM_DRAWN_IN_TOTAL = 40_000;
+    private static final int MAXIMUM_DRAWN_IN_TOTAL = 60_000;
 
     private final LayoutAnalyzer analyzer;
 

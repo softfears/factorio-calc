@@ -7,7 +7,7 @@ export interface Source {
 
 export const SOURCES = {
   bus: { name: 'Wiki: Main bus', url: 'https://wiki.factorio.com/Tutorial:Main_bus' },
-  lanes: { name: 'Forum: ile linii na magistrali', url: 'https://forums.factorio.com/viewtopic.php?p=396238' },
+  lanes: { name: 'Forum: ile linii na main busie', url: 'https://forums.factorio.com/viewtopic.php?p=396238' },
   patterns: { name: 'Porównanie układów fabryk', url: 'https://factorio-wiki.pages.dev/en/guide/factory-design-patterns' },
   blocks: { name: 'City blocks: rozmiar i sygnały', url: 'https://factorio-wiki.pages.dev/en/logistics/city-block-layout' },
   grid: { name: 'Forum: rozmiar bloku', url: 'https://forums.factorio.com/viewtopic.php?p=581810' },
@@ -34,7 +34,7 @@ export const LAYOUTS = [
   {
     name: 'Main bus',
     when: 'Od zielonej nauki do rakiety',
-    gain: 'Wszystko widać na jednej magistrali, a nowy blok dostawiasz z boku.',
+    gain: 'Wszystkie wspólne przedmioty płyną obok siebie, a nowy blok dostawiasz z boku.',
     cost: 'Zajmuje dużo miejsca i taśm. Przy bardzo dużej produkcji robi się za szeroki.',
   },
   {
@@ -54,7 +54,7 @@ export const LAYOUTS = [
 export const BUS_STEPS = [
   {
     title: 'Zacznij od pieców',
-    text: 'Magistrala zaczyna się płytami żelaza i miedzi. Ruda i węgiel idą prosto do pieców, a nie na magistralę.',
+    text: 'Main bus to długie, równoległe taśmy, z których bloki obok biorą to, czego potrzebują. Zaczyna się płytami żelaza i miedzi. Ruda i węgiel idą prosto do pieców, a nie na main bus.',
   },
   {
     title: 'Układaj taśmy po cztery, z przerwą na dwa pola',
@@ -70,7 +70,7 @@ export const BUS_STEPS = [
   },
   {
     title: 'Kabel miedziany rób na miejscu',
-    text: 'Z jednej płyty powstają dwa kable, więc kabel zająłby na magistrali dwa razy więcej taśm niż miedź.',
+    text: 'Z jednej płyty powstają dwa kable, więc kabel zająłby na main busie dwa razy więcej taśm niż miedź.',
   },
   {
     title: 'Odprowadzaj towar rozdzielaczem z priorytetem',
@@ -78,7 +78,7 @@ export const BUS_STEPS = [
   },
   {
     title: 'Zostaw miejsce',
-    text: 'Między blokami trzymaj od 3 do 10 wolnych pól. Na początku buduj po jednej stronie magistrali, żeby druga została na dodatkowe linie.',
+    text: 'Między blokami trzymaj od 3 do 10 wolnych pól. Na początku buduj po jednej stronie main busa, żeby druga została na dodatkowe linie.',
   },
 ] as const;
 
@@ -128,7 +128,7 @@ export const PLANETS: { name: string; text: string; sources: SourceId[] }[] = [
   },
   {
     name: 'Gleba',
-    text: 'Prawie wszystko się psuje, więc liczy się przepływ, a nie zapas. Nie zostawiaj żywych produktów na magistrali ani w skrzyniach.',
+    text: 'Prawie wszystko się psuje, więc liczy się przepływ, a nie zapas. Nie zostawiaj żywych produktów na main busie ani w skrzyniach.',
     sources: ['gleba'],
   },
   {

@@ -44,7 +44,7 @@ export const FlowEdge = memo(function FlowEdge(props: EdgeProps<FactoryFlowEdge>
         interactionWidth={18}
         className={cx(styles.edge, tone, state?.status === 'IDLE' && styles.edgeIdle, selected && styles.edgeSelected, dimmed && styles.dimmed)}
       />
-      {routed && <circle cx={routed.x} cy={laneY} r={4} className={cx(styles.tap, tone, selected && styles.edgeSelected, dimmed && styles.dimmed)} />}
+      {routed && <rect x={routed.x - 5} y={laneY - 8} width={10} height={16} rx={2} className={cx(styles.tap, tone, selected && styles.edgeSelected, dimmed && styles.dimmed)} />}
       {showsLabel && (
         <EdgeLabelRenderer>
           <div

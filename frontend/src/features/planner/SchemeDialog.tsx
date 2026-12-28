@@ -17,54 +17,7 @@ import { PackPicker } from './PackPicker';
 import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
 import { DEFAULT_PACKS_PER_MINUTE, starterGoals, toTargets } from './starterGoals';
-
-function BusSketch() {
-  return (
-    <svg viewBox="0 0 200 76" aria-hidden>
-      {[30, 36, 42, 48].map((y) => (
-        <line key={y} x1="34" x2="196" y1={y} y2={y} stroke="var(--accent)" strokeWidth="3" />
-      ))}
-      <path d="M70 30V16M120 36V16M95 42V60M150 48V60M24 39H34" stroke="var(--text-muted)" strokeWidth="2" fill="none" />
-      <g fill="var(--line-strong)">
-        <rect x="4" y="28" width="20" height="22" rx="2" />
-        <rect x="56" y="2" width="30" height="14" rx="2" />
-        <rect x="106" y="2" width="30" height="14" rx="2" />
-        <rect x="80" y="60" width="30" height="14" rx="2" />
-        <rect x="135" y="60" width="30" height="14" rx="2" />
-      </g>
-    </svg>
-  );
-}
-
-function ChainSketch() {
-  return (
-    <svg viewBox="0 0 200 76" aria-hidden>
-      <path d="M34 16H80M34 60H80M110 16C130 16 130 38 150 38M110 60C130 60 130 38 150 38M34 16C60 16 55 60 80 60" stroke="var(--accent)" strokeWidth="2" fill="none" />
-      <g fill="var(--line-strong)">
-        <rect x="4" y="8" width="30" height="16" rx="2" />
-        <rect x="4" y="52" width="30" height="16" rx="2" />
-        <rect x="80" y="8" width="30" height="16" rx="2" />
-        <rect x="80" y="52" width="30" height="16" rx="2" />
-        <rect x="150" y="30" width="30" height="16" rx="2" />
-      </g>
-    </svg>
-  );
-}
-
-const SCHEMES: { id: LayoutArrangement; name: string; text: string; sketch: () => React.ReactNode }[] = [
-  {
-    id: 'MAIN_BUS',
-    name: 'Main bus',
-    text: 'Wspólne przedmioty płyną jedną magistralą, a bloki produkcji biorą z niej to, czego potrzebują. Najłatwiej ją rozbudować.',
-    sketch: BusSketch,
-  },
-  {
-    id: 'CHAIN',
-    name: 'Łańcuch bezpośredni',
-    text: 'Każdy etap łączy się wprost z następnym. Dobry dla osobnego bloku, który wytwarza jeden produkt.',
-    sketch: ChainSketch,
-  },
-];
+import { StylePicker } from './StylePicker';
 
 /** Goals that are not a list of typical products. */
 const PACKS = 'packs';
@@ -170,15 +123,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         )}
       </div>
       <h3 className={styles.dialogPart}>Jak ułożyć</h3>
-      <div className={styles.schemes}>
-        {SCHEMES.map(({ id, name: title, text, sketch: Sketch }) => (
-          <button key={id} type="button" className={styles.scheme} aria-pressed={id === arrangement} onClick={() => setArrangement(id)}>
-            <Sketch />
-            <b>{title}</b>
-            <span>{text}</span>
-          </button>
-        ))}
-      </div>
+      <StylePicker
+        style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
+        onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
+      />
       <h3 className={styles.dialogPart}>Jakie taśmy</h3>
       <BeltPicker
         beltId={planBeltId(draft, index)}

@@ -26,7 +26,7 @@ import java.util.Set;
 /** Matches one blueprint with a dataset. */
 final class BlueprintReader {
 
-    private static final int MAXIMUM_DRAWN = 6000;
+    private static final int MAXIMUM_DRAWN = 60_000;
 
     private record GroupKey(String machineId, String recipeId, String suggestedRecipeId, String qualityId, List<ModuleSelection> modules,
                             List<BeaconSelection> beacons) {
