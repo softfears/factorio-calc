@@ -334,7 +334,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
         <div className={cx(isStale && styles.stale)} inert={isStale}>
           <p className={styles.steps}>
             Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. Układ na
-            siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Piece w grze nie mają
+            siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
           {exported.copies > 1 && (
