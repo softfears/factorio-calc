@@ -412,7 +412,8 @@ W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko
 taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
 
 Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
-niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn. Gdy jedna maszyna bierze więcej niż jeden pas
+niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn, najwyżej cztery razy więcej. Przepisy, które biorą setki sztuk naraz (np. reaktor jądrowy), zostają przy liczbie z planu,
+a eksport ostrzega, że będą wolniejsze. Gdy jedna maszyna bierze więcej niż jeden pas
 taśmy, `BeltLinePlanner` daje jej całą taśmę.
 
 ### Gdzie stoją laboratoria

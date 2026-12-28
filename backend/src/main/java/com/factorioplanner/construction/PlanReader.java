@@ -35,6 +35,9 @@ final class PlanReader {
     /** Far below the tolerances of the balance on a bus, so that it never turns a surplus into a shortage. */
     private static final double LEAST_WORKLOAD = 1e-12;
 
+    /** How many times more machines there may be because of slow belts and inserters. */
+    private static final int MOST_GROWTH = 4;
+
     private final GameDataset dataset;
     private final LogisticsCalculator logistics;
     private final Map<String, LayoutNode> nodes;
@@ -69,12 +72,16 @@ final class PlanReader {
         tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
     }
 
-    /** Inserters and belts cannot always keep up with a fast machine. Then more machines share the work. */
+    /**
+     * Inserters and belts cannot always keep up with a fast machine. Then more machines share the work. A few recipes, such as
+     * the nuclear reactor, take hundreds of items at once. Machines for them would fill the whole map with belts, so they stay
+     * as planned and the factory warns that they are slower.
+     */
     void addMachines(RowDesigner designer) {
         tasks.replaceAll((id, task) -> {
             double share = designer.largestShare(task);
             int machines = (int) Math.ceil(task.machines() * task.utilization() / share - 1e-6);
-            return machines <= task.machines() ? task : task.part(id, machines, task.utilization() * task.machines() / machines);
+            return machines <= task.machines() || machines > task.machines() * MOST_GROWTH ? task : task.part(id, machines, task.utilization() * task.machines() / machines);
         });
     }
 
