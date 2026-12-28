@@ -122,6 +122,15 @@ class ConnectionsTest {
                 .allSatisfy(p -> assertThat(p.perSecond()).isLessThan(0.1));
     }
 
+    /** Two idle machines for nutrients use bioflux, of which there is hardly more than the working one needs. */
+    @Test
+    void idleMachinesDoNotUseUpWhatTheBusGets() {
+        ProductionPlan plan = plan(SPACE_AGE).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, BusSide.RIGHT, Compactness.LOOSE,
+                        PackBlockStyle.PUZZLE, BusDirection.VERTICAL)).modules(ModuleGoal.LESS_POWER, 1).machine("smelting", "steel-furnace")
+                .perMinute("jelly", 60).perMinute("efficiency-module-2", 60).build();
+        assertConnected(SPACE_AGE, plan, FactoryStyle.MAIN_BUS, new PoleChoice("substation", null));
+    }
+
     private static LogisticsSettings settings(String beltId, Compactness compactness, PackBlockStyle packs, BusDirection direction) {
         return new LogisticsSettings(beltId, null, null, null, BusSide.BOTH, compactness, packs, direction);
     }

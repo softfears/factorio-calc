@@ -32,7 +32,8 @@ import java.util.stream.Collectors;
 /** Reads from the plan which machines to lay out and which item streams connect them. */
 final class PlanReader {
 
-    private static final double LEAST_WORKLOAD = 1e-6;
+    /** Far below the tolerances of the balance on a bus, so that it never turns a surplus into a shortage. */
+    private static final double LEAST_WORKLOAD = 1e-12;
 
     private final GameDataset dataset;
     private final LogisticsCalculator logistics;
