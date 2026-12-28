@@ -18,8 +18,10 @@ import java.util.Set;
  */
 final class StreamDivider {
 
-    /** Part of a user's demand that may be missing because machines do not divide evenly. */
-    private static final double ACCEPTED_SHORTAGE = 0.01;
+    /** Part of a belt that users may need beyond what it carries, because machines do not divide evenly. */
+    private static final double ACCEPTED_OVERLOAD = 0.01;
+    /** Part of a machine that is only an inexact sum. Anything more needs another machine, or the last users on the belt starve. */
+    private static final double ROUNDING_ERROR = 1e-6;
     /** Part of a belt from which it pays to give a user its own makers. */
     private static final double WORTH_HANDING_OVER = 0.25;
 
@@ -106,7 +108,7 @@ final class StreamDivider {
                 belts = Math.max(belts, needed);
             }
         }
-        int count = Math.min(task.machines(), (int) Math.ceil(belts - ACCEPTED_SHORTAGE));
+        int count = Math.min(task.machines(), (int) Math.ceil(belts - ACCEPTED_OVERLOAD));
         if (count > 1) {
             int[] machines = new int[count];
             for (int i = 0; i < count; i++) {
@@ -194,7 +196,7 @@ final class StreamDivider {
     /** @return machines for each share, together sometimes a few more than planned because each share needs whole ones */
     private static int[] machines(RowTask task, ItemNet net, List<Share> shares) {
         double each = task.fullRate(net.item, true);
-        int[] machines = shares.stream().mapToInt(s -> Math.max(1, (int) Math.ceil(s.demand * (1 - ACCEPTED_SHORTAGE) / each - 1e-9))).toArray();
+        int[] machines = shares.stream().mapToInt(s -> Math.max(1, (int) Math.ceil(s.demand / each - ROUNDING_ERROR))).toArray();
         int left = task.machines();
         for (int count : machines) {
             left -= count;
