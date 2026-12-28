@@ -43,9 +43,21 @@ final class LaboratoryField {
      */
     static Attached attach(GameDataset dataset, CompactBuilder.Result factory, Function<String, Belt> beltOf, Laboratories laboratories,
                            InserterChooser inserters, Pole pole, int pipeReach) {
+        for (int room = 0; room <= LaboratoryLayout.mostRoom(laboratories); room++) {
+            CompactBuilder.Result copy = new CompactBuilder.Result(factory.site().copy(), factory.ports(), factory.stations(), factory.scarce(), factory.packLines());
+            Attached attached = attach(dataset, copy, beltOf, laboratories, inserters, pole, pipeReach, room);
+            if (attached != null) {
+                return attached;
+            }
+        }
+        return null;
+    }
+
+    private static Attached attach(GameDataset dataset, CompactBuilder.Result factory, Function<String, Belt> beltOf, Laboratories laboratories,
+                                   InserterChooser inserters, Pole pole, int pipeReach, int room) {
         LaboratoryPlace place = laboratories.place();
         Area area = Area.around(factory.site().entities());
-        LaboratoryLayout layout = LaboratoryLayout.create(dataset, laboratories, inserters, pole, area.width());
+        LaboratoryLayout layout = LaboratoryLayout.create(dataset, laboratories, inserters, pole, area.width(), room);
         Area size = new Area(0, 0, layout.width(), layout.height());
         Side side = PackRoute.side(place, area, size.width(), size.height());
         Area wanted = place.hasOwnPlace() ? size.at(area.x() + place.x(), area.y() + place.y()) : size;
@@ -53,7 +65,7 @@ final class LaboratoryField {
             return new LaboratoryField(layout, pole, laboratories).build(factory, beltOf, side, wanted, place.hasOwnPlace(), area, pipeReach);
         }
         Laboratories turned = laboratories.mirrored();
-        Attached mirrored = new LaboratoryField(LaboratoryLayout.create(dataset, turned, inserters, pole, area.width()), pole, turned)
+        Attached mirrored = new LaboratoryField(LaboratoryLayout.create(dataset, turned, inserters, pole, area.width(), room), pole, turned)
                 .build(factory.mirrored(), beltOf, Side.RIGHT, wanted.mirrored(), place.hasOwnPlace(), area.mirrored(), pipeReach);
         return mirrored == null ? null : new Attached(mirrored.factory().mirrored(), mirrored.block().mirrored());
     }

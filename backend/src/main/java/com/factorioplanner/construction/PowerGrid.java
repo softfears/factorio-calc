@@ -6,9 +6,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
@@ -70,10 +72,15 @@ final class PowerGrid {
                 }
             }
             Tile best = stepTowards(from, to);
-            if (best == null) {
+            if (best != null) {
+                site.add(pole.at(best));
+                continue;
+            }
+            List<Tile> way = wayAround(joined, poles.stream().filter(p -> !joined.contains(p)).toList());
+            if (way.isEmpty()) {
                 return false;
             }
-            site.add(pole.at(best));
+            way.forEach(t -> site.add(pole.at(t)));
         }
     }
 
@@ -130,6 +137,43 @@ final class PowerGrid {
             }
         }
         return best;
+    }
+
+    /** The fewest poles from the network to any other one, for when the straight way is built up. Empty without one. */
+    private List<Tile> wayAround(Set<PlacedEntity> network, List<PlacedEntity> others) {
+        int reach = (int) pole.wireReach();
+        Area area = Area.around(site.entities());
+        Set<Tile> open = new LinkedHashSet<>();
+        for (int y = area.y() - reach; y < area.y() + area.height() + reach; y++) {
+            for (int x = area.x() - reach; x < area.x() + area.width() + reach; x++) {
+                if (pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree)) {
+                    open.add(new Tile(x, y));
+                }
+            }
+        }
+        Map<Tile, Tile> cameFrom = new HashMap<>();
+        Deque<PlacedEntity> next = new ArrayDeque<>(network);
+        while (!next.isEmpty()) {
+            PlacedEntity from = next.poll();
+            Tile at = new Tile(from.left(), from.top());
+            if (cameFrom.containsKey(at) && others.stream().anyMatch(p -> distance(from, p) <= pole.wireReach())) {
+                List<Tile> way = new ArrayList<>();
+                for (Tile tile = at; cameFrom.containsKey(tile); tile = cameFrom.get(tile)) {
+                    way.add(tile);
+                }
+                return way;
+            }
+            for (int y = at.y() - reach; y <= at.y() + reach; y++) {
+                for (int x = at.x() - reach; x <= at.x() + reach; x++) {
+                    Tile tile = new Tile(x, y);
+                    if (Math.hypot(x - at.x(), y - at.y()) <= pole.wireReach() && open.remove(tile)) {
+                        cameFrom.put(tile, at);
+                        next.add(pole.at(tile));
+                    }
+                }
+            }
+        }
+        return List.of();
     }
 
     private static double distance(PlacedEntity a, PlacedEntity b) {

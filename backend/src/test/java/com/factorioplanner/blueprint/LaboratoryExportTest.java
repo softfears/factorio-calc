@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
@@ -40,7 +41,6 @@ import static com.factorioplanner.support.Datasets.VANILLA_1;
 import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Factories whose packs go to laboratories, played by {@link GameSimulation}. */
 class LaboratoryExportTest {
@@ -128,7 +128,7 @@ class LaboratoryExportTest {
     @ParameterizedTest
     @CsvSource({
             "PAIRS, small-electric-pole", "PAIRS, substation", "CHAINS, medium-electric-pole", "CHAINS, big-electric-pole", "SHARED_BEACONS, small-electric-pole",
-            "SHARED_BEACONS, substation", "BEACON_ROWS, big-electric-pole", "BEACON_ROWS, medium-electric-pole", "BEACON_RING, small-electric-pole", "BEACON_RING, medium-electric-pole",
+            "SHARED_BEACONS, substation", "BEACON_ROWS, big-electric-pole", "BEACON_ROWS, medium-electric-pole", "BEACON_RING, small-electric-pole", "BEACON_RING, medium-electric-pole", "BEACON_RING, substation",
     })
     void everyArrangementWorksInEveryGame(LaboratoryScheme scheme, String poleId) {
         String packs = "automation+logistic+chemical+production+utility";
@@ -142,11 +142,22 @@ class LaboratoryExportTest {
         assertWorks(plan, game(SPACE_AGE, plan, exported), 4800);
     }
 
-    @Test
-    void ringsWithFourBeltsHaveNoRoomForSubstations() {
-        ProductionPlan plan = arranged(SPACE_AGE, LaboratoryScheme.BEACON_RING, "automation+logistic+military+chemical+production+utility+space", 600, Side.BOTTOM);
+    /** Belts on all sides leave no room for a substation, narrow gaps between biolabs none for a straight line of poles. */
+    @ParameterizedTest
+    @CsvSource({
+            "BEACON_RING, lab, 7, 300, substation", "BEACON_RING, lab, 7, 60, substation", "BEACON_RING, biolab, 7, 300, substation", "BEACON_RING, biolab, 5, 300, substation",
+            "DIRECT, biolab, 1, 30, medium-electric-pole", "PAIRS, biolab, 2, 300, small-electric-pole", "CHAINS, biolab, 2, 300, small-electric-pole",
+    })
+    void everyPoleFindsRoom(LaboratoryScheme scheme, String laboratory, int packs, double perMinute, String poleId) {
+        String chosen = Stream.concat(Stream.of(SIX_PACKS).map(p -> p.replace("-science-pack", "")), Stream.of("space")).limit(packs).collect(Collectors.joining("+"));
+        for (Side side : new Side[]{Side.BOTTOM, Side.LEFT}) {
+            ProductionPlan plan = arranged(SPACE_AGE, scheme, chosen, perMinute, side, laboratory);
+            ExportedBlueprint exported = export(SPACE_AGE, plan, FactoryStyle.COMPACT, poleId, FactoryPart.ALL);
 
-        assertThatThrownBy(() -> export(SPACE_AGE, plan, FactoryStyle.COMPACT, "substation", FactoryPart.ALL)).hasMessageContaining("małe i średnie słupy");
+            assertThat(entities(exported, poleId)).isTrue();
+            assertThat(exported.warnings()).isEmpty();
+            assertWorks(plan, game(SPACE_AGE, plan, exported), 4800);
+        }
     }
 
     private static boolean entities(ExportedBlueprint exported, String name) {

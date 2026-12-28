@@ -44,12 +44,15 @@ abstract class LaboratoryLayout {
         this.beacons = beacons;
     }
 
-    /** @param width tiles that the block should not exceed */
-    static LaboratoryLayout create(GameDataset dataset, Laboratories laboratories, InserterChooser inserters, Pole pole, int width) {
+    /**
+     * @param width tiles that the block should not exceed
+     * @param room  0 for the usual arrangement, more to leave places free for poles that found none
+     */
+    static LaboratoryLayout create(GameDataset dataset, Laboratories laboratories, InserterChooser inserters, Pole pole, int width, int room) {
         LaboratoryScheme scheme = laboratories.scheme();
         Beacons beacons = scheme.hasBeacons() ? beacons(dataset, laboratories) : null;
         if (scheme == LaboratoryScheme.BEACON_RING && beacons != null) {
-            return new LaboratoryRing(laboratories, inserters, pole, beacons, width);
+            return new LaboratoryRing(laboratories, inserters, pole, beacons, width, room);
         }
         return new LaboratoryRows(laboratories, inserters, pole, beacons, width);
     }
@@ -67,6 +70,11 @@ abstract class LaboratoryLayout {
         }
         Beacon kind = dataset.beacon(chosen.getFirst().beaconId());
         return new Beacons(kind, chosen.getFirst(), BeaconPattern.of(laboratories.scheme(), example.machine(), kind, dataset));
+    }
+
+    /** The largest useful {@code room}. */
+    static int mostRoom(Laboratories laboratories) {
+        return laboratories.scheme() == LaboratoryScheme.BEACON_RING ? laboratories.lines().size() : 0;
     }
 
     abstract int width();
