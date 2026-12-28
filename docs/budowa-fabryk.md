@@ -159,12 +159,12 @@ Sześć pakietów Nauvis po 60/min na szybkich taśmach, po obu stronach:
 
 | Stopień | Szerokość × długość w polach | Budynki |
 |---|---|---|
-| Luźny | 203 × 848 | 34 800 |
-| Zwykły | 187 × 808 | 30 600 |
-| Ciasny | 191 × 722 | 30 600 |
-| Najciaśniejszy | 234 × 573 | 29 400 |
+| Luźny | 206 × 861 | 36 700 |
+| Zwykły | 193 × 870 | 35 200 |
+| Ciasny | 197 × 750 | 33 900 |
+| Najciaśniejszy | 241 × 605 | 32 100 |
 
-Po jednej stronie ciasny bus ma 134 × 1217 pól. Na żółtych taśmach po obu stronach ma 212 × 910 i 46 000 budynków. To dalej
+Na żółtych taśmach ciasny bus ma 246 × 891 pól i 53 000 budynków. To dalej
 dużo więcej niż w zwartej fabryce. Układanie trwa od 20 sekund do minuty.
 
 W małej fabryce obszary czekają jeden na drugiego, więc stopnie niewiele się różnią.
@@ -180,6 +180,9 @@ W małej fabryce obszary czekają jeden na drugiego, więc stopnie niewiele się
   jednakowo. Wyrób, z którego ktoś jeszcze bierze, obszar oddaje na obie strony.
 - **Wspólna taśma.** Kilka wyrobów razem zapełnia taśmę do 85%, bo ostatni znajduje na niej tylko luki. Przy planowanych
   100% trzecia część hut w środku busa stała, a na dole brakowało żelaza.
+- **Przejścia między grupami.** Rozdzielacz, przez który materiał wchodzi do następnej grupy, ma priorytet wejścia dla
+  taśmy, na którą wchodzi. Dosypuje więc tylko w luki. Bez tego obca taśma zabierała jej pół przepustowości, zator
+  sięgał aż do hut i blokował 9–16% pieców, choć na dole brakowało żelaza.
 - **Huty i ruda.** Piece i taśmy z rudą są policzone na wszystkie postawione maszyny, razem z zapasem. Dopóki taśmy się
   zapełniają, każda maszyna pracuje bez przerwy i bierze więcej, niż wynika z planu.
 
@@ -460,8 +463,14 @@ jest częścią testów w repozytorium, bo wymaga gry.
 
 Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
 po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono próbę na szybkich taśmach: sześć pakietów
-po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry). W grze
-nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry).
+
+Obecny układ (wspólny blok pakietów, nowe priorytety i liczba hut) sprawdzono z laboratoriami przy ustawieniu „Ciasny”.
+Sześć pakietów po 60/min na żółtych taśmach osiągnęło pełne tempo badań w 90. minucie i trzymało je dalej. Połowa fabryki na
+100 SPM na szybkich taśmach doszła do niego około 70. minuty, a układy zaawansowane i pakiety chemiczne pracowały wtedy bez
+przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. minucie, a potem spadała nawet do 9%.
+
+W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 
 Z laboratoriami i blokami po obu stronach te same sześć pakietów dało 100% tempa badań od 70. minuty do końca próby (3
 godziny 10 minut). Przed dodaniem zapasu maszyn tempo spadało w trzeciej godzinie na pół godziny do 92%, bo ostatni blok
