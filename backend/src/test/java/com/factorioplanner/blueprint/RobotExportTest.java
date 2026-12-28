@@ -138,7 +138,7 @@ class RobotExportTest {
         assertThat(chests).isNotEmpty().allMatch(c -> robots.roboports().stream().anyMatch(r -> reaches(r, c, dataset.content().roboport().logisticDistance())));
         assertThat(exported.content().drawing()).allMatch(e -> robots.roboports().stream().anyMatch(r -> reaches(r, e, dataset.content().roboport().constructionDistance())));
         assertIsOneNetwork(robots, dataset.content().roboport());
-        exported.defence().ammo().forEach(ammo -> assertThat(robots.spareParts()).contains(new SparePart(ammo.itemId(), null, ammo.chests() * ammo.order())));
+        exported.defence().ammo().forEach(ammo -> assertThat(robots.spareParts()).contains(new SparePart(ammo.itemId(), null, 2 * ammo.chests() * ammo.order())));
         assertThat(exported.warnings()).noneMatch(w -> w.contains("amunicji"));
 
         // Turrets protect the roboports, so none stands outside the wall.

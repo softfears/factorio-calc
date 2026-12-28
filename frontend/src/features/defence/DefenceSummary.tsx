@@ -7,7 +7,7 @@ import styles from './DefencePicker.module.css';
 function ammoText({ chests, onBelt, order }: AmmoSupply) {
   const boxes = `${formatInteger(chests)} ${plural(chests, 'skrzyni', 'skrzyń', 'skrzyń')}`;
   if (order > 0) {
-    return `roboty rozwożą ją do ${boxes} przy wieżyczkach i trzymają w każdej po ${formatInteger(order)} sztuk. Razem ${formatInteger(chests * order)} na start.`;
+    return `roboty rozwożą ją do ${boxes} przy wieżyczkach i trzymają w każdej po ${formatInteger(order)} sztuk. Ile włożyć na początek, podaje niżej lista „Magazyn części”.`;
   }
   return onBelt > 0
     ? `włóż do ${boxes} przy początku taśmy, ${plural(chests, 'oznaczonej', 'oznaczonych', 'oznaczonych')} tabliczką. Cała taśma mieści ${formatInteger(onBelt)} sztuk. Dalsze wieżyczki czekają, aż się zapełni.`

@@ -49,7 +49,7 @@ export function RobotSupplies({ robots, deliversAmmo }: { robots: RobotService; 
       </ul>
       <p className={styles.hint}>
         {spreads
-          ? `Możesz włożyć je do jednego roboportu, zmieści ${formatInteger(roboport.robotCapacity)}. Każdy zamawia swoją część, więc roboty rozlecą się same.`
+          ? `Możesz włożyć je do ${constructionRobots + logisticRobots <= roboport.robotCapacity ? 'jednego roboportu, zmieści' : 'kilku roboportów, każdy zmieści'} ${formatInteger(roboport.robotCapacity)}. Każdy zamawia swoją część, więc roboty rozlecą się same.`
           : 'Włóż po równo do każdego roboportu.'}
       </p>
       <h4>2. Włóż do skrzyń „Magazyn części”</h4>
@@ -65,7 +65,7 @@ export function RobotSupplies({ robots, deliversAmmo }: { robots: RobotService; 
         ))}
       </ul>
       <p className={styles.hint}>
-        To zapas na zniszczenia: około 2% każdego budynku i zestawy naprawcze (repair pack).{deliversAmmo && ' Amunicja wystarczy na pierwsze napełnienie skrzyń przy wieżyczkach.'} Roboty biorą z niego same, ale go nie dorabiają, więc uzupełniaj go
+        To zapas na zniszczenia: około 2% każdego budynku i zestawy naprawcze (repair pack).{deliversAmmo && ' Amunicja wystarczy na napełnienie wieżyczek i skrzyń przy nich.'} Roboty biorą z niego same, ale go nie dorabiają, więc uzupełniaj go
         od czasu do czasu. {formatInteger(store.length)} {plural(store.length, 'skrzynia stoi', 'skrzynie stoją', 'skrzyń stoi')} obok siebie, na podglądzie {plural(store.length, 'jest zaznaczona', 'są zaznaczone', 'są zaznaczone')} na żółto.
       </p>
     </section>

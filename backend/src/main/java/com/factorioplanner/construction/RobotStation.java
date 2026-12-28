@@ -46,6 +46,8 @@ final class RobotStation {
     private static final int BUILDINGS_PER_SPARE = 50;
     private static final int FEWEST_SPARES = 2;
     private static final int FEWEST_SMALL_SPARES = 20;
+    /** Turrets take the first filling of their chests into themselves. */
+    private static final int AMMO_FILLINGS = 2;
 
     private final GameDataset dataset;
     private final RobotNetwork network;
@@ -187,7 +189,7 @@ final class RobotStation {
     private record Kind(String itemId, String qualityId) {
     }
 
-    /** Robots replace a building only with the same one, quality and modules included. Ammunition is what the turrets order at first. */
+    /** Robots replace a building only with the same one, quality and modules included. Ammunition fills the chests of the turrets. */
     private List<SparePart> spareParts(int roboports) {
         Map<Kind, Integer> built = new LinkedHashMap<>();
         Set<String> small = new HashSet<>();
@@ -214,7 +216,7 @@ final class RobotStation {
                 .sorted(Comparator.comparingInt(SparePart::count).reversed().thenComparing(SparePart::itemId)).forEach(parts::add);
         site.entities().stream().map(PlacedEntity::details).filter(ChestOrder.class::isInstance).map(ChestOrder.class::cast)
                 .collect(Collectors.toMap(ChestOrder::itemId, ChestOrder::count, Integer::sum, LinkedHashMap::new))
-                .forEach((ammo, count) -> parts.add(new SparePart(ammo, null, count)));
+                .forEach((ammo, count) -> parts.add(new SparePart(ammo, null, AMMO_FILLINGS * count)));
         return parts;
     }
 

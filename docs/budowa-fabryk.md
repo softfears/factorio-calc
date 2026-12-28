@@ -314,9 +314,13 @@ początku nic nie jest zaznaczone. Na platformie kosmicznej go nie ma, bo robopo
    najmniej o 2 pola, żeby sieć nie zależała od styku na jedno pole.
 4. Usuwa te, bez których zasięg się nie zmienia. Zostają co najmniej dwa, bo jedynego nie miałby kto odbudować.
 
-`RobotStation` podłącza roboporty do słupów i stawia cztery skrzynie magazynowe (storage chest) tam, gdzie sięgają dwa
+Gdy fabryka ma obronę, roboporty stoją wewnątrz pierścienia, przejścia od bram zostają wolne, a zasięg budowy obejmuje także
+mur, miny i wieżyczki. Przy transporcie `RoboportPlacer` dokłada roboporty, aż dosięgną każdej skrzyni z zamówieniem. Gdy
+któraś zostanie poza zasięgiem, okno eksportu to powie.
+
+`RobotStation` podłącza roboporty do słupów i stawia co najmniej cztery skrzynie magazynowe (storage chest) tam, gdzie sięgają dwa
 roboporty. Gdy jeden zginie, drugi nadal wydaje części. Okno eksportu wymienia, co włożyć: po 10 robotów
-każdego rodzaju na roboport, zestawy naprawcze i około 2% budynków każdego rodzaju. W Factorio 2.x roboporty z
+każdego rodzaju na roboport, zestawy naprawcze, około 2% budynków każdego rodzaju i pierwszą amunicję. W Factorio 2.x roboporty z
 blueprintu zamawiają swoją część robotów, więc wszystkie można włożyć do jednego. W 1.1 trzeba je rozłożyć.
 
 Ograniczenia:
@@ -342,6 +346,9 @@ pola do fabryki (domyślnie 6, od 3 do 100).
 - **Amunicja.** Magazynki i rakiety jadą taśmą dookoła, po jednym rodzaju na pas, ze skrzyń oznaczonych tabliczką. Jest to
   najwolniejsza taśma, bo i tak stoi pełna. Pociski artylerii i railguna mają skrzynię przy każdej wieżyczce, bo
   zapełnienie nimi taśmy kosztowałoby więcej niż sama obrona. Można włożyć lepszą amunicję tego samego rodzaju.
+- **Amunicja z robotów.** Przy sieci logistycznej z transportem nie ma taśmy z amunicją. Każda wieżyczka ma skrzynię
+  zamawiającą (requester chest), która prosi roboty o swój rodzaj: od 5 do 20 sztuk. Gracz wkłada całą amunicję
+  do skrzyń „Magazyn części”. Skrzynia wymaga technologii Logistic system.
 - **Miotacze ognia** dostają ropę rurą, z pompą co 200 pól.
 - **Prąd.** Obrona ma własne słupy połączone z siecią fabryki. Okno podaje pobór w spoczynku. Moc w planie go nie obejmuje,
   bo obrona powstaje dopiero przy układaniu na siatce.
@@ -405,3 +412,9 @@ Sieć logistyczną sprawdzono w 2.1.28 na dwóch pakietach w obu układach, main
 sześciu pakietów, a w 1.1.110 na main busie dwóch pakietów. Wszystkie budynki stały, roboporty miały prąd i tworzyły jedną sieć, a poza
 zasięgiem budowy nie było niczego. Po zniszczeniu 15 budynków z jednym roboportem i uszkodzeniu kolejnych 15 roboty naprawiły i
 odbudowały wszystko w 2 minuty gry (w 1.1 w 4).
+
+Z obroną ze wszystkich rodzajów broni i transportem sprawdzono zwartą fabrykę dwóch pakietów (2.1.28 i 1.1.110) i main bus trzech
+pakietów z odstępem 3 pól (2.1.28). Roboty uzbroiły w 2 minuty każdą wieżyczkę (29 i 97) i odbudowały zniszczone mury, miny,
+wieżyczkę i roboport. Atak 80 wrogów na małą
+fabrykę z amunicją wyłącznie od robotów odparły pełna obrona, same działka i same rakiety. Magazyn ma dwa razy więcej amunicji,
+niż zamawiają skrzynie, bo pierwszą porcję wieżyczki zabierają do środka.
