@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Check, Copy, Download, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { Check, Copy, Download, LoaderCircle, Redo2, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Checkbox, Field, Segmented, Select } from '../../components/fields';
 import { ItemIcon, MachineIcon } from '../../components/GameIcon';
@@ -12,7 +12,7 @@ import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
-import type { BusSide, LaboratoryPlace, ProductionPlan } from '../../types/plan';
+import type { BusSide, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
 import { busSideOf, styleOf } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
@@ -33,6 +33,7 @@ import { LabSchemePicker } from '../research/LabSchemePicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { RobotSupplies } from '../robots/RobotSupplies';
 import { BlueprintDrawing } from './BlueprintDrawing';
+import { useLaboratoryPlace } from './useLaboratoryPlace';
 import styles from './blueprints.module.css';
 
 /** Together with the bar under it, the preview fits in the dialog without scrolling. */
@@ -81,10 +82,12 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
 interface SummaryProps {
   exported: ExportedBlueprint;
   style: FactoryStyle;
-  onMoveLaboratories: (x: number, y: number) => void;
+  labs: ReturnType<typeof useLaboratoryPlace>;
+  /** Changes when the blueprint has been laid out again. */
+  drawnAt: number;
 }
 
-function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
+function Summary({ exported, style, labs, drawnAt }: SummaryProps) {
   const index = useGameIndex();
   const { content, ports, omissions, warnings, flooring, laboratories, defence, robots } = exported;
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
@@ -93,14 +96,31 @@ function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
   const [showsReach, setShowsReach] = useState(true);
   return (
     <div className={styles.preview}>
-      <BlueprintDrawing key={style} content={content} recipes={NO_RECIPES} ports={ports} ground={floor?.icon} roboports={showsReach ? robots?.roboports : undefined} {...{ largest, laboratories, onMoveLaboratories }} />
+      <BlueprintDrawing
+        key={style}
+        content={content}
+        recipes={NO_RECIPES}
+        ports={ports}
+        ground={floor?.icon}
+        roboports={showsReach ? robots?.roboports : undefined}
+        largest={largest}
+        laboratories={laboratories}
+        laboratoriesKey={`${drawnAt} ${labs.steps}`}
+        onMoveLaboratories={(x, y) => labs.move({ x, y })}
+      />
       {robots && content.drawing.length > 0 && (
         <Checkbox checked={showsReach} onChange={setShowsReach}>
           Pokaż zasięg robotów
         </Checkbox>
       )}
       {laboratories && content.drawing.length > 0 && (
-        <p className={styles.hint}>Zaznaczony blok laboratoriów możesz przeciągnąć w inne miejsce. Taśmy ułożą się od nowa, a na fabryce blok nie stanie.</p>
+        <div className={styles.moves}>
+          <IconButton icon={Undo2} label="Cofnij przesunięcie laboratoriów (Ctrl+Z)" disabled={!labs.canUndo} onClick={labs.undo} />
+          <IconButton icon={Redo2} label="Ponów przesunięcie laboratoriów (Ctrl+Y)" disabled={!labs.canRedo} onClick={labs.redo} />
+          <p className={styles.hint}>
+            Zaznaczony blok laboratoriów możesz przeciągnąć w inne miejsce, a Ctrl+Z cofa przesunięcie. Taśmy ułożą się od nowa, a na fabryce blok nie stanie.
+          </p>
+        </div>
       )}
       <p className={styles.hint}>
         Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {hasSidePorts ? 'Taśmy i rury wchodzą i wychodzą tam, gdzie na podglądzie stoją ikony.' : STYLES[style].ports}
@@ -232,10 +252,9 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
   const hasLabs = layout.nodes.some(isLab) && part !== 'SMELTING';
-  const placeLabs = (laboratoryPlace: LaboratoryPlace) => {
-    updatePlan({ laboratoryPlace });
-    setCopied(undefined);
-  };
+  const labs = useLaboratoryPlace(hasLabs, () => setCopied(undefined));
+  const [drawnAt, setDrawnAt] = useState(0);
+  if (exported && !isStale && drawnAt !== exporting.dataUpdatedAt) setDrawnAt(exporting.dataUpdatedAt);
   const copy = (text: string) =>
     navigator.clipboard.writeText(text).then(
       () => setCopied('done'),
@@ -346,7 +365,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
           </section>
           <section className={styles.style}>
             <h3>Gdzie mają stać laboratoria</h3>
-            <LabPlacePicker place={plan.laboratoryPlace} onChange={placeLabs} />
+            <LabPlacePicker place={plan.laboratoryPlace} onChange={labs.move} />
           </section>
         </>
       )}
@@ -407,7 +426,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             </p>
           )}
           {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-          <Summary exported={exported} style={style} onMoveLaboratories={(x, y) => placeLabs({ x, y })} />
+          <Summary exported={exported} style={style} labs={labs} drawnAt={drawnAt} />
         </div>
       )}
     </Dialog>
