@@ -18,6 +18,7 @@ import java.util.Map;
  * @param imports      items that could be made there only out of deliveries, so they are delivered themselves
  * @param fuels        fuel by fuel category where it differs from the dataset's defaults
  * @param powerSources ids of power sources that work there, the most sensible one first
+ * @param enemies      {@code null} where nothing attacks
  */
 public record Planet(
         String id,
@@ -31,10 +32,11 @@ public record Planet(
         Map<String, String> recipes,
         List<String> imports,
         Map<String, String> fuels,
-        List<String> powerSources) {
+        List<String> powerSources,
+        Enemies enemies) {
 
     /** Stands in for the first planet in datasets that describe none. */
-    public static final Planet UNKNOWN = new Planet("", "", "", "", null, 100, 420, null, null, null, null, null);
+    public static final Planet UNKNOWN = new Planet("", "", "", "", null, 100, 420, null, null, null, null, null, null);
 
     public Planet {
         resources = resources == null ? List.of() : List.copyOf(resources);

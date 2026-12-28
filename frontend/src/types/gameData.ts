@@ -180,6 +180,25 @@ export interface Flooring {
   icon?: IconPosition;
 }
 
+/** A building that protects a factory. */
+export interface Defence {
+  id: string;
+  name: string;
+  kind: 'TURRET' | 'MINE' | 'WALL';
+  /** Tiles; missing for walls. */
+  range?: number;
+  /** The simplest ammunition that fits. */
+  ammoId?: string;
+  /** Fires this fluid. */
+  fluidId?: string;
+  electric?: boolean;
+  /** Power while it waits for enemies. */
+  drainWatts?: number;
+  /** Its shots go through the player's own walls. */
+  friendlyFire?: boolean;
+  icon?: IconPosition;
+}
+
 export interface ProductivityResearch {
   id: string;
   name: string;
@@ -228,6 +247,8 @@ export interface Planet {
   fuels: Record<string, string>;
   /** Power sources that work there, the most sensible one first. */
   powerSources: string[];
+  /** Nests send attacks; demolishers guard their territories. Missing where nothing attacks. */
+  enemies?: 'NESTS' | 'TERRITORIES';
 }
 
 export interface GameDataset {
@@ -248,6 +269,7 @@ export interface GameDataset {
   pipeline: { perSecond: number; description: string; source: string };
   electricPoles: ElectricPole[];
   floorings: Flooring[];
+  defences: Defence[];
   qualities: Quality[];
   productivityResearch: ProductivityResearch[];
   labResearch?: LabResearch;

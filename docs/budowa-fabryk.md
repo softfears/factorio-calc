@@ -289,6 +289,40 @@ kosztorysie planera, bo powierzchnia jest znana dopiero po ułożeniu fabryki.
 Na serwerze Factorio 2.1.28 (Space Age) i 1.1.110 wklejono małą fabrykę na każdym z pięciu podłoży, a w 2.1.28 także
 main bus sześciu pakietów z 236 913 polami ulepszonego betonu. Gra przyjęła każde pole i każdy budynek.
 
+### Obrona
+
+Dookoła fabryki można postawić mur, miny i wszystkie wieżyczki, które są w danych gry. Wybór jest w oknie dodawania
+fabryki i w oknie eksportu, zapisuje się w planie (`defence`: `buildingIds`, `strength`, `margin`), a na początku nic nie
+jest wybrane. Jest tylko na planetach z wrogami: Nauvis, Gleba i Vulcanus. Na Vulcanusie okno uprzedza, że demolishera
+mur nie zatrzyma.
+
+`DefenceRing` obrysowuje gotową fabrykę razem z laboratoriami, więc nie zależy od układu w środku. Każdy bok to te same
+rzędy, licząc od zewnątrz: miny, mur na dwa pola, wieżyczki, podajniki i słupy, taśma z amunicją, rura z paliwem i wolne
+pola do fabryki (domyślnie 6, od 3 do 100).
+
+- **Gęstość** to liczba wieżyczek danego rodzaju, które sięgają w to samo miejsce: rzadko 2, średnio 3, gęsto 5.
+  Odstęp wynika z zasięgu, więc działek jest więcej niż artylerii. Miny stoją co 4, 3 albo 2 pola.
+- **Amunicja.** Magazynki i rakiety jadą taśmą dookoła, po jednym rodzaju na pas, ze skrzyń oznaczonych tabliczką. Jest to
+  najwolniejsza taśma, bo i tak stoi pełna. Pociski artylerii i railguna mają skrzynię przy każdej wieżyczce, bo
+  zapełnienie nimi taśmy kosztowałoby więcej niż sama obrona. Można włożyć lepszą amunicję tego samego rodzaju.
+- **Miotacze ognia** dostają ropę rurą, z pompą co 200 pól.
+- **Prąd.** Obrona ma własne słupy połączone z siecią fabryki. Okno podaje pobór w spoczynku. Moc w planie go nie obejmuje,
+  bo obrona powstaje dopiero przy układaniu na siatce.
+- **Wyjścia.** Każdy bok ma bramę szeroką na 4 pola. Taśmy i rury fabryki przechodzą prosto pod obroną.
+- **Railgun** strzela przez wszystko i niszczy własny mur, dlatego stoi w murze, a przed nim nie ma min.
+- Podłoże leży tylko pod fabryką. Każda z kilku części bardzo dużej fabryki ma własny pierścień.
+
+Obrona nie chroni kopalni, pomp ani elektrowni, bo nie ma ich w blueprincie. Budynki obrony liczą się do limitu 60 000.
+
+W Factorio 2.1.28 wklejono małą fabrykę z każdym rodzajem broni osobno i ze wszystkimi naraz, a po rozruchu wypuszczono na
+nią 80 dużych i średnich biterów i spitterów (na same działka małe bitery). Każda wieżyczka dostała amunicję, paliwo albo
+prąd, a postać wyszła każdą bramą. Wszystko naraz, działka, lasery, rakiety i Tesla zabiły wszystkich. **Same miotacze
+ognia** przepuściły 7–10 wrogów, a **same railguny** przegrały, więc okno radzi dołożyć do nich inną broń. Main bus sześciu
+pakietów po 60/min z pełną obroną (49 849 budynków) wkleił się cały i odparł atak bez straty w murze. W 1.1.110 mała
+fabryka z działkami, laserami, miotaczami i pełną obroną działa tak samo. Artyleria dostaje pociski, ale nie sprawdzono, jak
+strzela. Nie sprawdzono też wrogów z Gleby i Vulcanusa ani ataków behemotów. Zużycie ropy przez miotacz (3/s) policzono z
+danych gry, a nie zmierzono.
+
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.

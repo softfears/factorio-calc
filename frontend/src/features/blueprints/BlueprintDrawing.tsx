@@ -51,6 +51,9 @@ const COLORS: Partial<Record<EntityKind, string>> = {
   inserter: '#b8a05a',
   pipe: '#67b0dc',
   beacon: '#6a5a8c',
+  turret: '#8c4a42',
+  wall: '#9a958b',
+  mine: '#b5763a',
   other: '#33373b',
 };
 /** Swatch of belts when their colours stand for items. */
@@ -62,6 +65,9 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'inserter', name: 'podajnik' },
   { kind: 'pipe', name: 'rura' },
   { kind: 'beacon', name: 'beacon' },
+  { kind: 'turret', name: 'wieżyczka' },
+  { kind: 'wall', name: 'mur i bramy' },
+  { kind: 'mine', name: 'mina' },
 ];
 
 /** Faint, so that buildings stand out from it. */
@@ -218,7 +224,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       const group = groupId === undefined ? undefined : groups.get(groupId);
       const kind = entityKind(name, groupId !== undefined);
       const recipe = recipeOf(group);
-      const icon = group && ((recipe && index.recipeIcon(recipe)) ?? index.machines.get(group.machineId)?.icon);
+      const icon = kind === 'turret' ? index.items.get(name)?.icon : group && ((recipe && index.recipeIcon(recipe)) ?? index.machines.get(group.machineId)?.icon);
       const items = carried.get(entity) ?? [];
       const colors = isBelt(kind) ? items.map((itemId) => itemColors.get(itemId) ?? beltColor(name)) : [COLORS[kind] ?? ''];
       return { ...place, kind, icon, items, colors: colors.length > 0 ? colors : [beltColor(name)] };

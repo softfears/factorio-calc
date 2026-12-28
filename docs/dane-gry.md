@@ -17,6 +17,10 @@ Technologie badane pakietami to przedmioty i receptury `research:<technologia>`.
 grze, nie ma. Nazwy pochodzą z plików językowych gry, a ikona to ikona tego, co technologia odblokowuje lub ulepsza, bo
 arkusz nie ma obrazków technologii. `labResearch` podaje łączną premię szybkości laboratoriów po każdym poziomie.
 
+Lista `defences` to mur, miny i wieżyczki z ich rozmiarem, zasięgiem, najtańszą pasującą amunicją, paliwem i prądem.
+`enemies` planety mówi, czy są na niej gniazda (`NESTS`), czy terytoria demolisherów (`TERRITORIES`). Obie rzeczy wynikają z
+prototypów.
+
 ### Nowa wersja gry
 
 ```bash
@@ -26,6 +30,9 @@ git clone --depth 1 --branch 2.1.28 https://github.com/wube/factorio-data protot
 git clone --depth 1 https://github.com/factoriolab/factoriolab factoriolab
 python3 generate.py --prototypes prototypy --labels factoriolab --output ../../backend/src/main/resources/datasets
 ```
+
+Repozytorium `factorio-data` nie ma wszystkich nazw technologii. Przed generowaniem skopiuj do niego foldery `locale/en` z
+folderu `data` serwera Factorio tej samej wersji, inaczej te nazwy zmienią się na zastępcze.
 
 Aby dodać wersję, skopiuj plik w `definitions` i zmień `id`, `name` oraz `tag`.
 

@@ -27,6 +27,8 @@ final class DatasetIntegrityCheck {
         dataset.content().planets().forEach(this::checkPlanet);
         dataset.content().floorings().stream().filter(f -> dataset.findItem(f.id()).isEmpty())
                 .forEach(f -> problems.add("podłoże " + f.id() + " nie jest znanym przedmiotem"));
+        dataset.content().defences().forEach(d -> Stream.of(d.id(), d.ammoId(), d.fluidId()).filter(id -> id != null && dataset.findItem(id).isEmpty())
+                .forEach(id -> problems.add("obrona " + d.id() + " odwołuje się do nieznanego przedmiotu " + id)));
         if (dataset.content().qualities().isEmpty()) {
             problems.add("brak definicji jakości");
         }

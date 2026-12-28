@@ -80,6 +80,10 @@ public final class PlanValidator {
         if (plan.flooringId() != null && dataset.findFlooring(plan.flooringId()).isEmpty()) {
             violations.add(new Violation("flooringId", "Nieznane podłoże: " + plan.flooringId()));
         }
+        if (plan.defence() != null) {
+            plan.defence().buildingIds().stream().filter(id -> dataset.findDefence(id).isEmpty())
+                    .forEach(id -> violations.add(new Violation("defence.buildingIds", "Nieznany rodzaj obrony: " + id)));
+        }
         PowerSettings power = plan.power();
         if (power == null) {
             return;

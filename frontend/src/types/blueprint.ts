@@ -96,6 +96,22 @@ export type FactoryPart = 'ALL' | 'WITHOUT_SMELTING' | 'SMELTING';
 /** `COMPACT` packs all machines together, `MAIN_BUS` puts production areas beside long parallel belts. */
 export type FactoryStyle = 'COMPACT' | 'MAIN_BUS';
 
+/** Where the player puts ammunition for turrets. */
+export interface AmmoSupply {
+  itemId: string;
+  chests: number;
+  /** How much of it fills the belt; zero when every turret has its own chest. */
+  onBelt: number;
+}
+
+export interface BuiltDefence {
+  /** Number of every building that it takes. */
+  items: Record<string, number>;
+  ammo: AmmoSupply[];
+  /** Power while there are no enemies. */
+  idleWatts: number;
+}
+
 export interface ExportedBlueprint {
   /** What the player pastes into the game. */
   text: string;
@@ -107,6 +123,8 @@ export interface ExportedBlueprint {
   copies: number;
   /** Items under the whole factory; missing when the ground stays bare. */
   flooring?: { itemId: string; count: number };
+  /** Missing when nothing protects the factory. */
+  defence?: BuiltDefence;
   /** Missing when the blueprint has none. */
   laboratories?: LaboratoryBlock;
 }
