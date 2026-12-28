@@ -189,6 +189,8 @@ interface BlueprintDrawingProps {
   /** Those whose reach is shown. */
   roboports?: Area[];
   laboratories?: LaboratoryBlock;
+  /** With a new one the laboratories return to where they are drawn. */
+  laboratoriesKey?: string;
   /** New place of the laboratories, counted from the upper left corner of the factory without them. */
   onMoveLaboratories?: (x: number, y: number) => void;
 }
@@ -197,7 +199,7 @@ interface BlueprintDrawingProps {
  * The blueprint seen from above, tile by tile. It is painted on a canvas as large as the frame, which stays in place
  * while the frame scrolls, so blueprints with tens of thousands of entities remain quick.
  */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, roboports, laboratories, onMoveLaboratories }: BlueprintDrawingProps) {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, roboports, laboratories, laboratoriesKey, onMoveLaboratories }: BlueprintDrawingProps) {
   const index = useGameIndex();
   const sprites = useSprites(index.dataset.id);
   const frame = useRef<HTMLDivElement>(null);
@@ -393,7 +395,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
           <canvas ref={canvas} />
           {laboratories && onMoveLaboratories && (
             <LaboratoryMover
-              key={`${laboratories.laboratories.x} ${laboratories.laboratories.y} ${tile}`}
+              key={`${laboratories.laboratories.x} ${laboratories.laboratories.y} ${tile} ${laboratoriesKey}`}
               block={laboratories}
               tile={tile}
               left={`calc(max(0px, (100% - ${width}px) / 2) + ${sideStrip}px)`}

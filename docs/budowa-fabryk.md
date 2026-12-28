@@ -257,6 +257,7 @@ celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszy
 Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
 też przeciągnąć cały blok laboratoriów z podajnikami i taśmami. Wybór zapisuje się w planie (`laboratoryPlace`): strona albo
 odległość w polach od lewego górnego rogu fabryki. Bez wyboru laboratoria stoją u dołu.
+W oknie eksportu Ctrl+Z i Ctrl+Y (albo przyciski pod podglądem) cofają i ponawiają zmiany miejsca od otwarcia okna.
 
 - Blok powstaje osobno i jest potem stawiany w całości, w razie potrzeby odbity w poziomie lub w pionie, żeby taśmy wchodziły
   do niego z bliższej strony.
