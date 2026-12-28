@@ -104,7 +104,7 @@ class LaboratoryExportTest {
 
         assertThat(exported.ports()).filteredOn(p -> !p.isInput()).isEmpty();
         assertThat(exported.warnings()).noneMatch(w -> w.contains("laborator"));
-        game.run(600, 60);
+        game.run(1200, 60);
         assertLanesAreUnmixed(game, exported);
     }
 

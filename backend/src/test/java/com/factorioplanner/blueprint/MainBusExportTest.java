@@ -119,7 +119,10 @@ class MainBusExportTest {
         game.run(1200, 300);
 
         List<Integer> arrived = exported.ports().stream().filter(p -> !p.isInput()).map(p -> game.arrivedAt(p.x() + game.left(), p.y() + game.top())).toList();
-        assertThat(arrived).hasSize(belts).allSatisfy(n -> assertThat(n / 300.0).isCloseTo((double) perSecond / belts, withinPercentage(belts > 4 ? 15 : 5)));
+        // Every area needs whole machines, so together they may make a little more than planned.
+        double average = arrived.stream().mapToInt(n -> n).sum() / 300.0 / belts;
+        assertThat(average).isBetween(0.95 * perSecond / belts, 1.1 * perSecond / belts);
+        assertThat(arrived).hasSize(belts).allSatisfy(n -> assertThat(n / 300.0).isCloseTo(average, withinPercentage(belts > 4 ? 15 : 5)));
     }
 
     /** Steel furnaces empty one side of the iron belts. The machines for circuits then need two branches to get enough. */

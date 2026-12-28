@@ -139,8 +139,8 @@ Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
 
 | Taśmy | Po jednej stronie | Po obu stronach |
 |---|---|---|
-| szybkie | 167 × 1176, 39 000 budynków | 227 × 680, 27 000 budynków |
-| żółte | 150 × 1495, 54 000 budynków | 203 × 889, 38 000 budynków |
+| szybkie | 142 × 1204, 41 000 budynków | 190 × 680, 29 000 budynków |
+| żółte | 137 × 1542, 56 000 budynków | 181 × 915, 40 000 budynków |
 
 To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
 
@@ -170,7 +170,7 @@ podajniki odkładają go tylko na jedną jej stronę.
 
 **Ograniczenie.** Przy bardzo dużej produkcji jednego przedmiotu na wolnych taśmach fabryka daje mniej, niż wynika z
 planu. Tam, gdzie dwie taśmy wchodzą w trzecią z boków, przechodzi około 0,8 taśmy, a piece potrzebują prawie całej.
-Układy elektroniczne 45/s na żółtych taśmach dają 83–93% celu zależnie od strony (symulacja). Do 38/s cel jest osiągany.
+Układy elektroniczne 45/s na żółtych taśmach dają 89–94% celu zależnie od strony (symulacja). Do 38/s cel jest osiągany.
 Pomagają szybsze taśmy albo dwa mniejsze plany.
 
 ### Laboratoria
@@ -273,10 +273,9 @@ po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono p
 po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry). W grze
 nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 
-Z laboratoriami i blokami po obu stronach te same sześć pakietów doszło do pełnego tempa badań po 90 minutach, potem na
-pół godziny spadło do 92%, a od trzeciej do końca próby (4 godziny 20 minut) trzymało 100%. Tak samo, gdy badanie nie używa pakietu
-wojskowego, tylko spadek jest głębszy (57%). Maszyn jest dokładnie tyle, ile trzeba, więc ostatni blok czeka na stal, dopóki
-wcześniejsze nie zbiorą swoich zapasów. Dlatego wynik ocenia się dopiero po kilku godzinach gry.
+Z laboratoriami i blokami po obu stronach te same sześć pakietów dało 100% tempa badań od 70. minuty do końca próby (3
+godziny 10 minut). Przed dodaniem zapasu maszyn tempo spadało w trzeciej godzinie na pół godziny do 92%, bo ostatni blok
+czekał na stal, dopóki wcześniejsze nie zebrały swoich zapasów. Próby bez laboratoriów opisane wyżej są sprzed dodania zapasu.
 
 Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
 nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
