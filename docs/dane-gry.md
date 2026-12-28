@@ -13,6 +13,10 @@ Ręcznie dobrano tylko wartości, których nie ma w prototypach, i zapisano je w
 domyślną recepturę, gdy jest kilka możliwych, domyślne maszyny i paliwa, przepustowość rurociągu oraz listę źródeł
 prądu i planet z ich polskimi opisami. Co da się wydobyć i zbudować na planecie, wynika już z prototypów.
 
+Technologie badane pakietami to przedmioty i receptury `research:<technologia>`. Tych, które odblokowuje się działaniem w
+grze, nie ma. Nazwy pochodzą z plików językowych gry, a ikona to ikona tego, co technologia odblokowuje lub ulepsza, bo
+arkusz nie ma obrazków technologii. `labResearch` podaje łączną premię szybkości laboratoriów po każdym poziomie.
+
 ### Nowa wersja gry
 
 ```bash
@@ -48,7 +52,7 @@ której nie obsłuży żadna maszyna, zatrzymuje uruchomienie z opisem błędu.
 
 | Pole | Znaczenie |
 | --- | --- |
-| `kind` | `CRAFTING`, `RECYCLING`, `MINING`, `PUMPING`, `BOILING`, `BURNING`, `HEATING`, `GENERATING`, `SOLAR`, `LIGHTNING`, `GROWING`, `SPOILING`, `ROCKET_LAUNCH` |
+| `kind` | `CRAFTING`, `RECYCLING`, `MINING`, `PUMPING`, `BOILING`, `BURNING`, `HEATING`, `GENERATING`, `SOLAR`, `LIGHTNING`, `GROWING`, `SPOILING`, `ROCKET_LAUNCH`, `RESEARCH` |
 | `categories` | kategorie; recepturę wykona maszyna, która obsługuje choć jedną z nich |
 | `seconds` | czas bazowy przy szybkości 1 |
 | `ingredients` | `item`, `amount`, opcjonalnie `minimumTemperature` |
@@ -57,6 +61,7 @@ której nie obsłuży żadna maszyna, zatrzymuje uruchomienie z opisem błędu.
 | `maximumProductivity` | najwyższa premia produktywności |
 | `surfaces` | miejsca, w których receptura działa; bez pola działa wszędzie |
 | `neighbourBonusFrom` | maszyna, której sąsiedztwo zwiększa produkcję, na przykład reaktor |
+| `research` | tylko przy `RESEARCH`: `units` (jednostki do zbadania, przy technologii bez końca do pierwszego poziomu z wpisu), `endless` i `unlocks` (pakiety nauki, które odblokowuje) |
 | `machineless` | proces bez maszyny, na przykład psucie się |
 
 Eksport do gry potrzebuje jeszcze kilku pól: przyłączy rur maszyny (`fluidInputs`, `fluidOutputs`), `fluidPort` przy
