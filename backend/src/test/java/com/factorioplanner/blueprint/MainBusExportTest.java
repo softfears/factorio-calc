@@ -362,7 +362,7 @@ class MainBusExportTest {
         List<JsonNode> signs = entities.stream().filter(e -> name(e).equals("display-panel")).toList();
         double left = entities.stream().mapToDouble(MainBusExportTest::x).min().orElseThrow();
         double top = entities.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
-        // A sign may stand in front of a belt.
+        // Signs stand in front of the belts.
         List<JsonNode> buildings = entities.stream().filter(e -> !signs.contains(e)).toList();
         double firstRow = buildings.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
         double lastRow = buildings.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
