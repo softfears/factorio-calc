@@ -100,6 +100,8 @@ public final class GameSimulation {
         final int[] inputTurn = new int[2];
     }
 
+    /** What a machine keeps lasts at least this long, and one craft more. */
+    private static final double LEAST_SUPPLY_SECONDS = 1.166;
     /** Chests with products are limited to one stack. */
     private static final int CHEST_ROOM = 100;
 
@@ -1062,6 +1064,11 @@ public final class GameSimulation {
         }
     }
 
+    /** Fast machines keep more ingredients and products, so that slow inserters do not hold them up. Measured in the game. */
+    private static int craftsInAdvance(Works w) {
+        return (int) Math.ceil(LEAST_SUPPLY_SECONDS * w.process.performance().craftsPerSecond()) + 1;
+    }
+
     private boolean canStart(Works w) {
         for (Map.Entry<String, Double> need : w.process.consumption().entrySet()) {
             Pipes network = w.pipesIn.get(need.getKey());
@@ -1072,7 +1079,7 @@ public final class GameSimulation {
         }
         for (Map.Entry<String, Double> product : w.process.production().entrySet()) {
             Pipes network = w.pipesOut.get(product.getKey());
-            double room = Math.max(4, 2 * product.getValue());
+            double room = Math.max(4, craftsInAdvance(w) * product.getValue());
             if (network == null ? !product.getKey().equals("rocket-part") && w.products.getOrDefault(product.getKey(), 0.0) >= room
                     : network.amount >= 1000 + 100.0 * network.tiles.size()) {
                 return false;
@@ -1100,7 +1107,7 @@ public final class GameSimulation {
             return;
         }
         if (!arm.isLoaded) {
-            // Over a belt the hand waits until it is full, unless the machine has enough. From a machine it takes what is ready.
+            // Over a belt the hand waits until it is full, even if the machine then gets more than it asks for. From a machine it takes what is ready.
             while (arm.count < arm.hand) {
                 String item = arm.from != null ? takeProduct(arm) : takeFromBelt(arm);
                 if (item == null) {
@@ -1109,7 +1116,7 @@ public final class GameSimulation {
                 arm.held = item;
                 arm.count++;
             }
-            if (arm.count == arm.hand || arm.count > 0 && (arm.from != null || arm.to != null && !accepts(arm.to, arm.held))) {
+            if (arm.count == arm.hand || arm.count > 0 && arm.from != null) {
                 arm.isLoaded = true;
                 arm.wait += arm.halfTurnSteps - 1;
             }
@@ -1129,7 +1136,7 @@ public final class GameSimulation {
     private String takeProduct(Arm arm) {
         for (Map.Entry<String, Double> product : (isLaboratory(arm.from) && isLaboratory(arm.to) ? arm.from.stock : arm.from.products).entrySet()) {
             if (product.getValue() >= 1 - 1e-9 && (arm.filter.isEmpty() || arm.filter.contains(product.getKey()))
-                    && (arm.held == null || arm.held.equals(product.getKey())) && (arm.to == null || accepts(arm.to, product.getKey()))) {
+                    && (arm.held == null ? arm.to == null || accepts(arm.to, product.getKey()) : arm.held.equals(product.getKey()))) {
                 product.setValue(product.getValue() - 1);
                 if (arm.to != null) {
                     arm.to.coming.merge(product.getKey(), 1.0, Double::sum);
@@ -1147,7 +1154,7 @@ public final class GameSimulation {
     private String takeFromBelt(Arm arm) {
         for (String[] lane : arm.fromBelt.slots) {
             for (int i = SLOTS - 1; i >= 0; i--) {
-                if (lane[i] != null && (arm.held == null || arm.held.equals(lane[i])) && (arm.to == null || accepts(arm.to, lane[i]))) {
+                if (lane[i] != null && (arm.held == null ? arm.to == null || accepts(arm.to, lane[i]) : arm.held.equals(lane[i]))) {
                     String item = lane[i];
                     lane[i] = null;
                     if (arm.to != null) {
@@ -1168,7 +1175,7 @@ public final class GameSimulation {
             }
         }
         Double need = w.process.consumption().get(item);
-        return need != null && w.stock.getOrDefault(item, 0.0) + w.coming.getOrDefault(item, 0.0) < Math.max(2, 2 * need);
+        return need != null && w.stock.getOrDefault(item, 0.0) + w.coming.getOrDefault(item, 0.0) < Math.max(2, craftsInAdvance(w) * need);
     }
 
     private static boolean drop(Arm arm) {

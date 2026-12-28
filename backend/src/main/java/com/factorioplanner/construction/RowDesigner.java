@@ -72,6 +72,11 @@ final class RowDesigner {
                 .sorted(Comparator.comparingDouble(BlockDesign::tilesPerMachine).thenComparingInt(d -> d.lines().size())).toList();
     }
 
+    /** @return part of its full speed at which inserters can keep a machine busy at best */
+    double largestShare(RowTask task) {
+        return compactDesigns(task).stream().mapToDouble(BlockDesign::share).max().orElseThrow();
+    }
+
     private static int sidewaysPipes(BlockDesign design) {
         return (int) design.fluids().stream().filter(p -> p.fluid().isBeside()).count();
     }

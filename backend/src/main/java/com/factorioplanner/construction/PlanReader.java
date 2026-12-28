@@ -68,6 +68,15 @@ final class PlanReader {
         tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
     }
 
+    /** Around a fast machine there may not be enough room for inserters to keep it busy. Then more machines share the work. */
+    void addMachinesForInserters(RowDesigner designer) {
+        tasks.replaceAll((id, task) -> {
+            double share = designer.largestShare(task);
+            int machines = (int) Math.ceil(task.machines() * task.utilization() / share - 1e-6);
+            return machines <= task.machines() ? task : task.part(id, machines, task.utilization() * task.machines() / machines);
+        });
+    }
+
     /**
      * Plates go into everything. Until the long belts of a main bus are full, every machine works without a break and takes
      * more of them than planned, so the last ones on the way would get nothing. Furnaces therefore feed all machines at

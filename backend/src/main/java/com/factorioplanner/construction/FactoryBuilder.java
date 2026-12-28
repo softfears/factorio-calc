@@ -73,7 +73,9 @@ public final class FactoryBuilder {
                                     FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         boolean isTurned = style == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
+        RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part, isTurned);
+        reader.addMachinesForInserters(designer);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();
         }
@@ -88,7 +90,6 @@ public final class FactoryBuilder {
             throw invalid("Na schemacie nie ma maszyn, które da się ułożyć. Kopalnie, pompy, elektrownie i receptury z bardzo wieloma składnikami stawia się w grze ręcznie.");
         }
         checkDataset(dataset, whole.nets());
-        RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Pole pole = pole(dataset, poles);
         int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(whole.machines(), style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
