@@ -61,8 +61,17 @@ class ConnectionsTest {
     void substationsPowerRoboportsFromADistance() {
         Plans plan = plan(SPACE_AGE).logistics(new LogisticsSettings("transport-belt", null, null, null, BusSide.RIGHT, Compactness.TIGHT,
                 PackBlockStyle.PUZZLE, BusDirection.HORIZONTAL)).modules(ModuleGoal.FEWER_MACHINES, 2).robots(RobotNetwork.WORKSHOP);
-        assertConnected(SPACE_AGE, plan.machine("smelting", "steel-furnace").perMinute("assembling-machine-3", 3).build(), FactoryStyle.MAIN_BUS,
-                LayoutArrangement.CHAIN, new PoleChoice("substation", null));
+        assertConnected(SPACE_AGE, assembledBy(plan, "assembling-machine-2").machine("smelting", "steel-furnace").perMinute("assembling-machine-3", 3).build(), FactoryStyle.MAIN_BUS,
+                new PoleChoice("substation", null));
+    }
+
+    /** Pressing the factory keeps the place for laboratories, which is larger than what stands on it. */
+    @Test
+    void laboratoriesWithSubstationsFitBelowAMainBus() {
+        Plans plan = plan(VANILLA_1).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, BusSide.LEFT, Compactness.TIGHT,
+                PackBlockStyle.GRID, BusDirection.VERTICAL)).modules(ModuleGoal.FEWER_MACHINES, 2).machine("smelting", "electric-furnace");
+        assertConnected(VANILLA_1, assembledBy(plan, "assembling-machine-2").perMinute("laboratories:60:automation+logistic+military", 30).build(),
+                FactoryStyle.MAIN_BUS, new PoleChoice("substation", null));
     }
 
     /** Oil refining leaves a fluid over that nothing at the end of the bus uses. */
@@ -93,19 +102,24 @@ class ConnectionsTest {
     }
 
     private static Plans fast(Plans plan) {
-        SPACE_AGE.content().machines().stream().filter(m -> m.id().equals("assembling-machine-3")).flatMap(m -> m.categories().stream())
-                .forEach(c -> plan.machine(c, "assembling-machine-3"));
-        return plan.modules(ModuleGoal.FEWER_MACHINES, 2);
+        return assembledBy(plan, "assembling-machine-3").modules(ModuleGoal.FEWER_MACHINES, 2);
+    }
+
+    private static Plans assembledBy(Plans plan, String machineId) {
+        SPACE_AGE.content().machines().stream().filter(m -> m.id().equals(machineId)).flatMap(m -> m.categories().stream()).forEach(c -> plan.machine(c, machineId));
+        return plan;
     }
 
     private static ExportedBlueprint assertConnected(GameDataset dataset, ProductionPlan plan, FactoryStyle style) {
-        return assertConnected(dataset, plan, style, style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN, PoleChoice.DEFAULT);
+        return assertConnected(dataset, plan, style, PoleChoice.DEFAULT);
     }
 
-    private static ExportedBlueprint assertConnected(GameDataset dataset, ProductionPlan plan, FactoryStyle style, LayoutArrangement arrangement, PoleChoice poles) {
+    private static ExportedBlueprint assertConnected(GameDataset dataset, ProductionPlan plan, FactoryStyle style, PoleChoice poles) {
+        LayoutArrangement arrangement = style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN;
         ExportedBlueprint exported = ExportedGames.exporter().export(dataset, plan, ExportedGames.layout(dataset, plan, arrangement), "Test", poles,
                 FactoryPart.ALL, style);
         game(dataset, plan, exported);
+        assertThat(exported.ports()).as("belts that only lead spare ingredients out").allSatisfy(p -> assertThat(p.perSecond()).isGreaterThan(1e-9));
         return exported;
     }
 }
