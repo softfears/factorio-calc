@@ -76,7 +76,8 @@ final class PackChannel {
      */
     int build(CompactBuilder.Result factory, Laboratories laboratories, Function<String, Belt> beltOf, boolean isEastward) {
         List<Port> outputs = new ArrayList<>(factory.ports().stream().filter(p -> !p.isInput()).sorted(Comparator.comparingInt(Port::x)).toList());
-        factory.ports().stream().filter(Port::isInput).sorted(Comparator.comparingInt(Port::x)).forEach(inputs::add);
+        // Only inputs from above can be in the way of what will stand there.
+        factory.ports().stream().filter(Port::isInput).sorted(Comparator.comparingInt(Port::x)).forEach(p -> (p.edge() == Edge.NORTH ? inputs : ports).add(p));
         int bottom = site.entities().stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
         row = bottom + LEAD;
         Set<String> made = new HashSet<>();

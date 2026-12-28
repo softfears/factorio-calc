@@ -18,6 +18,7 @@ import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
+import com.factorioplanner.production.Smelting;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.RecipeKind;
 
@@ -74,7 +75,15 @@ public final class FactoryBuilder {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         boolean isTurned = style == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part, isTurned);
+        Centre centre = null;
+        if (plan.smelting().isCentre() && part != FactoryPart.WITHOUT_SMELTING) {
+            BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, isTurned).task();
+            BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, isTurned).task();
+            if (!rest.tasks().isEmpty() && !furnaces.tasks().isEmpty()) {
+                centre = new Centre(furnaces, plan.smelting() == Smelting.CENTRE_RIGHT, part == FactoryPart.SMELTING, style == FactoryStyle.MAIN_BUS);
+            }
+        }
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
         reader.addMachinesForInserters(designer);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();
@@ -90,10 +99,14 @@ public final class FactoryBuilder {
             throw invalid("Na schemacie nie ma maszyn, które da się ułożyć. Kopalnie, pompy, elektrownie i receptury z bardzo wieloma składnikami stawia się w grze ręcznie.");
         }
         checkDataset(dataset, whole.nets());
+        if (centre != null) {
+            checkDataset(dataset, centre.furnaces().nets());
+        }
         Pole pole = pole(dataset, poles);
-        int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(whole.machines(), style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
+        int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
+        int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
-            ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style, plan);
+            ConstructedFactory factory = build(dataset, whole.divided(copies), centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, plan);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
                 return isTurned ? factory.turned() : factory;
@@ -105,10 +118,23 @@ public final class FactoryBuilder {
         }
     }
 
-    private static ConstructedFactory build(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
+    /**
+     * Furnaces that stand beside the factory instead of in it.
+     *
+     * @param isAlone   whether the blueprint has only them
+     * @param feedsRush see {@link SmeltingCentre}
+     */
+    private record Centre(BuildTask furnaces, boolean isEast, boolean isAlone, boolean feedsRush) {
+
+        Centre divided(int parts) {
+            return new Centre(furnaces.divided(parts), isEast, isAlone, feedsRush);
+        }
+    }
+
+    private static ConstructedFactory build(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
                                             FactoryStyle style, ProductionPlan plan) {
         if (task.tasks().isEmpty()) {
-            return finish(dataset, task, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()), plan);
+            return finish(dataset, task, centre, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()), plan);
         }
         if (style == FactoryStyle.MAIN_BUS) {
             CompactBuilder.Result bus = new BusDesigner(designer, task.tasks().values(), task.nets(), packs(dataset), pole,
@@ -120,18 +146,19 @@ public final class FactoryBuilder {
             LaboratoryField.Attached attached = attached(dataset, task, designer, pole, pressed.factory());
             // Where the player has put the laboratories, they stay.
             boolean isMovable = attached.block() != null && !task.laboratories().place().hasOwnPlace();
-            return finish(dataset, task, analysis, pole, isMovable ? FactoryPress.press(dataset, attached, pole, plan) : attached, plan);
+            return finish(dataset, task, centre, analysis, designer, pole, pressed.factory(),
+                    isMovable ? FactoryPress.press(dataset, attached, pole, plan) : attached, plan);
         }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, plan.logistics().compactness(),
                 robotNeeds(dataset, pole, plan.robots())).build();
         if (compact != null) {
-            return finish(dataset, task, analysis, designer, pole, compact, plan);
+            return finish(dataset, task, centre, analysis, designer, pole, compact, plan);
         }
         if (poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE)) {
             throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
         }
-        return buildRows(dataset, task, analysis, designer, pole, plan);
+        return buildRows(dataset, task, centre, analysis, designer, pole, plan);
     }
 
     private static RobotNeeds robotNeeds(GameDataset dataset, Pole pole, RobotNetwork robots) {
@@ -150,13 +177,55 @@ public final class FactoryBuilder {
         });
     }
 
-    private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
+    private static ConstructedFactory finish(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                              CompactBuilder.Result factory, ProductionPlan plan) {
-        return finish(dataset, task, analysis, pole, attached(dataset, task, designer, pole, factory), plan);
+        return finish(dataset, task, centre, analysis, designer, pole, factory, attached(dataset, task, designer, pole, factory), plan);
+    }
+
+    /** @param bare the factory before it got laboratories */
+    private static ConstructedFactory finish(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
+                                             CompactBuilder.Result bare, LaboratoryField.Attached attached, ProductionPlan plan) {
+        if (centre == null) {
+            return finish(dataset, task, analysis, pole, attached, plan.smelting().isCentre() ? apart(plan) : List.of(), plan);
+        }
+        BuildTask furnaces = centre.furnaces();
+        BuildTask both = new BuildTask(task.tasks(), Stream.concat(task.nets().stream(), furnaces.nets().stream()).toList(), task.laboratories(),
+                Stream.concat(task.omissions().stream(), furnaces.omissions().stream()).toList(), task.copies());
+        SmeltingCentre builder = new SmeltingCentre(designer, pole, dataset.content().pipeline().undergroundDistance(), furnaces, task, centre.feedsRush());
+        SmeltingCentre.Attached joined = builder.attach(attached.factory(), centre.isEast());
+        ConstructedFactory.LaboratoryBlock block = attached.block();
+        CompactBuilder.Result whole = joined == null ? null : joined.whole();
+        if (joined != null && !joined.isJoined() && !centre.isAlone() && block != null && !task.laboratories().place().hasOwnPlace()) {
+            // Laboratories above the factory are in the way of its plates, so they go above both.
+            SmeltingCentre.Attached first = builder.attach(bare, centre.isEast());
+            if (first != null && first.isJoined()) {
+                LaboratoryField.Attached above = withLaboratories(dataset, both, designer, pole, first.whole());
+                joined = first;
+                whole = above.factory();
+                block = above.block();
+            }
+        }
+        if (joined == null) {
+            throw invalid("Wybrane słupy nie dosięgną centrum przepalania. Wybierz słupy o większym zasięgu albo piece razem z fabryką.");
+        }
+        List<String> warnings = joined.isJoined() ? List.of()
+                : List.of("Taśm i rur z centrum przepalania nie da się tu poprowadzić automatycznie. Połącz w grze jego wyjścia z wejściami fabryki.");
+        if (centre.isAlone()) {
+            return finish(dataset, furnaces, analysis, pole, new LaboratoryField.Attached(joined.alone(), null),
+                    Stream.concat(warnings.stream(), apart(plan).stream()).toList(), plan);
+        }
+        return finish(dataset, both, analysis, pole, new LaboratoryField.Attached(whole, block), warnings, plan);
+    }
+
+    /** Warnings about a factory and its smelting centre in blueprints of their own. */
+    private static List<String> apart(ProductionPlan plan) {
+        return plan.defence() == null || plan.defence().buildingIds().isEmpty() ? List.of()
+                : List.of("Obrona otacza każdy z tych dwóch blueprintów osobno, więc taśmy z pieców nie trafią same w wejścia fabryki. "
+                        + "Żeby jedna obrona objęła wszystko, wybierz „Cała fabryka”.");
     }
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, Pole pole, LaboratoryField.Attached attached,
-                                             ProductionPlan plan) {
+                                             List<String> known, ProductionPlan plan) {
         CompactBuilder.Result result = attached.factory();
         RobotSupplies supplies = null;
         if (plan.robots() == RobotNetwork.WORKSHOP) {
@@ -166,6 +235,7 @@ public final class FactoryBuilder {
             supplies = new Workshop(dataset, result.site(), pole, plan.planetId(), offers).build(parts, result.ports());
         }
         List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis);
+        warnings.addAll(known);
         Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
         addSigns(dataset, result.site(), around.ports());
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
@@ -225,7 +295,7 @@ public final class FactoryBuilder {
     }
 
     /** The roomy layout, in which every belt is sure to find its place. */
-    private static ConstructedFactory buildRows(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
+    private static ConstructedFactory buildRows(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                                 ProductionPlan plan) {
         List<MachineRow> rows = new RowPlanner(task.tasks(), task.nets()).rows(designer);
         List<ItemNet> solids = task.nets().stream().filter(n -> n.belt != null).toList();
@@ -253,7 +323,7 @@ public final class FactoryBuilder {
 
         List<Port> ports = new ArrayList<>(belts.ports());
         ports.addAll(pipes.ports());
-        return finish(dataset, task, analysis, designer, pole,
+        return finish(dataset, task, centre, analysis, designer, pole,
                 new CompactBuilder.Result(site, ports, BuildWarnings.stations(rows), BuildWarnings.scarce(task.nets())), plan);
     }
 

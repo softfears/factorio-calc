@@ -86,4 +86,10 @@ describe('plan without separate furnaces', () => {
     expect(ids(removeShown(drilled, ['plates'], []))).toEqual(['well', 'gears', 'wet']);
     expect(removeShown(drilled, ids(shownLayout(drilled)), []).nodes).toEqual([]);
   });
+
+  it('shows a centre that stands beside the factory, in a frame of its own', () => {
+    const centre = { ...bus, groups: [{ id: 'group/smelting-centre', name: 'Centrum przepalania', nodeIds: ['ore', 'furnace'] }] };
+    expect(shownLayout(centre)).toBe(centre);
+    expect([...separateSmelting(centre)]).toEqual(['ore', 'furnace']);
+  });
 });

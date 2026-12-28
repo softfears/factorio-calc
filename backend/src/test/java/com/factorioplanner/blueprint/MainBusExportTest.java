@@ -337,7 +337,10 @@ class MainBusExportTest {
         List<JsonNode> signs = entities.stream().filter(e -> name(e).equals("display-panel")).toList();
         double left = entities.stream().mapToDouble(MainBusExportTest::x).min().orElseThrow();
         double top = entities.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
-        double bottom = entities.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
+        // A sign may stand in front of a belt.
+        List<JsonNode> buildings = entities.stream().filter(e -> !signs.contains(e)).toList();
+        double firstRow = buildings.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
+        double lastRow = buildings.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
 
         assertThat(signs).isNotEmpty();
         List<Port> solids = exported.ports().stream().filter(p -> belts.stream().anyMatch(b -> isAt(b, p.x() + left, p.y() + top))).toList();
@@ -347,7 +350,7 @@ class MainBusExportTest {
             if ((p.isInput() || Double.isInfinite(end)) && plan.logistics().compactness() != Compactness.TIGHTEST) {
                 assertThat(p.x() + left).as("column of " + p.itemId()).isStrictlyBetween(west, east - 1);
             }
-            assertThat(p.y() + top).as("row of " + p.itemId()).isEqualTo(p.isInput() ? top : bottom);
+            assertThat(p.y() + top).as("row of " + p.itemId()).isEqualTo(p.isInput() ? firstRow : lastRow);
         });
         // Belts that go south stand in groups with room for branches between them. Single tiles there lead from one group to the next.
         Set<List<Double>> south = belts.stream().filter(b -> b.path("direction").asInt() == SOUTH).map(b -> List.of(x(b), y(b))).collect(Collectors.toSet());

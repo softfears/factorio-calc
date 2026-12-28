@@ -35,9 +35,10 @@ export function turnBus<P extends Pick<ProductionPlan, 'logistics' | 'laboratory
   return { ...plan, logistics: { ...plan.logistics, busDirection }, laboratoryPlace: isAtEnd ? { side: ends[busDirection] } : place };
 }
 
-/** These choices only decide where blocks stand, so changing them must not start new calculations. */
+/** These choices only decide where blocks and furnaces stand, so changing them must not start new calculations. */
 export const withoutBusChoices = (plan: ProductionPlan): ProductionPlan => ({
   ...plan,
+  smelting: undefined,
   logistics: { ...plan.logistics, busSide: undefined, busDirection: undefined, compactness: undefined, packBlockStyle: undefined },
 });
 
