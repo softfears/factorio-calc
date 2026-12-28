@@ -1,40 +1,54 @@
 import { useState } from 'react';
 import { Field } from '../../components/fields';
+import type { FactoryStyle } from '../../types/blueprint';
 import type { Compactness } from '../../types/plan';
 import { compactnessOf } from '../../utils/bus';
 import styles from './planner.module.css';
 
 /** From left to right. */
-const LEVELS: { value: Compactness; name: string; hint: string }[] = [
+const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, string> }[] = [
   {
     value: 'LOOSE',
     name: 'Luźny',
-    hint: 'Każdy blok stoi przy samym busie i ma na nim własną taśmę. Najwięcej miejsca na późniejsze zmiany.',
+    hints: {
+      MAIN_BUS: 'Każdy blok stoi przy samym busie i ma na nim własną taśmę. Najwięcej miejsca na późniejsze zmiany.',
+      COMPACT: 'Między maszynami jest miejsce, żeby przejść i coś potem dostawić.',
+    },
   },
   {
     value: 'NORMAL',
     name: 'Zwykły',
-    hint: 'Bloki, które robią to samo, dzielą taśmy busa, więc jest ich mniej i są pełniejsze.',
+    hints: {
+      MAIN_BUS: 'Bloki, które robią to samo, dzielą taśmy busa, więc jest ich mniej i są pełniejsze.',
+      COMPACT: 'Mniejsze przerwy. Program bierze pierwsze dobre ułożenie, więc jest gotowe najszybciej.',
+    },
   },
   {
     value: 'TIGHT',
     name: 'Ciasny',
-    hint: 'Małe bloki stoją też jeden za drugim, więc bus jest krótszy i ma mniej pustych miejsc.',
+    hints: {
+      MAIN_BUS: 'Małe bloki stoją też jeden za drugim, więc bus jest krótszy i ma mniej pustych miejsc.',
+      COMPACT: 'Program ściska fabrykę, aż nie da się już zabrać żadnego rzędu ani kolumny pól.',
+    },
   },
   {
     value: 'TIGHTEST',
     name: 'Najciaśniejszy',
-    hint: 'Najkrótszy bus z blokami w kilku rzędach po bokach. Układanie trwa dłużej, a dostawić coś potem jest najtrudniej.',
+    hints: {
+      MAIN_BUS: 'Najkrótszy bus z blokami w kilku rzędach po bokach. Układanie trwa dłużej, a dostawić coś potem jest najtrudniej.',
+      COMPACT: 'Program ściska jak przy „Ciasny”, ale próbuje dłużej. Układanie trwa kilka razy dłużej, a fabryka wychodzi zwykle tylko trochę mniejsza.',
+    },
   },
 ];
 
 interface CompactnessSliderProps {
+  style: FactoryStyle;
   compactness: Compactness | undefined;
   onChange: (compactness: Compactness) => void;
 }
 
-/** How tightly production blocks are packed around the main bus. */
-export function CompactnessSlider({ compactness, onChange }: CompactnessSliderProps) {
+/** How tightly the factory is packed. */
+export function CompactnessSlider({ style, compactness, onChange }: CompactnessSliderProps) {
   const chosen = LEVELS.findIndex(({ value }) => value === compactnessOf(compactness));
   /** While the slider is being dragged. A new factory is laid out only when it is let go. */
   const [dragged, setDragged] = useState<number>();
@@ -46,7 +60,7 @@ export function CompactnessSlider({ compactness, onChange }: CompactnessSliderPr
   };
   return (
     <div className={styles.busSide}>
-      <Field label="Kompaktowość main busa">
+      <Field label="Kompaktowość">
         <div className={styles.compactness}>
           <input
             type="range"
@@ -54,7 +68,7 @@ export function CompactnessSlider({ compactness, onChange }: CompactnessSliderPr
             max={LEVELS.length - 1}
             step={1}
             value={shown}
-            aria-label="Kompaktowość main busa"
+            aria-label="Kompaktowość"
             aria-valuetext={level?.name}
             onChange={(event) => setDragged(Number(event.target.value))}
             onPointerUp={accept}
@@ -70,7 +84,7 @@ export function CompactnessSlider({ compactness, onChange }: CompactnessSliderPr
           </div>
         </div>
       </Field>
-      <p className={styles.note}>{level?.hint}</p>
+      <p className={styles.note}>{level?.hints[style]}</p>
     </div>
   );
 }

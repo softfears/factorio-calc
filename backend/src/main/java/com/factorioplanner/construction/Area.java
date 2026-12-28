@@ -1,6 +1,8 @@
 package com.factorioplanner.construction;
 
 import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** A rectangle of tiles. */
 public record Area(int x, int y, int width, int height) {
@@ -24,6 +26,15 @@ public record Area(int x, int y, int width, int height) {
     /** First row to the south of it. */
     int bottom() {
         return y + height;
+    }
+
+    Stream<Tile> tiles() {
+        return IntStream.range(y, bottom()).boxed().flatMap(row -> IntStream.range(x, right()).mapToObj(column -> new Tile(column, row)));
+    }
+
+    /** Whether they overlap or lie next to each other without a free tile between them. */
+    boolean isWithinOneTileOf(Area other) {
+        return x <= other.right() && other.x <= right() && y <= other.bottom() && other.y <= bottom();
     }
 
     Area at(int newX, int newY) {

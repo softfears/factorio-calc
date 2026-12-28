@@ -1,6 +1,7 @@
 package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintWriter.Ground;
+import com.factorioplanner.blueprint.BlueprintWriter.Title;
 import com.factorioplanner.construction.Area;
 import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
@@ -41,6 +42,7 @@ public final class BlueprintExporter {
 
     /**
      * @param text      what the player pastes into the game
+     * @param book      the same factory in squares; {@code null} when it fits in one
      * @param content   the same text read back, for the preview
      * @param ports     belts and pipes to connect; positions count from the corner of the preview
      * @param omissions machines that the player has to place
@@ -50,8 +52,17 @@ public final class BlueprintExporter {
      * @param defence  what surrounds the factory; {@code null} when nothing does
      * @param robots    roboports and what to put into them, counted like the ports; {@code null} without them
      */
-    public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
+    public record ExportedBlueprint(String text, BlueprintBook book, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
                                     int copies, LaidFlooring flooring, LaboratoryBlock laboratories, BuiltDefence defence, RobotService robots) {
+    }
+
+    /**
+     * Squares of a grid that are pasted one by one, because the game builds only on land that the player sees.
+     *
+     * @param text what the player pastes into the game
+     * @param size side of a square in tiles
+     */
+    public record BlueprintBook(String text, int size, int columns, int rows, int squares) {
     }
 
     /** @param count items needed, one for every tile */
@@ -69,9 +80,11 @@ public final class BlueprintExporter {
                 written.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0) - top) : factory.defence().factory();
         Ground ground = dataset.findFlooring(plan.flooringId())
                 .map(f -> new Ground(f.tile(), paved.x(), paved.y(), paved.width(), paved.height())).orElse(null);
-        String text = writer.write(factory, ground, dataset.content().gameVersion(), name, description(dataset, factory),
-                icons(dataset, factory));
-        return new ExportedBlueprint(text, importer.read(dataset, decoder.decode(text)).getFirst(),
+        Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons(dataset, factory));
+        String text = writer.write(factory, ground, title);
+        BlueprintCut cut = BlueprintCut.of(written, left, top);
+        return new ExportedBlueprint(text, cut == null ? null : new BlueprintBook(writer.writeBook(factory, ground, title, cut), cut.size(), cut.columns(), cut.rows(), cut.squares().size()),
+                importer.read(dataset, decoder.decode(text)).getFirst(),
                 factory.ports().stream().map(p -> p.moved(-left, -top)).toList(),
                 factory.omissions(), factory.warnings(), factory.copies(),
                 ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),

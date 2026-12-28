@@ -1,6 +1,7 @@
 package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
+import com.factorioplanner.blueprint.BlueprintExporter.BlueprintBook;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
@@ -14,6 +15,8 @@ import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.production.Compactness;
+import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
@@ -38,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -110,16 +114,29 @@ class BlueprintExporterTest {
         assertWorks(plan, game(SPACE_AGE, plan, exported), 600);
     }
 
+    private static ProductionPlan science(Compactness compactness) {
+        return plan(SPACE_AGE).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, compactness)).build();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Compactness.class)
+    void factoryWorksWithEveryCompactness(Compactness compactness) {
+        assertExportWorks(SPACE_AGE, science(compactness), LayoutArrangement.CHAIN, 2400);
+    }
+
     /** The first layout, with a row for every recipe, took 5400 tiles for the first factory and 19400 for the second. */
     @Test
     void factoriesAreCompact() {
-        BlueprintContent small = export(SPACE_AGE, plan(SPACE_AGE).perMinute("automation-science-pack", 60)
-                .perMinute("logistic-science-pack", 60).build(), LayoutArrangement.CHAIN).content();
-        BlueprintContent large = export(SPACE_AGE, plan(SPACE_AGE).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30)
-                .perMinute("chemical-science-pack", 30).build(), LayoutArrangement.CHAIN).content();
+        assertThat(area(plan(SPACE_AGE).perMinute("automation-science-pack", 60).perMinute("logistic-science-pack", 60).build())).isLessThan(1450);
+        assertThat(area(science(Compactness.LOOSE))).isGreaterThan(area(science(Compactness.NORMAL)));
+        assertThat(area(science(Compactness.NORMAL))).isGreaterThan(area(science(Compactness.TIGHT)));
+        assertThat(area(science(Compactness.TIGHT))).isLessThan(3300);
+    }
 
-        assertThat(small.width() * small.height()).isLessThan(1800);
-        assertThat(large.width() * large.height()).isLessThan(4500);
+    private int area(ProductionPlan plan) {
+        BlueprintContent content = export(SPACE_AGE, plan, LayoutArrangement.CHAIN).content();
+        return content.width() * content.height();
     }
 
     /** Once took over a minute, so that the web server gave up waiting. */
@@ -133,10 +150,38 @@ class BlueprintExporterTest {
         ExportedBlueprint exported = assertTimeout(Duration.ofSeconds(60), () -> export(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS));
 
         assertThat(exported.warnings()).isEmpty();
-        assertThat(exported.content().width() * exported.content().height()).isLessThan(60_000);
+        assertThat(exported.content().width() * exported.content().height()).isLessThan(42_000);
+        assertBookHoldsEverything(exported);
         assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).containsAll(plan.targets().stream().map(ProductionTarget::itemId).toList());
         // Checks the power, the pipes and what every inserter reaches; the first packs would take far too long.
         game(SPACE_AGE, plan, exported).run(10, 1);
+    }
+
+    /** Every building is in exactly one square, and the squares put side by side give the whole factory again. */
+    private static void assertBookHoldsEverything(ExportedBlueprint exported) {
+        BlueprintBook book = exported.book();
+        List<Blueprint> squares = new BlueprintDecoder().decode(book.text());
+        assertThat(squares).hasSize(book.squares()).hasSizeGreaterThan(1).allSatisfy(square -> assertThat(square.entities()).isNotEmpty()
+                .allMatch(e -> e.x() >= 0 && e.x() < book.size() && e.y() >= 0 && e.y() < book.size()));
+        // The name ends with a letter for the column and a number for the row.
+        List<Blueprint.Entity> together = squares.stream().flatMap(square -> {
+            int column = square.label().charAt("Test ".length()) - 'A';
+            int row = Integer.parseInt(square.label().substring("Test A".length())) - 1;
+            return square.entities().stream().map(e -> moved(e, column * book.size(), row * book.size()));
+        }).toList();
+        List<Blueprint.Entity> whole = new BlueprintDecoder().decode(exported.text()).getFirst().entities();
+        double left = smallest(whole, Blueprint.Entity::x) - smallest(together, Blueprint.Entity::x);
+        double top = smallest(whole, Blueprint.Entity::y) - smallest(together, Blueprint.Entity::y);
+        assertThat(together.size()).isEqualTo(whole.size());
+        assertThat(Set.copyOf(together)).isEqualTo(whole.stream().map(e -> moved(e, -left, -top)).collect(Collectors.toSet()));
+    }
+
+    private static Blueprint.Entity moved(Blueprint.Entity e, double x, double y) {
+        return new Blueprint.Entity(e.name(), e.x() + x, e.y() + y, e.quarterTurns(), e.recipeId(), e.qualityId(), e.requests(), e.isExit());
+    }
+
+    private static double smallest(List<Blueprint.Entity> entities, ToDoubleFunction<Blueprint.Entity> coordinate) {
+        return entities.stream().mapToDouble(coordinate).min().orElseThrow();
     }
 
     /** Two equal halves with a common power network. */

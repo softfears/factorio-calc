@@ -1,6 +1,9 @@
 package com.factorioplanner.construction;
 
+import com.factorioplanner.production.Compactness;
+
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -31,7 +34,9 @@ final class CompactBuilder {
     private static final int LARGEST_MODULE = 100;
     /** Tiles taken by machines alone. */
     private static final long LARGEST_MODULE_AREA = 7_500;
-    private static final int NARROWEST = 12;
+    static final int NARROWEST = 12;
+    /** Additional tiles between blocks in a loose factory. */
+    private static final int ROOM = 3;
     /** Free columns between modules. */
     private static final int MODULE_GAP = 2;
 
@@ -45,12 +50,30 @@ final class CompactBuilder {
      * @param searches   how often to look for a way for each end of a belt before giving up
      * @param atOnce     arrangements that are connected side by side
      * @param hopeless   gaps for which this many arrangements could not be connected are too narrow for the factory
+     * @param patience   seams that may fail one after the other when squeezing; 0 to leave the arrangement as it is
      */
-    private record Effort(int[][] gaps, int seeds, int steps, double beltWeight, int searches, int atOnce, int hopeless) {
-        static final Effort SMALL = new Effort(new int[][]{{2, 1}, {3, 2}, {4, 2}, {4, 3}, {5, 4}, {7, 6}}, 16, 60_000, 4, 6, 8, 12);
-        static final Effort LARGE = new Effort(new int[][]{{5, 4}, {7, 6}, {9, 8}, {12, 10}}, 4, 6_000_000, 10, 3, 4, 4);
+    private record Effort(int[][] gaps, int seeds, int steps, double beltWeight, int searches, int atOnce, int hopeless, int patience) {
+        static final Effort SMALL = new Effort(new int[][]{{2, 1}, {3, 2}, {4, 2}, {4, 3}, {5, 4}, {7, 6}}, 16, 60_000, 4, 6, 8, 12, 0);
+        static final Effort LARGE = new Effort(new int[][]{{5, 4}, {7, 6}, {9, 8}, {12, 10}}, 4, 6_000_000, 10, 3, 4, 4, 0);
         /** Tighter gaps never work out for so many belts, and finding that out takes long. */
-        static final Effort HUGE = new Effort(new int[][]{{7, 6}, {9, 8}, {12, 10}, {15, 13}}, 4, 4_000_000, 10, 3, 4, 4);
+        static final Effort HUGE = new Effort(new int[][]{{7, 6}, {9, 8}, {12, 10}, {15, 13}}, 4, 4_000_000, 10, 3, 4, 4, 0);
+
+        /** Belts may be long, but there is room to walk between the machines. */
+        Effort roomy() {
+            int[][] wider = Arrays.stream(gaps).map(gap -> new int[]{gap[0] + ROOM, gap[1] + ROOM}).toArray(int[][]::new);
+            return new Effort(wider, seeds, steps, beltWeight, searches, atOnce, hopeless, patience);
+        }
+
+        /**
+         * Squeezing takes the gaps away, but it cannot take belts away. So short belts count for more here.
+         * The tightest one tries everything that the other one tries and then goes on, so it never ends up larger.
+         */
+        static Effort squeezed(int blocks, boolean isTightest) {
+            int more = isTightest ? 2 : 1;
+            return blocks > MANY_BLOCKS
+                    ? new Effort(new int[][]{{5, 4}, {7, 6}, {9, 8}, {12, 10}, {15, 13}}, 4 * more, 16_000_000, 20, 3, 4, 4, 12 * more)
+                    : new Effort(new int[][]{{4, 3}, {5, 4}, {7, 6}}, 16 * more, 600_000, 8, 6, 8, 16, 12 * more);
+        }
     }
 
     /**
@@ -68,6 +91,7 @@ final class CompactBuilder {
         Result mirrored() {
             BuildingSite turned = new BuildingSite();
             site.entities().forEach(e -> turned.add(e.flipped(true, false)));
+            site.rooms().forEach(r -> turned.rooms().add(r.mirrored()));
             return new Result(turned, ports.stream().map(ConstructedFactory.Port::mirrored).toList(), stations, scarce,
                     packLines.stream().map(PackLine.End::mirrored).toList());
         }
@@ -87,14 +111,22 @@ final class CompactBuilder {
     private final Pole pole;
     private final int pipeReach;
     private final int width;
+    private final Compactness compactness;
+    private final RobotNeeds robots;
 
-    CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach) {
-        this(designer, tasks, nets, pole, pipeReach, NARROWEST);
+    CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width) {
+        this(designer, tasks, nets, pole, pipeReach, width, Compactness.NORMAL, null);
     }
 
-    /** @param width tiles that a row of machines may take even if the factory is small */
-    CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width) {
+    /**
+     * @param width    tiles that a row of machines may take even if the factory is small
+     * @param robots   what a squeezed factory has to keep room for; {@code null} for nothing
+     */
+    CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width, Compactness compactness,
+                   RobotNeeds robots) {
         this.width = width;
+        this.compactness = compactness;
+        this.robots = robots;
         this.designer = designer;
         this.tasks = List.copyOf(tasks);
         this.nets = nets;
@@ -114,7 +146,25 @@ final class CompactBuilder {
             return modules(Math.ceilDiv(count, LARGEST_MODULE));
         }
         Effort effort = count > VERY_MANY_BLOCKS ? Effort.HUGE : count > MANY_BLOCKS ? Effort.LARGE : Effort.SMALL;
-        List<Arrangement> waiting = new ArrayList<>(arrangements(dividers, effort));
+        if (compactness.compareTo(Compactness.TIGHT) < 0) {
+            return buildFirst(dividers, compactness == Compactness.LOOSE ? effort.roomy() : effort);
+        }
+        Result squeezed = buildSqueezed(dividers, Effort.squeezed(count, compactness == Compactness.TIGHTEST));
+        if (squeezed != null && robots == null) {
+            return squeezed;
+        }
+        // Chests for the robots stand on free tiles beside machines. Better a few more tiles than robots without plates.
+        Result first = buildFirst(dividers, effort);
+        return squeezed == null || first != null && offers(first) > offers(squeezed) ? first : squeezed;
+    }
+
+    private int offers(Result result) {
+        return robots == null ? 0 : robots.offers().applyAsInt(result);
+    }
+
+    /** The smallest arrangement that can be connected. */
+    private Result buildFirst(List<BlockDivider> dividers, Effort effort) {
+        List<Arrangement> waiting = new ArrayList<>(arrangements(dividers, effort, IntStream.range(0, effort.gaps().length)));
         int[] failures = new int[effort.gaps().length];
         while (!waiting.isEmpty()) {
             List<Arrangement> tried = List.copyOf(waiting.subList(0, Math.min(effort.atOnce(), waiting.size())));
@@ -135,10 +185,27 @@ final class CompactBuilder {
         return null;
     }
 
+    /** Connects several arrangements, makes each as small as it goes and takes the smallest. */
+    private Result buildSqueezed(List<BlockDivider> dividers, Effort effort) {
+        for (int gap = 0; gap < effort.gaps().length; gap++) {
+            Optional<Result> smallest = arrangements(dividers, effort, IntStream.of(gap)).parallelStream().map(a -> connect(a, effort, () -> false))
+                    .flatMap(Optional::stream).min(Comparator.comparingInt((Result r) -> -offers(r)).thenComparingLong(CompactBuilder::area));
+            if (smallest.isPresent()) {
+                return smallest.get();
+            }
+        }
+        return null;
+    }
+
+    private static long area(Result result) {
+        Area area = Area.around(result.site().entities());
+        return (long) area.width() * area.height();
+    }
+
     /** Builds a part of the factory and repeats it. Each part needs whole machines, so there may be a few more than planned. */
     private Result modules(int count) {
         List<RowTask> parts = tasks.stream().map(t -> t.share(count)).toList();
-        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach, width).build();
+        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach, width, compactness, robots).build();
         if (module == null) {
             return null;
         }
@@ -151,10 +218,14 @@ final class CompactBuilder {
         for (int i = 0; i < count; i++) {
             int shift = i * pitch;
             entities.forEach(e -> site.add(new PlacedEntity(e.name(), e.left() + shift, e.top(), e.width(), e.height(), e.direction(), e.details())));
+            module.site().rooms().forEach(r -> site.rooms().add(r.moved(shift, 0)));
             module.ports().forEach(p -> ports.add(new ConstructedFactory.Port(p.itemId(), p.isInput(), p.perSecond(), p.x() + shift, p.y())));
             stations.addAll(module.stations());
         }
-        return new PowerGrid(site, pole).connect() ? new Result(site, ports, stations, module.scarce()) : null;
+        site.reserveRooms();
+        boolean hasPower = new PowerGrid(site, pole).connect();
+        site.releaseReserved();
+        return hasPower ? new Result(site, ports, stations, module.scarce()) : null;
     }
 
     /** Different ways to divide the machines into blocks. A large factory gets only the one that leaves the fewest belts. */
@@ -175,8 +246,9 @@ final class CompactBuilder {
     }
 
     /** From the smallest. */
-    private static List<Arrangement> arrangements(List<BlockDivider> dividers, Effort effort) {
-        return dividers.stream().flatMap(d -> IntStream.range(0, effort.gaps().length * effort.seeds()).parallel()
+    private static List<Arrangement> arrangements(List<BlockDivider> dividers, Effort effort, IntStream gaps) {
+        int[] seeds = gaps.flatMap(gap -> IntStream.range(0, effort.seeds()).map(seed -> gap * effort.seeds() + seed)).toArray();
+        return dividers.stream().flatMap(d -> Arrays.stream(seeds).parallel()
                 .mapToObj(i -> arrange(d, effort, i / effort.seeds(), i % effort.seeds()))).sorted(Comparator.comparingLong(Arrangement::area)).toList();
     }
 
@@ -185,21 +257,32 @@ final class CompactBuilder {
         List<ItemNet> fluids = divider.fluids().toList();
         List<BeltLine> lines = divider.solids().flatMap(n -> BeltLinePlanner.plan(n, blocks).stream()).toList();
         new BlockPlacer(blocks, BlockPlacer.links(blocks, lines, fluids), effort.gaps()[gap][0], effort.gaps()[gap][1], effort.beltWeight(), seed)
-                .place(Math.min(effort.steps() / blocks.size(), STEPS_PER_BLOCK * blocks.size()));
+                .place(Math.min(effort.steps() / blocks.size(), (effort.patience() > 0 ? 10 : 1) * STEPS_PER_BLOCK * blocks.size()));
         return new Arrangement(gap, blocks, lines, fluids, blocks.stream().mapToInt(b -> b.left + b.width).max().orElseThrow(),
                 blocks.stream().mapToInt(b -> b.top + b.height).max().orElseThrow());
     }
 
     private Optional<Result> connect(Arrangement arrangement, Effort effort, BooleanSupplier isUseless) {
         RoutingGrid grid = new RoutingGrid(arrangement.width() + 2 + 2 * EDGE, arrangement.height() + 2 * EDGE);
-        BlockRouter router = new BlockRouter(grid, arrangement.blocks(), new Tile(EDGE, EDGE), arrangement.lines(), arrangement.fluids(), pipeReach, effort.searches());
+        Tile offset = new Tile(EDGE, EDGE);
+        BlockRouter router = new BlockRouter(grid, arrangement.blocks(), offset, arrangement.lines(), arrangement.fluids(), pipeReach, effort.searches());
         if (!router.route(isUseless)) {
             return Optional.empty();
         }
+        if (effort.patience() > 0) {
+            if (robots != null) {
+                router.add(RoboportRooms.find(robots.roboport(), grid, arrangement.blocks(), offset));
+            }
+            router = new Squeezer(router, router.blocks(), offset).squeeze(effort.patience());
+        }
         BuildingSite site = new BuildingSite();
+        router.blocks().stream().filter(Block::isEmpty).forEach(b -> site.rooms().add(b.ground()));
+        site.reserveRooms();
         arrangement.blocks().forEach(b -> b.build(site));
         List<ConstructedFactory.Port> ports = router.build(site);
-        return new PowerGrid(site, pole).connect() ? Optional.of(new Result(site, ports, arrangement.blocks().stream().flatMap(b -> b.stations().stream()).toList(),
+        boolean hasPower = new PowerGrid(site, pole).connect();
+        site.releaseReserved();
+        return hasPower ? Optional.of(new Result(site, ports, arrangement.blocks().stream().flatMap(b -> b.stations().stream()).toList(),
                 scarce(arrangement.lines()))) : Optional.empty();
     }
 

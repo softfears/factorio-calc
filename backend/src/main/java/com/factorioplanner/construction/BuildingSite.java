@@ -24,10 +24,12 @@ final class BuildingSite {
     private final Map<Tile, PlacedEntity> taken = new HashMap<>();
     private final List<PlacedEntity> entities = new ArrayList<>();
     private final Set<Tile> reserved = new HashSet<>();
+    private final List<Area> rooms = new ArrayList<>();
 
     BuildingSite copy() {
         BuildingSite copy = new BuildingSite();
         entities.forEach(copy::add);
+        copy.rooms.addAll(rooms);
         return copy;
     }
 
@@ -56,6 +58,15 @@ final class BuildingSite {
 
     void releaseReserved() {
         reserved.clear();
+    }
+
+    /** Free squares meant for roboports. Whoever builds before them should leave these alone. */
+    List<Area> rooms() {
+        return rooms;
+    }
+
+    void reserveRooms() {
+        rooms.forEach(room -> reserve(room.tiles().toList()));
     }
 
     Optional<PlacedEntity> at(Tile tile) {

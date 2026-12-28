@@ -270,7 +270,7 @@ class LaboratoryExportTest {
             // Above and past the left corner, above and past the right corner, beside on both sides.
             "automation-2, COMPACT, , -4, -60", "automation-2, COMPACT, , 10, -60", "automation-2, COMPACT, , 70, 5", "automation-2, COMPACT, , -70, 25",
             // Below on the left, on the right and right under the belts.
-            "automation-2, COMPACT, , -15, 90", "automation-2, COMPACT, , 15, 90", "automation-2, COMPACT, , 0, 90",
+            "automation-2, COMPACT, , -8, 90", "automation-2, COMPACT, , 15, 90", "automation-2, COMPACT, , 0, 90",
     })
     void laboratoriesStandWhereThePlayerWants(String technology, FactoryStyle style, Side side, Integer x, Integer y) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("research:" + technology, 30).laboratories(new LaboratoryPlace(side, x, y)).build();

@@ -137,9 +137,22 @@ export interface BuiltDefence {
   idleWatts: number;
 }
 
+/** Squares of one grid on the map, pasted one by one. The game builds only on land that the player sees. */
+export interface BlueprintBook {
+  text: string;
+  /** Side of a square in tiles. */
+  size: number;
+  columns: number;
+  rows: number;
+  /** Squares with buildings in them. */
+  squares: number;
+}
+
 export interface ExportedBlueprint {
   /** What the player pastes into the game. */
   text: string;
+  /** The same factory cut into squares; missing when it fits in one. */
+  book?: BlueprintBook;
   content: BlueprintContent;
   ports: BlueprintPort[];
   omissions: OmittedMachines[];
