@@ -819,3 +819,8 @@
   margin-left: 18px;
   list-style: disc;
 }
+
+/* Room above a part that the main button scrolls to. */
+[id^='scheme-'] {
+  scroll-margin-top: 24px;
+}
