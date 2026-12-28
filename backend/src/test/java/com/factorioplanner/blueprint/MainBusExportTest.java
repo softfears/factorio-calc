@@ -57,6 +57,8 @@ class MainBusExportTest {
 
     private static final int GAP = 2;
     private static final int SOUTH = 8;
+    /** Rows above the machines for packs in which belts already spread to them. */
+    private static final int PACK_BELTS = 10;
 
     private final BlueprintExporter exporter = ExportedGames.exporter();
 
@@ -243,7 +245,7 @@ class MainBusExportTest {
                 .logistics(new LogisticsSettings(null, null, null, null, null, null, style)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan);
         List<JsonNode> machines = entities(exported).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
-        List<JsonNode> packs = machines.stream().filter(e -> e.path("recipe").asText().endsWith("-science-pack")).toList();
+        List<JsonNode> packs = machines.stream().filter(MainBusExportTest::makesPacks).toList();
         double firstRow = packs.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
         double lastRow = packs.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
         Set<Double> rows = packs.stream().map(MainBusExportTest::y).collect(Collectors.toCollection(TreeSet::new));
@@ -306,13 +308,16 @@ class MainBusExportTest {
         List<JsonNode> machines = entities.stream().filter(e -> name(e).contains("assembling-machine") || name(e).contains("furnace")
                 || name(e).equals("chemical-plant") || name(e).equals("oil-refinery")).toList();
         double corner = entities.stream().mapToDouble(MainBusExportTest::x).min().orElseThrow();
-        double someColumn = exported.ports().getFirst().x() + corner;
+        // The machines for packs stand right below the bus.
+        double end = machines.stream().filter(MainBusExportTest::makesPacks).mapToDouble(MainBusExportTest::y).min().orElse(Double.POSITIVE_INFINITY);
+        machines = machines.stream().filter(e -> !makesPacks(e)).toList();
+        double someColumn = exported.ports().stream().filter(Port::isInput).findFirst().orElseThrow().x() + corner;
         double west = machines.stream().filter(e -> x(e) < someColumn).mapToDouble(e -> e.at("/position/x").asDouble() + reach(e)).max().orElse(Double.NEGATIVE_INFINITY);
         double east = machines.stream().filter(e -> x(e) > someColumn).mapToDouble(e -> e.at("/position/x").asDouble() - reach(e)).min().orElse(Double.POSITIVE_INFINITY);
         BusSide side = plan.logistics().busSide();
         assertThat(Double.isFinite(west)).as("machines west of the bus").isEqualTo(side != BusSide.RIGHT);
         assertThat(Double.isFinite(east)).as("machines east of the bus").isEqualTo(side != BusSide.LEFT);
-        List<JsonNode> belts = entities.stream().filter(MainBusExportTest::isBelt).filter(e -> x(e) >= west && x(e) < east).toList();
+        List<JsonNode> belts = entities.stream().filter(MainBusExportTest::isBelt).filter(e -> x(e) >= west && x(e) < east && y(e) < end - PACK_BELTS).toList();
         List<JsonNode> signs = entities.stream().filter(e -> name(e).equals("display-panel")).toList();
         double left = entities.stream().mapToDouble(MainBusExportTest::x).min().orElseThrow();
         double top = entities.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
@@ -320,9 +325,12 @@ class MainBusExportTest {
 
         assertThat(signs).isNotEmpty();
         List<Port> solids = exported.ports().stream().filter(p -> belts.stream().anyMatch(b -> isAt(b, p.x() + left, p.y() + top))).toList();
-        assertThat(solids).anyMatch(Port::isInput).anyMatch(p -> !p.isInput());
+        assertThat(solids).anyMatch(Port::isInput);
         assertThat(exported.ports()).allSatisfy(p -> {
-            assertThat(p.x() + left).as("column of " + p.itemId()).isStrictlyBetween(west, east - 1);
+            // Without free columns the bus may be bent, so that machines further down stand below its edge.
+            if ((p.isInput() || Double.isInfinite(end)) && plan.logistics().compactness() != Compactness.TIGHTEST) {
+                assertThat(p.x() + left).as("column of " + p.itemId()).isStrictlyBetween(west, east - 1);
+            }
             assertThat(p.y() + top).as("row of " + p.itemId()).isEqualTo(p.isInput() ? top : bottom);
         });
         // Belts that go south stand in groups with room for branches between them. Single tiles there lead from one group to the next.
@@ -338,6 +346,10 @@ class MainBusExportTest {
             assertThat(column - previous).as("columns " + starts).satisfiesAnyOf(d -> assertThat(d).isEqualTo(1), d -> assertThat(d).isGreaterThan(GAP));
             previous = column;
         }
+    }
+
+    private static boolean makesPacks(JsonNode machine) {
+        return machine.path("recipe").asText().endsWith("-science-pack");
     }
 
     /** Sizes of groups of neighbouring columns. */

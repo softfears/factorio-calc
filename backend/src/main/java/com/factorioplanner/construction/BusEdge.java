@@ -38,6 +38,10 @@ record BusEdge(boolean isEast, int axis) {
         return isEast ? "left" : "right";
     }
 
+    String innerSide() {
+        return isEast ? "right" : "left";
+    }
+
     /** From the farthest to the nearest. */
     <T> List<T> outwards(List<T> fromWestToEast) {
         return isEast ? fromWestToEast : fromWestToEast.reversed();

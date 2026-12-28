@@ -247,7 +247,8 @@ final class BusBuilder {
                 row = entries[i] + 2;
             } else {
                 boolean isFromSide = isFromSide(port, item);
-                entries[i] = tap(item, edge, inputs.get(i).position, port.perSecond(), isFromSide ? row + 1 : row, true);
+                entries[i] = tap(item, edge, inputs.get(i).position,
+                        item.isFluid() ? null : priority(item, edge, port.perSecond(), 1), isFromSide ? row + 1 : row, true);
                 if (isFromSide) {
                     site.beltTile(item.net.belt, new Tile(edge.column(inputs.get(i).position), entries[i] - 1), Direction.SOUTH);
                 }
@@ -359,8 +360,8 @@ final class BusBuilder {
     private int tapTwice(BusItem item, BusEdge edge, Gate gate, int firstRow) {
         Belt belt = item.net.belt;
         double half = gate.port.perSecond() / 2;
-        int first = tap(item, edge, MEETING_POSITION, half, firstRow, !isDense);
-        int second = tap(item, edge, MEETING_POSITION, isDense ? Double.MAX_VALUE : half, first + 2, true);
+        int first = tap(item, edge, MEETING_POSITION, priority(item, edge, half, 2), firstRow, !isDense);
+        int second = tap(item, edge, MEETING_POSITION, priority(item, edge, isDense ? Double.MAX_VALUE : half, 1), first + 2, true);
         for (int row = first; row < second - 1; row++) {
             site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), row), Direction.SOUTH);
         }
@@ -374,10 +375,11 @@ final class BusBuilder {
     /**
      * Leads a branch from the bus to a position beside it in the first row that has room for it.
      *
+     * @param priority   which side of the splitter goes first
      * @param isRefilled whether the outermost belt is filled up again from the others behind the branch
      * @return that row
      */
-    private int tap(BusItem item, BusEdge edge, int position, double needed, int firstRow, boolean isRefilled) {
+    private int tap(BusItem item, BusEdge edge, int position, String priority, int firstRow, boolean isRefilled) {
         int column = edge.column(position);
         if (item.tapsLeft == 1 && item.lanes.size() > 1 && !item.net.isDelivered) {
             gather(item, edge, Math.max(item.readyRow, firstRow));
@@ -413,7 +415,7 @@ final class BusBuilder {
             } else {
                 rows.clear(beside, splitter, row);
                 lane.split(splitter);
-                site.splitter(item.net.belt, new Tile(lane.x, splitter), new Tile(beside, splitter), Direction.SOUTH, priority(item, edge, needed));
+                site.splitter(item.net.belt, new Tile(lane.x, splitter), new Tile(beside, splitter), Direction.SOUTH, priority);
                 site.beltTile(item.net.belt, new Tile(beside, row), edge.outwards());
             }
             rows.build(way, item.net.belt);
@@ -432,12 +434,19 @@ final class BusBuilder {
     }
 
     /**
-     * What a branch may take first. Usually nothing: with priority, the first areas would fill all their machines and belts
+     * What goes first at a branch. Usually nothing: with priority, the first areas would fill all their machines and belts
      * before the last ones got anything, which takes hours in a large factory. Without it a branch gets half a belt at
      * once, and more as soon as the others have enough. Only a branch that needs more than that all the time goes first.
+     * After several branches little is left for the machines at the end of the bus, so they go before the last area.
+     *
+     * @param needed what this branch needs
+     * @param taps   how many branches the area has for the item, this one and those that follow
      */
-    private static String priority(BusItem item, BusEdge edge, double needed) {
-        return item.lanes.size() > 1 && needed > item.usableBelt() / 2 ? edge.outerSide() : null;
+    private static String priority(BusItem item, BusEdge edge, double needed, int taps) {
+        if (item.lanes.size() == 1) {
+            return item.net.isDelivered && item.tapsLeft == taps ? edge.innerSide() : null;
+        }
+        return needed > item.usableBelt() / 2 ? edge.outerSide() : null;
     }
 
     private void split(Belt belt, BusEdge edge, BusLane lane, int beside, int row) {
