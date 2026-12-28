@@ -73,12 +73,15 @@ final class LaboratoryField {
     private Attached build(CompactBuilder.Result factory, Function<String, Belt> beltOf, Side side, Area wanted, boolean isMoved,
                            Area area, int pipeReach) {
         BuildingSite whole = factory.site();
+        // The way to the other sides leads past the south-eastern corner.
+        boolean isEastward = side != Side.BOTTOM || isMoved && 2 * wanted.x() + wanted.width() > 2 * area.x() + area.width();
         PackChannel channel = new PackChannel(whole, pipeReach);
-        int row = channel.build(factory, laboratories, beltOf, side == Side.TOP);
+        int row = channel.build(factory, laboratories, beltOf, isEastward);
         // The easternmost belt is the first one to turn, so the ones west of it pass below.
         List<PackLine> order = laboratories.lines().stream().sorted(Comparator.comparingInt((PackLine l) -> -channel.column(l))).toList();
-        PackRoute route = PackRoute.find(side, wanted, isMoved, Area.around(whole.entities()),
-                order.stream().map(l -> new Tile(channel.column(l), channel.firstRow(l))).toList(), row);
+        List<Tile> starts = order.stream().map(l -> new Tile(channel.column(l), channel.firstRow(l))).toList();
+        PackRoute route = side == Side.TOP ? aboveInputs(whole, channel, beltOf, wanted, isMoved, starts, row)
+                : PackRoute.find(side, wanted, isMoved, Area.around(whole.entities()), starts, row);
         for (int i = 0; i < order.size(); i++) {
             whole.belt(order.get(i).belt(), route.paths().get(i).stream().distinct().toArray(Tile[]::new));
         }
@@ -93,5 +96,18 @@ final class LaboratoryField {
         }
         return new Attached(new CompactBuilder.Result(whole, channel.ports(), Stream.concat(factory.stations().stream(), layout.stations().stream()).toList(), factory.scarce()),
                 new LaboratoryBlock(field, area));
+    }
+
+    /** The inputs either go straight up beside the laboratories or come from the west, whichever is shorter. */
+    private static PackRoute aboveInputs(BuildingSite site, PackChannel channel, Function<String, Belt> beltOf, Area wanted, boolean isMoved, List<Tile> starts, int row) {
+        Area area = Area.around(site.entities());
+        Area beside = isMoved ? wanted : wanted.at(Math.max(area.right() - wanted.width(), channel.inputsEnd() + PackRoute.CLEARANCE), area.y());
+        PackRoute route = PackRoute.find(Side.TOP, beside, true, area, starts, row);
+        if (channel.passesBeside(route.field())) {
+            channel.raiseInputs(route.field().y(), beltOf);
+            return route;
+        }
+        channel.turnInputs(beltOf);
+        return PackRoute.find(Side.TOP, wanted, isMoved, Area.around(site.entities()), starts, row);
     }
 }

@@ -23,7 +23,7 @@ import java.util.function.IntUnaryOperator;
 record PackRoute(Area field, boolean isAcross, boolean isDown, boolean isReversed, List<List<Tile>> paths) {
 
     /** Free tiles between the field and anything else, for poles and for the player to walk. */
-    private static final int CLEARANCE = 3;
+    static final int CLEARANCE = 3;
     /** Farther away nobody would build them, and the way there would not fit in the blueprint. */
     private static final int FARTHEST = 200;
 
