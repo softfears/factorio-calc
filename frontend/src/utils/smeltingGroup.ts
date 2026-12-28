@@ -1,12 +1,30 @@
 import type { FactoryLayout } from '../types/layout';
+import type { BusDirection, Smelting } from '../types/plan';
 import { removeElements } from './layoutEdit';
 
-/** The backend gives this id to the group of furnaces; factories added later put their own prefix before it. */
-const GROUP = /(^|\/)group\/smelting$/;
+type Centre = Extract<Smelting, 'CENTRE_LEFT' | 'CENTRE_RIGHT'>;
 
-/** Elements of the parts that only smelt ore, when they are kept apart from the rest of the factory. */
-export function separateSmelting({ groups }: Pick<FactoryLayout, 'groups'>): ReadonlySet<string> {
-  return new Set((groups ?? []).filter(({ id }) => GROUP.test(id)).flatMap(({ nodeIds }) => nodeIds));
+/** A main bus that runs to the right is one that runs down, turned to the left, so its left side is below it. */
+export const CENTRE_SIDES: Record<BusDirection, { value: Centre; label: string }[]> = {
+  VERTICAL: [
+    { value: 'CENTRE_LEFT', label: 'Po lewej' },
+    { value: 'CENTRE_RIGHT', label: 'Po prawej' },
+  ],
+  HORIZONTAL: [
+    { value: 'CENTRE_LEFT', label: 'Pod fabryką' },
+    { value: 'CENTRE_RIGHT', label: 'Nad fabryką' },
+  ],
+};
+
+export const isCentre = (smelting: Smelting | undefined): smelting is Centre => smelting === 'CENTRE_LEFT' || smelting === 'CENTRE_RIGHT';
+
+/** The backend gives these ids to the group of furnaces; factories added later put their own prefix before them. */
+const SEPARATE = /(^|\/)group\/smelting$/;
+const APART = /(^|\/)group\/smelting(-centre)?$/;
+
+/** Elements of the parts that only smelt ore, when they are kept apart from the rest of the factory: separate or as a centre beside it. */
+export function separateSmelting({ groups }: Pick<FactoryLayout, 'groups'>, ids = APART): ReadonlySet<string> {
+  return new Set((groups ?? []).filter(({ id }) => ids.test(id)).flatMap(({ nodeIds }) => nodeIds));
 }
 
 /** Separate furnaces are not drawn on the plan. `true` brings their frame back; nothing else has to change. */
@@ -14,7 +32,7 @@ const SHOW_SEPARATE_SMELTING: boolean = false;
 
 /** Separate furnaces and everything that serves only them, such as ore drills added by an optimization. */
 export function hiddenSmelting(layout: FactoryLayout, isShown = SHOW_SEPARATE_SMELTING): ReadonlySet<string> {
-  const hidden = new Set(isShown ? [] : separateSmelting(layout));
+  const hidden = new Set(isShown ? [] : separateSmelting(layout, SEPARATE));
   if (hidden.size === 0) return hidden;
   const users = usersOf(layout);
   for (let before = 0; before !== hidden.size; ) {

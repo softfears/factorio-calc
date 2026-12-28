@@ -21,6 +21,7 @@ import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { isLab } from '../../utils/research';
 import { hasRobots, robotsOf } from '../../utils/robots';
+import { CENTRE_SIDES, isCentre } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { DefencePicker } from '../defence/DefencePicker';
 import { DefenceSummary } from '../defence/DefenceSummary';
@@ -202,6 +203,13 @@ const PARTS: Record<FactoryPart, { label: string; hint: string; suffix: string }
 };
 const PART_OPTIONS = (['ALL', 'WITHOUT_SMELTING', 'SMELTING'] as const).map((value) => ({ value, label: PARTS[value].label }));
 
+/** The same parts when the furnaces stand together beside the factory. */
+const CENTRE_HINTS: Record<FactoryPart, string> = {
+  ALL: 'Doprowadzasz rudę. Centrum przepalania stoi obok, a jego płyty wchodzą do fabryki taśmami.',
+  WITHOUT_SMELTING: 'Doprowadzasz gotowe płyty. Centrum przepalania skopiujesz osobno, wybierając „Same piece”.',
+  SMELTING: 'Samo centrum przepalania. Postaw je obok blueprintu „Bez pieców”: jego taśmy z płytami kończą się dokładnie tam, gdzie fabryka ma wejścia.',
+};
+
 const BUS_HINTS: Record<BusDirection, Record<BusSide, string>> = {
   VERTICAL: { BOTH: 'na obie strony', LEFT: 'w lewo', RIGHT: 'w prawo' },
   HORIZONTAL: { BOTH: 'na obie strony', LEFT: 'w dół', RIGHT: 'w górę' },
@@ -379,7 +387,20 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             setCopied(undefined);
           }}
         />
-        <p className={styles.hint}>{PARTS[part].hint}</p>
+        <p className={styles.hint}>{isCentre(plan.smelting) ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
+        {plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
+          <Field label="Gdzie mają stać piece">
+            <Segmented
+              label="Gdzie mają stać piece"
+              value={plan.smelting ?? 'INCLUDED'}
+              options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES[style === 'MAIN_BUS' ? busDirectionOf(busDirection) : 'VERTICAL']]}
+              onChange={(smelting) => {
+                updatePlan({ smelting });
+                setCopied(undefined);
+              }}
+            />
+          </Field>
+        )}
       </div>
       <DrawnBelts
         layout={layout}

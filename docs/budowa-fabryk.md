@@ -20,11 +20,13 @@ Zasady, według których planer rysuje main bus i odczytuje blueprinty. Rady dla
 Podział produkcji na kilku odbiorców zaokrągla liczbę maszyn osobno dla każdego, więc maszyn może być trochę więcej
 niż w kalkulatorze.
 
-## Przepalanie razem albo osobno
+## Przepalanie razem, obok albo osobno
 
 Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smelting`) i nie zmienia żadnej liczby:
 
 - **Razem z fabryką** (domyślnie): gracz doprowadza rudę, a piece są w tym samym blueprincie co reszta.
+- **Centrum obok fabryki**: gracz doprowadza rudę, a wszystkie piece stoją razem po jednej stronie fabryki i nie wydłużają
+  jej. Ich zasady opisuje następny rozdział.
 - **Osobno**: schemat nie pokazuje pieców ani kopalń, które pracują tylko dla nich. Płyty wchodzą do fabryki gotowe, a
   podsumowanie i kosztorys liczą je jako dostawę. W projekcie piece zostają jako grupa „Przepalanie” połączona z resztą,
   więc „Optymalizuj” nadal je dobiera, a moc całej fabryki je obejmuje. Znikają z projektu dopiero wtedy, gdy ze schematu
@@ -37,6 +39,27 @@ Co jest przepalaniem, rozstrzyga `SmeltingPart`: receptury pieców i odlewni, kt
 płyty, cegły, stal lub płynny metal. Odlewanie kół zębatych czy rur należy już do fabryki. Dlatego na Vulcanusie fabryka
 bez pieców dostaje oprócz płyt także płynny metal. Lit i holm też zostają w fabryce, bo powstają z półproduktów. Rudę z hodowli bakterii
 lub kruszenia asteroid nadal wytwarza fabryka, a blueprint pieców ją przyjmuje.
+
+### Centrum przepalania
+
+Działa dla main busa i dla zwartej fabryki (`SmeltingCentre`, `SmeltingLine`). Fabryka powstaje bez pieców, a centrum
+dostawia się do gotowej, więc jej układ się nie zmienia.
+
+- Każda taśma z płytami, której oczekuje fabryka, ma własne piece. Niczego nie trzeba dzielić ani wyrównywać.
+- Piece stoją w liniach po obu stronach jednej taśmy. Rudę doprowadza się od zewnętrznej strony, a paliwo jedzie drugą
+  stroną tej samej taśmy. W linii stali najpierw stoją piece żelaza, a ich płyty jadą prosto do pieców stali.
+- Gotowe płyty jadą w górę między centrum a fabryką, nad jej górną krawędzią i w dół do wejść. Najniższa linia zasila
+  najbliższą taśmę, więc taśmy nigdy się nie krzyżują. Pozostałe wejścia, na przykład ropa i węgiel, sięgają nowej
+  krawędzi, a płyty przechodzą pod nimi pod ziemią.
+- Długie linie dzielą się na krótsze, połączone rozdzielaczami. Szerokość centrum jest tą, przy której cały prostokąt
+  z fabryką jest najmniejszy.
+- Stronę podaje plan (`CENTRE_LEFT`, `CENTRE_RIGHT`), patrząc na main bus z góry na dół. Main bus od lewej do prawej jest
+  obracany razem z centrum, więc lewa strona znajduje się wtedy pod nim, a prawa nad nim.
+- Laboratoria nad fabryką zajęłyby drogę płytom, dlatego stają nad fabryką i centrum razem.
+- „Same piece” to centrum z taśmami, które do niego należą. Kończą się tam, gdzie blueprint „Bez pieców” ma wejścia.
+- Odlewnie potrzebują rur z płynnym metalem i nie stoją w liniach. Wtedy centrum stoi obok fabryki, ale gracz łączy je
+  sam, o czym mówi ostrzeżenie. Tak samo jest, gdy taśm nie da się poprowadzić, na przykład do laboratoriów
+  przesuniętych ręcznie nad fabrykę.
 
 ## Rodzaj taśm
 

@@ -106,9 +106,10 @@ final class CompactBuilder {
     private final int width;
     private final Compactness compactness;
     private final RobotNeeds robots;
+    private final boolean isWhole;
 
     CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width) {
-        this(designer, tasks, nets, pole, pipeReach, width, Compactness.NORMAL, null);
+        this(designer, tasks, nets, pole, pipeReach, width, Compactness.NORMAL, null, false);
     }
 
     /**
@@ -117,9 +118,16 @@ final class CompactBuilder {
      */
     CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width, Compactness compactness,
                    RobotNeeds robots) {
+        this(designer, tasks, nets, pole, pipeReach, width, compactness, robots, true);
+    }
+
+    /** @param isWhole whether it is all of the factory, and not an area of a main bus */
+    private CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width, Compactness compactness,
+                           RobotNeeds robots, boolean isWhole) {
         this.width = width;
         this.compactness = compactness;
         this.robots = robots;
+        this.isWhole = isWhole;
         this.designer = designer;
         this.tasks = List.copyOf(tasks);
         this.nets = nets;
@@ -198,7 +206,7 @@ final class CompactBuilder {
     /** Builds a part of the factory and repeats it. Each part needs whole machines, so there may be a few more than planned. */
     private Result modules(int count) {
         List<RowTask> parts = tasks.stream().map(t -> t.share(count)).toList();
-        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach, width, compactness, robots).build();
+        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach, width, compactness, robots, isWhole).build();
         if (module == null) {
             return null;
         }
@@ -272,7 +280,7 @@ final class CompactBuilder {
         router.blocks().stream().filter(Block::isEmpty).forEach(b -> site.rooms().add(b.ground()));
         site.reserveRooms();
         arrangement.blocks().forEach(b -> b.build(site));
-        List<ConstructedFactory.Port> ports = router.build(site);
+        List<ConstructedFactory.Port> ports = router.build(site, isWhole);
         boolean hasPower = new PowerGrid(site, pole).connect();
         site.releaseReserved();
         return hasPower ? Optional.of(new Result(site, ports, arrangement.blocks().stream().flatMap(b -> b.stations().stream()).toList(),

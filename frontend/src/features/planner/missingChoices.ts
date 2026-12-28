@@ -46,7 +46,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
-    [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką czy osobno', 'scheme-smelting'],
+    [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką, w centrum obok czy osobno', 'scheme-smelting'],
     [makesProducts && !answers.isModulesDecided, 'Moduły w maszynach: jakie czy bez', 'scheme-modules'],
     [makesProducts && answers.lacksModuleTier, 'Poziom modułów', 'scheme-modules'],
     [makesProducts && answers.canPave && !answers.isFlooringDecided, 'Podłoże: które czy bez', 'scheme-flooring'],

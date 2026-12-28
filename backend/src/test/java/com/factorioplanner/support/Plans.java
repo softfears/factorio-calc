@@ -130,6 +130,11 @@ public final class Plans {
         return this;
     }
 
+    public Plans smelting(Smelting choice) {
+        smelting = choice;
+        return this;
+    }
+
     public Plans withFlooring(String itemId) {
         flooringId = itemId;
         return this;

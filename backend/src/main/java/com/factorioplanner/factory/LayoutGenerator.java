@@ -28,6 +28,8 @@ public final class LayoutGenerator {
 
     /** The client keeps the elements of this group together when it arranges the diagram. */
     static final String SMELTING_GROUP = "group/smelting";
+    /** The same for furnaces that feed the factory from beside it. The client shows them. */
+    static final String SMELTING_CENTRE = "group/smelting-centre";
 
     public FactoryLayout generate(GameDataset dataset, ProductionPlan plan, CalculationResult result) {
         return generate(dataset, plan, result, LayoutArrangement.CHAIN);
@@ -45,13 +47,14 @@ public final class LayoutGenerator {
             streams = router.streams();
         }
         List<LayoutEdge> edges = streams.stream().map(s -> edge(s, dataset, logistics)).toList();
-        return new FactoryLayout(nodes, edges, plan.smelting() == Smelting.SEPARATE ? smeltingGroup(dataset, nodes, edges) : List.of());
+        return new FactoryLayout(nodes, edges, plan.smelting() == Smelting.INCLUDED ? List.of() : smeltingGroup(dataset, plan.smelting(), nodes, edges));
     }
 
-    private static List<LayoutGroup> smeltingGroup(GameDataset dataset, List<LayoutNode> nodes, List<LayoutEdge> edges) {
-        Set<String> smelting = new SmeltingPart(dataset).nodesOf(nodes, edges);
-        return smelting.isEmpty() ? List.of() : List.of(new LayoutGroup(SMELTING_GROUP, "Przepalanie",
-                nodes.stream().map(LayoutNode::id).filter(smelting::contains).toList()));
+    private static List<LayoutGroup> smeltingGroup(GameDataset dataset, Smelting smelting, List<LayoutNode> nodes, List<LayoutEdge> edges) {
+        Set<String> members = new SmeltingPart(dataset).nodesOf(nodes, edges);
+        return members.isEmpty() ? List.of() : List.of(new LayoutGroup(smelting.isCentre() ? SMELTING_CENTRE : SMELTING_GROUP,
+                smelting.isCentre() ? "Centrum przepalania" : "Przepalanie",
+                nodes.stream().map(LayoutNode::id).filter(members::contains).toList()));
     }
 
     private static List<LayoutNode> nodes(GameDataset dataset, ProductionPlan plan, CalculationResult result) {

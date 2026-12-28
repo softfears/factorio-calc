@@ -69,6 +69,18 @@ final class BlockRouter {
             return legs.stream().filter(l -> l.line == line && l.isMain).findFirst().orElse(null);
         }
 
+        /** What a belt from outside has to bring for its users and for the lines that take what these leave. */
+        double needed(Route route) {
+            int line = legs.stream().filter(l -> l.route == route).findFirst().orElseThrow().line;
+            return missing(lines.get(line)) / legs.stream().filter(l -> l.line == line && !l.route.inputs.isEmpty()).count();
+        }
+
+        private static double missing(BeltLine line) {
+            double made = line.sources.stream().mapToDouble(Pin::rate).sum();
+            double passedOn = line.overflow == null ? 0 : Math.max(0, missing(line.overflow) - (line.overflow.isSupplied ? line.net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE : 0));
+            return Math.max(0, Math.min(line.net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE, line.demand + passedOn) - made);
+        }
+
         boolean isSplit(int tile) {
             return legs.stream().anyMatch(l -> l.start != null && l.start.step().tile() == tile || l.end != null && l.end.step().tile() == tile);
         }
@@ -955,6 +967,14 @@ final class BlockRouter {
 
     /** @param site where the blocks already stand */
     List<ConstructedFactory.Port> build(BuildingSite site) {
+        return build(site, false);
+    }
+
+    /**
+     * @param site      where the blocks already stand
+     * @param isPrecise whether each input tells what its own belt has to bring, instead of an equal share for all
+     */
+    List<ConstructedFactory.Port> build(BuildingSite site, boolean isPrecise) {
         List<ConstructedFactory.Port> ports = new ArrayList<>();
         for (Job job : jobs) {
             ItemNet net = job.net();
@@ -968,7 +988,8 @@ final class BlockRouter {
             }
             for (Route route : job.routes().toList()) {
                 route.pieces.stream().filter(p -> !splitters.contains(p.tile())).forEach(p -> build(site, p));
-                route.inputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, true, net.supply / edges(net, r -> r.inputs), place(t).x(), place(t).y())));
+                route.inputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, true, isPrecise && net.belt != null ? job.needed(route)
+                        : net.supply / edges(net, r -> r.inputs), place(t).x(), place(t).y())));
                 route.outputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, false, net.delivery / edges(net, r -> r.outputs), place(t).x(), place(t).y())));
             }
         }
