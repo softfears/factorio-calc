@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { cx } from '../utils/classNames';
 import { Button, IconButton } from './Button';
 import styles from './Dialog.module.css';
 
@@ -9,10 +10,12 @@ interface DialogProps {
   children: ReactNode;
   footer?: ReactNode;
   width?: number;
+  /** Takes the whole height of the screen, so that columns inside can scroll on their own. */
+  isTall?: boolean;
 }
 
 /** Modal window on the native `<dialog>`, which handles focus and the Escape key. Mount it to open it. */
-export function Dialog({ title, onClose, children, footer, width = 560 }: DialogProps) {
+export function Dialog({ title, onClose, children, footer, width = 560, isTall = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -24,7 +27,7 @@ export function Dialog({ title, onClose, children, footer, width = 560 }: Dialog
   return (
     <dialog
       ref={ref}
-      className={styles.dialog}
+      className={cx(styles.dialog, isTall && styles.tall)}
       style={{ '--dialog-width': `${width}px` } as CSSProperties}
       aria-label={title}
       onCancel={(event) => {
