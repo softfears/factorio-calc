@@ -5,6 +5,7 @@ import com.factorioplanner.production.MachineSetup;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A building on the grid.
@@ -21,8 +22,8 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record Plain() implements Details {
     }
 
-    /** @param recipeId {@code null} for furnaces, which choose by themselves */
-    public record MachineWork(String recipeId, MachineSetup setup) implements Details {
+    /** @param choosesItself furnaces take the recipe from what is put into them, so the player cannot set it */
+    public record MachineWork(String recipeId, boolean choosesItself, MachineSetup setup) implements Details {
     }
 
     /** The technology is chosen in the game. */
@@ -57,9 +58,19 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     /**
      * What robots keep in a chest.
      *
-     * @param group chests with the same name share the order: changing it in one changes it in all of them
+     * @param items how many of each item
+     * @param group chests with the same name share the order: changing it in one changes it in all of them; {@code null} for
+     *              an order of this chest alone
      */
-    public record ChestOrder(String itemId, int count, String group) implements Details {
+    public record ChestOrder(Map<String, Integer> items, String group) implements Details {
+    }
+
+    /** A chest from which robots take items. @param slots places that may be filled; {@code null} for all */
+    public record OfferChest(Integer slots) implements Details {
+    }
+
+    /** The inserter works only while the robots' network has fewer of the item. */
+    public record StockLimit(String itemId, int count) implements Details {
     }
 
     /** A sign with an item on it. */

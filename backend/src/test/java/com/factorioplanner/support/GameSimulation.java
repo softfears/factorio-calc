@@ -99,6 +99,9 @@ public final class GameSimulation {
         final int[] inputTurn = new int[2];
     }
 
+    /** Chests with products are limited to one stack. */
+    private static final int CHEST_ROOM = 100;
+
     private static final class Works {
         Thing thing;
         Machine machine;
@@ -120,7 +123,13 @@ public final class GameSimulation {
         final Set<Point> tiles = new HashSet<>();
     }
 
+    /** From which robots would take. */
+    private static final class Chest {
+        int items;
+    }
+
     private static final class Arm {
+        Chest toChest;
         BeltTile fromBelt;
         BeltTile toBelt;
         Works from;
@@ -363,7 +372,8 @@ public final class GameSimulation {
             arm.from = worksOf.get(things.get(pickup));
             arm.toBelt = lanes.get(drop);
             arm.to = worksOf.get(things.get(drop));
-            require((arm.fromBelt != null) != (arm.from != null) && (arm.toBelt != null) != (arm.to != null),
+            arm.toChest = isOffering(things.get(drop)) ? new Chest() : null;
+            require((arm.fromBelt != null) != (arm.from != null) && Stream.of(arm.toBelt, arm.to, arm.toChest).filter(Objects::nonNull).count() == 1,
                     "inserter at " + at + " has nothing to work with");
             if (arm.toBelt != null) {
                 require((arm.toBelt.direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
@@ -380,9 +390,21 @@ public final class GameSimulation {
 
     // --- defence ---------------------------------------------------------------------------------
 
-    /** @return whether the inserter carries ammunition from a chest or to a turret, which takes no part in the production */
+    private static boolean isOffering(Thing thing) {
+        return thing != null && thing.name.contains("passive-provider");
+    }
+
+    /**
+     * No robots fly here, so chests with orders stay empty.
+     *
+     * @return whether the inserter carries ammunition or the orders of a workshop, which take no part in the production
+     */
     private boolean readSupply(Thing from, Thing to, BeltTile fromBelt, BeltTile toBelt) {
-        boolean isChest = from != null && from.name.equals("steel-chest");
+        boolean isOrdering = from != null && from.name.contains("requester");
+        if (isOrdering && worksOf.containsKey(to)) {
+            return true;
+        }
+        boolean isChest = from != null && (isOrdering || from.name.equals("steel-chest"));
         if (to != null && dataset.findDefence(to.name).isPresent()) {
             require(isChest || fromBelt != null, "turret at " + to.left + "," + to.top + " gets ammunition from nothing");
             if (isChest) {
@@ -887,7 +909,7 @@ public final class GameSimulation {
                 arm.held = item;
                 arm.count++;
             }
-            if (arm.count == arm.hand || arm.count > 0 && (arm.from != null || !accepts(arm.to, arm.held))) {
+            if (arm.count == arm.hand || arm.count > 0 && (arm.from != null || arm.to != null && !accepts(arm.to, arm.held))) {
                 arm.isLoaded = true;
                 arm.wait += arm.halfTurnSteps - 1;
             }
@@ -925,10 +947,12 @@ public final class GameSimulation {
     private String takeFromBelt(Arm arm) {
         for (String[] lane : arm.fromBelt.slots) {
             for (int i = SLOTS - 1; i >= 0; i--) {
-                if (lane[i] != null && (arm.held == null || arm.held.equals(lane[i])) && accepts(arm.to, lane[i])) {
+                if (lane[i] != null && (arm.held == null || arm.held.equals(lane[i])) && (arm.to == null || accepts(arm.to, lane[i]))) {
                     String item = lane[i];
                     lane[i] = null;
-                    arm.to.stock.merge(item + "/coming", 1.0, Double::sum);
+                    if (arm.to != null) {
+                        arm.to.stock.merge(item + "/coming", 1.0, Double::sum);
+                    }
                     return item;
                 }
             }
@@ -952,6 +976,9 @@ public final class GameSimulation {
             arm.to.stock.merge(arm.held + "/coming", -1.0, Double::sum);
             arm.to.stock.merge(arm.held, 1.0, Double::sum);
             return true;
+        }
+        if (arm.toChest != null) {
+            return arm.toChest.items < CHEST_ROOM && ++arm.toChest.items > 0;
         }
         String[] lane = arm.toBelt.slots[arm.dropLane];
         for (int i = 1; i < SLOTS; i++) {

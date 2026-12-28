@@ -34,8 +34,6 @@ import java.util.stream.IntStream;
 final class DefenceRing {
 
     static final String CHEST = "steel-chest";
-    /** Robots bring to it what it asks for. The name changed in Factorio 2.0. */
-    private static final List<String> ORDERING_CHESTS = List.of("requester-chest", "logistic-chest-requester");
     static final String INSERTER = "inserter";
     static final String LOADER = "fast-inserter";
     static final String GATE = "gate";
@@ -273,8 +271,7 @@ final class DefenceRing {
 
     private void addTurretChest(Defence turret, Tile tile) {
         if (isFedByRobots) {
-            String chest = ORDERING_CHESTS.stream().filter(id -> dataset.findItem(id).isPresent()).findFirst().orElseThrow();
-            site.add(chest, tile, Direction.NORTH, new ChestOrder(turret.ammoId(), orderOf(turret.ammoId()), "Amunicja: " + turret.name()));
+            site.add(LogisticChests.ordering(dataset), tile, Direction.NORTH, new ChestOrder(Map.of(turret.ammoId(), orderOf(turret.ammoId())), "Amunicja: " + turret.name()));
         } else {
             site.add(CHEST, tile, Direction.NORTH, PlacedEntity.PLAIN);
         }

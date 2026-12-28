@@ -223,6 +223,14 @@
   gap: 6px 14px;
 }
 
+.supplies:not(:last-child) {
+  margin-bottom: 10px;
+}
+
+p + .supplies {
+  margin-top: 8px;
+}
+
 .supplies li {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);

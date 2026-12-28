@@ -7,7 +7,7 @@ import type { DefenceSettings, DefenceStrength, ProductionPlan } from '../../typ
 import { cx } from '../../utils/classNames';
 import { DEFAULT_MARGIN, defenceOf, defencesFor, hasDemolishers, LARGEST_MARGIN, SMALLEST_MARGIN } from '../../utils/defences';
 import { formatNumber } from '../../utils/format';
-import { robotsOf } from '../../utils/robots';
+import { carryItems, robotsOf } from '../../utils/robots';
 import styles from '../logistics/BeltPicker.module.css';
 import own from './DefencePicker.module.css';
 
@@ -114,7 +114,7 @@ export function DefencePicker({ plan, isUndecided = false, onChange }: DefencePi
       )}
       {turrets.some(({ ammoId }) => ammoId) && (
         <p className={own.note}>
-          {robotsOf(plan, index) === 'TRANSPORT'
+          {carryItems(robotsOf(plan, index))
             ? 'Amunicję rozwiozą roboty: każda wieżyczka ma swoją skrzynię (requester chest), która sama ją zamawia. Potrzebna jest do tego technologia Logistic system.'
             : 'Amunicja dojedzie taśmą dookoła fabryki, a najdroższą włożysz sam do skrzyń przy wieżyczkach. Aby rozwoziły ją roboty, wybierz sieć logistyczną z transportem.'}
         </p>

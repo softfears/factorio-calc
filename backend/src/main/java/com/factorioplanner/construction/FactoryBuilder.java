@@ -1,8 +1,11 @@
 package com.factorioplanner.construction;
 
 import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.RobotService;
+import com.factorioplanner.construction.ConstructedFactory.RobotSupplies;
+import com.factorioplanner.construction.ConstructedFactory.SparePart;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalysis;
 import com.factorioplanner.factory.LayoutAnalyzer;
@@ -117,17 +120,34 @@ public final class FactoryBuilder {
         LaboratoryField.Attached attached = task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null)
                 : withLaboratories(dataset, task, designer, pole, factory);
         CompactBuilder.Result result = attached.factory();
+        RobotSupplies supplies = null;
+        if (plan.robots() == RobotNetwork.WORKSHOP) {
+            // What has to be in stock depends on the defence and the roboports, so those are tried out first.
+            List<SparePart> parts = surround(dataset, result.site().copy(), result.ports(), pole, plan, null, new ArrayList<>()).robots().spareParts();
+            List<String> offers = new ItemOffers(dataset, result.site(), pole).build(result.ports());
+            supplies = new Workshop(dataset, result.site(), pole, plan.planetId(), offers).build(parts, result.ports());
+        }
         List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis);
+        Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
+        addSigns(dataset, result.site(), around.ports());
+        return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
+                List.copyOf(task.omissions()), List.copyOf(warnings), task.copies(), attached.block(), around.defence(), around.robots());
+    }
+
+    /** @param ports of the factory, from now on outside the defence */
+    private record Surroundings(List<Port> ports, BuiltDefence defence, RobotService robots) {
+    }
+
+    private static Surroundings surround(GameDataset dataset, BuildingSite site, List<Port> connections, Pole pole, ProductionPlan plan, RobotSupplies supplies,
+                                         List<String> warnings) {
         DefenceSettings defence = plan.defence();
-        DefenceRing.Result defended = defence == null || defence.buildingIds().isEmpty() ? new DefenceRing.Result(result.ports(), null, List.of())
-                : new DefenceRing(dataset, defence, result.site(), pole, plan.robots() == RobotNetwork.TRANSPORT).build(result.ports());
+        DefenceRing.Result defended = defence == null || defence.buildingIds().isEmpty() ? new DefenceRing.Result(connections, null, List.of())
+                : new DefenceRing(dataset, defence, site, pole, plan.robots().carriesItems()).build(connections);
         warnings.addAll(defended.warnings());
         List<Port> ports = defended.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
         RobotService robots = plan.robots() == RobotNetwork.NONE ? null
-                : new RobotStation(dataset, plan.robots(), result.site(), pole).build(ports, defended.defence(), warnings);
-        addSigns(dataset, result.site(), ports);
-        return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), ports,
-                List.copyOf(task.omissions()), List.copyOf(warnings), task.copies(), attached.block(), defended.defence(), robots);
+                : new RobotStation(dataset, plan.robots(), site, pole).build(ports, defended.defence(), supplies, warnings);
+        return new Surroundings(ports, defended.defence(), robots);
     }
 
     private static LaboratoryField.Attached withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,

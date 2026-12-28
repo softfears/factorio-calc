@@ -325,6 +325,7 @@ początku nic nie jest zaznaczone. Na platformie kosmicznej go nie ma, bo robopo
 | Bez robotów (`NONE`) | nic |
 | Naprawa i budowa (`REPAIR`) | zasięg budowy |
 | Naprawa, budowa i transport (`TRANSPORT`) | zasięg budowy i, na ile starcza wolnych miejsc, zasięg transportu |
+| Skrzynie i warsztat (`WORKSHOP`) | jak `TRANSPORT`, a do tego skrzynie z produktami fabryki i warsztat części zapasowych |
 
 `RoboportPlacer` działa na gotowym układzie, więc maszyny i taśmy nie zmieniają miejsc:
 
@@ -343,9 +344,24 @@ roboporty. Gdy jeden zginie, drugi nadal wydaje części. Okno eksportu wymienia
 każdego rodzaju na roboport, zestawy naprawcze, około 2% budynków każdego rodzaju i pierwszą amunicję. W Factorio 2.x roboporty z
 blueprintu zamawiają swoją część robotów, więc wszystkie można włożyć do jednego. W 1.1 trzeba je rozłożyć.
 
+**Skrzynie i warsztat.** Roboty biorą przedmioty ze skrzyń provider i storage, zanoszą je do requesterów, a rzeczy rozebrane i
+zabrane graczowi odkładają do storage. Przy `WORKSHOP` dochodzą dwie rzeczy:
+
+- `ItemOffers` stawia skrzynie passive provider przy maszynach i przy taśmach wejściowych. Podajnik bierze produkt prosto z maszyny, a
+  skrzynia ma odblokowane jedno pole, więc po zapełnieniu jednego stosu fabryka pracuje, jakby jej nie było. Jeden wolny piec to za mało na
+  cały warsztat, więc tego samego przedmiotu szuka się przy kilku maszynach (najwyżej 4), aż razem dają 1 sztukę na sekundę.
+  Skrzynia staje tylko na wolnym polu z prądem albo z miejscem na słup. W zwartej fabryce przy części maszyn takiego nie ma.
+- `Workshop` stawia obok fabryki po jednej maszynie na każdą część, którą da się zrobić z tych przedmiotów, i na brakujące
+  półprodukty. Każda ma requester ze składnikami na 2 sztuki (najmniej 10) i provider na wynik. Podajnik wyniku pracuje, gdy sieć
+  ma mniej niż ustalony zapas (warunek logistyczny), więc nic nie powstaje bez końca. Zapas jest taki sam jak lista części do
+  włożenia, razem z amunicją.
+
+Warsztat nie robi robotów, części wymagających cieczy, przedmiotów, które się psują, ani budynków wyższej jakości. Okno eksportu wymienia, co gracz
+dokłada sam. Pierwszy zapas i tak warto włożyć ręcznie, bo warsztat robi go około godziny.
+
 Ograniczenia:
 
-- Fabryka nie dorabia części zapasowych ani robotów. Gdy magazyn się opróżni, duchy czekają.
+- Bez warsztatu fabryka nie dorabia części zapasowych, a robotów nie robi nigdy. Gdy magazyn się opróżni, duchy czekają.
 - W zwartej fabryce brakuje wolnych miejsc, więc transport obejmuje w niej 84–88% powierzchni, a przy main busie 98–99%.
   Zasięg budowy był pełny w każdej sprawdzonej fabryce.
 - Prądu roboportów (50 kW każdy, do 5 MW podczas ładowania) nie ma w bilansie planera, bo ich liczba jest znana dopiero
@@ -366,7 +382,7 @@ pola do fabryki (domyślnie 6, od 3 do 100).
 - **Amunicja.** Magazynki i rakiety jadą taśmą dookoła, po jednym rodzaju na pas, ze skrzyń oznaczonych tabliczką. Jest to
   najwolniejsza taśma, bo i tak stoi pełna. Pociski artylerii i railguna mają skrzynię przy każdej wieżyczce, bo
   zapełnienie nimi taśmy kosztowałoby więcej niż sama obrona. Można włożyć lepszą amunicję tego samego rodzaju.
-- **Amunicja z robotów.** Przy sieci logistycznej z transportem nie ma taśmy z amunicją. Każda wieżyczka ma skrzynię
+- **Amunicja z robotów.** Przy sieci logistycznej z transportem albo warsztatem nie ma taśmy z amunicją. Każda wieżyczka ma skrzynię
   zamawiającą (requester chest), która prosi roboty o swój rodzaj: od 5 do 20 sztuk. Gracz wkłada całą amunicję
   do skrzyń „Magazyn części”. Skrzynia wymaga technologii Logistic system.
 - **Miotacze ognia** dostają ropę rurą, z pompą co 200 pól.
@@ -441,3 +457,8 @@ pakietów z odstępem 3 pól (2.1.28). Roboty uzbroiły w 2 minuty każdą wież
 wieżyczkę i roboport. Atak 80 wrogów na małą
 fabrykę z amunicją wyłącznie od robotów odparły pełna obrona, same działka i same rakiety. Magazyn ma dwa razy więcej amunicji,
 niż zamawiają skrzynie, bo pierwszą porcję wieżyczki zabierają do środka.
+
+Skrzynie i warsztat sprawdzono na dwóch pakietach: w zwartej fabryce i na main busie z odstępem obrony 3 pola (2.1.28) oraz w zwartej fabryce z obroną
+(1.1.110). Zniszczone i uszkodzone budynki wróciły w 1–2 minuty, tylko na main busie ostatni czekał około 7 minut, aż warsztat zrobi jego część. W zwartej fabryce bez obrony wszystkie 10 rodzajów części
+osiągnęło pełny zapas przed 50. minutą i na nim stanęło. Z obroną po 25 minutach pełne były wszystkie poza amunicją (651 z 1000) w 1.1, a na main busie
+poza amunicją (1020 z 1760) i rurami (18 z 20).

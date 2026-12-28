@@ -8,11 +8,13 @@ import com.factorioplanner.construction.PlacedEntity.ChestOrder;
 import com.factorioplanner.construction.PlacedEntity.InserterFilter;
 import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
+import com.factorioplanner.construction.PlacedEntity.OfferChest;
 import com.factorioplanner.construction.PlacedEntity.Plain;
 import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.RobotRequest;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
+import com.factorioplanner.construction.PlacedEntity.StockLimit;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
 import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
@@ -125,7 +127,7 @@ public final class BlueprintWriter {
             case Plain() -> {
             }
             case MachineWork work -> {
-                if (work.recipeId() != null) {
+                if (!work.choosesItself()) {
                     node.put("recipe", work.recipeId());
                     if (modern) {
                         node.put("recipe_quality", "normal");
@@ -165,6 +167,16 @@ public final class BlueprintWriter {
                 }
             }
             case ChestOrder order -> writeOrder(node, order, modern);
+            case OfferChest(Integer slots) -> {
+                if (slots != null) {
+                    node.put("bar", slots);
+                }
+            }
+            case StockLimit(String itemId, int count) -> {
+                ObjectNode behaviour = node.putObject("control_behavior").put("connect_to_logistic_network", true);
+                ObjectNode condition = behaviour.putObject("logistic_condition").put("constant", count).put("comparator", "<");
+                condition.putObject("first_signal").put("type", "item").put("name", itemId);
+            }
             case Sign sign -> {
                 node.put("text", sign.text()).put("always_show", true);
                 node.putObject("icon").put("type", sign.isFluid() ? "fluid" : "item").put("name", sign.itemId());
@@ -184,13 +196,22 @@ public final class BlueprintWriter {
     }
 
     private static void writeOrder(ObjectNode node, ChestOrder order, boolean modern) {
-        if (!modern) {
-            node.putArray("request_filters").addObject().put("index", 1).put("name", order.itemId()).put("count", order.count());
-            return;
+        ArrayNode filters;
+        if (modern) {
+            ObjectNode section = node.putObject("request_filters").putArray("sections").addObject().put("index", 1);
+            if (order.group() != null) {
+                section.put("group", order.group());
+            }
+            filters = section.putArray("filters");
+        } else {
+            filters = node.putArray("request_filters");
         }
-        ObjectNode section = node.putObject("request_filters").putArray("sections").addObject().put("index", 1).put("group", order.group());
-        section.putArray("filters").addObject().put("index", 1).put("name", order.itemId()).put("quality", "normal").put("comparator", "=")
-                .put("count", order.count());
+        order.items().forEach((itemId, count) -> {
+            ObjectNode filter = filters.addObject().put("index", filters.size()).put("name", itemId).put("count", count);
+            if (modern) {
+                filter.put("quality", "normal").put("comparator", "=");
+            }
+        });
     }
 
     private static void writeSetup(ObjectNode node, MachineSetup setup, int inventory, boolean modern) {
