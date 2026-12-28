@@ -574,7 +574,9 @@ po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru p
 
 Obecny układ (blok pakietów pod busem, usuwanie pustych miejsc) sprawdzono w 2.1.28 z laboratoriami, na sześciu pakietach po
 60/min i szybkich taśmach: „Najciaśniejszy” z układanką i „Ciasny” z równymi kolumnami. Oba wkleiły się całe, miały prąd wszędzie i od 110.
-minuty robiły 99–105% celu.
+minuty robiły 99–105% celu. Poziomy main bus („Ciasny”, układanka) trzymał 100% od 80. minuty. Na żółtych taśmach
+„Najciaśniejszy” z układanką doszedł do 100% w 70. minucie. „Ciasny” na żółtych taśmach stał najpierw na około 57% i dopiero po
+około 150 minutach osiągnął stałe 100%, bo układy zaawansowane długo wypełniają zapasy maszyn i taśm.
 
 Poprzedni układ (pakiety po bokach busa) sprawdzono z laboratoriami przy ustawieniu „Ciasny”.
 Sześć pakietów po 60/min na żółtych taśmach osiągnęło pełne tempo badań w 90. minucie i trzymało je dalej. Połowa fabryki na
