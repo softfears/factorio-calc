@@ -136,7 +136,8 @@ const CHOICES: { id: FactoryStyle; name: string; text: string; sketch: (busSide:
 ];
 
 interface StylePickerProps {
-  style: FactoryStyle;
+  /** Nothing is marked until the user chooses. */
+  style: FactoryStyle | undefined;
   /** Where the sketch of the main bus shows the production areas. */
   busSide: BusSide | undefined;
   onChange: (style: FactoryStyle) => void;

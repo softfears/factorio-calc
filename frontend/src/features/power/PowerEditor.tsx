@@ -48,11 +48,13 @@ interface PowerEditorProps {
   /** Tells where the factory stands and what it burns by default. */
   plan: ProductionPlan;
   power?: PowerSettings;
+  /** The user has not chosen yet, so going without is not marked either. */
+  isUndecided?: boolean;
   onChange: (power: PowerSettings | undefined) => void;
 }
 
 /** Where the electricity of a factory comes from, out of the sources that work on its planet. */
-export function PowerEditor({ plan, power, onChange }: PowerEditorProps) {
+export function PowerEditor({ plan, power, isUndecided = false, onChange }: PowerEditorProps) {
   const index = useGameIndex();
   const planet = plan.planetId === undefined ? undefined : index.planets.get(plan.planetId);
   const sources = planet
@@ -63,7 +65,7 @@ export function PowerEditor({ plan, power, onChange }: PowerEditorProps) {
   return (
     <div className={styles.editor}>
       <div className={styles.sources} role="group" aria-label="Źródło prądu">
-        <button type="button" className={styles.source} aria-pressed={power === undefined} onClick={() => onChange(undefined)}>
+        <button type="button" className={styles.source} aria-pressed={power === undefined && !isUndecided} onClick={() => onChange(undefined)}>
           <Plug size={32} aria-hidden />
           <span>
             <b>Bez własnej elektrowni</b>

@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { missingChoices, type SchemeAnswers } from './missingChoices';
+
+const COMPLETE: SchemeAnswers = {
+  goal: 'PACKS',
+  hasPacks: true,
+  perMinute: 60,
+  hasPowerPlantSize: false,
+  arrangement: 'MAIN_BUS',
+  canResearch: true,
+  hasLabs: false,
+  hasTechnology: false,
+  hasBelt: true,
+  hasSmelting: true,
+  canPave: true,
+  isFlooringDecided: true,
+  isPowerDecided: true,
+};
+const partsOf = (changes: Partial<SchemeAnswers>) => missingChoices({ ...COMPLETE, ...changes }).map(({ part }) => part);
+
+describe('missingChoices', () => {
+  it('is empty once everything is chosen, also when the choice is to go without', () => {
+    expect(partsOf({})).toEqual([]);
+  });
+
+  it('names a single skipped choice', () => {
+    expect(missingChoices({ ...COMPLETE, hasLabs: undefined })).toEqual([{ label: 'Laboratoria: z nimi czy bez', part: 'scheme-labs' }]);
+    expect(partsOf({ isFlooringDecided: false })).toEqual(['scheme-flooring']);
+  });
+
+  it('lists everything in the order of the dialog', () => {
+    const nothing = { perMinute: undefined, arrangement: undefined, hasLabs: undefined, hasBelt: false, hasSmelting: false, isFlooringDecided: false, isPowerDecided: false };
+    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-flooring', 'scheme-power']);
+  });
+
+  it('asks for a technology only with laboratories', () => {
+    expect(partsOf({ hasLabs: true })).toEqual(['scheme-labs']);
+    expect(partsOf({ hasLabs: true, hasTechnology: true })).toEqual([]);
+  });
+
+  it('leaves out questions that the dialog does not show', () => {
+    expect(partsOf({ hasLabs: undefined, canResearch: false })).toEqual([]);
+    expect(partsOf({ hasLabs: undefined, goal: 'CALCULATOR', perMinute: undefined })).toEqual([]);
+    expect(partsOf({ canPave: false, isFlooringDecided: false })).toEqual([]);
+    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, isFlooringDecided: false })).toEqual([]);
+  });
+
+  it('asks for the size of a power plant that stands alone', () => {
+    expect(partsOf({ goal: 'POWER' })).toEqual(['scheme-power']);
+  });
+});

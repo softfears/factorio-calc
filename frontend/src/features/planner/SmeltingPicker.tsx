@@ -50,12 +50,13 @@ const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[]
 ];
 
 interface SmeltingPickerProps {
+  /** Nothing is marked until the user chooses. */
   smelting: Smelting | undefined;
   onChange: (smelting: Smelting) => void;
 }
 
 /** Whether the furnaces are designed into the factory or stand on their own. */
-export function SmeltingPicker({ smelting = 'INCLUDED', onChange }: SmeltingPickerProps) {
+export function SmeltingPicker({ smelting, onChange }: SmeltingPickerProps) {
   return (
     <div className={styles.schemes} role="group" aria-label="Przepalanie rudy">
       {CHOICES.map(({ id, name, text, sketch }) => (
