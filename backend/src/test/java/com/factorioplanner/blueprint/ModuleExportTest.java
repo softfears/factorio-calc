@@ -41,7 +41,8 @@ class ModuleExportTest {
         GameSimulation game = game(VANILLA_2, plan, export(plan, style));
         // Few fast machines round up to much more than the plan. Without a limit the first pack would use up what the others need.
         plan.targets().forEach(t -> game.limitUse(t.itemId(), t.perSecond()));
-        assertWorks(plan, game, 3600);
+        // Packs stand at the end of the bus. The first one gets its gears only when the belts to all other areas are full, after 80 minutes.
+        assertWorks(plan, game, style == FactoryStyle.MAIN_BUS ? 5400 : 3600);
     }
 
     @Test
