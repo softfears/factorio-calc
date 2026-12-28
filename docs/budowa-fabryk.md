@@ -28,6 +28,8 @@ Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smel
 - **Osobno**: piece z kopalniami, które pracują tylko dla nich, tworzą na schemacie grupę „Przepalanie”. Linie do reszty
   zostają, więc „Optymalizuj” nadal dobiera piece do fabryki. Okno eksportu podaje wtedy dwa blueprinty: „Bez pieców”,
   do którego doprowadza się płyty, i „Same piece”. Przełącznik działa też dla fabryk narysowanych ręcznie.
+  Okno wyboru fabryki pokazuje wtedy same koparki. Rodzaj pieców zmienia się w Ustawieniach, a ich moduły w zakładce
+  Maszyny.
 
 Co jest przepalaniem, rozstrzyga `SmeltingPart`: receptury pieców i odlewni, które z rudy, lawy albo samych płyt robią
 płyty, cegły, stal lub płynny metal. Odlewanie kół zębatych czy rur należy już do fabryki. Dlatego na Vulcanusie fabryka

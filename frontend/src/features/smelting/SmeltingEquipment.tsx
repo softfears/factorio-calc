@@ -78,13 +78,20 @@ interface SummaryProps {
   before?: SmeltingSummary;
 }
 
-/** Furnaces and drills of the whole factory. */
-function Totals({ now, before }: SummaryProps) {
+interface TotalsProps extends SummaryProps {
+  hasFurnaces: boolean;
+}
+
+/** Drills of the whole factory, and its furnaces unless they are built separately. */
+function Totals({ now, before, hasFurnaces }: TotalsProps) {
   const { example } = now;
   const furnacePower = ({ furnaceFuelWatts, furnaceWatts }: SmeltingSummary) => furnaceFuelWatts || furnaceWatts;
-  const totals = [
+  const furnaces = [
     { label: 'Piece', value: (summary: SmeltingSummary) => summary.furnaces, format: formatInteger },
     { label: now.furnaceFuelWatts > 0 ? 'Paliwo pieców' : 'Prąd pieców', value: furnacePower, format: formatPower },
+  ];
+  const totals = [
+    ...(hasFurnaces ? furnaces : []),
     { label: 'Koparki', value: (summary: SmeltingSummary) => summary.drills, format: formatInteger },
     { label: 'Prąd koparek', value: (summary: SmeltingSummary) => summary.drillWatts, format: formatPower },
   ];
@@ -99,7 +106,7 @@ function Totals({ now, before }: SummaryProps) {
           </div>
         ))}
       </dl>
-      {example && (
+      {hasFurnaces && example && (
         <p className={styles.note}>
           Jeden piec: szybkość {formatNumber(example.speed)}×, produktywność {formatSignedPercent(example.productivity)}, zużycie energii{' '}
           {formatSignedPercent(example.consumptionMultiplier - 1)}
@@ -160,9 +167,10 @@ interface SmeltingEquipmentProps {
   onChange: (plan: ProductionPlan) => void;
 }
 
-/** Equipment of all furnaces and drills at once, with the numbers that follow from it. */
+/** Equipment of all drills at once, and of all furnaces when they are part of the factory, with the numbers that follow from it. */
 export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
   const index = useGameIndex();
+  const hasFurnaces = plan.smelting !== 'SEPARATE';
   const { result, error, isUpdating, isPlanned } = useCalculationOf(plan);
   /** Kept between renders, because a new plan would be calculated again and again. */
   const empty = useMemo(() => planWithoutModules(plan, index), [plan, index]);
@@ -173,16 +181,18 @@ export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
     <div className={styles.editor}>
       <div className={cx(styles.summary, isUpdating && styles.updating)} aria-live="polite">
         {error && <ErrorBanner error={error} />}
-        {!isPlanned && <p className={styles.note}>Wybierz, co ma powstawać, a zobaczysz liczbę pieców i koparek.</p>}
-        {now && <Totals now={now} before={before} />}
+        {!isPlanned && <p className={styles.note}>Wybierz, co ma powstawać, a zobaczysz liczbę {hasFurnaces ? 'pieców i koparek' : 'koparek'}.</p>}
+        {now && <Totals now={now} before={before} hasFurnaces={hasFurnaces} />}
       </div>
       <div className={styles.columns}>
-        <Equipment
-          title="Piece"
-          note="Wybór dotyczy każdego pieca. Lepsza jakość pieca zwiększa szybkość, a liczba gniazd się nie zmienia."
-          category={SMELTING}
-          {...{ plan, onChange }}
-        />
+        {hasFurnaces && (
+          <Equipment
+            title="Piece"
+            note="Wybór dotyczy każdego pieca. Lepsza jakość pieca zwiększa szybkość, a liczba gniazd się nie zmienia."
+            category={SMELTING}
+            {...{ plan, onChange }}
+          />
+        )}
         <Equipment
           title="Koparki"
           note="Wybór dotyczy każdej koparki. Lepsza jakość koparki wolniej wyczerpuje złoże, ale nie przyspiesza wydobycia."
