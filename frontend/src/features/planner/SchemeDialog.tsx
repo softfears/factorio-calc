@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
@@ -9,9 +9,11 @@ import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { planBeltId } from '../../utils/belts';
 import { hasGoals } from '../../utils/plan';
+import { technologiesFor, withResearch } from '../../utils/research';
 import { sciencePacksFor, usualPacks } from '../../utils/sciencePacks';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
+import { LabPicker } from '../research/LabPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
 import { SmeltingPicker } from './SmeltingPicker';
@@ -56,6 +58,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState(DEFAULT_PACKS_PER_MINUTE);
+  const [hasLabs, setHasLabs] = useState(false);
+  /** Another than the suggested one. It counts only as long as the chosen packs are enough for it. */
+  const [technologyId, setTechnologyId] = useState<string>();
 
   const options = [
     { value: PACKS, label: 'Pakiety nauki' },
@@ -66,8 +71,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const goal = goals.find(({ id }) => id === goalId);
   const wanted = packs.filter(({ itemId }) => chosenPacks.has(itemId));
   const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
-  const targets = goalId === CALCULATOR ? plan.targets : toTargets(items, perMinute);
-  const name = goalId === PACKS ? `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}` : options.find(({ value }) => value === goalId)?.label;
+  const technologies = useMemo(() => technologiesFor(index, chosenPacks), [index, chosenPacks]);
+  const technology = technologies.find(({ id }) => id === technologyId) ?? technologies[0];
+  const research = goalId === PACKS && hasLabs ? technology : undefined;
+  const targets = goalId === CALCULATOR ? plan.targets : withResearch(toTargets(items, perMinute), research, perMinute);
+  const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${research ? ' + laboratoria' : ''}`;
+  const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...draft, targets };
   const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0;
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
@@ -127,6 +136,21 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
+      {goalId === PACKS && wanted.length > 0 && (
+        <>
+          <h3 className={styles.dialogPart}>Laboratoria i badania</h3>
+          <LabPicker
+            isOn={hasLabs}
+            onToggle={setHasLabs}
+            technologies={technologies}
+            technology={technology}
+            onChoose={setTechnologyId}
+            plan={chosen}
+            onChange={setDraft}
+            perMinute={perMinute}
+          />
+        </>
+      )}
       <h3 className={styles.dialogPart}>Jakie taśmy</h3>
       <BeltPicker
         beltId={planBeltId(draft, index)}

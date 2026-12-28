@@ -15,6 +15,7 @@ import { groupPorts } from '../../utils/blueprintPorts';
 import { styleOf } from '../../utils/bus';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
+import { isLab } from '../../utils/research';
 import { ErrorBanner } from '../calculation/Messages';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { StylePicker } from '../planner/StylePicker';
@@ -254,6 +255,12 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
             siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Piece w grze nie mają
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
+          {layout.nodes.some(isLab) && part !== 'SMELTING' && (
+            <p className={styles.steps}>
+              Pod fabryką stoją laboratoria. Pakiety jadą do nich wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie
+              zapamiętuje badania, więc technologię wybierz w grze (klawisz T). Możesz ją zmieniać bez przebudowy.
+            </p>
+          )}
           {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
           <Summary exported={exported} style={style} />
         </>

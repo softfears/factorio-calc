@@ -64,6 +64,15 @@ function formatScaled(amount: number, unit: 'W' | 'J'): string {
 export const formatPower = (watts: number) => formatScaled(watts, 'W');
 export const formatEnergy = (joules: number) => formatScaled(joules, 'J');
 
+/** Rounded to minutes, or to seconds when it is short. */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${formatInteger(Math.ceil(seconds))} s`;
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours > 0 && `${formatInteger(hours)} h`, (rest > 0 || hours === 0) && `${rest} min`].filter(Boolean).join(' ');
+}
+
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 }

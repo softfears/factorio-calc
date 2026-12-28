@@ -15,6 +15,7 @@ export const RECIPE_KIND_LABELS: Record<RecipeKind, string> = {
   GROWING: 'Uprawa',
   SPOILING: 'Psucie się',
   ROCKET_LAUNCH: 'Start rakiety',
+  RESEARCH: 'Badanie',
 };
 
 export const ITEM_GROUP_LABELS: Record<string, string> = {
@@ -24,6 +25,7 @@ export const ITEM_GROUP_LABELS: Record<string, string> = {
   space: 'Kosmos',
   combat: 'Walka',
   fluids: 'Ciecze',
+  research: 'Badania',
 };
 
 export const EFFECT_LABELS: Record<Effect, string> = {

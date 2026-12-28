@@ -32,6 +32,9 @@ function groupRecipes(recipes: Recipe[], itemsOf: (recipe: Recipe) => { item: st
   return groups;
 }
 
+/** Many technologies are named after the item that they unlock. */
+const researchName = (name: string) => `Badanie: ${name}`;
+
 /** Fast lookups over one dataset. Contains no calculations. */
 export class GameIndex {
   readonly dataset: GameDataset;
@@ -67,11 +70,13 @@ export class GameIndex {
   }
 
   itemName(id: string): string {
-    return this.items.get(id)?.name ?? id;
+    const item = this.items.get(id);
+    return item?.type === 'RESEARCH' ? researchName(item.name) : (item?.name ?? id);
   }
 
   recipeName(id: string): string {
-    return this.recipes.get(id)?.name ?? id;
+    const recipe = this.recipes.get(id);
+    return recipe?.kind === 'RESEARCH' ? researchName(recipe.name) : (recipe?.name ?? id);
   }
 
   machineName(id: string): string {
@@ -84,6 +89,15 @@ export class GameIndex {
 
   isEnergy(itemId: string): boolean {
     return this.items.get(itemId)?.type === 'ENERGY';
+  }
+
+  isResearch(itemId: string): boolean {
+    return this.items.get(itemId)?.type === 'RESEARCH';
+  }
+
+  /** Whether belts or pipes carry it. */
+  isTransported(itemId: string): boolean {
+    return !this.isEnergy(itemId) && !this.isResearch(itemId);
   }
 
   recipesProducing(itemId: string): Recipe[] {
