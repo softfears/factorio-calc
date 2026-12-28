@@ -578,7 +578,7 @@ Sześć pakietów po 60/min na żółtych taśmach osiągnęło pełne tempo bad
 przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. minucie, a potem spadała nawet do 9%.
 
 Styl „Minifabryki przy szynie” sprawdzono tak samo („Ciasny”, sześć pakietów po 60/min, szybkie taśmy, z laboratoriami): 100% tempa
-badań od 50. minuty i równo do końca pomiaru w 90. minucie.
+badań od 50. minuty i równo przez co najmniej 80 minut.
 
 W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 
