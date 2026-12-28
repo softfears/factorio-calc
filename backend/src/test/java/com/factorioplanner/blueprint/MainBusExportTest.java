@@ -222,10 +222,11 @@ class MainBusExportTest {
 
     @Test
     void everyStepOfCompactnessTakesLessRoom() {
-        List<Integer> areas = Stream.of(BusCompactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> c.width() * c.height()).toList();
+        // With some room around, which matters more for a long narrow factory.
+        List<Integer> rooms = Stream.of(BusCompactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> (c.width() + 30) * (c.height() + 30)).toList();
 
-        assertThat(areas).isSortedAccordingTo(Comparator.reverseOrder());
-        assertThat(areas.getLast()).isLessThan(areas.getFirst() * 9 / 10);
+        assertThat(rooms).isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(rooms.getLast()).isLessThan(rooms.getFirst() * 9 / 10);
     }
 
     /** The block of packs looks the same in every factory: below everything else, and all of it begins in one row. */

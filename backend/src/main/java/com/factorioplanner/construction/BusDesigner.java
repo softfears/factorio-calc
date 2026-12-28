@@ -16,6 +16,7 @@ import java.util.stream.IntStream;
 final class BusDesigner {
 
     private static final int FAILURES_ACCEPTED = 40;
+    private static final int MARGIN = 30;
     /** Arrangements for each depth. */
     private static final int ATTEMPTS = 8;
     /** Tiles that a row of machines may take even in a small area. */
@@ -63,24 +64,25 @@ final class BusDesigner {
                     return IntStream.range(0, ATTEMPTS).mapToObj(schedule::bands);
                 }).toList().parallelStream()
                 .map(bands -> new BusBuilder(shared, nets, packLines, compactness == BusCompactness.LOOSE, pole, pipeReach).build(bands))
-                .filter(Objects::nonNull).min(Comparator.comparingLong(BusDesigner::area)).orElse(null);
+                .filter(Objects::nonNull).min(Comparator.comparingLong(BusDesigner::room)).orElse(null);
     }
 
     /** Columns beside the bus that areas may take one behind another. Every level also tries what the one before it does. */
     private int[] depths() {
         return switch (compactness) {
             case LOOSE, NORMAL -> new int[]{0};
-            case TIGHT -> new int[]{0, 60};
-            case TIGHTEST -> new int[]{0, 60, 75, 90, 105, 120, 150};
+            case TIGHT -> new int[]{0, 50, 60, 70};
+            case TIGHTEST -> new int[]{0, 50, 60, 70, 80, 90, 100};
         };
     }
 
-    private static long area(CompactBuilder.Result result) {
+    /** Area with a strip around it, so of two factories that are equally large the less elongated one wins. */
+    private static long room(CompactBuilder.Result result) {
         List<PlacedEntity> entities = result.site().entities();
         int left = entities.stream().mapToInt(PlacedEntity::left).min().orElse(0);
         int right = entities.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0);
         int bottom = entities.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
-        return (long) (right - left) * bottom;
+        return (long) (right - left + MARGIN) * (bottom + MARGIN);
     }
 
     private List<BusModule> connectedModules() {
