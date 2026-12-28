@@ -81,7 +81,9 @@ class RobotExportTest {
         ProductionPlan plan = twoPacks(VANILLA_2).robots(network).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, style, null);
 
-        exported.ports().forEach(port -> assertThat(exported.content().drawing()).filteredOn(e -> switch (port.edge()) {
+        // Only the sign of a belt between two others may stand in front of it.
+        List<DrawnEntity> buildings = exported.content().drawing().stream().filter(e -> !e.name().equals("display-panel")).toList();
+        exported.ports().forEach(port -> assertThat(buildings).filteredOn(e -> switch (port.edge()) {
             case NORTH -> e.x() <= port.x() && port.x() < e.x() + e.width() && e.y() < port.y();
             case SOUTH -> e.x() <= port.x() && port.x() < e.x() + e.width() && e.y() > port.y();
             case WEST -> e.y() <= port.y() && port.y() < e.y() + e.height() && e.x() < port.x();
