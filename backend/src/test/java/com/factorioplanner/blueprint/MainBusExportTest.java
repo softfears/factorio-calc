@@ -130,7 +130,7 @@ class MainBusExportTest {
 
     /** Two, three and four belts have different balancers. Larger numbers stand in groups that are balanced less exactly. */
     @ParameterizedTest
-    @CsvSource({"electronic-circuit, 20, 2", "electronic-circuit, 38, 3", "electronic-circuit, 45, 4", "copper-cable, 85, 8"})
+    @CsvSource({"electronic-circuit, 14, 2", "electronic-circuit, 20, 3", "electronic-circuit, 26, 4", "electronic-circuit, 38, 6", "copper-cable, 85, 8"})
     void beltsOfAnItemCarryEqualShares(String itemId, int perSecond, int belts) {
         ProductionPlan plan = plan(VANILLA_2).perSecond(itemId, perSecond).build();
         ExportedBlueprint exported = export(VANILLA_2, plan);
