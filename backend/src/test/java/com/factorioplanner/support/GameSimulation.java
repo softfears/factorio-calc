@@ -935,7 +935,7 @@ public final class GameSimulation {
     }
 
     private void step() {
-        usedPerSecond.forEach((item, rate) -> wanted.merge(item, rate / STEPS_PER_SECOND, (had, more) -> Math.min(had + more, MOST_WAITING)));
+        usedPerSecond.forEach((item, rate) -> wanted.merge(item, rate / STEPS_PER_SECOND, (had, more) -> Math.min(had + more, Math.max(MOST_WAITING, 2 * more))));
         for (BeltTile lane : order) {
             lane.progress += lane.tilesPerTick * TICKS_PER_STEP * SLOTS;
             if (lane.progress >= 1 - 1e-9) {
@@ -947,8 +947,10 @@ public final class GameSimulation {
         arms.forEach(this::move);
         for (Pipes network : networks) {
             if (network.isDrain) {
-                count(network.fluid, network.amount);
-                network.amount = 0;
+                double taken = usedPerSecond.containsKey(network.fluid) ? Math.min(network.amount, wanted.getOrDefault(network.fluid, 0.0)) : network.amount;
+                wanted.computeIfPresent(network.fluid, (f, amount) -> amount - taken);
+                count(network.fluid, taken);
+                network.amount -= taken;
             }
         }
     }
