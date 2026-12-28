@@ -6,6 +6,8 @@ export interface ProductionTarget {
   itemId: string;
   amount: number;
   unit: RateUnit;
+  /** How many an exported factory keeps in a chest before it stops; without it a belt takes the product away. */
+  stock?: number;
 }
 
 export interface ModuleSelection {

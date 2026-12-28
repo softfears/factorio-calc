@@ -1,0 +1,66 @@
+.picker {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+}
+
+.lead,
+.note {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.picker h4 {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+.part {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+}
+
+.part button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  text-align: left;
+  line-height: 1.25;
+}
+
+.part button:hover {
+  background: var(--raised);
+}
+
+.chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.chosen input {
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.updating {
+  opacity: 0.6;
+}

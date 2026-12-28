@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { GameDataset } from '../types/gameData';
+import { chooseAssembler, mostInChest, partGroupsFor, stockTargets } from './buildingParts';
+import { GameIndex } from './gameIndex';
+import { emptyPlan } from './plan';
+
+function real(id: string): GameIndex {
+  const dataset = JSON.parse(readFileSync(`../backend/src/main/resources/datasets/${id}/dataset.json`, 'utf8')) as GameDataset;
+  const recipes = dataset.recipes.map((recipe) => ({ ...recipe, ingredients: recipe.ingredients ?? [], products: recipe.products ?? [] }));
+  return new GameIndex({ ...dataset, recipes });
+}
+
+const index = real('space-age-2.1');
+const partsOn = (planetId: string | undefined, of = index) => new Map(partGroupsFor({ ...emptyPlan('test'), planetId }, of).map(({ name, itemIds }) => [name, itemIds]));
+
+describe('building parts', () => {
+  it('offers every tier that can be made on the planet', () => {
+    expect(partsOn('nauvis').get('Taśmy')).toEqual(['transport-belt', 'fast-transport-belt', 'express-transport-belt']);
+    expect(partsOn('vulcanus').get('Splittery')).toEqual(['splitter', 'fast-splitter', 'express-splitter', 'turbo-splitter']);
+    expect(partsOn('nauvis').get('Przejścia podziemne')).toEqual(['underground-belt', 'fast-underground-belt', 'express-underground-belt']);
+    expect(partsOn('nauvis').get('Maszyny montażowe')).toEqual(['assembling-machine-1', 'assembling-machine-2', 'assembling-machine-3']);
+    expect(partsOn('nauvis').get('Podajniki')).toContain('inserter');
+    expect(partsOn('nauvis').get('Rury')).toEqual(['pipe', 'pipe-to-ground', 'pump']);
+  });
+
+  it('knows the parts of older versions', () => {
+    expect(partsOn(undefined, real('vanilla-1.1')).get('Podajniki')).toContain('stack-filter-inserter');
+  });
+
+  it('spreads the stock over the time in which the chests fill', () => {
+    const parts = new Map([['transport-belt', 200], ['splitter', undefined]]);
+    expect(stockTargets(parts, 10)).toEqual([{ itemId: 'transport-belt', amount: 20, unit: 'PER_MINUTE', stock: 200 }]);
+    expect(stockTargets(parts, undefined)).toEqual([]);
+    expect(mostInChest('transport-belt', index)).toBe(3200);
+  });
+
+  it('gives the chosen machine to the recipes that it can run', () => {
+    const plan = { ...emptyPlan('test'), machineChoices: { smelting: 'steel-furnace' } };
+    const best = chooseAssembler(plan, index, 'assembling-machine-3');
+    expect(best.machineChoices).toMatchObject({ crafting: 'assembling-machine-3', 'crafting-with-fluid': 'assembling-machine-3', smelting: 'steel-furnace' });
+    const first = chooseAssembler(best, index, 'assembling-machine-1').machineChoices;
+    expect(first.crafting).toBe('assembling-machine-1');
+    expect(first).not.toHaveProperty('crafting-with-fluid');
+  });
+});

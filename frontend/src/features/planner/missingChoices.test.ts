@@ -5,11 +5,15 @@ const COMPLETE: SchemeAnswers = {
   goal: 'PACKS',
   hasPacks: true,
   perMinute: 60,
+  hasParts: false,
+  hasStocks: false,
+  hasFillingTime: false,
   hasPowerPlantSize: false,
   arrangement: 'MAIN_BUS',
   canUseRobots: true,
   hasRobotChoice: true,
   hasLabs: false,
+  hasAssembler: true,
   hasBelt: true,
   hasSmelting: true,
   isModulesDecided: true,
@@ -33,8 +37,8 @@ describe('missingChoices', () => {
   });
 
   it('lists everything in the order of the dialog', () => {
-    const nothing = { perMinute: undefined, arrangement: undefined, hasRobotChoice: false, hasLabs: undefined, hasBelt: false, hasSmelting: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false, isPowerDecided: false };
-    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-robots', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-modules', 'scheme-flooring', 'scheme-defence', 'scheme-power']);
+    const nothing = { perMinute: undefined, arrangement: undefined, hasRobotChoice: false, hasLabs: undefined, hasAssembler: false, hasBelt: false, hasSmelting: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false, isPowerDecided: false };
+    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-robots', 'scheme-labs', 'scheme-assemblers', 'scheme-belts', 'scheme-smelting', 'scheme-modules', 'scheme-flooring', 'scheme-defence', 'scheme-power']);
   });
 
   it('asks for nothing more with laboratories', () => {
@@ -46,8 +50,15 @@ describe('missingChoices', () => {
     expect(partsOf({ hasLabs: undefined, goal: 'CALCULATOR', perMinute: undefined })).toEqual([]);
     expect(partsOf({ canPave: false, isFlooringDecided: false })).toEqual([]);
     expect(partsOf({ canUseRobots: false, hasRobotChoice: false })).toEqual([]);
-    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, hasRobotChoice: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false })).toEqual([]);
+    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasAssembler: false, hasSmelting: false, hasRobotChoice: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false })).toEqual([]);
     expect(partsOf({ canDefend: false, isDefenceDecided: false })).toEqual([]);
+  });
+
+  it('asks for parts, their amounts and the time in which the chests fill', () => {
+    const labels = (changes: Partial<SchemeAnswers>) => missingChoices({ ...COMPLETE, goal: 'PARTS', ...changes }).map(({ label }) => label);
+    expect(labels({})).toEqual(['Części, które ma robić fabryka', 'W ile minut napełnić skrzynie']);
+    expect(labels({ hasParts: true, hasFillingTime: true })).toEqual(['Ile sztuk każdej części']);
+    expect(labels({ hasParts: true, hasStocks: true, hasFillingTime: true, hasLabs: undefined })).toEqual([]);
   });
 
   it('asks how good the chosen modules are', () => {

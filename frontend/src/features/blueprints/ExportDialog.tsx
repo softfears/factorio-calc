@@ -106,7 +106,7 @@ interface SummaryProps {
 
 function Summary({ exported, style, showsParts, labs, drawnAt }: SummaryProps) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings, flooring, laboratories, defence, robots } = exported;
+  const { content, ports, omissions, warnings, flooring, laboratories, defence, robots, stocks } = exported;
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
@@ -154,6 +154,24 @@ function Summary({ exported, style, showsParts, labs, drawnAt }: SummaryProps) {
             </small>
           </span>
         </p>
+      )}
+      {stocks.length > 0 && (
+        <section>
+          <h3>Odbierz ze skrzyń</h3>
+          <ul className={styles.supplies}>
+            {stocks.map(({ itemId, count, x, y }) => (
+              <li key={`${x} ${y}`}>
+                <ItemIcon id={itemId} size={24} />
+                <span>
+                  do {formatInteger(count)}× {index.itemName(itemId)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.hint}>
+            Każda część ma swoją skrzynię na końcu taśmy. Mieści całe stosy, więc limit może być trochę większy niż wpisany. Gdy skrzynia się napełni, produkcja tej części staje i rusza sama, kiedy coś z niej zabierzesz.
+          </p>
+        </section>
       )}
       {defence && <DefenceSummary defence={defence} />}
       {warnings.map((warning) => (

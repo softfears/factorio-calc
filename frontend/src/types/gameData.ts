@@ -143,6 +143,8 @@ export interface Belt {
   id: string;
   name: string;
   itemsPerSecond: number;
+  undergroundId?: string;
+  splitterId?: string;
   icon?: IconPosition;
 }
 

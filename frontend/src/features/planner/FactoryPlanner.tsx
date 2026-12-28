@@ -195,9 +195,8 @@ export function FactoryPlanner() {
         : insertFragment(before, fragment, at, { joinBus: false, sizeOf });
     const smelting = separateSmelting(inserted.layout);
     const { layout: extended } = addGroup(inserted.layout, inserted.ids.filter((id) => !smelting.has(id)), choice.name);
-    const items = choice.plan.targets.map(({ itemId }) => itemId);
     // Without a plant of its own the new factory is powered by the one that is already there.
-    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(current.targets, extended, items), power: choice.plan.power ?? current.power });
+    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(current.targets, extended, choice.plan.targets), power: choice.plan.power ?? current.power });
     setLayout(extended);
     view.select();
     showSoon(inserted.ids);
