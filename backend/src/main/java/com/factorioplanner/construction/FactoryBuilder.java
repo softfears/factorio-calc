@@ -7,6 +7,7 @@ import com.factorioplanner.factory.LayoutAnalysis;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.ElectricPole;
 import com.factorioplanner.production.BusSide;
@@ -127,10 +128,13 @@ public final class FactoryBuilder {
 
     private static LaboratoryField.Attached withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,
                                                              CompactBuilder.Result factory) {
-        LaboratoryField.Attached result = LaboratoryField.attach(factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
+        LaboratoryField.Attached result = LaboratoryField.attach(dataset, factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
                 .filter(Objects::nonNull).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(null),
                 task.laboratories(), designer.inserters(), pole, dataset.content().pipeline().undergroundDistance());
         if (result == null) {
+            if (task.laboratories().scheme() == LaboratoryScheme.BEACON_RING) {
+                throw invalid("W pierścieniach beaconów jest miejsce tylko na małe i średnie słupy. Wybierz średnie słupy albo inny schemat laboratoriów.");
+            }
             throw invalid("Wybrane słupy nie dosięgną wszystkich laboratoriów i ich podajników. Wybierz średnie słupy albo stacje.");
         }
         return result;

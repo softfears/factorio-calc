@@ -9,9 +9,13 @@ import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.defence.Defence;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.DefenceSettings.Strength;
 import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LaboratoryScheme;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.support.Plans;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -90,6 +94,17 @@ class DefenceExportTest {
         assertThat(dataset.content().defences()).allSatisfy(d -> assertThat(count(exported, d.id())).as(d.id()).isPositive());
         // How well the factory does its work is a matter of other tests; here belts and pipes must not have been cut or mixed.
         assertWorks(plan, game(dataset, plan, exported), 1500);
+    }
+
+    @Test
+    void laboratoriesWithBeaconsStandBehindDefence() {
+        BeaconSelection beacon = new BeaconSelection("beacon", null, 1, 1, List.of(new ModuleSelection("speed-module-3", null, 2)));
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("laboratories:60:automation+logistic", 60).laboratories(LaboratoryScheme.BEACON_RING)
+                .machineSetup("lab", new MachineSetup(null, null, null, List.of(beacon))).defendedBy(everything(SPACE_AGE)).build();
+        ExportedBlueprint exported = export(SPACE_AGE, plan);
+
+        assertThat(count(exported, "beacon")).isPositive();
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 4800);
     }
 
     @ParameterizedTest

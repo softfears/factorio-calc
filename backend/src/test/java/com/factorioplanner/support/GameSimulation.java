@@ -6,8 +6,10 @@ import com.factorioplanner.defence.Defence;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.machine.FluidPort;
+import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.power.ElectricPole;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
@@ -124,7 +126,8 @@ public final class GameSimulation {
         Works from;
         Works to;
         int dropLane;
-        String filter;
+        /** Empty when it moves everything. */
+        final Set<String> filter = new HashSet<>();
         double halfTurnSteps;
         double wait;
         String held;
@@ -166,6 +169,7 @@ public final class GameSimulation {
         all.forEach(this::readMachine);
         all.forEach(this::readInserter);
         connectPipes(all);
+        checkBeacons(all);
         checkPower(all, blueprint);
         checkDefence(all);
     }
@@ -179,7 +183,8 @@ public final class GameSimulation {
         thing.direction = json.path("direction").asInt() / directionsPerTurn;
         List<Integer> size = dataset.findMachine(thing.name).map(Machine::size)
                 .or(() -> dataset.findDefence(thing.name).map(Defence::size))
-                .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size()))).orElse(List.of(1, 1));
+                .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size())))
+                .or(() -> findBeacon(thing.name).map(Beacon::size)).orElse(List.of(1, 1));
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);
         }
@@ -311,14 +316,7 @@ public final class GameSimulation {
             Works w = new Works();
             w.thing = thing;
             w.machine = machine;
-            List<ModuleSelection> modules = new ArrayList<>();
-            JsonNode items = thing.json.path("items");
-            if (items.isArray()) {
-                items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), quality(i.path("id")), i.path("items").path("in_inventory").size())));
-            } else {
-                items.properties().forEach(e -> modules.add(new ModuleSelection(e.getKey(), null, e.getValue().asInt())));
-            }
-            w.setup = new MachineSetup(machine.id(), quality(thing.json), modules, List.of());
+            w.setup = new MachineSetup(machine.id(), quality(thing.json), modules(thing), plan.laboratoryScheme().hasBeacons() ? null : List.of());
             if (thing.json.hasNonNull("recipe")) {
                 setRecipe(w, dataset.recipe(thing.json.path("recipe").asText()));
             }
@@ -328,6 +326,17 @@ public final class GameSimulation {
             works.add(w);
             worksOf.put(thing, w);
         });
+    }
+
+    private static List<ModuleSelection> modules(Thing thing) {
+        List<ModuleSelection> modules = new ArrayList<>();
+        JsonNode items = thing.json.path("items");
+        if (items.isArray()) {
+            items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), quality(i.path("id")), i.path("items").path("in_inventory").size())));
+        } else {
+            items.properties().forEach(e -> modules.add(new ModuleSelection(e.getKey(), null, e.getValue().asInt())));
+        }
+        return modules;
     }
 
     private void setRecipe(Works w, Recipe recipe) {
@@ -359,9 +368,8 @@ public final class GameSimulation {
                 require((arm.toBelt.direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
                 arm.dropLane = dropDirection == (arm.toBelt.direction + 1) % 4 ? RIGHT : LEFT;
             }
-            JsonNode filter = thing.json.path("filters").path(0).path("name");
-            arm.filter = filter.isMissingNode() ? null : filter.asText();
-            require(!inserter.id().contains("filter") || arm.filter != null, "filter inserter without a filter does nothing");
+            thing.json.path("filters").forEach(f -> arm.filter.add(f.path("name").asText()));
+            require(!inserter.id().contains("filter") || !arm.filter.isEmpty(), "filter inserter without a filter does nothing");
             var level = dataset.content().inserterCapacityLevels().get(plan.logistics().inserterCapacityLevel());
             arm.hand = (inserter.bulk() ? level.bulkHand() : level.hand()) + inserter.stackSizeBonus();
             arm.halfTurnSteps = inserter.cycleTicks() / 2.0 / TICKS_PER_STEP;
@@ -534,6 +542,29 @@ public final class GameSimulation {
         }
     }
 
+    private Optional<Beacon> findBeacon(String name) {
+        return dataset.content().beacons().stream().filter(b -> b.id().equals(name)).findFirst();
+    }
+
+    /** The plan counts on beacons around the laboratories, so exactly these have to stand there. */
+    private void checkBeacons(List<Thing> all) {
+        if (!plan.laboratoryScheme().hasBeacons()) {
+            return;
+        }
+        for (Works w : works) {
+            if (!isLaboratory(w)) {
+                continue;
+            }
+            List<Thing> near = all.stream().filter(t -> findBeacon(t.name).filter(b -> t.left - b.supplyDistance() < w.thing.left + w.thing.width
+                    && t.left + t.width + b.supplyDistance() > w.thing.left && t.top - b.supplyDistance() < w.thing.top + w.thing.height
+                    && t.top + t.height + b.supplyDistance() > w.thing.top).isPresent()).toList();
+            for (BeaconSelection planned : w.process.performance().setup().beacons()) {
+                require(near.size() == planned.count(), near.size() + " beacons instead of " + planned.count() + " at " + w.thing.left + "," + w.thing.top);
+                near.forEach(t -> require(modules(t).equals(planned.modules()), "beacon with " + modules(t) + " instead of " + planned.modules()));
+            }
+        }
+    }
+
     private Optional<ElectricPole> findPole(String name) {
         return dataset.content().electricPoles().stream().filter(p -> p.id().equals(name)).findFirst();
     }
@@ -566,7 +597,7 @@ public final class GameSimulation {
         }
         require(new HashSet<>(network.values()).size() == 1, "poles are not one network");
         for (Thing thing : all) {
-            boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent()
+            boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent() || findBeacon(thing.name).isPresent()
                     || dataset.findDefence(thing.name).filter(Defence::electric).isPresent()
                     || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
             double reach = kind.supplyDistance() + level;
@@ -871,9 +902,10 @@ public final class GameSimulation {
         }
     }
 
+    /** From a laboratory an inserter takes the packs that wait there. */
     private String takeProduct(Arm arm) {
-        for (Map.Entry<String, Double> product : arm.from.products.entrySet()) {
-            if (product.getValue() >= 1 - 1e-9 && (arm.filter == null || arm.filter.equals(product.getKey()))
+        for (Map.Entry<String, Double> product : (isLaboratory(arm.from) && isLaboratory(arm.to) ? arm.from.stock : arm.from.products).entrySet()) {
+            if (product.getValue() >= 1 - 1e-9 && (arm.filter.isEmpty() || arm.filter.contains(product.getKey()))
                     && (arm.held == null || arm.held.equals(product.getKey())) && (arm.to == null || accepts(arm.to, product.getKey()))) {
                 product.setValue(product.getValue() - 1);
                 if (arm.to != null) {
@@ -883,6 +915,10 @@ public final class GameSimulation {
             }
         }
         return null;
+    }
+
+    private static boolean isLaboratory(Works w) {
+        return w != null && w.process != null && w.process.recipe().kind() == RecipeKind.RESEARCH;
     }
 
     private String takeFromBelt(Arm arm) {

@@ -12,7 +12,7 @@ import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
-import type { BusSide, LaboratoryPlace } from '../../types/plan';
+import type { BusSide, LaboratoryPlace, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
 import { busSideOf, styleOf } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
@@ -28,6 +28,7 @@ import { DrawnBelts } from '../logistics/DrawnBelts';
 import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
+import { LabSchemePicker } from '../research/LabSchemePicker';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
 
@@ -191,11 +192,13 @@ interface ExportDialogProps {
   layout: FactoryLayout;
   isBusy: boolean;
   onChangeBelts: (beltId: string) => void;
+  /** The plan with another scheme of the laboratories or other modules in their beacons. */
+  onArrangeLaboratories: (plan: ProductionPlan) => void;
   onClose: () => void;
 }
 
 /** Turns the drawn factory into a blueprint to paste into the game. */
-export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportDialogProps) {
+export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaboratories, onClose }: ExportDialogProps) {
   const index = useGameIndex();
   const { plan: saved, name, updatePlan } = useProjectStore();
   const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index) };
@@ -307,10 +310,22 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
         }}
       />
       {hasLabs && (
-        <section className={styles.style}>
-          <h3>Gdzie mają stać laboratoria</h3>
-          <LabPlacePicker place={plan.laboratoryPlace} onChange={placeLabs} />
-        </section>
+        <>
+          <section className={styles.style}>
+            <h3>Jak ułożyć laboratoria</h3>
+            <LabSchemePicker
+              plan={plan}
+              onChange={(chosen) => {
+                onArrangeLaboratories(chosen);
+                setCopied(undefined);
+              }}
+            />
+          </section>
+          <section className={styles.style}>
+            <h3>Gdzie mają stać laboratoria</h3>
+            <LabPlacePicker place={plan.laboratoryPlace} onChange={placeLabs} />
+          </section>
+        </>
       )}
       {flooringsFor(plan, index).length > 0 && (
         <section className={styles.style}>

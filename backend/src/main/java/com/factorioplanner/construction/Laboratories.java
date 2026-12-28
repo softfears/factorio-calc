@@ -3,6 +3,7 @@ package com.factorioplanner.construction;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
@@ -20,16 +21,17 @@ import java.util.stream.Stream;
  * @param tasks laboratories by element of the plan, with their packs as inputs
  * @param lines belts for the packs, from the lowest tier
  * @param place where they stand
+ * @param scheme how they are arranged
  */
-record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place) {
+record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place, LaboratoryScheme scheme) {
 
     /** An inserter and a long-handed one on both sides of a laboratory reach four belts. */
     static final int MOST_PACKS = 8;
 
-    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT);
+    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT);
 
     /** Every pack that leaves the machines goes to the laboratories, so that the player can also research something else. */
-    static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned, LaboratoryPlace place) {
+    static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned, LaboratoryPlace place, LaboratoryScheme scheme) {
         if (tasks.isEmpty()) {
             return NONE;
         }
@@ -42,7 +44,7 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
                     .max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(planned);
             lines.add(new PackLine(west, east, belt));
         }
-        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place);
+        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place, scheme);
     }
 
     static List<String> packs(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets) {
@@ -55,11 +57,11 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
 
     /** Those of one of several equal factories. */
     Laboratories part(int parts) {
-        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place);
+        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place, scheme);
     }
 
     Laboratories mirrored() {
-        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place);
+        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place, scheme);
     }
 
     boolean isEmpty() {
