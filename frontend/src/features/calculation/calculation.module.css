@@ -71,6 +71,13 @@
   white-space: nowrap;
 }
 
+.newTarget {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+
 .targetRate {
   grid-column: 2 / -1;
   display: grid;

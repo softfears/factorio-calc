@@ -6,6 +6,7 @@ import { DrawingStatus } from '../features/dashboard/DrawingStatus';
 import { FactoryFlow } from '../features/dashboard/FactoryFlow';
 import { IssueList } from '../features/dashboard/IssueList';
 import styles from '../features/dashboard/dashboard.module.css';
+import { ResumeDraft } from '../features/projects/ResumeDraft';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
 import { useUnitOf } from '../hooks/useUnitOf';
@@ -70,7 +71,15 @@ export function DashboardPage() {
   if (!isPlanned) {
     return (
       <div className={page.page}>
-        <EmptyState title="Co ma wytwarzać Twoja fabryka?" action={<AddTargetButton variant="primary" />}>
+        <EmptyState
+          title="Co ma wytwarzać Twoja fabryka?"
+          action={
+            <>
+              <AddTargetButton variant="primary" />
+              <ResumeDraft />
+            </>
+          }
+        >
           Wybierz produkt i tempo. Zobaczysz tu, jakie surowce dostarczyć, ile maszyn postawić i co może sprawić kłopot.
         </EmptyState>
       </div>

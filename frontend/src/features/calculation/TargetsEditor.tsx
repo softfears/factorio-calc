@@ -8,18 +8,15 @@ import { useProjectStore } from '../../stores/projectStore';
 import type { Item } from '../../types/gameData';
 import type { ProductionTarget, RateUnit } from '../../types/plan';
 import { ItemPicker } from '../items/ItemPicker';
+import { AmountDialog } from './AmountDialog';
 import styles from './calculation.module.css';
+import { RATE_UNITS } from './rateUnits';
 
-const UNITS = [
-  { value: 'PER_MINUTE', label: 'na min' },
-  { value: 'PER_SECOND', label: 'na s' },
-];
-const DEFAULT_AMOUNT: Record<RateUnit, number> = { PER_MINUTE: 60, PER_SECOND: 1 };
-
-/** Opens the picker of products; the first target starts the whole calculation. */
+/** Asks for a product and its amount; the first target starts the whole calculation. */
 export function AddTargetButton({ variant = 'secondary' }: { variant?: 'primary' | 'secondary' }) {
   const index = useGameIndex();
   const [picking, setPicking] = useState(false);
+  const [pickedId, setPickedId] = useState<string>();
   const targets = useProjectStore((state) => state.plan.targets);
   const unit = useProjectStore((state) => state.settings.rateUnit);
   const updatePlan = useProjectStore((state) => state.updatePlan);
@@ -37,8 +34,16 @@ export function AddTargetButton({ variant = 'secondary' }: { variant?: 'primary'
         <ItemPicker
           title="Co ma wytwarzać fabryka?"
           filter={canBeTarget}
-          onPick={(itemId) => updatePlan({ targets: [...targets, { itemId, amount: DEFAULT_AMOUNT[unit], unit }] })}
+          onPick={setPickedId}
           onClose={() => setPicking(false)}
+        />
+      )}
+      {pickedId !== undefined && (
+        <AmountDialog
+          itemId={pickedId}
+          unit={unit}
+          onAdd={(target) => updatePlan({ targets: [...targets, target] })}
+          onClose={() => setPickedId(undefined)}
         />
       )}
     </>
@@ -76,7 +81,7 @@ export function TargetsEditor() {
                 <Select
                   label={`Jednostka: ${name}`}
                   value={target.unit}
-                  options={UNITS}
+                  options={RATE_UNITS}
                   onChange={(unit) => change(target.itemId, { unit: unit as RateUnit })}
                 />
               </div>

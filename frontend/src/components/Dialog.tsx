@@ -17,6 +17,8 @@ export function Dialog({ title, onClose, children, footer, width = 560 }: Dialog
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    // React focuses fields before the window is open, when they cannot take it yet.
+    dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     return () => dialog?.close();
   }, []);
   return (

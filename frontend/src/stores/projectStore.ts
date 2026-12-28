@@ -4,6 +4,7 @@ import type { FactoryLayout } from '../types/layout';
 import type { ProductionPlan, RateUnit } from '../types/plan';
 import type { PlanetFactory, Project, ProjectContent } from '../types/project';
 import { emptyPlan, hasGoals, planOnPlanet } from '../utils/plan';
+import { projectStorage, removeDraft, type Draft, type SavedState } from './projectStorage';
 
 const HISTORY_LIMIT = 50;
 export const NEW_PROJECT_NAME = 'Nowa fabryka';
@@ -24,6 +25,8 @@ interface ProjectState extends ProjectContent, History {
 
   startNew: (datasetId: string) => void;
   open: (project: Project) => void;
+  /** Continues unsaved work of an earlier visit, which stops being a draft of its own. */
+  resume: (draft: Draft) => void;
   /** Puts a project without any content on the planet where new factories start. */
   settle: (planetId: string | undefined) => void;
   /** Shows the factory of another planet, or an empty one with the same preferences. */
@@ -41,8 +44,6 @@ interface ProjectState extends ProjectContent, History {
   undo: () => void;
   redo: () => void;
 }
-
-type SavedState = ProjectContent & { projectId: string | undefined; version: number | undefined; dirty: boolean };
 
 const NO_HISTORY: History = { undoStack: [], redoStack: [] };
 const freshHistory = () => ({ ...NO_HISTORY, otherHistories: new Map<string | undefined, History>() });
@@ -90,6 +91,11 @@ export const useProjectStore = create<ProjectState>()(
           dirty: false,
           ...freshHistory(),
         }),
+
+      resume: ({ id, state }) => {
+        set({ ...state, ...freshHistory() });
+        removeDraft(id);
+      },
 
       settle: (planetId) =>
         set((state) => {
@@ -173,9 +179,10 @@ export const useProjectStore = create<ProjectState>()(
     {
       name: 'factory-planner.project',
       version: 2,
+      storage: projectStorage,
       /** Version 1 had a single factory without a planet. */
       migrate: (saved) => ({ ...(saved as SavedState), otherFactories: [] }),
-      /** Unsaved work survives a reload; the undo history does not. */
+      /** The undo history does not survive a reload. */
       partialize: ({ projectId, version, dirty, name, description, plan, layout, otherFactories, settings }): SavedState => ({
         projectId,
         version,
