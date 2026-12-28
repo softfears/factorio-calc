@@ -1,4 +1,5 @@
-import type { BlueprintPort } from '../types/blueprint';
+import type { BlueprintPort, Edge } from '../types/blueprint';
+import { alongEdge } from './blueprintPorts';
 
 /** What the preview of a blueprint shows, apart from the painting itself. */
 
@@ -44,27 +45,28 @@ export const startingTile = (content: Size, frame: Size) =>
 
 export interface PortLabel {
   itemId: string;
-  /** Middle of the icon, in pixels. */
-  x: number;
+  edge: Edge;
+  /** Middle of the icon along the edge, in pixels. */
+  at: number;
   /** Tiles of the belts or pipes that the icon stands for. */
   ports: BlueprintPort[];
 }
 
-/** One icon for neighbouring ports with the same item, moved sideways as little as possible so that icons do not overlap. */
-export function portLabels(ports: BlueprintPort[], isInput: boolean, tile: number, spacing: number): PortLabel[] {
+/** One icon for neighbouring ports with the same item, moved along the edge as little as possible so that icons do not overlap. */
+export function portLabels(ports: BlueprintPort[], edge: Edge, tile: number, spacing: number): PortLabel[] {
   const labels: PortLabel[] = [];
-  for (const port of ports.filter((candidate) => candidate.isInput === isInput).sort((a, b) => a.x - b.x)) {
+  for (const port of ports.filter((candidate) => candidate.edge === edge).sort((a, b) => alongEdge(a) - alongEdge(b))) {
     const last = labels.at(-1);
     if (last?.itemId === port.itemId) last.ports.push(port);
-    else labels.push({ itemId: port.itemId, x: 0, ports: [port] });
+    else labels.push({ itemId: port.itemId, edge, at: 0, ports: [port] });
   }
 
   /** Icons that touch form a row centred over their ports. */
   const rows: { labels: PortLabel[]; middle: number }[] = [];
   const half = (row: PortLabel[]) => ((row.length - 1) * spacing) / 2;
   for (const label of labels) {
-    const [first, last] = [label.ports[0], label.ports.at(-1)];
-    let row = { labels: [label], middle: (((first?.x ?? 0) + (last?.x ?? 0) + 1) / 2) * tile };
+    const [first = 0, last = first] = [label.ports[0], label.ports.at(-1)].map((port) => port && alongEdge(port));
+    let row = { labels: [label], middle: ((first + last + 1) / 2) * tile };
     for (let before = rows.at(-1); before && before.middle + half(before.labels) + spacing > row.middle - half(row.labels); before = rows.at(-1)) {
       rows.pop();
       const count = before.labels.length + row.labels.length;
@@ -75,5 +77,19 @@ export function portLabels(ports: BlueprintPort[], isInput: boolean, tile: numbe
     }
     rows.push(row);
   }
-  return rows.flatMap((row) => row.labels.map((label, at) => ({ ...label, x: row.middle - half(row.labels) + at * spacing })));
+  return rows.flatMap((row) => row.labels.map((label, number) => ({ ...label, at: row.middle - half(row.labels) + number * spacing })));
+}
+
+/** Where an icon or a line is painted, that many pixels beyond the edge of the blueprint. */
+export function beyondEdge(edge: Edge, at: number, beyond: number, size: Size): [x: number, y: number] {
+  if (edge === 'NORTH') return [at, -beyond];
+  if (edge === 'SOUTH') return [at, size.height + beyond];
+  return edge === 'WEST' ? [-beyond, at] : [size.width + beyond, at];
+}
+
+/** Tiles between a port and the edge on which it continues. */
+export function depthOf({ x, y, edge }: BlueprintPort, content: Size): number {
+  if (edge === 'NORTH') return y;
+  if (edge === 'SOUTH') return content.height - y - 1;
+  return edge === 'WEST' ? x : content.width - x - 1;
 }

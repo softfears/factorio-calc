@@ -110,19 +110,20 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                              CompactBuilder.Result factory) {
-        CompactBuilder.Result result = task.laboratories().isEmpty() ? factory
+        LaboratoryField.Attached attached = task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null)
                 : withLaboratories(dataset, task, designer, pole, factory);
+        CompactBuilder.Result result = attached.factory();
         List<Port> ports = result.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
         addSigns(dataset, result.site(), ports);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), ports,
-                List.copyOf(task.omissions()), new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis), task.copies());
+                List.copyOf(task.omissions()), new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis), task.copies(), attached.block());
     }
 
-    private static CompactBuilder.Result withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,
-                                                          CompactBuilder.Result factory) {
-        LaboratoryField field = new LaboratoryField(designer.inserters(), pole, dataset.content().pipeline().undergroundDistance(), task.laboratories());
-        CompactBuilder.Result result = field.attach(factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
-                .filter(Objects::nonNull).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(null));
+    private static LaboratoryField.Attached withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,
+                                                             CompactBuilder.Result factory) {
+        LaboratoryField.Attached result = LaboratoryField.attach(factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
+                .filter(Objects::nonNull).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(null),
+                task.laboratories(), designer.inserters(), pole, dataset.content().pipeline().undergroundDistance());
         if (result == null) {
             throw invalid("Wybrane słupy nie dosięgną wszystkich laboratoriów i ich podajników. Wybierz średnie słupy albo stacje.");
         }

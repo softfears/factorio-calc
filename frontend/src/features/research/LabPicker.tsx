@@ -14,6 +14,7 @@ import { nextTiers, RESEARCH } from '../../utils/research';
 import planner from '../planner/planner.module.css';
 import { RecipePicker } from '../recipes/RecipePicker';
 import { Equipment } from '../smelting/SmeltingEquipment';
+import { LabPlacePicker } from './LabPlacePicker';
 import styles from './research.module.css';
 
 const PACK_COLORS = ['#b8545a', '#6d9a4c', '#4e8fa8', '#8a62a3'];
@@ -164,6 +165,11 @@ function Research({ technologies, technology, onChoose, plan, onChange, perMinut
         )}
       </p>
       {error && <ErrorBanner error={error} />}
+      <div className={styles.placement}>
+        <b>Gdzie mają stać</b>
+        <LabPlacePicker place={plan.laboratoryPlace} onChange={(laboratoryPlace) => onChange({ ...plan, laboratoryPlace })} />
+        <p className={styles.note}>Taśmy z pakietami dopasują się do wyboru. W oknie „Przenieś do gry” możesz też przeciągnąć cały blok laboratoriów w dowolne miejsce.</p>
+      </div>
       <Equipment
         title="Laboratoria"
         note="Wybór dotyczy każdego laboratorium. Moduły produktywności dają więcej badań z tych samych pakietów."

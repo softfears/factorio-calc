@@ -1,5 +1,6 @@
 package com.factorioplanner.construction;
 
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.logistics.Belt;
 
@@ -54,10 +55,13 @@ final class PackChannel {
         return collectors.get(line)[1];
     }
 
-    /** @return first free row below the strip */
-    int build(CompactBuilder.Result factory, Laboratories laboratories, Function<String, Belt> beltOf) {
+    /**
+     * @param turnsInputs whether the inputs at the top have to come from the west too, because something will stand above
+     * @return first free row below the strip
+     */
+    int build(CompactBuilder.Result factory, Laboratories laboratories, Function<String, Belt> beltOf, boolean turnsInputs) {
         List<Port> outputs = new ArrayList<>(factory.ports().stream().filter(p -> !p.isInput()).sorted(Comparator.comparingInt(Port::x)).toList());
-        ports.addAll(factory.ports().stream().filter(Port::isInput).toList());
+        List<Port> inputs = factory.ports().stream().filter(Port::isInput).sorted(Comparator.comparingInt(Port::x)).toList();
         factory.packLines().forEach(e -> collectors.put(e.line(), new int[]{e.x(), e.y() + 1}));
         int bottom = site.entities().stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
         row = bottom + LEAD;
@@ -71,6 +75,9 @@ final class PackChannel {
         }
         edge = Math.min(site.entities().stream().mapToInt(PlacedEntity::left).min().orElse(0),
                 collectors.values().stream().mapToInt(c -> c[0]).min().orElse(0) - 3);
+        if (turnsInputs && !inputs.isEmpty()) {
+            edge = Math.min(edge, inputs.getFirst().x() - LEAD);
+        }
 
         Set<String> made = new HashSet<>();
         factory.packLines().forEach(e -> made.addAll(e.present()));
@@ -89,13 +96,37 @@ final class PackChannel {
         for (PackLine line : laboratories.lines()) {
             for (String pack : new String[]{line.west(), line.east()}) {
                 if (pack != null && !made.contains(pack)) {
-                    ports.add(new Port(pack, true, laboratories.use(pack), edge, row));
+                    ports.add(new Port(pack, true, laboratories.use(pack), edge, row, Edge.WEST));
                     enter(line, pack.equals(line.east()), edge, Direction.EAST);
                     row += ROWS_PER_PORT;
                 }
             }
         }
-        return row;
+        int below = row;
+        if (turnsInputs) {
+            row = site.entities().stream().mapToInt(PlacedEntity::top).min().orElse(0) - LEAD;
+            for (Port port : inputs) {
+                arriveFromWest(port, beltOf.apply(port.itemId()));
+                row -= ROWS_PER_PORT;
+            }
+        } else {
+            ports.addAll(inputs);
+        }
+        return below;
+    }
+
+    /** Leads an input along the present row above the factory; the westernmost one runs lowest, so they never cross. */
+    private void arriveFromWest(Port port, Belt belt) {
+        Tile corner = new Tile(port.x(), row);
+        Tile end = new Tile(port.x(), port.y() - 1);
+        if (belt != null) {
+            site.belt(belt, new Tile(edge, row), corner, end);
+        } else {
+            pipe(new Tile(edge, row), new Tile(port.x() - 1, row));
+            site.pipe(corner);
+            pipe(new Tile(port.x(), row + 1), end);
+        }
+        ports.add(new Port(port.itemId(), true, port.perSecond(), edge, row, Edge.WEST));
     }
 
     /** From below the port to the row in which it turns. */
@@ -153,7 +184,7 @@ final class PackChannel {
             site.pipe(corner);
             pipe(new Tile(port.x() - 1, row), new Tile(edge, row));
         }
-        ports.add(new Port(port.itemId(), false, port.perSecond(), edge, row));
+        ports.add(new Port(port.itemId(), false, port.perSecond(), edge, row, Edge.WEST));
     }
 
     /** Pairs of underground pipes between two tiles, both included. */

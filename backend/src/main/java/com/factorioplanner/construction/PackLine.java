@@ -18,6 +18,11 @@ record PackLine(String west, String east, Belt belt) {
         return belt.itemsPerSecond() / 2 * TrackPlanner.USABLE_SHARE;
     }
 
+    /** The lanes change places. A single pack has no lane to keep apart from another. */
+    PackLine mirrored() {
+        return east == null ? this : new PackLine(east, west, belt);
+    }
+
     boolean carries(String item) {
         return item.equals(west) || item.equals(east);
     }
@@ -29,5 +34,9 @@ record PackLine(String west, String east, Belt belt) {
      * @param present packs that are on it
      */
     record End(PackLine line, int x, int y, Set<String> present) {
+
+        End mirrored() {
+            return new End(line.mirrored(), -1 - x, y, present);
+        }
     }
 }

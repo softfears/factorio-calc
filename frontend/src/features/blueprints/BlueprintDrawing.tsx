@@ -3,11 +3,13 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Point
 import { IconButton } from '../../components/Button';
 import { useGameIndex } from '../../hooks/useGameData';
 import { datasetApi } from '../../services/api';
-import type { BlueprintContent, BlueprintPort, MachineGroup } from '../../types/blueprint';
+import type { BlueprintContent, BlueprintPort, Edge, LaboratoryBlock, MachineGroup } from '../../types/blueprint';
 import type { IconPosition } from '../../types/gameData';
 import { beltItems } from '../../utils/beltItems';
 import {
   beltColor,
+  beyondEdge,
+  depthOf,
   entityKind,
   fittingTile,
   LARGEST_TILE,
@@ -15,7 +17,9 @@ import {
   startingTile,
   type EntityKind,
 } from '../../utils/blueprintView';
+import { alongEdge, isSideways } from '../../utils/blueprintPorts';
 import type { GameIndex } from '../../utils/gameIndex';
+import { LaboratoryMover } from './LaboratoryMover';
 import styles from './blueprints.module.css';
 
 /** Frame of the dialog around the drawing. */
@@ -23,9 +27,10 @@ const MARGINS = 80;
 const SCROLLBAR = 14;
 const LARGEST = { width: 440, height: 260 };
 const NO_PORTS: BlueprintPort[] = [];
+const EDGES: Edge[] = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
 const ZOOM_STEP = 1.5;
 
-/** Icons of the connected items stand in a strip above and below the blueprint. */
+/** Icons of the connected items stand in a strip around the blueprint. */
 const STRIP = 34;
 const PORT_ICON = 20;
 const PORT_SPACING = 23;
@@ -165,13 +170,16 @@ interface BlueprintDrawingProps {
   ground?: IconPosition;
   /** Pixels that the drawing may take. */
   largest?: { width: number; height: number };
+  laboratories?: LaboratoryBlock;
+  /** New place of the laboratories, counted from the upper left corner of the factory without them. */
+  onMoveLaboratories?: (x: number, y: number) => void;
 }
 
 /**
  * The blueprint seen from above, tile by tile. It is painted on a canvas as large as the frame, which stays in place
  * while the frame scrolls, so blueprints with tens of thousands of entities remain quick.
  */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST }: BlueprintDrawingProps) {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, laboratories, onMoveLaboratories }: BlueprintDrawingProps) {
   const index = useGameIndex();
   const sprites = useSprites(index.dataset.id);
   const frame = useRef<HTMLDivElement>(null);
@@ -181,10 +189,13 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
   const dragged = useRef<{ x: number; y: number }>(undefined);
 
   const strip = ports.length > 0 ? STRIP : 0;
-  const room = { width: Math.min(largest.width, window.innerWidth - MARGINS) - SCROLLBAR, height: largest.height - 2 * strip };
+  const sideStrip = ports.some(({ edge }) => isSideways(edge)) ? STRIP : 0;
+  const room = { width: Math.min(largest.width, window.innerWidth - MARGINS) - SCROLLBAR - 2 * sideStrip, height: largest.height - 2 * strip };
   const whole = fittingTile(content, room);
-  const [tile, setTile] = useState(() => startingTile(content, room));
-  const width = content.width * tile;
+  const [chosenTile, setTile] = useState(() => startingTile(content, room));
+  // The factory may have become smaller since then.
+  const tile = Math.max(whole, chosenTile);
+  const width = content.width * tile + 2 * sideStrip;
   const height = content.height * tile + 2 * strip;
 
   const shapes = useMemo(() => {
@@ -215,7 +226,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
   }, [content, ports, recipes, index, sprites]);
   const groundColor = useMemo(() => sprites && ground && iconColor(sprites, ground), [sprites, ground]);
   const labels = useMemo(
-    () => [true, false].flatMap((isInput) => portLabels(ports, isInput, tile, PORT_SPACING).map((label) => ({ ...label, isInput }))),
+    () => EDGES.flatMap((edge) => portLabels(ports, edge, tile, PORT_SPACING)),
     [ports, tile],
   );
 
@@ -225,7 +236,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
     const context = target?.getContext('2d');
     if (!box || !target || !context) return;
     if (middle.current) {
-      box.scrollLeft = middle.current.x * tile - box.clientWidth / 2;
+      box.scrollLeft = middle.current.x * tile + sideStrip - box.clientWidth / 2;
       box.scrollTop = middle.current.y * tile + strip - box.clientHeight / 2;
       middle.current = undefined;
     }
@@ -240,7 +251,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       target.height = clientHeight * ratio;
       target.style.width = `${clientWidth}px`;
       target.style.height = `${clientHeight}px`;
-      const left = Math.max(0, (clientWidth - width) / 2) - scrollLeft;
+      const left = Math.max(0, (clientWidth - width) / 2) + sideStrip - scrollLeft;
       const top = strip - scrollTop;
       context.setTransform(ratio, 0, 0, ratio, left * ratio, top * ratio);
       context.imageSmoothingQuality = 'high';
@@ -277,18 +288,17 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
 
       context.lineWidth = 1;
       context.strokeStyle = '#868b90';
-      for (const { itemId, x, isInput, ports: joined } of labels) {
-        const edge = isInput ? 0 : content.height * tile;
-        const away = isInput ? -1 : 1;
+      const painted = { width: content.width * tile, height: content.height * tile };
+      for (const { itemId, at, edge, ports: joined } of labels) {
         context.beginPath();
         for (const port of joined) {
-          const to = (port.x + 0.5) * tile;
-          context.moveTo(x, edge + away * 11);
-          context.lineTo(to, edge + away * 4);
-          context.lineTo(to, (port.y + (isInput ? 0 : 1)) * tile);
+          const to = (alongEdge(port) + 0.5) * tile;
+          context.moveTo(...beyondEdge(edge, at, 11, painted));
+          context.lineTo(...beyondEdge(edge, to, 4, painted));
+          context.lineTo(...beyondEdge(edge, to, -depthOf(port, content) * tile, painted));
         }
         context.stroke();
-        paintIcon(index.items.get(itemId)?.icon, x, edge + away * (STRIP - PORT_ICON / 2 - 2), PORT_ICON);
+        paintIcon(index.items.get(itemId)?.icon, ...beyondEdge(edge, at, STRIP - PORT_ICON / 2 - 2, painted), PORT_ICON);
       }
     };
     paint();
@@ -299,13 +309,13 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       box.removeEventListener('scroll', paint);
       resized.disconnect();
     };
-  }, [shapes, labels, sprites, index, tile, width, strip, content.width, content.height, groundColor]);
+  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor]);
 
   if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo ten blueprint ma za dużo elementów do narysowania. Sam blueprint jest kompletny.</p>;
 
   const zoomTo = (next: number) => {
     const box = frame.current;
-    if (box) middle.current = { x: (box.scrollLeft + box.clientWidth / 2) / tile, y: (box.scrollTop + box.clientHeight / 2 - strip) / tile };
+    if (box) middle.current = { x: (box.scrollLeft + box.clientWidth / 2 - sideStrip) / tile, y: (box.scrollTop + box.clientHeight / 2 - strip) / tile };
     setTile(Math.min(LARGEST_TILE, Math.max(whole, next)));
   };
   const drag = ({ clientX, clientY, currentTarget }: PointerEvent) => {
@@ -338,8 +348,18 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
         onPointerUp={stopDragging}
         onPointerCancel={stopDragging}
       >
-        <div style={{ width, height, minWidth: '100%' }}>
+        <div className={styles.painted} style={{ width, height, minWidth: '100%' }}>
           <canvas ref={canvas} />
+          {laboratories && onMoveLaboratories && (
+            <LaboratoryMover
+              key={`${laboratories.laboratories.x} ${laboratories.laboratories.y} ${tile}`}
+              block={laboratories}
+              tile={tile}
+              left={`calc(max(0px, (100% - ${width}px) / 2) + ${sideStrip}px)`}
+              top={strip}
+              onMove={onMoveLaboratories}
+            />
+          )}
         </div>
       </div>
       <div className={styles.drawingBar}>

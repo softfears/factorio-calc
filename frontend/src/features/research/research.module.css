@@ -53,3 +53,39 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.placement {
+  display: grid;
+  gap: 8px;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.place {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: none;
+}
+
+.place:hover {
+  background: var(--raised);
+}
+
+.place[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.place svg {
+  width: 100%;
+  max-width: 120px;
+  height: 64px;
+}

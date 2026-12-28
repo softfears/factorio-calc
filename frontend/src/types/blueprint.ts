@@ -51,15 +51,32 @@ export interface PlacedBlueprint {
   warnings: string[];
 }
 
+export type Edge = 'NORTH' | 'EAST' | 'SOUTH' | 'WEST';
+
 /** Where the player connects a belt or a pipe to an exported factory. */
 export interface BlueprintPort {
   itemId: string;
-  /** Inputs are at the northern edge, outputs at the southern one. */
   isInput: boolean;
   perSecond: number;
   /** Tile, counted from the corner of the drawing. */
   x: number;
   y: number;
+  /** Side of the blueprint on which it continues. */
+  edge: Edge;
+}
+
+/** Rectangle of tiles, counted from the corner of the drawing. */
+export interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Laboratories with their inserters and belts, which move as one, and the factory without them. */
+export interface LaboratoryBlock {
+  laboratories: Area;
+  factory: Area;
 }
 
 /** Why the player has to place machines by hand. */
@@ -90,4 +107,6 @@ export interface ExportedBlueprint {
   copies: number;
   /** Items under the whole factory; missing when the ground stays bare. */
   flooring?: { itemId: string; count: number };
+  /** Missing when the blueprint has none. */
+  laboratories?: LaboratoryBlock;
 }

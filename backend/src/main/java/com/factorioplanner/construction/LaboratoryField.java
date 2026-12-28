@@ -1,27 +1,34 @@
 package com.factorioplanner.construction;
 
+import com.factorioplanner.construction.ConstructedFactory.LaboratoryBlock;
 import com.factorioplanner.construction.InserterChooser.Choice;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.Inserter;
+import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LaboratoryPlace.Side;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
- * Laboratories below a finished factory. Each pair of packs has a belt that runs east above the laboratories and sends a
- * branch down between their columns. A laboratory stands between two such bundles and reaches one belt of a bundle with an
- * ordinary inserter and the other one with a long-handed inserter.
+ * Laboratories beside a finished factory. They are laid out on a site of their own, with the belts entering at the top from
+ * the west, and then set down as one block where {@link PackRoute} leads the belts, turned over if need be.
+ *
+ * <p>Each pair of packs has a belt that runs east above the laboratories and sends a branch down between their columns. A
+ * laboratory stands between two such bundles and reaches one belt of a bundle with an ordinary inserter and the other one
+ * with a long-handed inserter.
  */
 final class LaboratoryField {
 
     /** A line above the laboratories: the belt, the other half of its splitters, and a free row for belts that dive. */
-    private static final int HEADER = 3;
+    static final int HEADER = 3;
     private static final int BUNDLE = 2;
-    /** Free columns between the belts that come from the factory and the first branch. */
-    private static final int MARGIN = 4;
+    /** The splitter for the first branch stands before it. */
+    private static final int MARGIN = 1;
 
     /** Neighbouring belts from north to south, from west to east. The first line, which runs above the others, is the eastern one. */
     private record Bundle(List<Integer> lines, int left) {
@@ -42,19 +49,23 @@ final class LaboratoryField {
     private record Plan(List<Bundle> bundles, List<Column> columns, int right, int height) {
     }
 
+    /** @param block where the laboratories and the factory without them stand */
+    record Attached(CompactBuilder.Result factory, LaboratoryBlock block) {
+    }
+
     private final InserterChooser inserters;
     private final Pole pole;
-    private final int pipeReach;
     private final Laboratories laboratories;
     private final List<PackLine> lines;
     private final List<BuildWarnings.Station> stations = new ArrayList<>();
 
-    private BuildingSite site;
+    private final BuildingSite site = new BuildingSite();
+    /** Buildings on that site that need electricity. */
+    private final List<PlacedEntity> consumers = new ArrayList<>();
 
-    LaboratoryField(InserterChooser inserters, Pole pole, int pipeReach, Laboratories laboratories) {
+    private LaboratoryField(InserterChooser inserters, Pole pole, Laboratories laboratories) {
         this.inserters = inserters;
         this.pole = pole;
-        this.pipeReach = pipeReach;
         this.laboratories = laboratories;
         this.lines = laboratories.lines();
     }
@@ -63,39 +74,63 @@ final class LaboratoryField {
      * @param beltOf belt of an item that leaves the factory, {@code null} for fluids
      * @return the factory with its laboratories, or {@code null} when these poles cannot power them
      */
-    CompactBuilder.Result attach(CompactBuilder.Result factory, Function<String, Belt> beltOf) {
-        site = factory.site();
-        PackChannel channel = new PackChannel(site, pipeReach);
-        int top = channel.build(factory, laboratories, beltOf) + 1;
-        // The easternmost belt turns first, so the ones west of it pass below.
-        List<PackLine> order = lines.stream().sorted(Comparator.comparingInt((PackLine l) -> -channel.column(l))).toList();
-        int start = channel.column(order.getFirst()) + MARGIN;
-        int width = site.entities().stream().mapToInt(e -> e.left() + e.width()).max().orElse(start) - start;
-        Plan plan = plan(start, width);
-        for (int i = 0; i < order.size(); i++) {
-            layLine(order, i, channel, plan, top);
+    static Attached attach(CompactBuilder.Result factory, Function<String, Belt> beltOf, Laboratories laboratories,
+                           InserterChooser inserters, Pole pole, int pipeReach) {
+        LaboratoryPlace place = laboratories.place();
+        Area area = Area.around(factory.site().entities());
+        LaboratoryField field = new LaboratoryField(inserters, pole, laboratories);
+        Plan plan = field.plan(area.width());
+        Area size = new Area(0, 0, plan.right(), HEADER * laboratories.lines().size() + plan.height());
+        Side side = PackRoute.side(place, area, size.width(), size.height());
+        Area wanted = place.isMoved() ? size.at(area.x() + place.x(), area.y() + place.y()) : size;
+        if (side != Side.LEFT) {
+            return field.build(factory, beltOf, side, wanted, place.isMoved(), plan, area, pipeReach);
         }
-        List<PlacedEntity> consumers = new ArrayList<>();
-        int bodies = top + HEADER * lines.size();
-        plan.columns().forEach(c -> build(c, order, bodies, consumers));
-        if (!new FieldPoles(site, pole).cover(consumers) || !new PowerGrid(site, pole).connect()) {
+        Attached mirrored = new LaboratoryField(inserters, pole, laboratories.mirrored())
+                .build(factory.mirrored(), beltOf, Side.RIGHT, wanted.mirrored(), place.isMoved(), plan, area.mirrored(), pipeReach);
+        return mirrored == null ? null : new Attached(mirrored.factory().mirrored(), mirrored.block().mirrored());
+    }
+
+    private Attached build(CompactBuilder.Result factory, Function<String, Belt> beltOf, Side side, Area wanted, boolean isMoved, Plan plan,
+                           Area area, int pipeReach) {
+        BuildingSite whole = factory.site();
+        PackChannel channel = new PackChannel(whole, pipeReach);
+        int row = channel.build(factory, laboratories, beltOf, side == Side.TOP);
+        // The easternmost belt is the first one to turn, so the ones west of it pass below.
+        List<PackLine> order = lines.stream().sorted(Comparator.comparingInt((PackLine l) -> -channel.column(l))).toList();
+        PackRoute route = PackRoute.find(side, wanted, isMoved, Area.around(whole.entities()),
+                order.stream().map(l -> new Tile(channel.column(l), channel.firstRow(l))).toList(), row);
+        for (int i = 0; i < order.size(); i++) {
+            whole.belt(order.get(i).belt(), route.paths().get(i).stream().distinct().toArray(Tile[]::new));
+        }
+
+        List<PackLine> inside = route.isReversed() ? order.reversed() : order;
+        for (int i = 0; i < inside.size(); i++) {
+            layLine(inside, i, plan);
+        }
+        plan.columns().forEach(c -> build(c, inside));
+        Area field = route.field();
+        UnaryOperator<PlacedEntity> setDown = e -> e.flipped(route.isAcross(), route.isDown())
+                .moved(route.isAcross() ? field.right() : field.x(), route.isDown() ? field.bottom() : field.y());
+        site.entities().forEach(e -> whole.add(setDown.apply(e)));
+        if (!new FieldPoles(whole, pole).cover(consumers.stream().map(setDown).toList()) || !new PowerGrid(whole, pole).connect()) {
             return null;
         }
-        return new CompactBuilder.Result(site, channel.ports(), Stream.concat(factory.stations().stream(), stations.stream()).toList(), factory.scarce());
+        return new Attached(new CompactBuilder.Result(whole, channel.ports(), Stream.concat(factory.stations().stream(), stations.stream()).toList(), factory.scarce()),
+                new LaboratoryBlock(field, area));
     }
 
     // --- arrangement -----------------------------------------------------------------------------
 
     /** About as wide as high, and not wider than the factory unless it has to be. */
-    private Plan plan(int start, int width) {
+    private Plan plan(int width) {
         int highest = laboratories.tasks().stream().mapToInt(t -> height(t, t.machines())).max().orElseThrow();
         int lowest = laboratories.tasks().stream().mapToInt(t -> height(t, 1)).max().orElseThrow();
         Plan best = null;
         long least = Long.MAX_VALUE;
         for (int height = lowest; height <= highest; height++) {
-            Plan plan = plan(start, columnsFor(height));
-            int right = plan.right() - start;
-            long cost = Math.max(right, plan.height()) + 2L * Math.max(0, right - width);
+            Plan plan = plan(columnsFor(height));
+            long cost = Math.max(plan.right(), plan.height()) + 2L * Math.max(0, plan.right() - width);
             if (cost < least) {
                 least = cost;
                 best = plan;
@@ -122,12 +157,12 @@ final class LaboratoryField {
         return columns;
     }
 
-    private Plan plan(int start, List<Column> kinds) {
+    private Plan plan(List<Column> kinds) {
         List<Bundle> bundles = new ArrayList<>();
         List<Column> columns = new ArrayList<>();
         int height = kinds.stream().mapToInt(c -> height(c.task(), c.count())).max().orElseThrow();
         boolean hasTwoBundles = lines.size() > BUNDLE;
-        int x = start;
+        int x = MARGIN;
         if (hasTwoBundles) {
             bundles.add(bundle(0, x));
             x = bundles.getLast().right() + 1;
@@ -186,18 +221,13 @@ final class LaboratoryField {
 
     // --- building --------------------------------------------------------------------------------
 
-    private void layLine(List<PackLine> order, int number, PackChannel channel, Plan plan, int top) {
-        PackLine line = order.get(number);
-        Belt belt = line.belt();
-        int row = top + HEADER * number;
-        int from = channel.column(line);
-        for (int y = channel.firstRow(line); y < row; y++) {
-            site.beltTile(belt, new Tile(from, y), Direction.SOUTH);
-        }
+    private void layLine(List<PackLine> order, int number, Plan plan) {
+        Belt belt = order.get(number).belt();
+        int row = HEADER * number;
         List<Bundle> own = plan.bundles().stream().filter(b -> b.lines().contains(number)).toList();
         int last = own.getLast().column(number);
         List<Integer> splitters = own.stream().filter(b -> b != own.getLast()).map(b -> b.column(number) - 1).toList();
-        for (int x = from; x < last; x++) {
+        for (int x = 0; x < last; x++) {
             if (splitters.contains(x)) {
                 site.splitter(belt, new Tile(x, row), new Tile(x, row + 1), Direction.EAST, null);
             } else {
@@ -205,13 +235,13 @@ final class LaboratoryField {
             }
         }
         site.beltTile(belt, new Tile(last, row), Direction.SOUTH);
-        int bodies = top + HEADER * order.size();
+        int bodies = HEADER * order.size();
         for (Bundle bundle : own) {
             int column = bundle.column(number);
             int bottom = bodies + plan.columns().stream().filter(c -> c.west() == bundle || c.east() == bundle)
                     .mapToInt(c -> height(c.task(), c.count())).max().orElseThrow();
             for (int y = row + 1; y < bottom; y++) {
-                if (crosses(plan, order.size(), number, column, y + 1, top)) {
+                if (crosses(plan, order.size(), number, column, y + 1)) {
                     site.undergroundBelt(belt, new Tile(column, y), new Tile(column, y + 2));
                     y += 2;
                 } else {
@@ -222,14 +252,20 @@ final class LaboratoryField {
     }
 
     /** Whether a lower line runs through the tile. */
-    private static boolean crosses(Plan plan, int count, int number, int column, int y, int top) {
-        int other = (y - top) / HEADER;
-        return (y - top) % HEADER == 0 && other > number && other < count
+    private static boolean crosses(Plan plan, int count, int number, int column, int y) {
+        int other = y / HEADER;
+        return y % HEADER == 0 && other > number && other < count
                 && plan.bundles().stream().anyMatch(b -> b.lines().contains(other) && b.column(other) >= column);
     }
 
-    private void build(Column column, List<PackLine> order, int bodies, List<PlacedEntity> consumers) {
+    private void addConsumer(PlacedEntity entity) {
+        site.add(entity);
+        consumers.add(entity);
+    }
+
+    private void build(Column column, List<PackLine> order) {
         RowTask task = column.task();
+        int bodies = HEADER * order.size();
         List<Choice> choices = new ArrayList<>();
         for (Bundle bundle : new Bundle[]{column.west(), column.east()}) {
             if (bundle == null) {
@@ -249,18 +285,14 @@ final class LaboratoryField {
                 int top = bodies + offset(task, i);
                 for (int arm = 0; arm < complete.nearCount() + complete.farCount(); arm++) {
                     Inserter inserter = arm < complete.nearCount() ? complete.near() : inserters.longHanded();
-                    PlacedEntity placed = PlacedEntity.small(inserter.id(), new Tile(x, top + armRow(arm, task.height())),
-                            isWest ? Direction.WEST : Direction.EAST, PlacedEntity.PLAIN);
-                    site.add(placed);
-                    consumers.add(placed);
+                    addConsumer(PlacedEntity.small(inserter.id(), new Tile(x, top + armRow(arm, task.height())),
+                            isWest ? Direction.WEST : Direction.EAST, PlacedEntity.PLAIN));
                 }
             }
         }
         for (int i = 0; i < column.count(); i++) {
-            PlacedEntity laboratory = new PlacedEntity(task.machine().id(), column.left(), bodies + offset(task, i), task.width(), task.height(),
-                    Direction.NORTH, new PlacedEntity.LaboratoryWork(task.process().performance().setup()));
-            site.add(laboratory);
-            consumers.add(laboratory);
+            addConsumer(new PlacedEntity(task.machine().id(), column.left(), bodies + offset(task, i), task.width(), task.height(),
+                    Direction.NORTH, new PlacedEntity.LaboratoryWork(task.process().performance().setup())));
         }
         stations.add(new BuildWarnings.Station(task, choices.stream().mapToDouble(Choice::share).min().orElse(1)));
     }

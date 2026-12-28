@@ -85,7 +85,7 @@ final class PlanReader {
                     ConstructedFactory.Reason.TOO_MANY_ITEMS)));
             return Laboratories.NONE;
         }
-        return Laboratories.create(dataset, found, nets, logistics.defaultBelt());
+        return Laboratories.create(dataset, found, nets, logistics.defaultBelt(), plan.laboratoryPlace());
     }
 
     private boolean isLaboratory(LayoutNode node) {

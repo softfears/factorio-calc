@@ -2,6 +2,7 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
@@ -18,16 +19,17 @@ import java.util.stream.Stream;
  *
  * @param tasks laboratories by element of the plan, with their packs as inputs
  * @param lines belts for the packs, from the lowest tier
+ * @param place where they stand
  */
-record Laboratories(List<RowTask> tasks, List<PackLine> lines) {
+record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place) {
 
     /** An inserter and a long-handed one on both sides of a laboratory reach four belts. */
     static final int MOST_PACKS = 8;
 
-    static final Laboratories NONE = new Laboratories(List.of(), List.of());
+    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT);
 
     /** Every pack that leaves the machines goes to the laboratories, so that the player can also research something else. */
-    static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned) {
+    static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned, LaboratoryPlace place) {
         if (tasks.isEmpty()) {
             return NONE;
         }
@@ -40,7 +42,7 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines) {
                     .max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(planned);
             lines.add(new PackLine(west, east, belt));
         }
-        return new Laboratories(List.copyOf(tasks), List.copyOf(lines));
+        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place);
     }
 
     static List<String> packs(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets) {
@@ -53,7 +55,11 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines) {
 
     /** Those of one of several equal factories. */
     Laboratories part(int parts) {
-        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines);
+        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place);
+    }
+
+    Laboratories mirrored() {
+        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place);
     }
 
     boolean isEmpty() {

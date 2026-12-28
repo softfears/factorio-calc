@@ -62,6 +62,14 @@ final class CompactBuilder {
         Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
             this(site, ports, stations, scarce, List.of());
         }
+
+        /** The same factory with west and east exchanged. The game cannot build all of it that way, so it has to be turned back. */
+        Result mirrored() {
+            BuildingSite turned = new BuildingSite();
+            site.entities().forEach(e -> turned.add(e.flipped(true, false)));
+            return new Result(turned, ports.stream().map(ConstructedFactory.Port::mirrored).toList(), stations, scarce,
+                    packLines.stream().map(PackLine.End::mirrored).toList());
+        }
     }
 
     /** Placed blocks without belts between them. */

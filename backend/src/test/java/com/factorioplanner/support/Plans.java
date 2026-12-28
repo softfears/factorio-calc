@@ -1,6 +1,7 @@
 package com.factorioplanner.support;
 
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.PowerSettings;
@@ -35,6 +36,7 @@ public final class Plans {
     private PowerSettings power;
     private Smelting smelting;
     private String flooringId;
+    private LaboratoryPlace laboratoryPlace;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -124,8 +126,13 @@ public final class Plans {
         return this;
     }
 
+    public Plans laboratories(LaboratoryPlace place) {
+        laboratoryPlace = place;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace);
     }
 }

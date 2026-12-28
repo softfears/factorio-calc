@@ -2,6 +2,7 @@ package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.construction.Area;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
@@ -9,6 +10,8 @@ import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LaboratoryPlace.Side;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.support.GameSimulation;
@@ -156,6 +159,45 @@ class LaboratoryExportTest {
         assertThat(exported.copies()).isEqualTo(3);
         ProductionPlan third = plan(VANILLA_2).perMinute("research:automation-2", 1000 / 3.0).build();
         assertWorks(third, game(VANILLA_2, third, exported), 2400);
+    }
+
+    /** The belts follow the laboratories to every side, also when the player moves them, and nothing else is in their way. */
+    @ParameterizedTest
+    @CsvSource({
+            // Laser needs oil, so there are pipes at the edges too.
+            "laser, COMPACT, LEFT, , ", "laser, COMPACT, TOP, , ", "laser, MAIN_BUS, TOP, , ",
+            "automation-2, COMPACT, RIGHT, , ", "automation-2, MAIN_BUS, LEFT, , ", "automation-2, MAIN_BUS, RIGHT, , ",
+            // Above and past the left corner, above and past the right corner, beside on both sides.
+            "automation-2, COMPACT, , -4, -60", "automation-2, COMPACT, , 10, -60", "automation-2, COMPACT, , 70, 5", "automation-2, COMPACT, , -70, 25",
+            // Below on the left, on the right and right under the belts.
+            "automation-2, COMPACT, , -15, 90", "automation-2, COMPACT, , 15, 90", "automation-2, COMPACT, , 0, 90",
+    })
+    void laboratoriesStandWhereThePlayerWants(String technology, FactoryStyle style, Side side, Integer x, Integer y) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:" + technology, 30).laboratories(new LaboratoryPlace(side, x, y)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        Area field = exported.laboratories().laboratories();
+        Area factory = exported.laboratories().factory();
+        if (side == null) {
+            assertThat(new int[]{field.x() - factory.x(), field.y() - factory.y()}).containsExactly(x, y);
+        } else {
+            assertThat(switch (side) {
+                case LEFT -> field.x() + field.width() <= factory.x();
+                case RIGHT -> field.x() >= factory.x() + factory.width();
+                case TOP -> field.y() + field.height() <= factory.y();
+                case BOTTOM -> field.y() >= factory.y() + factory.height();
+            }).isTrue();
+        }
+        assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
+    }
+
+    /** The place that is nearest to the wish, when the factory already stands there. */
+    @Test
+    void laboratoriesNeverStandInTheFactory() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:automation-2", 60).laboratories(new LaboratoryPlace(null, 2, 1)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT);
+
+        assertWorks(plan, game(VANILLA_2, plan, exported), 3600);
     }
 
     /** Packs share belts, but never more than two kinds. */
