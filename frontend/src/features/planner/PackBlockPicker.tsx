@@ -19,6 +19,8 @@ interface Style {
   bus: number;
   /** Two rows of machines for each pack. */
   places: Place[];
+  /** Makers of what the packs share. */
+  parts?: Place[];
 }
 
 const STYLES: Style[] = [
@@ -53,23 +55,40 @@ const STYLES: Style[] = [
     bus: 28,
     places: [[4, 34, 17], [25, 34, 17], [46, 34, 17], [67, 34, 17], [88, 34, 17], [109, 34, 15]],
   },
+  {
+    id: 'FACTORIES',
+    name: 'Minifabryki przy szynie',
+    text: 'Main bus to sama szyna ze wspólnymi materiałami, a obok stoją zwarte fabryki pakietów. Każda sama robi swoje części, na przykład czerwony i zielony pakiet razem.',
+    bus: 72,
+    places: [[84, 22, 17], [103, 22, 17], [30, 25, 20], [84, 40, 30], [24, 44, 26], [84, 58, 36]],
+    parts: [[18, 5, 32], [84, 5, 26]],
+  },
 ];
 
 /** A quarter turn to the left, stretched to the same size. */
 const TURNED = 'matrix(0 -0.5625 1.7778 0 0 72)';
 
-function Sketch({ bus, places, isTurned }: Pick<Style, 'bus' | 'places'> & { isTurned: boolean }) {
+function Rows({ place: [x, y, width], color }: { place: Place; color: string | undefined }) {
+  return (
+    <g fill={color}>
+      <rect x={x} y={y} width={width} height="4" rx="1" />
+      <rect x={x} y={y + 5.5} width={width} height="4" rx="1" />
+    </g>
+  );
+}
+
+function Sketch({ bus, places, parts = [], isTurned }: Pick<Style, 'bus' | 'places' | 'parts'> & { isTurned: boolean }) {
   return (
     <svg viewBox="0 0 128 72" aria-hidden>
       <g transform={isTurned ? TURNED : undefined}>
         {[56, 60, 64, 68, 72].map((x) => (
           <path key={x} d={`M${x} 0V${bus}`} stroke="var(--accent)" strokeWidth="2.5" />
         ))}
-        {places.map(([x, y, width], index) => (
-          <g key={COLORS[index]} fill={COLORS[index]}>
-            <rect x={x} y={y} width={width} height="4" rx="1" />
-            <rect x={x} y={y + 5.5} width={width} height="4" rx="1" />
-          </g>
+        {parts.map((place) => (
+          <Rows key={place.join()} place={place} color="var(--text-muted)" />
+        ))}
+        {places.map((place, index) => (
+          <Rows key={COLORS[index]} place={place} color={COLORS[index]} />
         ))}
       </g>
     </svg>
@@ -82,24 +101,27 @@ interface PackBlockPickerProps {
   onChange: (style: PackBlockStyle) => void;
 }
 
-/** How the machines for science packs stand at the end of the main bus. */
+/** How the machines for science packs stand: in a block at the end of the main bus or in factories beside it. */
 export function PackBlockPicker({ style, direction, onChange }: PackBlockPickerProps) {
   const chosen = packBlockStyleOf(style);
   const isTurned = busDirectionOf(direction) === 'HORIZONTAL';
   return (
     <div className={styles.packBlock}>
-      <Field label="Jak ułożyć blok pakietów naukowych">
-        <div className={research.labSchemes} role="group" aria-label="Jak ułożyć blok pakietów naukowych">
-          {STYLES.map(({ id, name, text, turned, bus, places }) => (
+      <Field label="Jak ułożyć pakiety naukowe">
+        <div className={research.labSchemes} role="group" aria-label="Jak ułożyć pakiety naukowe">
+          {STYLES.map(({ id, name, text, turned, bus, places, parts }) => (
             <button key={id} type="button" className={research.place} aria-pressed={id === chosen} onClick={() => onChange(id)}>
-              <Sketch bus={bus} places={places} isTurned={isTurned} />
+              <Sketch bus={bus} places={places} parts={parts} isTurned={isTurned} />
               <b>{(isTurned && turned?.name) || name}</b>
               <span>{(isTurned && turned?.text) || text}</span>
             </button>
           ))}
         </div>
       </Field>
-      <p className={styles.note}>Blok stoi tuż za końcem main busa. Odstępy w nim zależą od suwaka kompaktowości.</p>
+      <p className={styles.note}>
+        {chosen === 'FACTORIES' ? 'Stronę minifabryk wybierasz tak samo jak dla zwykłego busa.' : 'Blok stoi tuż za końcem main busa.'} Odstępy zależą od suwaka
+        kompaktowości.
+      </p>
     </div>
   );
 }

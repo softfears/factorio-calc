@@ -29,11 +29,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 /**
  * Lays a planned factory out on the game's grid. Items enter from the north and leave in the south. The machines are
@@ -45,8 +42,6 @@ public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 60_000;
-    /** Tiles in front of a belt or pipe in which no other one has its sign. */
-    private static final int KEPT_FREE = 3;
     /** About as many machines as fit in a blueprint of that size; with a main bus there are many more belts. */
     private static final int MOST_MACHINES = 4_500;
     private static final int MOST_MACHINES_ON_BUS = 1_700;
@@ -108,7 +103,7 @@ public final class FactoryBuilder {
             ConstructedFactory factory = build(dataset, whole.divided(copies), centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, plan);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
-                return isTurned ? factory.turned() : factory;
+                return Signs.add(dataset, isTurned ? factory.turned() : factory);
             }
             if (whole.machines() <= copies) {
                 throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
@@ -236,7 +231,6 @@ public final class FactoryBuilder {
         List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis);
         warnings.addAll(known);
         Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
-        addSigns(dataset, result.site(), around.ports());
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
                 List.copyOf(task.omissions()), List.copyOf(warnings), task.copies(), attached.block(), around.defence(), around.robots());
     }
@@ -277,20 +271,6 @@ public final class FactoryBuilder {
             throw invalid("Wybrane słupy nie dosięgną wszystkich laboratoriów i ich podajników. Wybierz średnie słupy albo stacje.");
         }
         return result;
-    }
-
-    private static void addSigns(GameDataset dataset, BuildingSite site, List<Port> ports) {
-        Set<Tile> waysOut = ports.stream().flatMap(p -> IntStream.rangeClosed(1, KEPT_FREE).mapToObj(p::ahead)).collect(Collectors.toSet());
-        for (Port port : ports) {
-            Optional<Tile> beside = IntStream.rangeClosed(0, 1).boxed().flatMap(steps -> Stream.of(1, -1).map(side -> port.beside(steps, side)))
-                    .filter(t -> site.isFree(t) && !waysOut.contains(t)).findFirst();
-            // Among belts with the same item the outer ones have a sign. Any other end without one would be overlooked, so its sign stands in front of it.
-            if (beside.isEmpty() && ports.stream().anyMatch(p -> p.itemId().equals(port.itemId()) && p.isBeside(port))) {
-                continue;
-            }
-            beside.or(() -> Optional.of(port.ahead(1)).filter(site::isFree)).ifPresent(tile -> site.add(PlacedEntity.SIGN, tile, Direction.NORTH,
-                    new PlacedEntity.Sign(port.itemId(), dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście")));
-        }
     }
 
     /** The roomy layout, in which every belt is sure to find its place. */

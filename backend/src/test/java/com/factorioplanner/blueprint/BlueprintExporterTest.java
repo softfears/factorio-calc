@@ -137,8 +137,12 @@ class BlueprintExporterTest {
     }
 
     private int area(ProductionPlan plan) {
-        BlueprintContent content = export(SPACE_AGE, plan, LayoutArrangement.CHAIN).content();
-        return content.width() * content.height();
+        return area(export(SPACE_AGE, plan, LayoutArrangement.CHAIN));
+    }
+
+    private static int area(ExportedBlueprint exported) {
+        List<Integer> size = ExportedGames.size(exported);
+        return size.getFirst() * size.getLast();
     }
 
     /** Once took over a minute, so that the web server gave up waiting. */
@@ -152,7 +156,7 @@ class BlueprintExporterTest {
         ExportedBlueprint exported = assertTimeout(Duration.ofSeconds(60), () -> export(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS));
 
         assertThat(exported.warnings()).isEmpty();
-        assertThat(exported.content().width() * exported.content().height()).isLessThan(42_000);
+        assertThat(area(exported)).isLessThan(42_000);
         assertBookHoldsEverything(exported);
         assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).containsAll(plan.targets().stream().map(ProductionTarget::itemId).toList());
         // Checks the power, the pipes and what every inserter reaches; the first packs would take far too long.

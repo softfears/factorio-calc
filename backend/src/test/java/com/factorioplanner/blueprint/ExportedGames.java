@@ -1,5 +1,6 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintContent.DrawnEntity;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.ConstructedFactory.Port;
@@ -19,7 +20,6 @@ import java.io.IOException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import java.util.zip.InflaterInputStream;
 
@@ -67,15 +67,30 @@ final class ExportedGames {
         return game;
     }
 
-    /** A player finds every end by its sign. Between belts with the same item one at the outer ones is enough. */
+    /** Width and height without the panels, which stand on free land in front of the factory. */
+    static List<Integer> size(ExportedBlueprint exported) {
+        List<DrawnEntity> buildings = exported.content().drawing().stream().filter(e -> !e.name().equals("display-panel")).toList();
+        double width = buildings.stream().mapToDouble(e -> e.x() + e.width()).max().orElseThrow() - buildings.stream().mapToDouble(DrawnEntity::x).min().orElseThrow();
+        double height = buildings.stream().mapToDouble(e -> e.y() + e.height()).max().orElseThrow() - buildings.stream().mapToDouble(DrawnEntity::y).min().orElseThrow();
+        return List.of((int) Math.round(width), (int) Math.round(height));
+    }
+
+    /** Every end has its own panel in front of it, with a free tile between them for the player's belt. */
     static void assertHasSigns(ExportedBlueprint exported, int left, int top) {
-        List<JsonNode> signs = StreamSupport.stream(json(exported).path("entities").spliterator(), false).filter(e -> e.path("name").asText().equals("display-panel")).toList();
-        assertThat(exported.ports()).allSatisfy(port -> assertThat(Stream.concat(
-                signs.stream().filter(s -> s.path("icon").path("name").asText().equals(port.itemId()))
-                        .filter(s -> Math.abs(s.path("position").path("x").asDouble() - 0.5 - left - port.x()) <= 1
-                                && Math.abs(s.path("position").path("y").asDouble() - 0.5 - top - port.y()) <= 1),
-                exported.ports().stream().filter(p -> p.itemId().equals(port.itemId()) && Math.abs(p.x() - port.x()) + Math.abs(p.y() - port.y()) == 1)))
-                .as("sign of " + port).isNotEmpty());
+        List<JsonNode> signs = StreamSupport.stream(json(exported).path("entities").spliterator(), false).filter(e -> e.path("text").asText().contains("/min")).toList();
+        assertThat(signs).hasSameSizeAs(exported.ports());
+        assertThat(exported.ports()).allSatisfy(port -> assertThat(signs).as("sign of " + port).anySatisfy(sign -> {
+            int x = (int) Math.floor(sign.at("/position/x").asDouble()) - left - port.x();
+            int y = (int) Math.floor(sign.at("/position/y").asDouble()) - top - port.y();
+            assertThat(switch (port.edge()) {
+                case NORTH -> x == 0 ? -y : 0;
+                case SOUTH -> x == 0 ? y : 0;
+                case WEST -> y == 0 ? -x : 0;
+                case EAST -> y == 0 ? x : 0;
+            }).isBetween(2, 12);
+            assertThat(sign.path("icon").path("name").asText()).isEqualTo(port.itemId());
+            assertThat(sign.path("text").asText()).startsWith(port.isInput() ? "Wejście" : "Wyjście").contains("=" + port.itemId() + "]");
+        }));
     }
 
     /** Plays the blueprint and compares what leaves it with the plan. Slow machines deliver in bursts, so large factories count longer. */

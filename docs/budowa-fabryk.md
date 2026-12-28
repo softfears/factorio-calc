@@ -156,8 +156,9 @@ równych modułów obok siebie, bo czas szukania rośnie dużo szybciej niż fab
 maszyn, około 22 000 budynków) układa się w kilkanaście sekund na czterech rdzeniach, a nginx czeka na odpowiedź do 5 minut.
 
 Ten sam plan daje zawsze ten sam blueprint. Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
-Panel ma każda taśma i rura. Gdy obok jej końca nie ma miejsca, stoi o jedno pole dalej, a w ostateczności dokładnie przed nią. Tylko
-sąsiednie taśmy z tym samym przedmiotem mają wspólny panel na skraju.
+Przed każdą taśmą i rurą stoi osobny panel (`Signs`) z ikoną, kierunkiem i ilością na minutę. Między panelem a taśmą zostaje wolne
+pole, więc gracz może przeciągnąć taśmę pod panelem taśmą podziemną. Panele sąsiednich taśm stoją w różnej odległości, żeby napisy się nie
+zasłaniały. Factorio 1.1 nie ma paneli.
 Rodzaj i jakość słupów wybiera się w oknie eksportu.
 
 #### Ściskanie
@@ -231,12 +232,26 @@ więc taśmy wchodzą do niego bez objazdów, a pakiety o wspólnym składniku b
 | Jeden pod drugim (`STACK`) | pakiety jeden pod drugim, w kolejności z gry |
 | Równe kolumny (`GRID`) | równe kolumny, po dwa lub trzy pakiety obok siebie |
 | Jeden rząd (`LINE`) | wszystkie pakiety obok siebie w jednym rzędzie |
+| Minifabryki przy szynie (`FACTORIES`) | nie ma bloku, obok busa stoją zwarte fabryki pakietów |
 
 Wzorem były zestawy z forum gry: [wspólne taśmy składników](https://forums.factorio.com/viewtopic.php?p=52412),
 [wejścia z jednej strony, wyjścia z drugiej](https://forums.factorio.com/viewtopic.php?p=477932) i
-[wszystkie pakiety w jednym bloku](https://forums.factorio.com/viewtopic.php?p=84266). Każdy styl zaczyna od najmniejszych odstępów i
+[wszystkie pakiety w jednym bloku](https://forums.factorio.com/viewtopic.php?p=84266). Każdy styl bloku zaczyna od najmniejszych odstępów i
 powiększa je dopiero wtedy, gdy nie da się poprowadzić taśm. Sześć pakietów po 60/min zajmuje w układance około 60 × 35 pól. Gdy
 stały w osobnych obszarach po bokach busa, było to około 185 × 50.
+
+#### Minifabryki przy szynie
+
+W tym stylu main bus jest tylko szyną ze wspólnymi materiałami, a po wybranej stronie stoją zwarte fabryki (`MiniFactories`).
+Podział planu ma cztery zasady:
+
+- Maszyny, których wyrób bierze tylko jedna fabryka, stoją w tej fabryce (do około 80 maszyn).
+- Części z jednego materiału (koła zębate, rury, druty) powstają osobno w każdej fabryce, która ich potrzebuje. Nie jadą busem.
+- To, czego potrzebuje kilka fabryk (płyty, układy, plastik, silniki), ma własną fabrykę i jedzie busem.
+- Pakiety z tymi samymi częściami dzielą fabrykę, jeśli ma ona najwyżej 48 maszyn. Dlatego czerwony i zielony pakiet stoją zwykle razem.
+
+Fabryka, dla której jedna taśma któregoś materiału to za mało, dzieli się na równe części. Każdą układa ten sam `CompactBuilder`,
+co zwartą fabrykę, z tym samym stopniem kompaktowości. Gotowe pakiety wracają na bus i wychodzą na jego końcu.
 
 #### Kompaktowość
 
@@ -584,6 +599,9 @@ Poprzedni układ (pakiety po bokach busa) sprawdzono z laboratoriami przy ustawi
 Sześć pakietów po 60/min na żółtych taśmach osiągnęło pełne tempo badań w 90. minucie i trzymało je dalej. Połowa fabryki na
 100 SPM na szybkich taśmach doszła do niego około 70. minuty, a układy zaawansowane i pakiety chemiczne pracowały wtedy bez
 przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. minucie, a potem spadała nawet do 9%.
+
+Styl „Minifabryki przy szynie” sprawdzono tak samo („Ciasny”, sześć pakietów po 60/min, szybkie taśmy, z laboratoriami): 100% tempa
+badań od 50. minuty i równo przez co najmniej 80 minut.
 
 W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 
