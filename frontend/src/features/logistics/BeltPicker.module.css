@@ -51,3 +51,14 @@
   margin-top: 8px;
   color: var(--text-muted);
 }
+
+/** Six choices with longer names: two full rows of three. */
+.floorings {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+@media (min-width: 700px) {
+  .floorings {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

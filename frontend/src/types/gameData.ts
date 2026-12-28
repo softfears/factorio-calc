@@ -160,6 +160,15 @@ export interface ElectricPole {
   supplyDistance: number;
 }
 
+/** An item laid on the ground on which the player walks faster. */
+export interface Flooring {
+  id: string;
+  name: string;
+  /** Multiplier compared to plain ground. */
+  walkingSpeed: number;
+  icon?: IconPosition;
+}
+
 export interface ProductivityResearch {
   id: string;
   name: string;
@@ -217,6 +226,7 @@ export interface GameDataset {
   maximumBeltStackSize: number;
   pipeline: { perSecond: number; description: string; source: string };
   electricPoles: ElectricPole[];
+  floorings: Flooring[];
   qualities: Quality[];
   productivityResearch: ProductivityResearch[];
   accumulator?: { id: string; capacityJoules: number; maximumWatts: number };

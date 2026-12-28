@@ -97,6 +97,7 @@ class DatasetExtractor:
             "inserterCapacityLevels": self.inserter_capacity_levels(),
             "maximumBeltStackSize": self.maximum_belt_stack(),
             "electricPoles": self.electric_poles(),
+            "floorings": self.floorings(),
             "pipeline": {**self.definition["pipelineThroughput"], "undergroundDistance": self._underground_pipe_distance()},
             "qualities": self.qualities(),
             "productivityResearch": self.productivity_research(),
@@ -506,6 +507,17 @@ class DatasetExtractor:
                  "icon": self.icons.get(n)}
                 for n, p in self.raw["electric-pole"].items() if n in self.item_prototypes]
         return sorted(rows, key=lambda p: (p["size"], p["wireReach"]))
+
+    def floorings(self) -> list[dict]:
+        """Items laid on the ground on which the player walks faster than on plain ground."""
+        rows = []
+        for name, item in self.item_prototypes.items():
+            tile = (item.get("place_as_tile") or {}).get("result")
+            speed = self.raw["tile"][tile].get("walking_speed_modifier", 1) if tile else 1
+            if speed > 1:
+                rows.append({"id": name, "name": self.item_names[name], "tile": tile, "walkingSpeed": clean(speed),
+                             "icon": self.icons.get(name)})
+        return sorted(rows, key=lambda f: (f["walkingSpeed"], f["id"]))
 
     def inserter_capacity_levels(self) -> list[dict]:
         """Hand size after each 'inserter capacity bonus' technology."""

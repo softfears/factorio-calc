@@ -41,11 +41,16 @@ public final class BlueprintWriter {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
+    /** A rectangle covered with one kind of tile. */
+    record Ground(String tile, int left, int top, int width, int height) {
+    }
+
     /**
+     * @param ground      {@code null} to leave the ground as it is
      * @param gameVersion for example 2.1.28; the format changed in 2.0
      * @param icons       items shown on the blueprint, the first four are used
      */
-    String write(ConstructedFactory factory, String gameVersion, String label, String description, List<String> icons) {
+    String write(ConstructedFactory factory, Ground ground, String gameVersion, String label, String description, List<String> icons) {
         long version = version(gameVersion);
         boolean modern = version >>> 48 >= 2;
         ObjectNode root = mapper.createObjectNode();
@@ -83,7 +88,18 @@ public final class BlueprintWriter {
                 written.get(w.to()).withArray("neighbours").add(numbers[w.from()]);
             });
         }
+        if (ground != null) {
+            writeTiles(blueprint.putArray("tiles"), ground);
+        }
         return encode(root);
+    }
+
+    private static void writeTiles(ArrayNode tiles, Ground ground) {
+        for (int y = ground.top(); y < ground.top() + ground.height(); y++) {
+            for (int x = ground.left(); x < ground.left() + ground.width(); x++) {
+                tiles.addObject().put("name", ground.tile()).putObject("position").put("x", x).put("y", y);
+            }
+        }
     }
 
     /** Entities that the game version has; the others are left out of the blueprint. */

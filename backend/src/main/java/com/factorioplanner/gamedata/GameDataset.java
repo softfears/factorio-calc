@@ -1,5 +1,6 @@
 package com.factorioplanner.gamedata;
 
+import com.factorioplanner.item.Flooring;
 import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.Inserter;
@@ -107,6 +108,10 @@ public final class GameDataset {
     }
 
     /** Empty for a missing id: such a plan is not tied to any planet. */
+    public Optional<Flooring> findFlooring(String id) {
+        return content.floorings().stream().filter(f -> f.id().equals(id)).findFirst();
+    }
+
     public Optional<Planet> findPlanet(String id) {
         return id == null ? Optional.empty() : Optional.ofNullable(planets.get(id));
     }
