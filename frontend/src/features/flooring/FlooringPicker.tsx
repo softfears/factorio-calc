@@ -31,7 +31,7 @@ export function FlooringPicker({ plan, onChange }: FlooringPickerProps) {
         <Ban size={ICON} aria-hidden />
         <span>
           <b>Bez podłoża</b>
-          <span>zwykły chód</span>
+          <span>zwykła prędkość postaci</span>
         </span>
       </button>
       {flooringsFor(plan, index).map(({ id, name, walkingSpeed }) => (
@@ -39,7 +39,15 @@ export function FlooringPicker({ plan, onChange }: FlooringPickerProps) {
           <ItemIcon id={id} size={ICON} />
           <span>
             <b>{name}</b>
-            <span>{[POLISH_NAMES[id], `chód +${Math.round((walkingSpeed - 1) * 100)}%`].filter(Boolean).join(', ')}</span>
+            <span>
+              {POLISH_NAMES[id] && (
+                <>
+                  {POLISH_NAMES[id]}
+                  <br />
+                </>
+              )}
+              prędkość postaci +{Math.round((walkingSpeed - 1) * 100)}%
+            </span>
           </span>
         </button>
       ))}
