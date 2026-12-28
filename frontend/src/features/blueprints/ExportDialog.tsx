@@ -43,8 +43,16 @@ import { BookGuide } from './BookGuide';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
 import styles from './blueprints.module.css';
 
+const WIDTH = 1560;
+/** From this width of the window the settings stand beside the preview, as in the style sheet. */
+const TWO_COLUMNS = 1100;
+/** Settings with the gap after them, and the frames of the dialog. */
+const BESIDE_PREVIEW = 530;
 /** Together with the bar under it, the preview fits in the dialog without scrolling. */
-const previewSize = () => ({ width: 820, height: Math.min(640, Math.max(320, window.innerHeight - 400)) });
+const previewSize = () => ({
+  width: window.innerWidth >= TWO_COLUMNS ? Math.min(WIDTH, window.innerWidth - 24) - BESIDE_PREVIEW : 820,
+  height: Math.min(900, Math.max(320, window.innerHeight - 400)),
+});
 const NO_RECIPES = {};
 /** The big pole is for long distances: its supply area hardly reaches beyond the pole itself. */
 const DEFAULT_POLE = 'medium-electric-pole';
@@ -162,7 +170,7 @@ function Summary({ exported, style, showsParts, labs, drawnAt }: SummaryProps) {
       {omissions.length > 0 && (
         <section>
           <h3>Postaw w grze ręcznie</h3>
-          <ul>
+          <ul className={styles.omissions}>
             {omissions.map(({ nodeId, machineId, recipeId, count, reason }) => (
               <li key={nodeId} className={styles.group}>
                 <MachineIcon id={machineId} size={28} />
@@ -290,7 +298,8 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
     <Dialog
       title="Fabryka jako blueprint"
       onClose={onClose}
-      width={900}
+      width={WIDTH}
+      isTall
       footer={
         exported &&
         !isStale && (
@@ -310,215 +319,221 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
         )
       }
     >
-      <section className={styles.style}>
-        <h3>Jak ułożyć</h3>
-        <StylePicker
-          brief
-          busSide={busSide}
-          busDirection={busDirection}
-          style={style}
-          onChange={(chosen) => {
-            setChosenStyle(chosen);
-            setCopied(undefined);
-          }}
-        />
-        <p className={styles.hint}>
-          {style === 'MAIN_BUS'
-            ? busHint(busSideOf(busSide), busDirectionOf(busDirection))
-            : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
-        </p>
-        {style === 'MAIN_BUS' && (
-          <>
-            <BusDirectionPicker
-              direction={busDirection}
-              onChange={(chosen) => {
-                const { logistics, laboratoryPlace } = turnBus(plan, chosen);
-                updatePlan({ logistics, laboratoryPlace });
-                setCopied(undefined);
-              }}
-            />
-            <BusSidePicker
-              side={busSide}
-              direction={busDirection}
-              onChange={(chosen) => {
-                updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
-                setCopied(undefined);
-              }}
-            />
-          </>
-        )}
-        <CompactnessSlider
-          style={style}
-          compactness={plan.logistics.compactness}
-          onChange={(compactness) => {
-            updatePlan({ logistics: { ...plan.logistics, compactness } });
-            setCopied(undefined);
-          }}
-        />
-        {style === 'MAIN_BUS' && hasPackBlock && (
-          <PackBlockPicker
-            style={plan.logistics.packBlockStyle}
-            direction={busDirection}
-            onChange={(packBlockStyle) => {
-              updatePlan({ logistics: { ...plan.logistics, packBlockStyle } });
-              setCopied(undefined);
-            }}
-          />
-        )}
-        {part !== 'SMELTING' && <FactoryNotes type={factoryTypeOf(style, hasPackBlock ? { style: plan.logistics.packBlockStyle } : undefined)} />}
-      </section>
-      {hasRobots(plan, index) && (
-        <section className={styles.style}>
-          <h3>Sieć logistyczna</h3>
-          <RobotPicker
-            brief
-            network={plan.robots}
-            onChange={(robots) => {
-              updatePlan({ robots });
-              setCopied(undefined);
-            }}
-          />
-        </section>
-      )}
-      <div className={styles.part}>
-        <Segmented
-          label="Co ma być w blueprincie"
-          value={part}
-          options={PART_OPTIONS}
-          onChange={(chosen) => {
-            setPart(chosen);
-            setCopied(undefined);
-          }}
-        />
-        <p className={styles.hint}>{isCentre(plan.smelting) ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
-        {plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
-          <Field label="Gdzie mają stać piece">
-            <Segmented
-              label="Gdzie mają stać piece"
-              value={plan.smelting ?? 'INCLUDED'}
-              options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES[style === 'MAIN_BUS' ? busDirectionOf(busDirection) : 'VERTICAL']]}
-              onChange={(smelting) => {
-                updatePlan({ smelting });
-                setCopied(undefined);
-              }}
-            />
-          </Field>
-        )}
-      </div>
-      <DrawnBelts
-        layout={layout}
-        isBusy={isBusy}
-        onChange={(beltId) => {
-          onChangeBelts(beltId);
-          setCopied(undefined);
-        }}
-      />
-      <PoleFields
-        poles={poles}
-        onChange={(chosen) => {
-          setPoles(chosen);
-          setCopied(undefined);
-        }}
-      />
-      {hasLabs && (
-        <>
+      <div className={styles.workspace}>
+        <div className={styles.settings}>
           <section className={styles.style}>
-            <h3>Jak ułożyć laboratoria</h3>
-            <LabSchemePicker
-              plan={plan}
+            <h3>Jak ułożyć</h3>
+            <StylePicker
+              brief
+              busSide={busSide}
+              busDirection={busDirection}
+              style={style}
               onChange={(chosen) => {
-                onArrangeLaboratories(chosen);
+                setChosenStyle(chosen);
                 setCopied(undefined);
               }}
             />
-          </section>
-          <section className={styles.style}>
-            <h3>Gdzie mają stać laboratoria</h3>
-            <LabPlacePicker place={plan.laboratoryPlace} onChange={labs.move} />
-          </section>
-        </>
-      )}
-      {flooringsFor(plan, index).length > 0 && (
-        <section className={styles.style}>
-          <h3>Podłoże pod fabryką</h3>
-          <FlooringPicker
-            plan={plan}
-            onChange={(flooringId) => {
-              updatePlan({ flooringId });
-              setCopied(undefined);
-            }}
-          />
-        </section>
-      )}
-      {defencesFor(plan, index).length > 0 && (
-        <section className={styles.style}>
-          <h3>Obrona wokół fabryki</h3>
-          <DefencePicker
-            plan={plan}
-            onChange={(defence) => {
-              updatePlan({ defence });
-              setCopied(undefined);
-            }}
-          />
-        </section>
-      )}
-      {exporting.isFetching && (
-        <p className={styles.waiting} role="status">
-          <LoaderCircle size={22} aria-hidden />
-          <span>
-            {STYLES[style].wait}
-            <small>Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.</small>
-          </span>
-        </p>
-      )}
-      {exporting.error && <ErrorBanner error={exporting.error} />}
-      {exported && (
-        <div className={cx(isStale && styles.stale)} inert={isStale}>
-          <p className={styles.steps}>
-            {!book && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
-            Układ na
-            siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
-            takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
-          </p>
-          {exported.book && (
-            <div className={styles.part}>
-              <Segmented
-                label="Jak przenieść do gry"
-                value={isWhole ? 'WHOLE' : 'BOOK'}
-                options={TRANSFERS}
-                onChange={(chosen) => {
-                  setIsWhole(chosen === 'WHOLE');
+            <p className={styles.hint}>
+              {style === 'MAIN_BUS'
+                ? busHint(busSideOf(busSide), busDirectionOf(busDirection))
+                : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
+            </p>
+            {style === 'MAIN_BUS' && (
+              <>
+                <BusDirectionPicker
+                  direction={busDirection}
+                  onChange={(chosen) => {
+                    const { logistics, laboratoryPlace } = turnBus(plan, chosen);
+                    updatePlan({ logistics, laboratoryPlace });
+                    setCopied(undefined);
+                  }}
+                />
+                <BusSidePicker
+                  side={busSide}
+                  direction={busDirection}
+                  onChange={(chosen) => {
+                    updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
+                    setCopied(undefined);
+                  }}
+                />
+              </>
+            )}
+            <CompactnessSlider
+              style={style}
+              compactness={plan.logistics.compactness}
+              onChange={(compactness) => {
+                updatePlan({ logistics: { ...plan.logistics, compactness } });
+                setCopied(undefined);
+              }}
+            />
+            {style === 'MAIN_BUS' && hasPackBlock && (
+              <PackBlockPicker
+                style={plan.logistics.packBlockStyle}
+                direction={busDirection}
+                onChange={(packBlockStyle) => {
+                  updatePlan({ logistics: { ...plan.logistics, packBlockStyle } });
                   setCopied(undefined);
                 }}
               />
-              {isWhole ? (
-                <p className={styles.hint}>
-                  Factorio stawia budynki tylko tam, gdzie teren jest odkryty i właśnie widoczny, na przykład przez radar. Tak duży blueprint może się więc nie wkleić.
-                </p>
-              ) : (
-                <BookGuide book={exported.book} />
+            )}
+            {part !== 'SMELTING' && <FactoryNotes type={factoryTypeOf(style, hasPackBlock ? { style: plan.logistics.packBlockStyle } : undefined)} />}
+          </section>
+          {hasRobots(plan, index) && (
+            <section className={styles.style}>
+              <h3>Sieć logistyczna</h3>
+              <RobotPicker
+                brief
+                network={plan.robots}
+                onChange={(robots) => {
+                  updatePlan({ robots });
+                  setCopied(undefined);
+                }}
+              />
+            </section>
+          )}
+          <div className={styles.part}>
+            <Segmented
+              label="Co ma być w blueprincie"
+              value={part}
+              options={PART_OPTIONS}
+              onChange={(chosen) => {
+                setPart(chosen);
+                setCopied(undefined);
+              }}
+            />
+            <p className={styles.hint}>{isCentre(plan.smelting) ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
+            {plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
+              <Field label="Gdzie mają stać piece">
+                <Segmented
+                  label="Gdzie mają stać piece"
+                  value={plan.smelting ?? 'INCLUDED'}
+                  options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES[style === 'MAIN_BUS' ? busDirectionOf(busDirection) : 'VERTICAL']]}
+                  onChange={(smelting) => {
+                    updatePlan({ smelting });
+                    setCopied(undefined);
+                  }}
+                />
+              </Field>
+            )}
+      </div>
+          <DrawnBelts
+            layout={layout}
+            isBusy={isBusy}
+            onChange={(beltId) => {
+              onChangeBelts(beltId);
+              setCopied(undefined);
+            }}
+          />
+          <PoleFields
+            poles={poles}
+            onChange={(chosen) => {
+              setPoles(chosen);
+              setCopied(undefined);
+            }}
+          />
+          {hasLabs && (
+            <>
+              <section className={styles.style}>
+                <h3>Jak ułożyć laboratoria</h3>
+                <LabSchemePicker
+                  plan={plan}
+                  onChange={(chosen) => {
+                    onArrangeLaboratories(chosen);
+                    setCopied(undefined);
+                  }}
+                />
+              </section>
+              <section className={styles.style}>
+                <h3>Gdzie mają stać laboratoria</h3>
+                <LabPlacePicker place={plan.laboratoryPlace} onChange={labs.move} />
+              </section>
+            </>
+          )}
+          {flooringsFor(plan, index).length > 0 && (
+            <section className={styles.style}>
+              <h3>Podłoże pod fabryką</h3>
+              <FlooringPicker
+                plan={plan}
+                onChange={(flooringId) => {
+                  updatePlan({ flooringId });
+                  setCopied(undefined);
+                }}
+              />
+            </section>
+          )}
+          {defencesFor(plan, index).length > 0 && (
+            <section className={styles.style}>
+              <h3>Obrona wokół fabryki</h3>
+              <DefencePicker
+                plan={plan}
+                onChange={(defence) => {
+                  updatePlan({ defence });
+                  setCopied(undefined);
+                }}
+              />
+            </section>
+          )}
+        </div>
+        <div className={styles.result}>
+          {exporting.isFetching && (
+            <p className={styles.waiting} role="status">
+              <LoaderCircle size={22} aria-hidden />
+              <span>
+                {STYLES[style].wait}
+                <small>Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.</small>
+              </span>
+            </p>
+          )}
+          {exporting.error && <ErrorBanner error={exporting.error} />}
+          {exported && (
+            <div className={cx(isStale && styles.stale)} inert={isStale}>
+              <p className={styles.steps}>
+                {!book && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
+                Układ na
+                siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
+                takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
+              </p>
+              {exported.book && (
+                <div className={styles.part}>
+                  <Segmented
+                    label="Jak przenieść do gry"
+                    value={isWhole ? 'WHOLE' : 'BOOK'}
+                    options={TRANSFERS}
+                    onChange={(chosen) => {
+                      setIsWhole(chosen === 'WHOLE');
+                      setCopied(undefined);
+                    }}
+                  />
+                  {isWhole ? (
+                    <p className={styles.hint}>
+                      Factorio stawia budynki tylko tam, gdzie teren jest odkryty i właśnie widoczny, na przykład przez radar. Tak duży blueprint może się więc nie wkleić.
+                    </p>
+                  ) : (
+                    <BookGuide book={exported.book} />
+                  )}
+                </div>
               )}
+              {exported.copies > 1 && (
+                <p className={styles.steps}>
+                  <strong>
+                    {book ? `Wklej wszystkie części ${exported.copies} razy. Każdą kolejną fabrykę zacznij od części 1 na wolnym kwadracie obok poprzedniej.` : `Wklej ten blueprint ${exported.copies} razy, jeden obok drugiego.`}
+                  </strong>{' '}
+                  Cała fabryka nie zmieści się w jednym, więc podzieliłem ją na {exported.copies} {plural(exported.copies, 'taką samą część', 'takie same części', 'takich samych części')}. Liczby
+                  niżej dotyczą jednej z nich.
+                </p>
+              )}
+              {hasLabs && (
+                <p className={styles.steps}>
+                  Pakiety jadą do laboratoriów wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie
+                  zapamiętuje badania, więc technologię wybierz w grze (klawisz T). Możesz ją zmieniać bez przebudowy.
+                </p>
+              )}
+              {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
+              <Summary exported={exported} style={style} showsParts={!isWhole} labs={labs} drawnAt={drawnAt} />
             </div>
           )}
-          {exported.copies > 1 && (
-            <p className={styles.steps}>
-              <strong>
-                {book ? `Wklej wszystkie części ${exported.copies} razy. Każdą kolejną fabrykę zacznij od części 1 na wolnym kwadracie obok poprzedniej.` : `Wklej ten blueprint ${exported.copies} razy, jeden obok drugiego.`}
-              </strong>{' '}
-              Cała fabryka nie zmieści się w jednym, więc podzieliłem ją na {exported.copies} {plural(exported.copies, 'taką samą część', 'takie same części', 'takich samych części')}. Liczby
-              niżej dotyczą jednej z nich.
-            </p>
-          )}
-          {hasLabs && (
-            <p className={styles.steps}>
-              Pakiety jadą do laboratoriów wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie
-              zapamiętuje badania, więc technologię wybierz w grze (klawisz T). Możesz ją zmieniać bez przebudowy.
-            </p>
-          )}
-          {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-          <Summary exported={exported} style={style} showsParts={!isWhole} labs={labs} drawnAt={drawnAt} />
         </div>
-      )}
+      </div>
     </Dialog>
   );
 }

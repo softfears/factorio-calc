@@ -128,7 +128,7 @@ export function Catalog({ onAdd, onAddChain, onClose, tabs }: CatalogProps) {
   );
   const chosen = itemId !== undefined && visible.some(({ id }) => id === itemId) ? itemId : phrase ? visible[0]?.id : undefined;
   return (
-    <Dialog title="Co dodać do fabryki?" onClose={onClose} width={1040}>
+    <Dialog title="Co dodać do fabryki?" onClose={onClose} width={1400}>
       {tabs}
       <div className={styles.catalog}>
         <div className={styles.items}>
