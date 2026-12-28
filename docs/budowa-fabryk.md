@@ -265,6 +265,11 @@ po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono p
 po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry). W grze
 nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 
+Z laboratoriami i blokami po obu stronach te same sześć pakietów doszło do pełnego tempa badań po 90 minutach, potem na
+pół godziny spadło do 92%, a od trzeciej do końca próby (4 godziny 20 minut) trzymało 100%. Tak samo, gdy badanie nie używa pakietu
+wojskowego, tylko spadek jest głębszy (57%). Maszyn jest dokładnie tyle, ile trzeba, więc ostatni blok czeka na stal, dopóki
+wcześniejsze nie zbiorą swoich zapasów. Dlatego wynik ocenia się dopiero po kilku godzinach gry.
+
 Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
 nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
 co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut dla sześciu. W grze nie sprawdzono biolabu ani wersji 1.1.
