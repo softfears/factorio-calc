@@ -205,7 +205,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
           setCopied(undefined);
         }}
       />
-      {exporting.isFetching && <p className={styles.hint}>Szukam ciasnego ułożenia maszyn, taśm i rur. Duża fabryka zajmuje do kilkunastu sekund…</p>}
+      {exporting.isFetching && <p className={styles.hint}>Szukam ciasnego ułożenia maszyn, taśm i rur. Bardzo duża fabryka może zająć pół minuty…</p>}
       {exporting.error && <ErrorBanner error={exporting.error} />}
       {exported && (
         <>

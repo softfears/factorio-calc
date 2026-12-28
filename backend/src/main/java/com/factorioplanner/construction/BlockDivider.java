@@ -18,6 +18,8 @@ final class BlockDivider {
     /** Part of an item's stream that may be lost because blocks do not divide evenly among belts. */
     private static final double ACCEPTED_SHORTAGE = 0.01;
     private static final int LARGEST_SPLIT = 6;
+    /** Longer blocks would leave large factories without ways between them. */
+    static final int WIDEST = 60;
 
     /** Machines that are divided into blocks together. */
     private static final class Group {
@@ -60,10 +62,14 @@ final class BlockDivider {
         return nets.stream().filter(n -> n.belt != null && !handedOver.contains(n));
     }
 
+    Stream<ItemNet> fluids() {
+        return nets.stream().filter(n -> n.belt == null);
+    }
+
     /** Starts with the largest blocks that belts can serve, and splits the ones that belts cannot share out evenly. */
     private void divide(boolean isDirectAllowed) {
         double area = tasks.stream().mapToDouble(t -> t.machines() * design(t).tilesPerMachine()).sum();
-        int widest = Math.max(12, (int) Math.sqrt(area * 1.5));
+        int widest = Math.max(12, Math.min(WIDEST, (int) Math.sqrt(area * 1.5)));
         List<RowTask> open = new ArrayList<>(tasks);
         if (isDirectAllowed) {
             solids().sorted(Comparator.comparingDouble((ItemNet n) -> -stream(n))).toList().forEach(n -> handOver(n, open, widest));
@@ -94,15 +100,12 @@ final class BlockDivider {
             return;
         }
         DirectDesigner direct = new DirectDesigner(designer, pole, maker, user, net.item);
-        for (int count = 1; count <= Math.min(maker.machines(), user.machines()); count++) {
-            if (direct.blocks(count, widest).isPresent()) {
-                groups.add(new Group(Set.of(maker.nodeId(), user.nodeId()), c -> direct.blocks(c, widest), count));
-                handedOver.add(net);
-                open.remove(maker);
-                open.remove(user);
-                return;
-            }
-        }
+        direct.fewestBlocks(widest).ifPresent(count -> {
+            groups.add(new Group(Set.of(maker.nodeId(), user.nodeId()), c -> direct.blocks(c, widest), count));
+            handedOver.add(net);
+            open.remove(maker);
+            open.remove(user);
+        });
     }
 
     private void split(Group group, ItemNet net) {
@@ -124,13 +127,18 @@ final class BlockDivider {
 
     /** Part of the demand for an item that its belts cannot meet. */
     private double shortage(ItemNet net) {
-        List<BeltLine> lines = BeltLinePlanner.plan(net, blocks());
+        List<BeltLine> lines = BeltLinePlanner.plan(net, blocks(groups.stream()
+                .filter(g -> g.nodes.stream().anyMatch(n -> net.producers.contains(n) || net.consumers.contains(n)))));
         return BeltLinePlanner.shortage(lines) / Math.max(1e-9, lines.stream().mapToDouble(l -> l.demand).sum());
     }
 
     /** Makes the blocks anew, each time without a place. */
     List<Block> blocks() {
-        return groups.stream().flatMap(g -> g.blocks.apply(g.count).orElseThrow().stream()).toList();
+        return blocks(groups.stream());
+    }
+
+    private static List<Block> blocks(Stream<Group> groups) {
+        return groups.flatMap(g -> g.blocks.apply(g.count).orElseThrow().stream()).toList();
     }
 
     private List<Block> blocks(RowTask task, BlockDesign design, int count) {

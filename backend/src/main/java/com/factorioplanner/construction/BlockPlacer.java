@@ -9,9 +9,6 @@ import java.util.Random;
 /** Packs blocks into a rectangle as small as possible, with connected ones close to each other. */
 final class BlockPlacer {
 
-    /** Tiles of area that one tile of belt between two blocks counts as. */
-    private static final double BELT_WEIGHT = 4;
-
     /** Blocks joined by one item; a belt also has to reach the edge if it enters or leaves the blueprint. */
     record Link(int[] blocks, boolean reachesNorth, boolean reachesSouth) {
     }
@@ -28,6 +25,8 @@ final class BlockPlacer {
     private final List<Link> links;
     private final int gapX;
     private final int gapY;
+    /** Tiles of area that one tile of belt between two blocks counts as. */
+    private final double beltWeight;
     private final Random random;
     private final int count;
     private final int[] widths;
@@ -37,8 +36,13 @@ final class BlockPlacer {
     private final int[] left;
     private final int[] top;
     private final boolean[] initial;
+    /** Outline of the blocks placed so far: the columns where its height changes, and the height from there on. */
+    private final int[] stepLeft;
+    private final int[] stepTop;
+    private int steps;
 
-    BlockPlacer(List<Block> blocks, List<Link> links, int gapX, int gapY, long seed) {
+    BlockPlacer(List<Block> blocks, List<Link> links, int gapX, int gapY, double beltWeight, long seed) {
+        this.beltWeight = beltWeight;
         this.blocks = blocks;
         this.links = links;
         this.gapX = gapX;
@@ -52,6 +56,8 @@ final class BlockPlacer {
         this.left = new int[count];
         this.top = new int[count];
         this.initial = new boolean[count];
+        this.stepLeft = new int[2 * count + 2];
+        this.stepTop = new int[2 * count + 2];
     }
 
     /** Simulated annealing over the order in which blocks drop into place. */
@@ -129,27 +135,30 @@ final class BlockPlacer {
                 turn(i);
             }
         }
-        int[] skyline = new int[order.width() + gapX + 2];
+        int end = order.width() + gapX + 2;
+        steps = 1;
+        stepLeft[0] = 0;
+        stepTop[0] = 0;
         int right = 0;
         int bottom = 0;
         for (int index : order.sequence()) {
             int west = paddingWest[index];
             int width = west + widths[index] + paddingEast[index] + gapX;
-            int bestX = 0;
+            int bestStep = 0;
             int bestY = Integer.MAX_VALUE;
-            for (int x = 0; x == 0 || x + width - gapX <= order.width(); x++) {
+            // The lowest place farthest to the west always begins where the outline changes its height.
+            for (int first = 0; first < steps && (first == 0 || stepLeft[first] + width - gapX <= order.width()); first++) {
                 int y = 0;
-                for (int i = x; i < Math.min(x + width, skyline.length) && y < bestY; i++) {
-                    y = Math.max(y, skyline[i]);
+                for (int i = first; i < steps && stepLeft[i] < stepLeft[first] + width && y < bestY; i++) {
+                    y = Math.max(y, stepTop[i]);
                 }
                 if (y < bestY) {
                     bestY = y;
-                    bestX = x;
+                    bestStep = first;
                 }
             }
-            for (int i = bestX; i < Math.min(bestX + width, skyline.length); i++) {
-                skyline[i] = bestY + heights[index] + gapY;
-            }
+            int bestX = stepLeft[bestStep];
+            raise(bestStep, Math.min(bestX + width, end), end, bestY + heights[index] + gapY);
             left[index] = bestX + west;
             top[index] = bestY;
             right = Math.max(right, bestX + width - gapX);
@@ -173,7 +182,27 @@ final class BlockPlacer {
         }
         int longer = Math.max(right, bottom);
         int shorter = Math.min(right, bottom);
-        return (double) right * bottom * (1 + 0.1 * Math.max(0, longer - 1.6 * shorter) / longer) + BELT_WEIGHT * length;
+        return (double) right * bottom * (1 + 0.1 * Math.max(0, longer - 1.6 * shorter) / longer) + beltWeight * length;
+    }
+
+    /** Raises the outline from a step up to a column. */
+    private void raise(int first, int until, int end, int height) {
+        int after = first;
+        int lastTop = 0;
+        while (after < steps && stepLeft[after] < until) {
+            lastTop = stepTop[after];
+            after++;
+        }
+        boolean isCut = until < end && (after == steps || stepLeft[after] > until);
+        int added = isCut ? 2 : 1;
+        System.arraycopy(stepLeft, after, stepLeft, first + added, steps - after);
+        System.arraycopy(stepTop, after, stepTop, first + added, steps - after);
+        steps += first + added - after;
+        stepTop[first] = height;
+        if (isCut) {
+            stepLeft[first + 1] = until;
+            stepTop[first + 1] = lastTop;
+        }
     }
 
     static List<Link> links(List<Block> blocks, List<BeltLine> lines, List<ItemNet> fluids) {

@@ -86,6 +86,11 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
         return rates;
     }
 
+    /** Some of these machines. */
+    RowTask part(String id, int count, double share) {
+        return new RowTask(id, process, count, share, inputs, outputs, fluids, belts);
+    }
+
     Machine machine() {
         return process.performance().machine();
     }

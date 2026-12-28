@@ -44,6 +44,8 @@ final class PathFinder {
     private final int[] exits;
     private final Start[] starts;
     private final Goal[] goals;
+    private final boolean[] isForbidden;
+    private final List<Integer> forbidden = new ArrayList<>();
     private double conflictCost;
 
     PathFinder(RoutingGrid grid) {
@@ -52,10 +54,22 @@ final class PathFinder {
         int states = (grid.width * (grid.height + 1)) * 4;
         best = new double[states];
         Arrays.fill(best, IMPOSSIBLE);
+        isForbidden = new boolean[grid.width * grid.height];
         previous = new int[states];
         exits = new int[states];
         starts = new Start[states];
         goals = new Goal[states];
+    }
+
+    /** Nothing may be put on this tile until {@link #allowAll}. */
+    void forbid(int tile) {
+        forbidden.add(tile);
+        isForbidden[tile] = true;
+    }
+
+    void allowAll() {
+        forbidden.forEach(t -> isForbidden[t] = false);
+        forbidden.clear();
     }
 
     void setConflictCost(double conflictCost) {
@@ -63,7 +77,7 @@ final class PathFinder {
     }
 
     /** @param reach tiles from an underground entrance to its farthest exit */
-    Path find(int number, boolean isPipe, int reach, List<Start> from, List<Goal> to) {
+    Path find(int job, boolean isPipe, int reach, List<Start> from, List<Goal> to) {
         if (from.isEmpty() || to.isEmpty()) {
             return null;
         }
@@ -127,18 +141,18 @@ final class PathFinder {
                 continue;
             }
             Direction heading = DIRECTIONS[state % 4];
-            double cost = cost(number, isPipe, tile);
+            double cost = cost(job, isPipe, tile);
             if (cost == IMPOSSIBLE) {
                 continue;
             }
-            double onSurface = isPipe ? cost + pipeCost(number, tile) : cost;
+            double onSurface = isPipe ? cost + pipeCost(job, tile) : cost;
             if (onSurface < IMPOSSIBLE) {
                 for (int turn = -1; turn <= 1; turn++) {
                     Direction leaving = heading.turned(turn);
                     enter(box, tile, leaving, state, tile, spent + onSurface + (turn == 0 ? 0 : TURN));
                 }
             }
-            dive(box, number, isPipe, reach, state, tile, heading, spent + cost);
+            dive(box, job, isPipe, reach, state, tile, heading, spent + cost);
         }
         if (reached != null) {
             found = trace(reachedState, reached);
@@ -147,17 +161,17 @@ final class PathFinder {
         return found;
     }
 
-    private void dive(int[] box, int number, boolean isPipe, int reach, int state, int tile, Direction heading, double cost) {
-        double crossed = below(number, isPipe, heading, tile);
+    private void dive(int[] box, int job, boolean isPipe, int reach, int state, int tile, Direction heading, double cost) {
+        double crossed = below(job, isPipe, heading, tile);
         int exit = tile;
         for (int length = 1; length <= reach && crossed < IMPOSSIBLE; length++) {
             exit = grid.next(exit, heading);
             if (exit < 0) {
                 return;
             }
-            crossed += below(number, isPipe, heading, exit);
+            crossed += below(job, isPipe, heading, exit);
             if (length > 1) {
-                double last = cost(number, isPipe, exit);
+                double last = cost(job, isPipe, exit);
                 if (last < IMPOSSIBLE) {
                     enter(box, exit, heading, state, exit, cost + crossed + last + length - 1 + DIVE);
                 }
@@ -195,26 +209,26 @@ final class PathFinder {
     }
 
     /** Price of putting something on the tile. */
-    double cost(int number, boolean isPipe, int tile) {
+    double cost(int job, boolean isPipe, int tile) {
         int owner = grid.owner[tile];
-        if (owner == RoutingGrid.BLOCK || owner == number) {
+        if (isForbidden[tile] || owner == RoutingGrid.BLOCK || RoutingGrid.job(owner) == job) {
             return IMPOSSIBLE;
         }
         double cost = 1 + grid.price[tile] + (owner == RoutingGrid.FREE ? 0 : conflictCost);
         if (!isPipe && grid.closedToBelts[tile] != RoutingGrid.FREE) {
-            return grid.closedToBelts[tile] == RoutingGrid.BLOCK || grid.closedToBelts[tile] == number ? IMPOSSIBLE : cost + conflictCost;
+            return grid.closedToBelts[tile] == RoutingGrid.BLOCK || RoutingGrid.job(grid.closedToBelts[tile]) == job ? IMPOSSIBLE : cost + conflictCost;
         }
         return cost;
     }
 
-    private double pipeCost(int number, int tile) {
-        int touching = grid.touchingPipe(number, tile);
+    private double pipeCost(int job, int tile) {
+        int touching = grid.touchingPipe(job, tile);
         return touching == RoutingGrid.FREE ? 0.3 : touching == RoutingGrid.BLOCK ? IMPOSSIBLE : conflictCost;
     }
 
-    private double below(int number, boolean isPipe, Direction direction, int tile) {
+    private double below(int job, boolean isPipe, Direction direction, int tile) {
         int owner = grid.ownerBelow(isPipe, direction, tile);
-        return owner == RoutingGrid.FREE ? 0 : owner == RoutingGrid.BLOCK || owner == number ? IMPOSSIBLE : conflictCost;
+        return owner == RoutingGrid.FREE ? 0 : owner == RoutingGrid.BLOCK || RoutingGrid.job(owner) == job ? IMPOSSIBLE : conflictCost;
     }
 
     private Path trace(int state, Goal goal) {

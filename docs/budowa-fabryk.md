@@ -81,15 +81,23 @@ siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależn
 
 Zasady układania i ich źródła są w [wytycznych planowania fabryk](wytyczne-fabryk.md). Kolejne kroki programu:
 
-1. `RowDesigner` i `DirectDesigner` szukają przekroju bloku: które przedmioty jadą którą taśmą, ile trzeba podajników i
+1. `StreamDivider` dzieli maszyny tak, żeby każda część pracowała dla odbiorców, którym wystarczy jedna taśma. Zamiast
+   dziewięciu powiązanych taśm żelaza powstaje dziewięć osobnych. Każda część potrzebuje całych maszyn, więc w blueprincie
+   bywa ich o kilka więcej niż w planie.
+2. `RowDesigner` i `DirectDesigner` szukają przekroju bloku: które przedmioty jadą którą taśmą, ile trzeba podajników i
    czy maszyny mogą podawać sobie przedmiot bez taśmy. `BlockDivider` dzieli maszyny na bloki tak, żeby taśmy
    wyżywiły każdy z nich, a `Block` ustawia w nich słupy.
-2. `BeltLinePlanner` rozdziela przedmioty na taśmy. Kiedy jedna nie wystarcza, kolejna przejmuje nadmiar.
-3. `BlockPlacer` ustawia bloki wieloma sposobami (symulowane wyżarzanie), od najciaśniejszych odstępów.
-4. `BlockRouter` łączy bloki taśmami i rurami, od najmniejszego ustawienia. Trasa może wypchnąć inną, a miejsca, o
-   które trasy się biją, drożeją. Pierwsza grupa ustawień, w której udało się połączyć wszystko, daje wynik.
-5. Jeśli nie uda się żadne, maszyny stają w luźnych rzędach (`RowPlanner`, `BeltChannel`), w których miejsce na taśmę
+3. `BeltLinePlanner` rozdziela przedmioty na taśmy. Kiedy jedna nie wystarcza, kolejna przejmuje nadmiar.
+4. `BlockPlacer` ustawia bloki wieloma sposobami (symulowane wyżarzanie), od najciaśniejszych odstępów.
+5. `BlockRouter` łączy bloki taśmami i rurami, od najmniejszego ustawienia. Trasa może wypchnąć kolidujący
+   odcinek innej, a miejsca, o które trasy się biją, drożeją. Wygrywa pierwsze ustawienie, w którym udało się połączyć
+   wszystko.
+6. Jeśli nie uda się żadne, maszyny stają w luźnych rzędach (`RowPlanner`, `BeltChannel`), w których miejsce na taśmę
    jest zawsze. Ten układ działa tylko ze średnimi słupami.
+
+`CompactBuilder` dobiera odstępy i liczbę prób do liczby bloków. Fabryka z bardzo wieloma maszynami powstaje jako kilka
+równych modułów obok siebie, bo czas szukania rośnie dużo szybciej niż fabryka. Sześć pakietów Nauvis po 60/min (1648
+maszyn, około 22 000 budynków) układa się w kilkanaście sekund na czterech rdzeniach, a nginx czeka na odpowiedź do 5 minut.
 
 Ten sam plan daje zawsze ten sam blueprint. Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
 Rodzaj i jakość słupów wybiera się w oknie eksportu.
@@ -103,7 +111,7 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
-modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 20 000 budynków.
+modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 60 000 budynków.
 
 ### Jak to jest sprawdzane
 

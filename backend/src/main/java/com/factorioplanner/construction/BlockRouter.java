@@ -10,15 +10,16 @@ import com.factorioplanner.construction.RoutingGrid.Piece;
 import com.factorioplanner.construction.RoutingGrid.Route;
 import com.factorioplanner.logistics.Belt;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Connects placed blocks with belts and pipes. A route may push others away; they look for a new way, and tiles that
@@ -30,18 +31,80 @@ final class BlockRouter {
     private static final double PRICE_RISE = 1.5;
     /** Joining early leaves room on the belt for its users. */
     private static final double LATE_JOIN = 0.4;
-    private static final int TRIES_PER_ROUTE = 5;
 
     /** Belts of one item that pass items on to each other, or all pipes of a fluid. */
-    private record Job(List<BeltLine> lines, ItemNet fluid) {
+    private static final class Job {
+        final int number;
+        final List<BeltLine> lines;
+        final ItemNet fluid;
+        final List<Leg> legs = new ArrayList<>();
+        Route pipes;
+        /** Routes laid so far; a new one gets a new number. */
+        int count;
+
+        Job(int number, List<BeltLine> lines, ItemNet fluid) {
+            this.number = number;
+            this.lines = lines;
+            this.fluid = fluid;
+        }
+
+        ItemNet net() {
+            return fluid != null ? fluid : lines.getFirst().net;
+        }
+
+        Stream<Route> routes() {
+            return fluid != null ? Stream.of(pipes) : legs.stream().map(l -> l.route);
+        }
+
+        Leg main(int line) {
+            return legs.stream().filter(l -> l.line == line && l.isMain).findFirst().orElse(null);
+        }
+
+        boolean isSplit(int tile) {
+            return legs.stream().anyMatch(l -> l.start != null && l.start.step().tile() == tile || l.end != null && l.end.step().tile() == tile);
+        }
+    }
+
+    /** One way of a belt: from a block, from the edge or from another belt to a block, to the edge or to another belt. */
+    private static final class Leg {
+        final Route route;
+        final int line;
+        final boolean isMain;
+        final Section section;
+        /** Splitters that connect it to other belts, {@code null} without one. */
+        final Joint start;
+        final Joint end;
+        /** Whether it gets only what the belt before it does not need. */
+        final boolean isLeftover;
+        final Pin source;
+        final Pin user;
+        final boolean isSupply;
+
+        Leg(Route route, int line, boolean isMain, Path path, boolean isLeftover) {
+            this.route = route;
+            this.line = line;
+            this.isMain = isMain;
+            this.section = new Section(path);
+            this.start = path.start().origin() instanceof Joint joint ? joint : null;
+            this.end = path.goal().target() instanceof Joint joint ? joint : null;
+            this.isLeftover = isLeftover && start != null;
+            this.source = path.start().origin() instanceof Pin pin ? pin : null;
+            this.user = path.goal().target() instanceof Pin pin ? pin : null;
+            this.isSupply = path.start().origin() == null;
+        }
+
+        boolean isConnectedTo(Section other) {
+            return start != null && start.section() == other || end != null && end.section() == other;
+        }
+
+        boolean isDelivery() {
+            return user == null && end == null;
+        }
     }
 
     /** A belt that can be tapped or joined on its straight parts. */
     private static final class Section {
         final List<Step> steps;
-        /** Belts may join before this step, and leave after it. */
-        int lastJoin = -1;
-        int firstLeave = Integer.MAX_VALUE;
 
         /** The player connects belts to the first and last tile, so there cannot be a splitter. */
         final int first;
@@ -68,10 +131,13 @@ final class BlockRouter {
     private final Tile offset;
     private final int pipeReach;
     private final List<Job> jobs = new ArrayList<>();
-    private final Map<Integer, Route> routes = new HashMap<>();
-    private final Deque<Integer> waiting = new ArrayDeque<>();
+    private final int searchesPerEnd;
+    /** Searches left before giving up. */
+    private int searches;
+    private final Set<Job> waiting = new LinkedHashSet<>();
 
-    BlockRouter(RoutingGrid grid, List<Block> blocks, Tile offset, List<BeltLine> lines, List<ItemNet> fluids, int pipeReach) {
+    BlockRouter(RoutingGrid grid, List<Block> blocks, Tile offset, List<BeltLine> lines, List<ItemNet> fluids, int pipeReach, int searchesPerEnd) {
+        this.searchesPerEnd = searchesPerEnd;
         this.grid = grid;
         this.finder = new PathFinder(grid);
         this.blocks = blocks;
@@ -79,7 +145,7 @@ final class BlockRouter {
         this.pipeReach = pipeReach;
         blocks.forEach(b -> grid.add(b, offset));
         for (ItemNet fluid : fluids) {
-            jobs.add(new Job(List.of(), fluid));
+            jobs.add(new Job(jobs.size() + 1, List.of(), fluid));
         }
         Set<BeltLine> followers = new HashSet<>();
         lines.stream().filter(l -> l.overflow != null).forEach(l -> followers.add(l.overflow));
@@ -89,7 +155,7 @@ final class BlockRouter {
                 for (BeltLine l = line; l != null; l = l.overflow) {
                     chain.add(l);
                 }
-                jobs.add(new Job(chain, null));
+                jobs.add(new Job(jobs.size() + 1, chain, null));
             }
         }
         for (BeltLine line : lines) {
@@ -100,12 +166,8 @@ final class BlockRouter {
                 need(at(p.lane().start().next(Direction.SOUTH)));
             });
         }
-        for (int i = 0; i < jobs.size(); i++) {
-            if (jobs.get(i).fluid() != null) {
-                int number = i + 1;
-                trunks(jobs.get(i).fluid()).forEach(trunk -> tiles(trunk).forEach(t -> grid.addTrunk(t, number)));
-            }
-        }
+        jobs.stream().filter(j -> j.fluid != null)
+                .forEach(j -> trunks(j.fluid).forEach(trunk -> tiles(trunk).forEach(t -> grid.addTrunk(t, j.number))));
     }
 
     private void need(int tile) {
@@ -120,173 +182,205 @@ final class BlockRouter {
         return x < 0 || y < 0 || x >= grid.width || y >= grid.height ? -1 : grid.tile(x, y);
     }
 
-    /** @return whether everything is connected */
-    boolean route() {
-        for (int i = 1; i <= jobs.size(); i++) {
-            waiting.add(i);
-        }
-        int left = jobs.size() * TRIES_PER_ROUTE;
+    /** @param isUseless whether nobody needs the result any more
+     *  @return whether everything is connected */
+    boolean route(BooleanSupplier isUseless) {
+        waiting.addAll(jobs);
+        int ends = lines().mapToInt(l -> l.sources.size() + l.users.size() + 1).sum() + 3 * fluids();
+        searches = ends * searchesPerEnd;
         double conflict = 4;
         while (!waiting.isEmpty()) {
-            if (left-- == 0) {
+            if (searches <= 0 || isUseless.getAsBoolean()) {
                 return false;
             }
-            int number = waiting.poll();
+            Job job = waiting.iterator().next();
+            waiting.remove(job);
             finder.setConflictCost(conflict);
-            Route route = new Route();
-            routes.put(number, route);
-            Job job = jobs.get(number - 1);
-            boolean isDone = job.fluid() != null ? connect(number, route, job.fluid()) : connect(number, route, job.lines());
-            if (!isDone) {
-                // Without room for the last branches the whole route has to run elsewhere.
-                route.pieces.forEach(p -> grid.price[p.tile()] += PRICE_RISE);
-                grid.remove(route);
-                routes.remove(number);
-                waiting.add(number);
+            if (!(job.fluid != null ? connectPipes(job) : connectBelts(job))) {
+                // Without room for the last branches the whole job has to run elsewhere.
+                removeAll(job);
+                waiting.add(job);
             }
             conflict = Math.min(60, conflict * 1.03);
         }
         return true;
     }
 
-    // --- belts -----------------------------------------------------------------------------------
-
-    private boolean connect(int number, Route route, List<BeltLine> lines) {
-        List<Section> mains = new ArrayList<>();
-        Map<BeltLine, List<Pin>> open = new HashMap<>();
-        for (int i = 0; i < lines.size(); i++) {
-            BeltLine line = lines.get(i);
-            List<Pin> sources = new ArrayList<>(line.sources);
-            List<Pin> users = new ArrayList<>(line.users);
-            boolean isSupplied = line.isSupplied;
-            boolean isPassedOn = i > 0;
-            List<Start> starts;
-            if (!sources.isEmpty()) {
-                Pin first = sources.stream().max(Comparator.comparingInt((Pin s) -> distance(s, users))).orElseThrow();
-                sources.remove(first);
-                starts = List.of(start(first));
-            } else if (isSupplied) {
-                starts = edgeStarts();
-                isSupplied = false;
-            } else if (isPassedOn) {
-                starts = leaving(number, List.of(mains.get(i - 1)), line.net.belt);
-                isPassedOn = false;
-            } else {
-                return false;
-            }
-            Tile from = grid.place(starts.getFirst().tile());
-            Pin last = users.stream().max(Comparator.comparingInt((Pin u) -> distance(from, u))).orElse(null);
-            Path path = findBelt(number, line.net.belt, starts, last == null ? edgeGoals() : goals(last));
-            if (path == null) {
-                return false;
-            }
-            users.remove(last);
-            Section main = new Section(path);
-            if (path.start().origin() instanceof Joint joint) {
-                leave(number, route, joint, line.net.belt, true);
-            }
-            lay(number, route, line.net.belt, path);
-            mains.add(main);
-            while (!sources.isEmpty() || isSupplied || isPassedOn) {
-                List<Start> more = new ArrayList<>();
-                sources.forEach(s -> more.add(start(s)));
-                if (more.isEmpty()) {
-                    more.addAll(isSupplied ? edgeStarts() : leaving(number, List.of(mains.get(i - 1)), line.net.belt));
-                }
-                Path join = findBelt(number, line.net.belt, more, joining(number, main));
-                if (join == null) {
-                    return false;
-                }
-                if (join.start().origin() instanceof Pin pin) {
-                    sources.remove(pin);
-                } else if (join.start().origin() instanceof Joint joint) {
-                    leave(number, route, joint, line.net.belt, true);
-                    isPassedOn = false;
-                } else {
-                    isSupplied = false;
-                }
-                lay(number, route, line.net.belt, join);
-                Joint at = (Joint) join.goal().target();
-                split(number, route, at, line.net.belt, null);
-                int behind = grid.next(at.beside(), at.step().leaving());
-                if (behind >= 0) {
-                    grid.close(number, route, behind);
-                }
-                main.lastJoin = Math.max(main.lastJoin, at.index());
-            }
-            if (last != null) {
-                open.put(line, users);
-            }
-        }
-        return deliver(number, route, lines, mains, open) && serve(number, route, lines, mains, open);
+    private void removeAll(Job job) {
+        List<Route> routes = job.routes().toList();
+        routes.forEach(route -> {
+            route.pieces.forEach(p -> grid.price[p.tile()] += PRICE_RISE);
+            grid.remove(route);
+        });
+        job.legs.clear();
+        job.pipes = null;
     }
 
-    /** Splitters at both ends take tiles that the way itself must not use. */
-    private Path findBelt(int number, Belt belt, List<Start> starts, List<Goal> goals) {
-        List<Start> from = new ArrayList<>(starts);
-        List<Goal> to = new ArrayList<>(goals);
+    /** Removes a belt with everything that branches off it or runs into it. */
+    private void remove(Job job, Leg leg) {
+        if (!job.legs.remove(leg)) {
+            return;
+        }
+        grid.remove(leg.route);
+        job.legs.stream().filter(l -> l.isConnectedTo(leg.section)).toList().forEach(l -> remove(job, l));
+    }
+
+    // --- belts -----------------------------------------------------------------------------------
+
+    /** Lays all belts of the job that are missing. */
+    private boolean connectBelts(Job job) {
+        for (int i = 0; i < job.lines.size(); i++) {
+            if (!connectMain(job, i) || !joinMain(job, i)) {
+                return false;
+            }
+        }
+        return deliver(job) && serve(job);
+    }
+
+    /** The first belt of a line, from its farthest source to its farthest user. */
+    private boolean connectMain(Job job, int i) {
+        if (job.main(i) != null) {
+            return true;
+        }
+        BeltLine line = job.lines.get(i);
+        List<Start> starts;
+        if (!line.sources.isEmpty()) {
+            starts = List.of(start(line.sources.stream().max(Comparator.comparingInt((Pin s) -> distance(s, line.users))).orElseThrow()));
+        } else if (line.isSupplied) {
+            starts = edgeStarts();
+        } else if (i > 0) {
+            starts = leavingLeftover(job, job.main(i - 1).section);
+        } else {
+            return false;
+        }
+        if (starts.isEmpty()) {
+            return false;
+        }
+        Tile from = grid.place(starts.getFirst().tile());
+        Pin last = line.users.stream().max(Comparator.comparingInt((Pin u) -> distance(from, u))).orElse(null);
+        return lay(job, i, true, findBelt(job, line.net.belt, starts, last == null ? edgeGoals() : goals(last)), true);
+    }
+
+    /** Other sources, belts from outside and what the line before leaves run into the first belt. */
+    private boolean joinMain(Job job, int i) {
+        BeltLine line = job.lines.get(i);
+        Section main = job.main(i).section;
         while (true) {
-            Path path = finder.find(number, false, belt.undergroundDistance(), from, to);
-            if (path == null) {
-                return null;
+            List<Leg> laid = job.legs.stream().filter(l -> l.line == i).toList();
+            List<Start> starts = new ArrayList<>();
+            line.sources.stream().filter(s -> laid.stream().noneMatch(l -> s.equals(l.source))).forEach(s -> starts.add(start(s)));
+            if (starts.isEmpty()) {
+                if (line.isSupplied && laid.stream().noneMatch(l -> l.isSupply)) {
+                    starts.addAll(edgeStarts());
+                } else if (i > 0 && laid.stream().noneMatch(l -> l.start != null && l.start.section() == job.main(i - 1).section)) {
+                    starts.addAll(leavingLeftover(job, job.main(i - 1).section));
+                } else {
+                    return true;
+                }
             }
-            Set<Integer> used = new HashSet<>();
-            boolean isValid = true;
-            if (path.start().origin() instanceof Joint joint) {
-                used.add(joint.beside());
-            }
-            for (Step step : path.steps()) {
-                isValid &= used.add(step.tile()) && (!step.isUnderground() || used.add(step.exit()));
-            }
-            if (path.goal().target() instanceof Joint joint) {
-                isValid &= used.add(joint.beside()) && !used.contains(grid.next(joint.beside(), joint.step().leaving()));
-            }
-            if (isValid) {
-                return path;
-            }
-            if (path.start().origin() instanceof Joint) {
-                from.remove(path.start());
-            } else {
-                to.remove(path.goal());
+            if (!lay(job, i, false, findBelt(job, line.net.belt, starts, joining(job, main)), true)) {
+                return false;
             }
         }
     }
 
     /** What leaves the blueprint is what the machines have not taken, so it turns off before them. */
-    private boolean deliver(int number, Route route, List<BeltLine> lines, List<Section> mains, Map<BeltLine, List<Pin>> open) {
-        for (int i = 0; i < lines.size(); i++) {
-            BeltLine line = lines.get(i);
-            if (line.isDelivered && open.containsKey(line)) {
-                Path path = findBelt(number, line.net.belt, leaving(number, List.of(mains.get(i)), line.net.belt), edgeGoals());
-                if (path == null) {
-                    return false;
-                }
-                leave(number, route, (Joint) path.start().origin(), line.net.belt, true);
-                lay(number, route, line.net.belt, path);
+    private boolean deliver(Job job) {
+        for (int i = 0; i < job.lines.size(); i++) {
+            BeltLine line = job.lines.get(i);
+            int number = i;
+            if (line.isDelivered && job.legs.stream().noneMatch(l -> l.line == number && l.isDelivery())
+                    && !lay(job, i, false, findBelt(job, line.net.belt, leavingLeftover(job, job.main(i).section), edgeGoals()), true)) {
+                return false;
             }
         }
         return true;
     }
 
-    private boolean serve(int number, Route route, List<BeltLine> lines, List<Section> mains, Map<BeltLine, List<Pin>> open) {
-        for (int i = 0; i < lines.size(); i++) {
-            BeltLine line = lines.get(i);
-            List<Pin> users = open.getOrDefault(line, List.of());
-            List<Section> sections = new ArrayList<>(List.of(mains.get(i)));
-            while (!users.isEmpty()) {
-                List<Goal> goals = new ArrayList<>();
-                users.forEach(u -> goals.addAll(goals(u)));
-                Path path = findBelt(number, line.net.belt, leaving(number, sections, line.net.belt), goals);
-                if (path == null) {
+    /** Every user gets a branch from the nearest belt of its line. */
+    private boolean serve(Job job) {
+        for (int i = 0; i < job.lines.size(); i++) {
+            BeltLine line = job.lines.get(i);
+            int number = i;
+            while (true) {
+                List<Leg> laid = job.legs.stream().filter(l -> l.line == number).toList();
+                List<Section> sections = laid.stream().filter(l -> l.user != null).map(l -> l.section).toList();
+                Pin next = line.users.stream().filter(u -> laid.stream().noneMatch(l -> u.equals(l.user)))
+                        .min(Comparator.comparingInt(u -> distance(sections, u))).orElse(null);
+                if (next == null) {
+                    break;
+                }
+                List<Start> starts = sections.stream().flatMap(s -> leaving(job, s, lastJoin(job, s) + 1, s.steps.size()).stream()).toList();
+                if (!lay(job, i, false, findBelt(job, line.net.belt, starts, goals(next)), false)) {
                     return false;
                 }
-                leave(number, route, (Joint) path.start().origin(), line.net.belt, false);
-                lay(number, route, line.net.belt, path);
-                sections.add(new Section(path));
-                users.remove((Pin) path.goal().target());
             }
         }
         return true;
+    }
+
+    private int distance(List<Section> sections, Pin user) {
+        return sections.stream().flatMap(s -> s.steps.stream()).mapToInt(s -> distance(grid.place(s.exit()), user)).min().orElse(0);
+    }
+
+    /** Belts may leave after this step: before it others still run in, or the rest turns off that machines do not need. */
+    private static int lastJoin(Job job, Section section) {
+        return job.legs.stream().mapToInt(l -> Math.max(l.end != null && l.end.section() == section ? l.end.index() : -1,
+                l.isLeftover && l.start.section() == section ? l.start.index() : -1)).max().orElse(-1);
+    }
+
+    /** @param isLeftoverIncluded whether belts count that take only what others do not need */
+    private static int firstLeave(Job job, Section section, boolean isLeftoverIncluded) {
+        return job.legs.stream().filter(l -> l.start != null && l.start.section() == section && (isLeftoverIncluded || !l.isLeftover))
+                .mapToInt(l -> l.start.index()).min().orElse(Integer.MAX_VALUE);
+    }
+
+    /** The search does not remember its own way, which must not cross itself or the splitters at its ends. */
+    private Path findBelt(Job job, Belt belt, List<Start> starts, List<Goal> goals) {
+        finder.allowAll();
+        while (searches-- > 0) {
+            Path path = finder.find(job.number, false, belt.undergroundDistance(), starts, goals);
+            int crossing = path == null ? -1 : crossing(path);
+            if (crossing < 0) {
+                finder.allowAll();
+                return path;
+            }
+            finder.forbid(crossing);
+        }
+        finder.allowAll();
+        return null;
+    }
+
+    /** @return a tile that the way needs twice, or -1 */
+    private int crossing(Path path) {
+        Set<Integer> used = new HashSet<>();
+        if (path.start().origin() instanceof Joint joint) {
+            used.add(joint.beside());
+        }
+        if (path.goal().target() instanceof Joint joint) {
+            int behind = grid.next(joint.beside(), joint.step().leaving());
+            if (!used.add(joint.beside())) {
+                return joint.beside();
+            }
+            used.add(behind);
+        }
+        for (Step step : path.steps()) {
+            if (!used.add(step.tile())) {
+                return step.tile();
+            }
+            if (step.isUnderground() && !used.add(step.exit())) {
+                return step.exit();
+            }
+        }
+        return -1;
+    }
+
+    private Stream<BeltLine> lines() {
+        return jobs.stream().flatMap(j -> j.lines.stream());
+    }
+
+    private int fluids() {
+        return (int) jobs.stream().filter(j -> j.fluid != null).count();
     }
 
     private static int distance(Pin source, List<Pin> users) {
@@ -333,16 +427,16 @@ final class BlockRouter {
     }
 
     /** Straight parts of a belt where a splitter fits, with the tile it needs beside the belt. */
-    private List<Joint> joints(int number, Section section, int from, int to) {
+    private List<Joint> joints(Job job, Section section, int from, int to) {
         List<Joint> joints = new ArrayList<>();
         for (int i = Math.max(section.first, from); i < Math.min(section.last, to); i++) {
             Step step = section.steps.get(i);
-            if (step.isUnderground() || step.entering() != step.leaving() || isSplit(number, step.tile())) {
+            if (step.isUnderground() || step.entering() != step.leaving() || job.isSplit(step.tile())) {
                 continue;
             }
             for (int turn : new int[]{-1, 1}) {
                 int beside = grid.next(step.tile(), step.leaving().turned(turn));
-                if (beside >= 0 && finder.cost(number, false, beside) < Double.POSITIVE_INFINITY) {
+                if (beside >= 0 && finder.cost(job.number, false, beside) < Double.POSITIVE_INFINITY) {
                     joints.add(new Joint(section, i, beside, turn == -1));
                 }
             }
@@ -350,48 +444,55 @@ final class BlockRouter {
         return joints;
     }
 
-    private boolean isSplit(int number, int tile) {
-        return routes.get(number).pieces.stream().anyMatch(p -> p.tile() == tile && p.kind() == Kind.SPLITTER);
-    }
-
-    private List<Start> leaving(int number, List<Section> sections, Belt belt) {
+    private List<Start> leaving(Job job, Section section, int from, int to) {
         List<Start> starts = new ArrayList<>();
-        for (Section section : sections) {
-            for (Joint joint : joints(number, section, section.lastJoin + 1, section.steps.size())) {
-                int first = grid.next(joint.beside(), joint.step().leaving());
-                if (first >= 0) {
-                    starts.add(new Start(first, joint.step().leaving(), finder.cost(number, false, joint.beside()) + 1, joint));
-                }
+        for (Joint joint : joints(job, section, from, to)) {
+            int first = grid.next(joint.beside(), joint.step().leaving());
+            if (first >= 0) {
+                starts.add(new Start(first, joint.step().leaving(), finder.cost(job.number, false, joint.beside()) + 1, joint));
             }
         }
         return starts;
     }
 
-    private List<Goal> joining(int number, Section section) {
+    private List<Start> leavingLeftover(Job job, Section section) {
+        return leaving(job, section, lastJoin(job, section) + 1, firstLeave(job, section, false));
+    }
+
+    private List<Goal> joining(Job job, Section section) {
         List<Goal> goals = new ArrayList<>();
-        for (Joint joint : joints(number, section, 0, section.firstLeave)) {
+        for (Joint joint : joints(job, section, 0, firstLeave(job, section, true))) {
             int behind = grid.next(joint.beside(), joint.step().leaving());
             // The splitter would push items onto a belt there.
             boolean isOpen = behind < 0 || grid.closedToBelts[behind] != RoutingGrid.BLOCK && grid.owner[behind] <= RoutingGrid.FREE;
             if (isOpen) {
-                goals.add(new Goal(joint.beside(), joint.step().leaving(), finder.cost(number, false, joint.beside()) + LATE_JOIN * joint.index(), joint));
+                goals.add(new Goal(joint.beside(), joint.step().leaving(), finder.cost(job.number, false, joint.beside()) + LATE_JOIN * joint.index(), joint));
             }
         }
         return goals;
     }
 
-    /** @param isLeftover whether the new belt gets only what the old one does not take */
-    private void leave(int number, Route route, Joint joint, Belt belt, boolean isLeftover) {
-        split(number, route, joint, belt, !isLeftover ? null : joint.isBesideLeft() ? "right" : "left");
-        joint.section().firstLeave = Math.min(joint.section().firstLeave, joint.index());
-        if (isLeftover) {
-            joint.section().lastJoin = Math.max(joint.section().lastJoin, joint.index());
+    /** @return whether there was a way */
+    private boolean lay(Job job, int line, boolean isMain, Path path, boolean isLeftover) {
+        if (path == null) {
+           
+            return false;
         }
-    }
-
-    private void split(int number, Route route, Joint joint, Belt belt, String preferred) {
-        pushAway(number, joint.beside());
-        grid.split(number, route, joint.step().tile(), joint.beside(), belt, joint.step().leaving(), preferred);
+        Belt belt = job.lines.get(line).net.belt;
+        Leg leg = new Leg(new Route(job.number, ++job.count), line, isMain, path, isLeftover);
+        for (Joint joint : Stream.of(leg.start, leg.end).filter(Objects::nonNull).toList()) {
+            pushAway(job.number, joint.beside());
+            grid.split(leg.route, joint.beside());
+        }
+        lay(job.number, leg.route, belt, path);
+        if (leg.end != null) {
+            int behind = grid.next(leg.end.beside(), leg.end.step().leaving());
+            if (behind >= 0) {
+                grid.close(leg.route, behind);
+            }
+        }
+        job.legs.add(leg);
+        return true;
     }
 
     private void lay(int number, Route route, Belt belt, Path path) {
@@ -402,11 +503,11 @@ final class BlockRouter {
                 pushAway(number, step.exit());
                 pushAwayBelts(number, step.exit());
                 pushAwayBelow(number, false, step);
-                grid.put(number, route, new Piece(step.tile(), Kind.BELT_ENTRANCE, step.leaving(), belt, -1, null));
-                grid.put(number, route, new Piece(step.exit(), Kind.BELT_EXIT, step.leaving(), belt, -1, null));
-                grid.dig(number, route, false, step.leaving(), step.tile(), step.exit());
+                grid.put(route, new Piece(step.tile(), Kind.BELT_ENTRANCE, step.leaving(), belt));
+                grid.put(route, new Piece(step.exit(), Kind.BELT_EXIT, step.leaving(), belt));
+                grid.dig(route, false, step.leaving(), step.tile(), step.exit());
             } else {
-                grid.put(number, route, new Piece(step.tile(), Kind.BELT, step.leaving(), belt, -1, null));
+                grid.put(route, new Piece(step.tile(), Kind.BELT, step.leaving(), belt));
             }
         }
         markEdges(route, path);
@@ -441,10 +542,16 @@ final class BlockRouter {
     }
 
     private void push(int number, int tile, int other) {
-        if (other > 0 && other != number) {
+        if (other > 0 && RoutingGrid.job(other) != number) {
             grid.price[tile] += PRICE_RISE;
-            grid.remove(routes.remove(other));
-            waiting.add(other);
+            Job job = jobs.get(RoutingGrid.job(other) - 1);
+            if (job.fluid != null) {
+                grid.remove(job.pipes);
+                job.pipes = null;
+            } else {
+                job.legs.stream().filter(l -> l.route.owner == other).findFirst().ifPresent(l -> remove(job, l));
+            }
+            waiting.add(job);
         }
     }
 
@@ -462,7 +569,11 @@ final class BlockRouter {
         return tiles;
     }
 
-    private boolean connect(int number, Route route, ItemNet net) {
+    private boolean connectPipes(Job job) {
+        int number = job.number;
+        Route route = new Route(number, 0);
+        job.pipes = route;
+        ItemNet net = job.fluid;
         List<List<Integer>> open = new ArrayList<>();
         trunks(net).forEach(t -> open.add(tiles(t)));
         List<Integer> joined = new ArrayList<>(open.removeFirst());
@@ -489,6 +600,7 @@ final class BlockRouter {
                     goals.addAll(edgeGoals());
                 }
             }
+            searches--;
             Path path = finder.find(number, true, pipeReach, isInput ? edgeStarts() : pipeStarts(joined), goals);
             if (path == null || !isClear(route, path)) {
                 return false;
@@ -533,14 +645,14 @@ final class BlockRouter {
             if (step.isUnderground()) {
                 pushAway(number, step.exit());
                 pushAwayBelow(number, true, step);
-                grid.put(number, route, new Piece(step.tile(), Kind.UNDERGROUND_PIPE, step.leaving().opposite(), null, -1, null));
-                grid.put(number, route, new Piece(step.exit(), Kind.UNDERGROUND_PIPE, step.leaving(), null, -1, null));
-                grid.dig(number, route, true, step.leaving(), step.tile(), step.exit());
+                grid.put(route, new Piece(step.tile(), Kind.UNDERGROUND_PIPE, step.leaving().opposite(), null));
+                grid.put(route, new Piece(step.exit(), Kind.UNDERGROUND_PIPE, step.leaving(), null));
+                grid.dig(route, true, step.leaving(), step.tile(), step.exit());
             } else {
                 for (int other = grid.touchingPipe(number, step.tile()); other > 0; other = grid.touchingPipe(number, step.tile())) {
                     push(number, step.tile(), other);
                 }
-                grid.put(number, route, new Piece(step.tile(), Kind.PIPE, Direction.NORTH, null, -1, null));
+                grid.put(route, new Piece(step.tile(), Kind.PIPE, Direction.NORTH, null));
                 joined.add(step.tile());
             }
         }
@@ -552,26 +664,40 @@ final class BlockRouter {
     /** @param site where the blocks already stand */
     List<ConstructedFactory.Port> build(BuildingSite site) {
         List<ConstructedFactory.Port> ports = new ArrayList<>();
-        for (int number = 1; number <= jobs.size(); number++) {
-            Route route = routes.get(number);
-            Job job = jobs.get(number - 1);
-            for (Piece piece : route.pieces) {
-                Tile tile = place(piece.tile());
-                switch (piece.kind()) {
-                    case BELT -> site.beltTile(piece.belt(), tile, piece.direction());
-                    case BELT_ENTRANCE, BELT_EXIT -> site.add(piece.belt().undergroundId(), tile, piece.direction(),
-                            new PlacedEntity.UndergroundEnd(piece.kind() == Kind.BELT_ENTRANCE));
-                    case SPLITTER -> site.splitter(piece.belt(), tile, place(piece.other()), piece.direction(), piece.preferred());
-                    case PIPE -> site.pipe(tile);
-                    case UNDERGROUND_PIPE -> site.add(BuildingSite.UNDERGROUND_PIPE, tile, piece.direction(), PlacedEntity.PLAIN);
-                }
+        for (Job job : jobs) {
+            ItemNet net = job.net();
+            Set<Integer> splitters = new HashSet<>();
+            for (Leg leg : job.legs) {
+                Stream.of(leg.start, leg.end).filter(Objects::nonNull).forEach(joint -> {
+                    splitters.add(joint.step().tile());
+                    String preferred = !leg.isLeftover || joint == leg.end ? null : joint.isBesideLeft() ? "right" : "left";
+                    site.splitter(net.belt, place(joint.step().tile()), place(joint.beside()), joint.step().leaving(), preferred);
+                });
             }
-            ItemNet net = job.fluid() != null ? job.fluid() : job.lines().getFirst().net;
-            route.inputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, true, net.supply, place(t).x(), place(t).y())));
-            route.outputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, false, net.delivery, place(t).x(), place(t).y())));
+            for (Route route : job.routes().toList()) {
+                route.pieces.stream().filter(p -> !splitters.contains(p.tile())).forEach(p -> build(site, p));
+                route.inputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, true, net.supply / edges(net, r -> r.inputs), place(t).x(), place(t).y())));
+                route.outputs.forEach(t -> ports.add(new ConstructedFactory.Port(net.item, false, net.delivery / edges(net, r -> r.outputs), place(t).x(), place(t).y())));
+            }
         }
-        return ports.stream().map(p -> new ConstructedFactory.Port(p.itemId(), p.isInput(), p.perSecond()
-                / ports.stream().filter(o -> o.itemId().equals(p.itemId()) && o.isInput() == p.isInput()).count(), p.x(), p.y())).toList();
+        return ports;
+    }
+
+    /** @return how many belts or pipes bring the item of a net in or take it out */
+    private long edges(ItemNet net, Function<Route, List<Integer>> ends) {
+        return jobs.stream().filter(j -> j.net() == net)
+                .flatMap(Job::routes).mapToLong(r -> ends.apply(r).size()).sum();
+    }
+
+    private void build(BuildingSite site, Piece piece) {
+        Tile tile = place(piece.tile());
+        switch (piece.kind()) {
+            case BELT -> site.beltTile(piece.belt(), tile, piece.direction());
+            case BELT_ENTRANCE, BELT_EXIT -> site.add(piece.belt().undergroundId(), tile, piece.direction(),
+                    new PlacedEntity.UndergroundEnd(piece.kind() == Kind.BELT_ENTRANCE));
+            case PIPE -> site.pipe(tile);
+            case UNDERGROUND_PIPE -> site.add(BuildingSite.UNDERGROUND_PIPE, tile, piece.direction(), PlacedEntity.PLAIN);
+        }
     }
 
     private Tile place(int tile) {

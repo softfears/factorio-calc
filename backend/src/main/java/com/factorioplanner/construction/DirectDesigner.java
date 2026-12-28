@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
@@ -91,6 +92,11 @@ final class DirectDesigner {
             makers = until;
         }
         return 0;
+    }
+
+    /** @return the smallest number of blocks that hold all machines of both tasks */
+    OptionalInt fewestBlocks(int widest) {
+        return IntStream.rangeClosed(1, Math.min(maker.machines(), user.machines())).filter(c -> blocks(c, widest).isPresent()).findFirst();
     }
 
     /** @return blocks that hold all machines of both tasks, or nothing when they do not fit together this way */

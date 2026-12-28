@@ -26,19 +26,26 @@ tego, jak budują gracze, i po próbach w Factorio 2.1.28. Cel: jak najmniej pó
   zbędna.
 - Wzór: 3 maszyny kabli na 2 maszyny zielonych układów. Kable zajmują na taśmie więcej miejsca niż miedź, z której
   powstają, więc nie opłaca się ich wozić.
+- To samo opłaca się przy stali: piece żelaza stoją naprzeciw pieców stali.
 - Rozdziel maszyny tak, żeby w każdej linii proporcja była podobna do tej z planu.
 
 ## 4. Miejsce między blokami
 
 - Bloki, które coś sobie przekazują, stawiaj obok siebie. Droga taśmy liczy się tak samo jak powierzchnia.
-- Zostaw od 2 do 4 wolnych kolumn i od 1 do 3 wierszy na taśmy. Przy mniejszych odstępach dużych fabryk nie da się
-  połączyć.
+- Zostaw od 2 do 4 wolnych kolumn i od 1 do 3 wierszy na taśmy. Przy ponad 70 blokach potrzeba około 7 kolumn i
+  6 wierszy, bo ciaśniejszych nie da się połączyć.
 - Skrzyżowania prowadź pod ziemią. Zakręty i rozdzielacze stawiaj poza blokiem.
 - Rury prowadź pod ziemią, a rur z różnymi cieczami nigdy nie kładź obok siebie.
 - Jeśli jedna taśma nie wystarcza, następna przejmuje nadmiar poprzedniej przez rozdzielacz z priorytetem.
 - Fabryka powinna być zbliżona do kwadratu. Wejścia trzymaj po jednej stronie, a wyjścia po przeciwnej.
 
-## 5. Prąd
+## 5. Bardzo duże fabryki
+
+- Nie rób jednej sieci z wielu równoległych taśm tego samego przedmiotu. Daj każdej grupie odbiorców własne piece i własną
+  taśmę. Taśmy, które nic sobie nie przekazują, dużo łatwiej poprowadzić.
+- Od około 100 bloków buduj kilka mniejszych, takich samych fabryk obok siebie.
+
+## 6. Prąd
 
 - Słup stoi w wolnym polu w rzędzie podajników. Osobna kolumna na słupy jest potrzebna dopiero, gdy brakuje tam miejsca.
 - Każda maszyna elektryczna i każdy podajnik musi dotykać obszaru zasilania, a wszystkie słupy muszą tworzyć jedną sieć.
@@ -54,23 +61,23 @@ tego, jak budują gracze, i po próbach w Factorio 2.1.28. Cel: jak najmniej pó
 Każdy poziom jakości wydłuża przewód o 2 pola i przesuwa każdą krawędź obszaru o 1 pole. Uncommon, Rare i Epic to
 poziomy 1–3, a Legendary to 5, więc średni słup Legendary zasila 17×17. Wartości odczytano z gry w wersji 2.1.28.
 
-## 6. Receptury
+## 7. Receptury
 
 - Maszyny montażowe, zakłady chemiczne i podobne dostają recepturę razem z blueprintem.
 - Piec nie ma w grze takiego ustawienia. Wytapia to, co włoży mu podajnik, dlatego na jego taśmę może trafiać tylko
   jedna ruda (obok niej paliwo na drugim pasie).
 
-## 7. Czego się spodziewać
+## 8. Czego się spodziewać
 
 Pola całego prostokąta fabryki ze średnimi słupami, z hutą w środku. „Luźno” to rzędy z pierwszej wersji eksportu.
 
 | Fabryka | Luźno | Zwarcie | Ile razy mniej | Produkcja w grze / cel na sekundę |
 |---|---|---|---|---|
-| Czerwona i zielona nauka, 60/min każda | 5412 | 1500 | 3,6 | tylko w symulacji |
-| Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3551 | 5,5 | 0,60, 0,50 i 0,49 / 0,50 |
+| Czerwona i zielona nauka, 60/min każda | 5412 | 1525 | 3,5 | tylko w symulacji |
+| Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3172 | 6,1 | wcześniejszy układ: 0,60, 0,50 i 0,49 / 0,50 |
 | Zielone układy 2/s | 1976 | 756 | 2,6 | 2,00 / 2 |
-| Zielone układy 20/s | 22 016 | 5040 | 4,4 | 19,9 / 20 |
-| Procesory (Processing unit), 20/min | 18 368 | 3700 | 5,0 | 0,32 / 0,33 |
+| Zielone układy 20/s | 22 016 | 4774 | 4,6 | wcześniejszy układ: 19,9 / 20 |
+| Procesory (Processing unit), 20/min | 18 368 | 2842 | 6,5 | wcześniejszy układ: 0,32 / 0,33 |
 | Kovarex | 5439 | 1015 | 5,4 | 0,087 / 0,083 |
 
 Dziesięć razy mniej da się osiągnąć dopiero mocniejszym sprzętem: modułami, beaconami, szybszymi maszynami i taśmami.

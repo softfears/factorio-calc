@@ -20,11 +20,13 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Product;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
 import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.support.Plans;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.assertj.core.api.SoftAssertions;
@@ -36,6 +38,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
@@ -54,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 /** Exported blueprints are read back and played by {@link GameSimulation}. */
 class BlueprintExporterTest {
@@ -156,6 +160,34 @@ class BlueprintExporterTest {
 
         assertThat(small.width() * small.height()).isLessThan(1800);
         assertThat(large.width() * large.height()).isLessThan(4500);
+    }
+
+    /** Once took over a minute, so that the web server gave up waiting. */
+    @Test
+    void allSciencePacksOfNauvisFitIntoOneBlueprint() {
+        Plans plans = plan(SPACE_AGE);
+        for (String pack : List.of("automation", "logistic", "military", "chemical", "production", "utility")) {
+            plans = plans.perMinute(pack + "-science-pack", 60);
+        }
+        ProductionPlan plan = plans.build();
+        ExportedBlueprint exported = assertTimeout(Duration.ofSeconds(60), () -> export(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS));
+
+        assertThat(exported.warnings()).isEmpty();
+        assertThat(exported.content().width() * exported.content().height()).isLessThan(60_000);
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).containsAll(plan.targets().stream().map(ProductionTarget::itemId).toList());
+        // Checks the power, the pipes and what every inserter reaches; the first packs would take far too long.
+        game(SPACE_AGE, plan, exported).run(10, 1);
+    }
+
+    /** Two equal halves with a common power network. */
+    @Test
+    void hugeFactoryIsMadeOfEqualModules() {
+        ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", 120).build();
+        ExportedBlueprint exported = assertTimeout(Duration.ofSeconds(60), () -> export(SPACE_AGE, plan, LayoutArrangement.CHAIN));
+
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).hasSizeGreaterThan(1);
+        assertThat(exported.ports().stream().filter(p -> !p.isInput()).mapToDouble(Port::perSecond).sum()).isCloseTo(120, within(0.1));
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 900);
     }
 
     @Test
