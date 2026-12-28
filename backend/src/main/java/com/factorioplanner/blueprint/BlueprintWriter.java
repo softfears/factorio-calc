@@ -99,8 +99,9 @@ public final class BlueprintWriter {
         for (BlueprintCut.Square square : cut.squares()) {
             ObjectNode page = pages.addObject().put("index", pages.size() - 1);
             ObjectNode blueprint = page.putObject("blueprint");
-            writeHead(blueprint, "blueprint", title.label() + " " + square.name(), title);
-            writeName(blueprint.putArray("icons"), square.name());
+            writeHead(blueprint, "blueprint", cut.label(square), title);
+            blueprint.put("description", "Położenie części:\n" + cut.map(square) + "\n" + title.description());
+            writeNumber(blueprint.putArray("icons"), cut.number(square));
             blueprint.put("absolute-snapping", true).putObject("snap-to-grid").put("x", cut.size()).put("y", cut.size());
             int left = cut.left() + square.column() * cut.size();
             int top = cut.top() + square.row() * cut.size();
@@ -118,9 +119,9 @@ public final class BlueprintWriter {
         itemIds.stream().limit(MOST_ICONS).forEach(id -> writeIcon(icons, "item", id));
     }
 
-    /** One letter or digit is one icon. */
-    private static void writeName(ArrayNode icons, String name) {
-        name.chars().limit(MOST_ICONS).forEach(c -> writeIcon(icons, "virtual", "signal-" + (char) c));
+    /** One digit is one icon. */
+    private static void writeNumber(ArrayNode icons, int number) {
+        String.valueOf(number).chars().limit(MOST_ICONS).forEach(c -> writeIcon(icons, "virtual", "signal-" + (char) c));
     }
 
     private static void writeIcon(ArrayNode icons, String type, String name) {
