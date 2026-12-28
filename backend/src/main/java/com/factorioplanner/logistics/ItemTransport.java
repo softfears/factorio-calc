@@ -3,7 +3,7 @@ package com.factorioplanner.logistics;
 /**
  * What it takes to move one item stream.
  *
- * @param kind         belt for items, pipe for fluids, wire for electricity and heat
+ * @param kind         belt for items, pipe for fluids, wire for electricity, heat and research
  * @param beltId       {@code null} for pipes and wires
  * @param unitCapacity throughput of one belt or pipeline per second
  * @param required     theoretical number of belts or pipelines

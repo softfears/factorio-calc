@@ -2,6 +2,7 @@ package com.factorioplanner.gamedata;
 
 import com.factorioplanner.planet.Planet;
 import com.factorioplanner.recipe.Recipe;
+import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +39,9 @@ final class DatasetIntegrityCheck {
     private void checkRecipe(Recipe recipe) {
         if (recipe.products().isEmpty()) {
             problems.add("receptura " + recipe.id() + " nie ma produktów");
+        }
+        if ((recipe.kind() == RecipeKind.RESEARCH) != (recipe.research() != null)) {
+            problems.add("receptura " + recipe.id() + " musi mieć opis technologii razem z rodzajem RESEARCH");
         }
         if (!(recipe.seconds() > 0)) {
             problems.add("receptura " + recipe.id() + " nie ma dodatniego czasu produkcji");

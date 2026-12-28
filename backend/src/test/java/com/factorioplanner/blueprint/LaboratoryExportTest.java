@@ -1,0 +1,214 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
+import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.construction.Area;
+import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.Reason;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
+import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
+import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LaboratoryPlace.Side;
+import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.support.GameSimulation;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
+import static com.factorioplanner.blueprint.ExportedGames.game;
+import static com.factorioplanner.blueprint.ExportedGames.json;
+import static com.factorioplanner.blueprint.ExportedGames.layout;
+import static com.factorioplanner.support.Datasets.SPACE_AGE;
+import static com.factorioplanner.support.Datasets.VANILLA_1;
+import static com.factorioplanner.support.Datasets.VANILLA_2;
+import static com.factorioplanner.support.Plans.plan;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Factories whose packs go to laboratories, played by {@link GameSimulation}. */
+class LaboratoryExportTest {
+
+    private static final String[] SIX_PACKS = Stream.of("automation", "logistic", "military", "chemical", "production", "utility")
+            .map(p -> p + "-science-pack").toArray(String[]::new);
+
+    private static ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryStyle style, String poleId, FactoryPart part) {
+        LayoutArrangement arrangement = style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN;
+        return ExportedGames.exporter().export(dataset, plan, layout(dataset, plan, arrangement), "Test", new PoleChoice(poleId, null), part, style);
+    }
+
+    private static ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryStyle style) {
+        return export(dataset, plan, style, null, FactoryPart.ALL);
+    }
+
+    /** One pack, two on a belt, an odd number, and a technology of the old game. */
+    @ParameterizedTest
+    @CsvSource({
+            "automation, COMPACT, 30", "automation, MAIN_BUS, 30",
+            "automation-2, COMPACT, 60", "automation-2, MAIN_BUS, 60",
+            "laser, COMPACT, 30", "laser, MAIN_BUS, 30",
+    })
+    void packsReachTheLaboratories(String technology, FactoryStyle style, double perMinute) {
+        for (GameDataset dataset : new GameDataset[]{VANILLA_2, VANILLA_1}) {
+            ProductionPlan plan = plan(dataset).perMinute("research:" + technology, perMinute).build();
+            ExportedBlueprint exported = export(dataset, plan, style);
+
+            assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).noneMatch(i -> i.endsWith("science-pack"));
+            assertThat(exported.omissions()).extracting(o -> o.reason()).containsOnly(Reason.NEEDS_PLACE);
+            assertWorks(plan, game(dataset, plan, exported), 4800);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"small-electric-pole, lab", "substation, lab", "small-electric-pole, biolab", "medium-electric-pole, biolab", "substation, biolab"})
+    void everyLaboratoryHasPower(String poleId, String laboratory) {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("research:advanced-circuit", 120).machine("research", laboratory).build();
+        ExportedBlueprint exported = export(SPACE_AGE, plan, FactoryStyle.MAIN_BUS, poleId, FactoryPart.ALL);
+
+        assertThat(exported.content().machines()).extracting(MachineGroup::machineId).contains(laboratory);
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 1800);
+    }
+
+    /** The other packs wait on their lanes and do not stop those that are used. */
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void unusedPacksDoNotBlockTheOthers(FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:automation", 30).perMinute("logistic-science-pack", 30)
+                .perMinute("military-science-pack", 30).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+        GameSimulation game = game(VANILLA_2, plan, exported);
+
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).isEmpty();
+        assertThat(game.run(2400, 600).get("research:automation") * 60).isGreaterThan(28);
+        assertLanesAreUnmixed(game, exported);
+    }
+
+    @Test
+    void sixPacksShareThreeBelts() {
+        ProductionPlan plan = Stream.of(SIX_PACKS).reduce(plan(VANILLA_2), (p, pack) -> p.perMinute(pack, 60), (a, b) -> a)
+                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS);
+        GameSimulation game = game(VANILLA_2, plan, exported);
+
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).isEmpty();
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("laborator"));
+        game.run(600, 60);
+        assertLanesAreUnmixed(game, exported);
+    }
+
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void packsCanComeFromElsewhere(FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:advanced-combinators", 60).imported("chemical-science-pack").build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        assertThat(exported.ports()).filteredOn(Port::isInput).extracting(Port::itemId).contains("chemical-science-pack");
+        assertWorks(plan, game(VANILLA_2, plan, exported), 1800);
+    }
+
+    @Test
+    void laboratoriesCanStandAlone() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:rocket-silo", 60).imported(SIX_PACKS).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT);
+
+        assertThat(exported.content().machines()).extracting(MachineGroup::machineId).containsExactly("lab");
+        assertWorks(plan, game(VANILLA_2, plan, exported), 600);
+    }
+
+    /** Laboratories leave free rows for poles that take more than one tile. */
+    @ParameterizedTest
+    @CsvSource({"small-electric-pole", "medium-electric-pole", "substation", "big-electric-pole"})
+    void laboratoriesAdaptToThePoles(String poleId) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:rocket-silo", 60).imported(SIX_PACKS).build();
+
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan, FactoryStyle.COMPACT, poleId, FactoryPart.ALL)), 600);
+    }
+
+    @Test
+    void separateFurnacesHaveNoLaboratories() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:advanced-circuit", 60).separateSmelting().build();
+
+        assertThat(export(VANILLA_2, plan, FactoryStyle.COMPACT, null, FactoryPart.SMELTING).content().machines()).extracting(MachineGroup::machineId).doesNotContain("lab");
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan, FactoryStyle.COMPACT, null, FactoryPart.WITHOUT_SMELTING)), 1200);
+    }
+
+    @Test
+    void tooManyPacksAreReported() {
+        ProductionPlan all = plan(SPACE_AGE).perMinute("research:research-productivity", 10)
+                .imported(SPACE_AGE.recipe("research:research-productivity").ingredients().stream().map(i -> i.item())
+                        .filter(i -> !i.equals("automation-science-pack")).toArray(String[]::new)).build();
+        assertThat(export(SPACE_AGE, all, FactoryStyle.COMPACT).omissions()).extracting(o -> o.reason()).contains(Reason.TOO_MANY_ITEMS);
+    }
+
+    /** One lane of the slowest belt brings 428 packs of a kind per minute. */
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void manyPacksPerMinuteTakeSeveralEqualFactories(FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:automation-2", 1000).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        assertThat(exported.copies()).isEqualTo(3);
+        ProductionPlan third = plan(VANILLA_2).perMinute("research:automation-2", 1000 / 3.0).build();
+        assertWorks(third, game(VANILLA_2, third, exported), 2400);
+    }
+
+    /** The belts follow the laboratories to every side, also when the player moves them, and nothing else is in their way. */
+    @ParameterizedTest
+    @CsvSource({
+            // Laser needs oil, so there are pipes at the edges too.
+            "laser, COMPACT, LEFT, , ", "laser, COMPACT, TOP, , ", "laser, MAIN_BUS, TOP, , ",
+            "automation-2, COMPACT, RIGHT, , ", "automation-2, MAIN_BUS, LEFT, , ", "automation-2, MAIN_BUS, RIGHT, , ",
+            // Above and past the left corner, above and past the right corner, beside on both sides.
+            "automation-2, COMPACT, , -4, -60", "automation-2, COMPACT, , 10, -60", "automation-2, COMPACT, , 70, 5", "automation-2, COMPACT, , -70, 25",
+            // Below on the left, on the right and right under the belts.
+            "automation-2, COMPACT, , -15, 90", "automation-2, COMPACT, , 15, 90", "automation-2, COMPACT, , 0, 90",
+    })
+    void laboratoriesStandWhereThePlayerWants(String technology, FactoryStyle style, Side side, Integer x, Integer y) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:" + technology, 30).laboratories(new LaboratoryPlace(side, x, y)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        Area field = exported.laboratories().laboratories();
+        Area factory = exported.laboratories().factory();
+        if (side == null) {
+            assertThat(new int[]{field.x() - factory.x(), field.y() - factory.y()}).containsExactly(x, y);
+        } else {
+            assertThat(switch (side) {
+                case LEFT -> field.x() + field.width() <= factory.x();
+                case RIGHT -> field.x() >= factory.x() + factory.width();
+                case TOP -> field.y() + field.height() <= factory.y();
+                case BOTTOM -> field.y() >= factory.y() + factory.height();
+            }).isTrue();
+        }
+        assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
+    }
+
+    /** The place that is nearest to the wish, when the factory already stands there. */
+    @Test
+    void laboratoriesNeverStandInTheFactory() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:automation-2", 60).laboratories(new LaboratoryPlace(null, 2, 1)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT);
+
+        assertWorks(plan, game(VANILLA_2, plan, exported), 3600);
+    }
+
+    /** Packs share belts, but never more than two kinds. */
+    private static void assertLanesAreUnmixed(GameSimulation game, ExportedBlueprint exported) {
+        Set<Set<String>> found = new HashSet<>();
+        for (JsonNode e : json(exported).path("entities")) {
+            Set<String> items = game.itemsAt((int) Math.floor(e.at("/position/x").asDouble()), (int) Math.floor(e.at("/position/y").asDouble()));
+            if (items.stream().anyMatch(i -> i.endsWith("science-pack"))) {
+                found.add(items);
+            }
+        }
+        assertThat(found).anyMatch(s -> s.size() == 2).allMatch(s -> s.size() <= 2);
+    }
+}

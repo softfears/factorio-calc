@@ -8,7 +8,7 @@ import com.factorioplanner.production.LogisticsSettings;
 /** Throughput of the belts, inserters and pipelines chosen in the plan. */
 public final class LogisticsCalculator {
 
-    /** Stands for "no limit" of wires and heat pipes; finite, because it is sent to the client. */
+    /** Stands for "no limit" of wires, heat pipes and research; finite, because it is sent to the client. */
     public static final double UNLIMITED = 1e12;
     private static final double TICKS_PER_SECOND = 60;
 
@@ -45,7 +45,7 @@ public final class LogisticsCalculator {
         return switch (item.type()) {
             case ITEM -> beltCapacity(belt == null ? defaultBelt() : belt);
             case FLUID -> pipelineCapacity();
-            case ENERGY -> UNLIMITED;
+            case ENERGY, RESEARCH -> UNLIMITED;
         };
     }
 
@@ -54,7 +54,7 @@ public final class LogisticsCalculator {
         return switch (item.type()) {
             case ITEM -> transport(ItemTransport.Kind.BELT, defaultBelt().id(), capacity, perSecond);
             case FLUID -> transport(ItemTransport.Kind.PIPE, null, capacity, perSecond);
-            case ENERGY -> transport(ItemTransport.Kind.WIRE, null, capacity, perSecond);
+            case ENERGY, RESEARCH -> transport(ItemTransport.Kind.WIRE, null, capacity, perSecond);
         };
     }
 

@@ -4,12 +4,14 @@ import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.Direction;
 import com.factorioplanner.construction.PlacedEntity;
 import com.factorioplanner.construction.PlacedEntity.InserterFilter;
+import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
 import com.factorioplanner.construction.PlacedEntity.Plain;
 import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
+import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -35,6 +37,7 @@ public final class BlueprintWriter {
 
     /** Slots for modules in crafting machines, as the game numbers inventories. */
     private static final int MODULE_INVENTORY = 4;
+    private static final int LABORATORY_MODULE_INVENTORY = 3;
     /** Copper wire of a pole in {@code defines.wire_connector_id}. */
     private static final int COPPER = 5;
     private static final int MOST_ICONS = 4;
@@ -116,7 +119,16 @@ public final class BlueprintWriter {
         switch (entity.details()) {
             case Plain() -> {
             }
-            case MachineWork work -> writeWork(node, work, modern);
+            case MachineWork work -> {
+                if (work.recipeId() != null) {
+                    node.put("recipe", work.recipeId());
+                    if (modern) {
+                        node.put("recipe_quality", "normal");
+                    }
+                }
+                writeSetup(node, work.setup(), MODULE_INVENTORY, modern);
+            }
+            case LaboratoryWork(MachineSetup setup) -> writeSetup(node, setup, LABORATORY_MODULE_INVENTORY, modern);
             case PoleKind(String qualityId) -> {
                 if (modern && qualityId != null) {
                     node.put("quality", qualityId);
@@ -142,27 +154,21 @@ public final class BlueprintWriter {
         }
     }
 
-    private static void writeWork(ObjectNode node, MachineWork work, boolean modern) {
-        if (work.recipeId() != null) {
-            node.put("recipe", work.recipeId());
-            if (modern) {
-                node.put("recipe_quality", "normal");
-            }
+    private static void writeSetup(ObjectNode node, MachineSetup setup, int inventory, boolean modern) {
+        if (modern && setup.qualityId() != null) {
+            node.put("quality", setup.qualityId());
         }
-        if (modern && work.setup().qualityId() != null) {
-            node.put("quality", work.setup().qualityId());
-        }
-        if (work.setup().modules().isEmpty()) {
+        if (setup.modules().isEmpty()) {
             return;
         }
         if (!modern) {
             ObjectNode items = node.putObject("items");
-            work.setup().modules().forEach(m -> items.put(m.moduleId(), m.count()));
+            setup.modules().forEach(m -> items.put(m.moduleId(), m.count()));
             return;
         }
         ArrayNode items = node.putArray("items");
         int slot = 0;
-        for (ModuleSelection module : work.setup().modules()) {
+        for (ModuleSelection module : setup.modules()) {
             ObjectNode request = items.addObject();
             ObjectNode id = request.putObject("id").put("name", module.moduleId());
             if (module.qualityId() != null) {
@@ -170,7 +176,7 @@ public final class BlueprintWriter {
             }
             ArrayNode places = request.putObject("items").putArray("in_inventory");
             for (int i = 0; i < module.count(); i++) {
-                places.addObject().put("inventory", MODULE_INVENTORY).put("stack", slot++);
+                places.addObject().put("inventory", inventory).put("stack", slot++);
             }
         }
     }

@@ -11,6 +11,7 @@ import type { LayoutNode } from '../../types/layout';
 import { cx } from '../../utils/classNames';
 import { fromUnit, unitLabel } from '../../utils/format';
 import { ITEM_GROUP_LABELS, RECIPE_KIND_LABELS } from '../../utils/labels';
+import { researchLast } from '../../utils/research';
 import { RecipeFormula } from '../recipes/RecipeFormula';
 import styles from './tools.module.css';
 
@@ -121,7 +122,7 @@ export function Catalog({ onAdd, onAddChain, onClose, tabs }: CatalogProps) {
   const [search, setSearch] = useState('');
   const [itemId, setItemId] = useState<string>();
   const phrase = search.trim().toLowerCase();
-  const visible = dataset.items.filter((item) => item.name.toLowerCase().includes(phrase));
+  const visible = researchLast(dataset.items).filter((item) => item.name.toLowerCase().includes(phrase));
   const groups = [...new Set(visible.map((item) => item.group))].sort(
     (a, b) => Number(b === 'intermediate-products') - Number(a === 'intermediate-products'),
   );

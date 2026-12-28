@@ -11,7 +11,7 @@ const entity = (name: string, x: number, y: number, turns: number, size: [number
   turns,
   groupId,
 });
-const input = (itemId: string, x: number) => ({ itemId, isInput: true, perSecond: 1, x, y: 0 });
+const input = (itemId: string, x: number) => ({ itemId, isInput: true, perSecond: 1, x, y: 0, edge: 'NORTH' as const });
 
 describe('items on belts', () => {
   it('follow splitters and tunnels, but not the belt that a tunnel crosses', () => {

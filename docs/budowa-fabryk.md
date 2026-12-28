@@ -133,6 +133,65 @@ Wszystkie obszary stoją po prawej stronie, a materiał płynie z góry na dół
 38 000 budynków na polu 166 × 1131 z szybkimi taśmami albo 54 000 na 157 × 1509 z żółtymi, czyli dużo więcej niż w
 zwartej fabryce. Układa się to w 11–25 sekund.
 
+### Laboratoria
+
+Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabryki, w obu układach tak samo:
+
+- **Dwa rodzaje pakietów na jednej taśmie**, każdy na swoim pasie, od najniższego tieru. Sześć pakietów to trzy taśmy. Trzy
+  rodzaje na taśmie wymagałyby mieszania ich na jednym pasie, a wtedy pakiet, którego bieżące badanie nie używa, zatrzymuje pozostałe.
+- W **main busie** wspólna taśma biegnie już wzdłuż magistrali (`PackColumn`), a obszar każdego pakietu dokłada go na jego
+  pas. W **zwartej fabryce** pakiety spotykają się w wąskim pasie pod maszynami (`PackChannel`).
+- Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
+  przejazd pod taśmą i zakręt po drugiej stronie.
+- Laboratorium stoi między dwiema wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą długi. Bez
+  trzeciej taśmy wystarcza jedna wiązka na dwie kolumny laboratoriów.
+- Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w wybranej technologii. Dzięki temu w grze
+  można zmienić badanie bez przebudowy. Pakiety, których fabryka nie robi, mają wejścia z boku, tuż pod maszynami.
+- Inne wyroby, na przykład nadmiar z rafinerii, wychodzą wtedy z boku zamiast u dołu.
+
+Ograniczenia:
+
+- Najwyżej osiem rodzajów pakietów. Przy większej liczbie laboratoria trafiają na listę maszyn do postawienia ręcznie.
+- Jeden pas przewozi około 425 sztuk pakietu na minutę na żółtej taśmie i 855 na czerwonej. Szybsza fabryka dzieli się na
+  kilka równych (niżej).
+- Technologię wybiera się w grze, bo blueprint jej nie zapisuje.
+- W main busie z sześcioma pakietami, z których badanie nie używa wojskowego, pakiet użytkowy dochodził w grze do 89% celu,
+  bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
+- Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
+
+### Zapas maszyn
+
+Blueprint ma o 5% maszyn więcej, niż wymaga plan (`RowTask.SPARE`), chyba że zaokrąglenie w górę już dało taki zapas. Dotyczy to też
+części, na które `StreamDivider` dzieli duże strumienie. Gotowe produkty i pakiety zapasu nie mają, bo ich nadmiar
+zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas nie nadążały z zapełnianiem taśm i
+magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
+celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
+
+### Gdzie stoją laboratoria
+
+Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
+też przeciągnąć cały blok laboratoriów z podajnikami i taśmami. Wybór zapisuje się w planie (`laboratoryPlace`): strona albo
+odległość w polach od lewego górnego rogu fabryki. Bez wyboru laboratoria stoją u dołu.
+
+- Blok powstaje osobno i jest potem stawiany w całości, w razie potrzeby odbity w poziomie lub w pionie, żeby taśmy wchodziły
+  do niego z bliższej strony.
+- `PackRoute` prowadzi wspólne taśmy jedną wiązką dookoła fabryki. Kolejność taśm w wiązce się nie zmienia, więc nigdy się nie krzyżują.
+- Laboratoria z lewej to lustrzane odbicie układu z prawej: pakiety zbierają się wtedy po drugiej stronie.
+- Gdy laboratoria stoją u góry, wejścia fabryki skręcają i zaczynają się przy lewej krawędzi, bo z góry nie dałoby się do nich dojść.
+- Blok nie stanie na fabryce. Upuszczony na niej trafia obok, na najbliższą stronę, z przejściem na taśmy i słupy. Najdalej stoi
+  200 pól od fabryki.
+- Przy bardzo dużej fabryce podgląd nie jest rysowany, więc zostaje wybór strony.
+
+### Science per minute i bardzo duże fabryki
+
+SPM to liczba sztuk każdego pakietu na minutę. Z laboratoriami cel liczy się razem z ich premiami (w społeczności: eSPM), więc przy
+biolabach i modułach produktywności wystarczy mniej pakietów. Okno podaje wtedy, ile ich potrzeba. Za megabazę uchodzi zwykle
+1000 pakietów na minutę ([słownik na wiki](https://wiki.factorio.com/Glossary)).
+
+Fabryka, która nie zmieści się w 60 000 budynków albo której pakiety nie zmieszczą się na jednym pasie, powstaje jako kilka
+równych fabryk (`BuildTask`). Odpowiedź podaje w `copies`, ile razy wkleić ten sam blueprint, a wejścia i liczby dotyczą jednej z nich.
+Sześć pakietów przy 1000 SPM i czerwonych taśmach to 6 zwartych blueprintów albo 13 z main busem, po około 52 000 budynków.
+
 ### Podłoże
 
 Pod fabryką można położyć cegły, beton albo ulepszony beton (betony także w pasy), po których postać chodzi szybciej o
@@ -171,3 +230,10 @@ jest częścią testów w repozytorium, bo wymaga gry.
 
 Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
 po 60/min osiągnęły cel. W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+
+Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
+nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
+co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut dla sześciu. W grze nie sprawdzono biolabu ani wersji 1.1.
+Zwarta fabryka z sześcioma pakietami osiąga cel po około 80 minutach gry przy 60 SPM i po 140 przy 10 SPM. Jedna z części fabryki
+na 1000 SPM dała 98% (zwarta) i 100% (main bus). Trzy pakiety w obu układach i same laboratoria sprawdzono z laboratoriami po
+każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad lewy górny róg: wszędzie 100% planu.

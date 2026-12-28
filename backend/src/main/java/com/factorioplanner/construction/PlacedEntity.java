@@ -24,6 +24,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record MachineWork(String recipeId, MachineSetup setup) implements Details {
     }
 
+    /** The technology is chosen in the game. */
+    public record LaboratoryWork(MachineSetup setup) implements Details {
+    }
+
     public record UndergroundEnd(boolean isEntrance) implements Details {
     }
 
@@ -57,6 +61,20 @@ public record PlacedEntity(String name, int left, int top, int width, int height
 
     public double centreY() {
         return top + height / 2.0;
+    }
+
+    /** Seen in a mirror that stands west or east of it, north or south of it, or both. Machines keep their direction. */
+    PlacedEntity flipped(boolean isAcross, boolean isDown) {
+        Direction turned = direction;
+        if (!(details instanceof MachineWork || details instanceof LaboratoryWork)
+                && (direction.dx != 0 && isAcross || direction.dy != 0 && isDown)) {
+            turned = direction.opposite();
+        }
+        return new PlacedEntity(name, isAcross ? -left - width : left, isDown ? -top - height : top, width, height, turned, details);
+    }
+
+    PlacedEntity moved(int x, int y) {
+        return new PlacedEntity(name, left + x, top + y, width, height, direction, details);
     }
 
     List<Tile> tiles() {

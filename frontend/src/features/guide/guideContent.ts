@@ -88,6 +88,7 @@ export const PRACTICES = [
   'Zmień styl fabryki dopiero wtedy, gdy ten sam kłopot wraca w kilku miejscach. Jedno wąskie gardło to nie powód do przebudowy.',
   'Przechodź na bloki stopniowo. Stara fabryka niech pracuje, dopóki nowa nie działa stabilnie.',
   'Obudowuj maszyny beaconami, a nie beacony maszynami. Każdy następny beacon przy tej samej maszynie daje mniej.',
+  'Pakiety nauki prowadź do laboratoriów po dwa rodzaje na taśmie, każdy na swoim pasie. Gdy na jednym pasie jedzie kilka rodzajów, wystarczy, że badanie nie zużywa jednego z nich, a pas stanie razem z resztą.',
   'W siatce city blocks trzymaj jeden rozmiar pola, najczęściej 96×96 lub 100×100, i jedną długość pociągu.',
 ] as const;
 

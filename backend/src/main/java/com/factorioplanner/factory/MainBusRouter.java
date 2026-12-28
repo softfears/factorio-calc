@@ -8,6 +8,7 @@ import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.ItemTransport;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.recipe.Recipe;
+import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -29,6 +30,7 @@ import java.util.stream.Collectors;
  *   <li>Other items join it when at least two production stages need them.</li>
  *   <li>Items that take more belts than their ingredients, such as copper cable, are made next to each consumer.</li>
  *   <li>Refinery products stay at the refinery, but the solids made from them go on the bus.</li>
+ *   <li>Science packs go straight to the laboratories.</li>
  *   <li>Items that spoil never wait on the bus.</li>
  * </ul>
  */
@@ -85,6 +87,10 @@ final class MainBusRouter {
             return false;
         }
         if (item.isEnergy()) {
+            return false;
+        }
+        // Science packs have belts of their own, which several kinds share.
+        if (consumers.stream().allMatch(n -> recipe(n).kind() == RecipeKind.RESEARCH)) {
             return false;
         }
         List<LayoutNode> elsewhere = consumers.stream().filter(n -> !smelters.contains(n.id())).toList();

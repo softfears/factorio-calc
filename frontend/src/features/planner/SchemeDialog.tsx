@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
@@ -10,12 +10,15 @@ import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { planBeltId } from '../../utils/belts';
 import { flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
+import { technologiesFor, withResearch } from '../../utils/research';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
+import { LabPicker } from '../research/LabPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
+import { SpmPicker } from './SpmPicker';
 import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
 import { starterGoals, toTargets } from './starterGoals';
@@ -57,6 +60,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState<number>();
+  const [hasLabs, setHasLabs] = useState(false);
+  /** Counts only as long as the chosen packs are enough for it. */
+  const [technologyId, setTechnologyId] = useState<string>();
 
   const options = [
     { value: PACKS, label: 'Pakiety nauki' },
@@ -67,10 +73,19 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const goal = goals.find(({ id }) => id === goalId);
   const wanted = packs.filter(({ itemId }) => chosenPacks.has(itemId));
   const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
-  const targets = goalId === CALCULATOR ? plan.targets : perMinute === undefined ? [] : toTargets(items, perMinute);
-  const name = goalId === PACKS ? `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}` : options.find(({ value }) => value === goalId)?.label;
+  const technologies = useMemo(() => technologiesFor(index, chosenPacks), [index, chosenPacks]);
+  const technology = technologies.find(({ id }) => id === technologyId);
+  const wantsLabs = goalId === PACKS && hasLabs && technologies.length > 0;
+  const research = wantsLabs ? technology : undefined;
+  const products = perMinute === undefined ? [] : withResearch(toTargets(items, perMinute), research, perMinute);
+  const targets = goalId === CALCULATOR ? plan.targets : products;
+  const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${research ? ' + laboratoria' : ''}`;
+  const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...draft, targets };
-  const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0;
+  const lacksTechnology = wantsLabs && !technology;
+  const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0 && !lacksTechnology;
+  const missing = lacksTechnology && targets.length > 0 ? 'Wybierz technologię dla laboratoriów, aby narysować fabrykę.' : goalId === PACKS ? 'Wybierz pakiety i SPM, aby narysować fabrykę.' : 'Wybierz, co ma powstawać, i wpisz ile na minutę, aby narysować fabrykę.';
+  const hint = goalId === ONLY_POWER ? 'Wpisz moc elektrowni, aby ją narysować.' : missing;
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
   const choosePower = (next: PowerSettings | undefined) => {
@@ -103,13 +118,16 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         <Field label="Co ma powstawać">
           <Select label="Co ma powstawać" value={goalId} options={options} onChange={setGoalId} />
         </Field>
-        {(goalId === PACKS || goal) && (
+        {goal && (
           <Field label="Ile każdego produktu na minutę">
             <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} placeholder="Wpisz ilość" onChange={setPerMinute} onClear={() => setPerMinute(undefined)} />
           </Field>
         )}
         {goalId === PACKS ? (
-          <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
+          <>
+            <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
+            <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} />
+          </>
         ) : (
           <div className={styles.goalItems}>
             {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
@@ -120,7 +138,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       </div>
       {!isReady && (
         <p className={styles.note}>
-          {goalId === ONLY_POWER ? 'Wpisz moc elektrowni, aby ją narysować.' : 'Wybierz, co ma powstawać, i wpisz ile na minutę, aby narysować fabrykę.'}
+          {hint}
         </p>
       )}
       <h3 className={styles.dialogPart}>Jak ułożyć</h3>
@@ -128,6 +146,22 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
+      {goalId === PACKS && wanted.length > 0 && (
+        <>
+          <h3 className={styles.dialogPart}>Laboratoria i badania</h3>
+          <LabPicker
+            isOn={hasLabs}
+            onToggle={setHasLabs}
+            technologies={technologies}
+            packs={chosenPacks}
+            technology={technology}
+            onChoose={setTechnologyId}
+            plan={chosen}
+            onChange={setDraft}
+            perMinute={perMinute}
+          />
+        </>
+      )}
       <h3 className={styles.dialogPart}>Jakie taśmy</h3>
       <BeltPicker
         beltId={planBeltId(draft, index)}

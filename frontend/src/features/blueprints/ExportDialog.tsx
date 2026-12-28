@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Download, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
@@ -8,18 +8,22 @@ import { ItemIcon, MachineIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
+import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintPort, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
-import { groupPorts } from '../../utils/blueprintPorts';
+import type { LaboratoryPlace } from '../../types/plan';
+import { groupPorts, isSideways } from '../../utils/blueprintPorts';
 import { styleOf } from '../../utils/bus';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
+import { isLab } from '../../utils/research';
 import { ErrorBanner } from '../calculation/Messages';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { StylePicker } from '../planner/StylePicker';
+import { LabPlacePicker } from '../research/LabPlacePicker';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
 
@@ -39,6 +43,8 @@ const REASONS: Record<OmissionReason, string> = {
   TOO_MANY_ITEMS: 'za dużo różnych składników, żeby taśmy dosięgły maszyny',
 };
 
+const EDGES: Partial<Record<Edge, string>> = { WEST: 'z lewej', EAST: 'z prawej' };
+
 function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[]; isInput: boolean }) {
   const index = useGameIndex();
   const unitOf = useUnitOf();
@@ -48,12 +54,13 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
     <section>
       <h3>{title}</h3>
       <ol className={styles.ports}>
-        {groups.map(({ itemId, perSecond, count }, at) => (
+        {groups.map(({ itemId, perSecond, count, edge }, at) => (
           <li key={at}>
             <ItemIcon id={itemId} size={24} />
             <span>
               {index.itemName(itemId)}
               {count > 1 && <small>{`${count} ${plural(count, 'taśma', 'taśmy', 'taśm')}`}</small>}
+              {EDGES[edge] && <small>{EDGES[edge]}</small>}
             </span>
             <span className={styles.rate}>{formatRate(perSecond, unitOf(itemId))}</span>
           </li>
@@ -63,16 +70,26 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
   );
 }
 
-function Summary({ exported, style }: { exported: ExportedBlueprint; style: FactoryStyle }) {
+interface SummaryProps {
+  exported: ExportedBlueprint;
+  style: FactoryStyle;
+  onMoveLaboratories: (x: number, y: number) => void;
+}
+
+function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings, flooring } = exported;
+  const { content, ports, omissions, warnings, flooring, laboratories } = exported;
+  const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
   return (
     <div className={styles.preview}>
-      <BlueprintDrawing content={content} recipes={NO_RECIPES} ports={ports} ground={floor?.icon} largest={largest} />
+      <BlueprintDrawing key={style} content={content} recipes={NO_RECIPES} ports={ports} ground={floor?.icon} {...{ largest, laboratories, onMoveLaboratories }} />
+      {laboratories && content.drawing.length > 0 && (
+        <p className={styles.hint}>Zaznaczony blok laboratoriów możesz przeciągnąć w inne miejsce. Taśmy ułożą się od nowa, a na fabryce blok nie stanie.</p>
+      )}
       <p className={styles.hint}>
-        Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {STYLES[style].ports}
+        Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {hasSidePorts ? 'Taśmy i rury wchodzą i wychodzą tam, gdzie na podglądzie stoją ikony.' : STYLES[style].ports}
       </p>
       {flooring && floor && (
         <p className={styles.group}>
@@ -93,8 +110,8 @@ function Summary({ exported, style }: { exported: ExportedBlueprint; style: Fact
         </p>
       ))}
       <div className={styles.columns}>
-        <Ports title="Doprowadź, od lewej" ports={ports} isInput />
-        <Ports title="Odbierz, od lewej" ports={ports} isInput={false} />
+        <Ports title={hasSidePorts ? 'Doprowadź' : 'Doprowadź, od lewej'} ports={ports} isInput />
+        <Ports title={hasSidePorts ? 'Odbierz' : 'Odbierz, od lewej'} ports={ports} isInput={false} />
       </div>
       {omissions.length > 0 && (
         <section>
@@ -184,8 +201,16 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
+    placeholderData: keepPreviousData,
   });
   const exported = exporting.data;
+  /** The preview still shows the factory before the last change. */
+  const isStale = exporting.isPlaceholderData;
+  const hasLabs = layout.nodes.some(isLab) && part !== 'SMELTING';
+  const placeLabs = (laboratoryPlace: LaboratoryPlace) => {
+    updatePlan({ laboratoryPlace });
+    setCopied(undefined);
+  };
   const copy = (text: string) =>
     navigator.clipboard.writeText(text).then(
       () => setCopied('done'),
@@ -198,7 +223,8 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
       onClose={onClose}
       width={900}
       footer={
-        exported && (
+        exported &&
+        !isStale && (
           <>
             <Button
               variant="ghost"
@@ -254,6 +280,12 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
           setCopied(undefined);
         }}
       />
+      {hasLabs && (
+        <section className={styles.style}>
+          <h3>Gdzie mają stać laboratoria</h3>
+          <LabPlacePicker place={plan.laboratoryPlace} onChange={placeLabs} />
+        </section>
+      )}
       {flooringsFor(plan, index).length > 0 && (
         <section className={styles.style}>
           <h3>Podłoże pod fabryką</h3>
@@ -277,15 +309,30 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
       )}
       {exporting.error && <ErrorBanner error={exporting.error} />}
       {exported && (
-        <>
+        <div className={cx(isStale && styles.stale)} inert={isStale}>
           <p className={styles.steps}>
             Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. Układ na
-            siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Piece w grze nie mają
+            siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
+          {exported.copies > 1 && (
+            <p className={styles.steps}>
+              <strong>
+                Wklej ten blueprint {exported.copies} {plural(exported.copies, 'raz', 'razy', 'razy')}, jeden obok drugiego.
+              </strong>{' '}
+              Cała fabryka nie zmieści się w jednym, więc podzieliłem ją na {exported.copies} {plural(exported.copies, 'taką samą część', 'takie same części', 'takich samych części')}. Liczby
+              niżej dotyczą jednej z nich.
+            </p>
+          )}
+          {hasLabs && (
+            <p className={styles.steps}>
+              Pakiety jadą do laboratoriów wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie
+              zapamiętuje badania, więc technologię wybierz w grze (klawisz T). Możesz ją zmieniać bez przebudowy.
+            </p>
+          )}
           {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-          <Summary exported={exported} style={style} />
-        </>
+          <Summary exported={exported} style={style} onMoveLaboratories={(x, y) => placeLabs({ x, y })} />
+        </div>
       )}
     </Dialog>
   );
