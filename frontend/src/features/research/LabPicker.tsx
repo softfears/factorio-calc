@@ -10,7 +10,7 @@ import type { ProductionPlan } from '../../types/plan';
 import { cx } from '../../utils/classNames';
 import { formatDuration, formatInteger, formatNumber, formatPercent, formatPower, plural } from '../../utils/format';
 import { withEntry } from '../../utils/plan';
-import { RESEARCH } from '../../utils/research';
+import { nextTiers, RESEARCH } from '../../utils/research';
 import planner from '../planner/planner.module.css';
 import { RecipePicker } from '../recipes/RecipePicker';
 import { Equipment } from '../smelting/SmeltingEquipment';
@@ -59,17 +59,19 @@ interface LabPickerProps {
   onToggle: (isOn: boolean) => void;
   /** Technologies that the chosen packs are enough for, the most useful first. */
   technologies: Recipe[];
-  /** Researched when the laboratories are on. */
+  /** Science packs that the factory makes. */
+  packs: ReadonlySet<string>;
+  /** Researched in the laboratories; nothing until the user chooses. */
   technology: Recipe | undefined;
   onChoose: (technologyId: string) => void;
   /** The complete factory, with the research among its goals. */
   plan: ProductionPlan;
   onChange: (plan: ProductionPlan) => void;
-  perMinute: number;
+  perMinute: number | undefined;
 }
 
 /** Whether the packs are used up on the spot, and by what research. */
-export function LabPicker({ isOn, onToggle, technologies, technology, onChoose, plan, onChange, perMinute }: LabPickerProps) {
+export function LabPicker({ isOn, onToggle, technologies, packs, technology, onChoose, plan, onChange, perMinute }: LabPickerProps) {
   const canResearch = technologies.length > 0;
   return (
     <>
@@ -88,12 +90,33 @@ export function LabPicker({ isOn, onToggle, technologies, technology, onChoose, 
         </Choice>
       </div>
       {!canResearch && <p className={styles.note}>Żadna technologia nie obejdzie się samymi wybranymi pakietami. Dodaj kolejny pakiet, aby postawić laboratoria.</p>}
+      {isOn && canResearch && !technology && <Suggestions {...{ technologies, packs, onChoose }} />}
       {isOn && technology && <Research {...{ technologies, technology, onChoose, plan, onChange, perMinute }} />}
     </>
   );
 }
 
-function Research({ technologies, technology, onChoose, plan, onChange, perMinute }: Omit<LabPickerProps, 'isOn' | 'onToggle' | 'technology'> & { technology: Recipe }) {
+/** The way to the next packs at a glance, everything else in the full list. */
+function Suggestions({ technologies, packs, onChoose }: Pick<LabPickerProps, 'technologies' | 'packs' | 'onChoose'>) {
+  const [isPicking, setIsPicking] = useState(false);
+  const next = nextTiers(technologies, packs);
+  return (
+    <div className={styles.research}>
+      <p className={styles.note}>{next.length > 0 ? 'Co mają badać laboratoria? Te technologie otwierają następne pakiety:' : 'Co mają badać laboratoria?'}</p>
+      <div className={styles.suggestions}>
+        {next.map(({ id, name }) => (
+          <Button key={id} onClick={() => onChoose(id)}>
+            <RecipeIcon id={id} size={24} /> {name}
+          </Button>
+        ))}
+        <Button onClick={() => setIsPicking(true)}>{next.length > 0 ? 'Inna technologia' : 'Wybierz technologię'}</Button>
+      </div>
+      {isPicking && <RecipePicker title="Co badać?" recipes={technologies} onPick={onChoose} onClose={() => setIsPicking(false)} />}
+    </div>
+  );
+}
+
+function Research({ technologies, technology, onChoose, plan, onChange, perMinute }: Omit<LabPickerProps, 'isOn' | 'onToggle' | 'packs' | 'technology'> & { technology: Recipe }) {
   const index = useGameIndex();
   const [isPicking, setIsPicking] = useState(false);
   const { result, error, isUpdating } = useCalculationOf(plan);
@@ -125,9 +148,15 @@ function Research({ technologies, technology, onChoose, plan, onChange, perMinut
             <strong>{formatInteger(step.machinesBuilt)}×</strong> {index.machineName(step.machineId)} ({formatPower(step.power.averageElectricWatts)}).{' '}
           </>
         )}
-        {formatInteger(units)} {plural(units, 'jednostka', 'jednostki', 'jednostek')} badania przy {formatNumber(perMinute)} na minutę zajmie{' '}
-        <strong>{formatDuration((units / perMinute) * 60)}</strong>
-        {endless && ' (pierwszy poziom, każdy następny trwa dłużej)'}.
+        {perMinute === undefined ? (
+          'Wpisz u góry, ile na minutę, a zobaczysz liczbę laboratoriów i czas badania.'
+        ) : (
+          <>
+            {formatInteger(units)} {plural(units, 'jednostka', 'jednostki', 'jednostek')} badania przy {formatNumber(perMinute)} na minutę zajmie{' '}
+            <strong>{formatDuration((units / perMinute) * 60)}</strong>
+            {endless && ' (pierwszy poziom, każdy następny trwa dłużej)'}.
+          </>
+        )}
       </p>
       {error && <ErrorBanner error={error} />}
       <Equipment

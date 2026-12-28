@@ -47,3 +47,9 @@
 .updating {
   color: var(--text-muted);
 }
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

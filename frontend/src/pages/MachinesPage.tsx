@@ -4,8 +4,10 @@ import { IconButton } from '../components/Button';
 import { Segmented } from '../components/fields';
 import { GameIcon, MachineIcon, RecipeIcon } from '../components/GameIcon';
 import { Meter } from '../components/Meter';
+import { EmptyState } from '../components/Section';
 import table from '../components/table.module.css';
 import calculation from '../features/calculation/calculation.module.css';
+import { AddTargetButton } from '../features/calculation/TargetsEditor';
 import { ErrorBanner } from '../features/calculation/Messages';
 import { SetupEditor } from '../features/equipment/SetupEditor';
 import { useCalculation } from '../hooks/useCalculation';
@@ -153,7 +155,7 @@ function MachineInspector({ machine, result, onClose }: { machine: Machine; resu
 
 export function MachinesPage() {
   const index = useGameIndex();
-  const { result, error, isUpdating } = useCalculation();
+  const { result, error, isUpdating, isPlanned } = useCalculation();
   const [scope, setScope] = useState<Scope>('used');
   const [selectedId, setSelectedId] = useSelection('machines');
   const used = new Map(result?.machines.map((summary) => [summary.machineId, summary]));
@@ -170,11 +172,13 @@ export function MachinesPage() {
           <span className={table.sub}>Wybierz maszynę, aby ustawić moduły i beacony.</span>
         </div>
         {error && <ErrorBanner error={error} />}
-        {machines.length === 0 ? (
-          <p className={page.lead}>
-            Fabryka nie ma jeszcze maszyn. Dodaj produkt w kalkulatorze albo przełącz listę na wszystkie maszyny z gry.
-          </p>
-        ) : (
+        {!isPlanned && scope === 'used' && (
+          <EmptyState title="Fabryka nie ma jeszcze maszyn" action={<AddTargetButton variant="primary" />}>
+            Dodaj produkt, aby zobaczyć potrzebne maszyny, albo przełącz listę na wszystkie maszyny z gry.
+          </EmptyState>
+        )}
+        {result && machines.length === 0 && <p className={page.lead}>Ten plan nie potrzebuje maszyn, bo wszystko przychodzi z zewnątrz.</p>}
+        {machines.length > 0 && (
           <div className={cx(table.scroll, isUpdating && page.updating)}>
             <table className={table.table}>
               <thead>

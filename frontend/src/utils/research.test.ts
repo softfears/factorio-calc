@@ -3,7 +3,7 @@ import type { Recipe } from '../types/gameData';
 import type { FactoryLayout } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { GameIndex } from './gameIndex';
-import { isLab, researchLast, technologiesFor, withResearch } from './research';
+import { isLab, nextTiers, researchLast, technologiesFor, withResearch } from './research';
 import { dataset } from './testData';
 
 const RED = 'automation-science-pack';
@@ -41,6 +41,11 @@ describe('technologies for the chosen packs', () => {
 
   it('put those that use most packs first when nothing new can be opened', () => {
     expect(names(RED, GREEN, BLUE, 'military-science-pack')[0]).toBe('laser');
+  });
+
+  it('suggest only those that lead to a missing pack', () => {
+    const packs = new Set([RED, GREEN]);
+    expect(nextTiers(technologiesFor(index, packs), packs).map(({ name }) => name)).toEqual(['blue', 'military']);
   });
 
   it('never need a pack that the factory does not make', () => {

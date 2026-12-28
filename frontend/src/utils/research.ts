@@ -24,6 +24,9 @@ function nextPack(technology: Recipe, packs: ReadonlySet<string>): number {
   return Math.min(Infinity, ...tiers);
 }
 
+/** Technologies that lead to a science pack that the factory does not make yet. */
+export const nextTiers = (technologies: readonly Recipe[], packs: ReadonlySet<string>): Recipe[] => technologies.filter((technology) => nextPack(technology, packs) < Infinity);
+
 /** Technologies that need nothing but the given packs, the most useful first: those that open the next pack, then those that use most packs. */
 export function technologiesFor(index: GameIndex, packs: ReadonlySet<string>): Recipe[] {
   return index.dataset.recipes

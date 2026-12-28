@@ -6,6 +6,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { CalculationResult } from '../../types/calculation';
 import { formatInteger, formatPower, plural } from '../../utils/format';
+import { hasGoals } from '../../utils/plan';
 import { PowerEditor, SourceIcon } from './PowerEditor';
 import styles from './power.module.css';
 
@@ -28,14 +29,15 @@ export function PowerSummary({ result }: { result?: CalculationResult }) {
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const [isEditing, setIsEditing] = useState(false);
   const source = plan.power && index.powerSources.get(plan.power.sourceId);
+  const isUndecided = !source && !hasGoals(plan);
   return (
     <div className={styles.summary}>
       {source ? <SourceIcon source={source} /> : <Plug size={32} aria-hidden />}
       <div>
-        <div>{source?.name ?? 'Prąd z zewnątrz'}</div>
+        <div>{source?.name ?? (isUndecided ? 'Jeszcze nie wybrano' : 'Prąd z zewnątrz')}</div>
         {result && <div className={styles.detail}>{plantDetail(result)}</div>}
       </div>
-      <Button onClick={() => setIsEditing(true)}>Zmień</Button>
+      <Button onClick={() => setIsEditing(true)}>{isUndecided ? 'Wybierz' : 'Zmień'}</Button>
       {isEditing && (
         <Dialog
           title="Zasilanie fabryki"

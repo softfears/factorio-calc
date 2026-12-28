@@ -45,8 +45,10 @@ Pakiety w `com.factorioplanner`:
 | `features` | funkcje: przedmioty, receptury, wyposażenie, obliczenia, planer, planety, zasilanie, projekty, ustawienia |
 | `pages` | siedem zakładek |
 
-Dane z serwera są w TanStack Query, a to, co edytuje użytkownik, w Zustand. Niezapisany projekt przetrwa odświeżenie
-strony, bo jest też w `localStorage`.
+Dane z serwera są w TanStack Query, a to, co edytuje użytkownik, w Zustand. Nowo otwarta strona
+jest zawsze pusta: otwarty projekt siedzi w `sessionStorage`, więc przetrwa odświeżenie karty, ale nie jej zamknięcie.
+Kopia niezapisanej pracy zostaje w `localStorage` jako szkic, do którego można wrócić z pustego ekranu albo z okna
+„Projekty”. Pamiętane jest 10 najnowszych szkiców.
 
 ## Decyzje
 
@@ -59,6 +61,7 @@ strony, bo jest też w `localStorage`.
 | Wydobycie, pompowanie i spalanie to też receptury | Silnik nie ma wyjątków dla surowców. |
 | Prąd i ciepło to przedmioty (1 sztuka = 1 MJ) | Elektrownia jest zwykłą częścią łańcucha i schematu, bez osobnego kalkulatora. |
 | Otwarta fabryka w `plan` i `layout`, pozostałe planety w `otherFactories` | Kalkulator, zasoby i maszyny pokazują jedną fabrykę naraz, a starsze projekty działają bez przeróbek. |
+| Program nie podpowiada produktów ani ilości | O zawartości fabryki decyduje użytkownik. Pola ilości i wybór pakietów są puste, a przycisk czeka na ich wypełnienie. |
 | `version` przy zapisie projektu | Dwie karty przeglądarki nie nadpiszą sobie zmian po cichu (odpowiedź 409). |
 | Adres w hashu zamiast biblioteki routera | Płaskie zakładki nie potrzebują routera. |
 | Main bus jako osobny typ elementu `BUS` | Wszyscy odbiorcy dzielą jedną przepustowość, czego nie odda zbiór połączeń. |

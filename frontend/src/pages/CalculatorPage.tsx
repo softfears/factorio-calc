@@ -4,8 +4,9 @@ import table from '../components/table.module.css';
 import { ErrorBanner, NoticeList } from '../features/calculation/Messages';
 import { StepInspector } from '../features/calculation/StepInspector';
 import { StepTable } from '../features/calculation/StepTable';
-import { TargetsEditor } from '../features/calculation/TargetsEditor';
+import { AddTargetButton, TargetsEditor } from '../features/calculation/TargetsEditor';
 import { PowerSummary } from '../features/power/PowerSummary';
+import { ResumeDraft } from '../features/projects/ResumeDraft';
 import { ItemSupply } from '../features/recipes/ItemSupply';
 import { useCalculation } from '../hooks/useCalculation';
 import { useSelection } from '../hooks/useRoute';
@@ -58,8 +59,16 @@ export function CalculatorPage() {
       </aside>
       <div className={page.main}>
         {!isPlanned && (
-          <EmptyState title="Wybierz, co chcesz produkować">
-            Dodaj produkt po lewej i podaj wydajność. Kalkulator rozwinie cały łańcuch aż do surowców i policzy maszyny,
+          <EmptyState
+            title="Wybierz, co chcesz produkować"
+            action={
+              <>
+                <AddTargetButton variant="primary" />
+                <ResumeDraft />
+              </>
+            }
+          >
+            Dodaj produkt i podaj wydajność. Kalkulator rozwinie cały łańcuch aż do surowców i policzy maszyny,
             energię oraz taśmociągi.
           </EmptyState>
         )}

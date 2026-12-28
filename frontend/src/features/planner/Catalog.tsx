@@ -61,7 +61,7 @@ function RecipeList({ title, recipes, onPick }: { title: string; recipes: Recipe
 function ItemDetails({ itemId, onAdd, onAddChain }: { itemId: string } & Omit<CatalogProps, 'onClose' | 'tabs'>) {
   const index = useGameIndex();
   const unit = useUnitOf()(itemId);
-  const [amount, setAmount] = useState(unit === 'PER_MINUTE' ? 60 : 1);
+  const [amount, setAmount] = useState<number>();
   const [withRecycling, setWithRecycling] = useState(false);
   const wanted = (recipe: Recipe) => withRecycling || recipe.kind !== 'RECYCLING';
   const making = index.recipesProducing(itemId);
@@ -77,9 +77,23 @@ function ItemDetails({ itemId, onAdd, onAddChain }: { itemId: string } & Omit<Ca
       </header>
       {making.length > 0 && (
         <div className={styles.chain}>
-          <NumberField label={`Ile ma powstawać ${unitLabel(unit)}`} value={amount} min={0.0001} max={1e6} onChange={setAmount} />
+          <NumberField
+            label={`Ile ma powstawać ${unitLabel(unit)}`}
+            value={amount}
+            min={0.0001}
+            max={1e6}
+            placeholder="Ile?"
+            onChange={setAmount}
+            onClear={() => setAmount(undefined)}
+          />
           <span>{unitLabel(unit)}</span>
-          <Button variant="primary" icon={WandSparkles} onClick={() => onAddChain(itemId, fromUnit(amount, unit))}>
+          <Button
+            variant="primary"
+            icon={WandSparkles}
+            disabled={amount === undefined}
+            title={amount === undefined ? 'Najpierw wpisz, ile ma powstawać' : undefined}
+            onClick={() => amount !== undefined && onAddChain(itemId, fromUnit(amount, unit))}
+          >
             Dodaj cały łańcuch
           </Button>
         </div>

@@ -10,7 +10,7 @@ import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { planBeltId } from '../../utils/belts';
 import { hasGoals } from '../../utils/plan';
 import { technologiesFor, withResearch } from '../../utils/research';
-import { sciencePacksFor, usualPacks } from '../../utils/sciencePacks';
+import { sciencePacksFor } from '../../utils/sciencePacks';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
@@ -18,14 +18,13 @@ import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
 import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
-import { DEFAULT_PACKS_PER_MINUTE, starterGoals, toTargets } from './starterGoals';
+import { starterGoals, toTargets } from './starterGoals';
 import { StylePicker } from './StylePicker';
 
 /** Goals that are not a list of typical products. */
 const PACKS = 'packs';
 const CALCULATOR = 'calculator';
 const ONLY_POWER = 'power';
-const DEFAULT_MEGAWATTS = 40;
 
 export interface SchemeChoice {
   /** Settings of the project with the goals of this factory. */
@@ -52,14 +51,14 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const [arrangement, setArrangement] = useState<LayoutArrangement>('MAIN_BUS');
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
-  const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(() => new Set(usualPacks(packs)));
+  const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(new Set());
   const { power } = draft;
   const setPower = (next: PowerSettings | undefined) => setDraft((current) => ({ ...current, power: next }));
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
-  const [perMinute, setPerMinute] = useState(DEFAULT_PACKS_PER_MINUTE);
+  const [perMinute, setPerMinute] = useState<number>();
   const [hasLabs, setHasLabs] = useState(false);
-  /** Another than the suggested one. It counts only as long as the chosen packs are enough for it. */
+  /** Counts only as long as the chosen packs are enough for it. */
   const [technologyId, setTechnologyId] = useState<string>();
 
   const options = [
@@ -72,23 +71,23 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const wanted = packs.filter(({ itemId }) => chosenPacks.has(itemId));
   const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
   const technologies = useMemo(() => technologiesFor(index, chosenPacks), [index, chosenPacks]);
-  const technology = technologies.find(({ id }) => id === technologyId) ?? technologies[0];
-  const research = goalId === PACKS && hasLabs ? technology : undefined;
-  const targets = goalId === CALCULATOR ? plan.targets : withResearch(toTargets(items, perMinute), research, perMinute);
+  const technology = technologies.find(({ id }) => id === technologyId);
+  const wantsLabs = goalId === PACKS && hasLabs && technologies.length > 0;
+  const research = wantsLabs ? technology : undefined;
+  const products = perMinute === undefined ? [] : withResearch(toTargets(items, perMinute), research, perMinute);
+  const targets = goalId === CALCULATOR ? plan.targets : products;
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${research ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...draft, targets };
-  const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0;
+  const lacksTechnology = wantsLabs && !technology;
+  const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0 && !lacksTechnology;
+  const missing = lacksTechnology && targets.length > 0 ? 'Wybierz technologię dla laboratoriów, aby narysować fabrykę.' : 'Wybierz, co ma powstawać, i wpisz ile na minutę, aby narysować fabrykę.';
+  const hint = goalId === ONLY_POWER ? 'Wpisz moc elektrowni, aby ją narysować.' : missing;
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
-  const chooseGoal = (id: string) => {
-    setGoalId(id);
-    setPerMinute(goals.find((candidate) => candidate.id === id)?.perMinute ?? DEFAULT_PACKS_PER_MINUTE);
-    if (id === ONLY_POWER && power?.extraMegawatts === 0) setPower({ ...power, extraMegawatts: DEFAULT_MEGAWATTS });
-  };
   const choosePower = (next: PowerSettings | undefined) => {
     setPower(next);
-    if (!next && goalId === ONLY_POWER) chooseGoal(PACKS);
+    if (!next && goalId === ONLY_POWER) setGoalId(PACKS);
   };
   const draw = () => {
     onChoose({ plan: chosen, arrangement, name: name ?? '' });
@@ -114,23 +113,28 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       {tabs}
       <div className={styles.goal}>
         <Field label="Co ma powstawać">
-          <Select label="Co ma powstawać" value={goalId} options={options} onChange={chooseGoal} />
+          <Select label="Co ma powstawać" value={goalId} options={options} onChange={setGoalId} />
         </Field>
         {(goalId === PACKS || goal) && (
           <Field label="Ile każdego produktu na minutę">
-            <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} onChange={setPerMinute} />
+            <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} placeholder="Wpisz ilość" onChange={setPerMinute} onClear={() => setPerMinute(undefined)} />
           </Field>
         )}
         {goalId === PACKS ? (
           <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
         ) : (
           <div className={styles.goalItems}>
-            {targets.map(({ itemId }) => (
+            {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
               <ItemIcon key={itemId} id={itemId} size={28} />
             ))}
           </div>
         )}
       </div>
+      {!isReady && (
+        <p className={styles.note}>
+          {hint}
+        </p>
+      )}
       <h3 className={styles.dialogPart}>Jak ułożyć</h3>
       <StylePicker
         style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
@@ -143,6 +147,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
             isOn={hasLabs}
             onToggle={setHasLabs}
             technologies={technologies}
+            packs={chosenPacks}
             technology={technology}
             onChoose={setTechnologyId}
             plan={chosen}
