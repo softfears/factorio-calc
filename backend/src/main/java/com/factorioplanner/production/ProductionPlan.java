@@ -32,6 +32,7 @@ import java.util.Set;
  * @param smelting             whether the furnaces are built with the factory; does not change any amounts
  * @param flooringId           what the ground under an exported factory is covered with; {@code null} leaves it bare
  * @param laboratoryPlace      where the laboratories of an exported factory stand
+ * @param defence              what protects an exported factory; {@code null} for nothing
  * @param robots               flying robots in an exported factory
  */
 public record ProductionPlan(
@@ -53,6 +54,7 @@ public record ProductionPlan(
         Smelting smelting,
         String flooringId,
         @Valid LaboratoryPlace laboratoryPlace,
+        @Valid DefenceSettings defence,
         RobotNetwork robots) {
 
     public ProductionPlan {
@@ -77,6 +79,6 @@ public record ProductionPlan(
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, robots);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, defence, robots);
     }
 }

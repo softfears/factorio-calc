@@ -1,6 +1,7 @@
 package com.factorioplanner.construction;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * A factory laid out on the game's grid.
@@ -11,10 +12,11 @@ import java.util.List;
  * @param warnings  what works differently than planned, for the player
  * @param copies    how many such factories the plan needs
  * @param block     where the laboratories stand; {@code null} without them
+ * @param defence   what protects it; {@code null} when nothing does
  * @param robots    the network of robots; {@code null} without it
  */
 public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, List<Port> ports, List<Omission> omissions,
-                                 List<String> warnings, int copies, LaboratoryBlock block, RobotService robots) {
+                                 List<String> warnings, int copies, LaboratoryBlock block, BuiltDefence defence, RobotService robots) {
 
     public static final String CONSTRUCTION_ROBOT = "construction-robot";
     public static final String LOGISTIC_ROBOT = "logistic-robot";
@@ -85,6 +87,29 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
 
     /** @param qualityId {@code null} for the normal one */
     public record SparePart(String itemId, String qualityId, int count) {
+    }
+
+    /**
+     * @param factory   what the defence surrounds
+     * @param items     how many of every building it takes
+     * @param idleWatts electric power while there are no enemies
+     */
+    public record BuiltDefence(Area factory, Map<String, Integer> items, List<AmmoSupply> ammo, double idleWatts) {
+
+        public BuiltDefence moved(int byX, int byY) {
+            return new BuiltDefence(factory.moved(byX, byY), items, ammo, idleWatts);
+        }
+    }
+
+    /**
+     * Where the player puts the ammunition.
+     *
+     * @param itemId the simplest one that fits
+     * @param chests how many chests take it
+     * @param onBelt how much of it lies on the belt before every turret gets some; zero when each turret has its own chest
+     * @param order  how much robots keep in every chest; zero when the player fills them
+     */
+    public record AmmoSupply(String itemId, int chests, int onBelt, int order) {
     }
 
     public record Omission(String nodeId, String machineId, String recipeId, int count, Reason reason) {

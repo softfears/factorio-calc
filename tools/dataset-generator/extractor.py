@@ -102,6 +102,7 @@ class DatasetExtractor:
             "electricPoles": self.electric_poles(),
             "floorings": self.floorings(),
             "roboport": self.roboport(),
+            "defences": self.defences(),
             "pipeline": {**self.definition["pipelineThroughput"], "undergroundDistance": self._underground_pipe_distance()},
             "qualities": self.qualities(),
             "productivityResearch": self.productivity_research(),
@@ -534,6 +535,61 @@ class DatasetExtractor:
                 "maximumWatts": clean(quantity(p["energy_source"]["input_flow_limit"])),
                 "robotCapacity": p["robot_slots_count"] * self.item_prototypes["construction-robot"]["stack_size"],
                 "storeId": store}
+    def defences(self) -> list[dict]:
+        """Turrets, mines and walls that the player can build, in the order of the game's lists."""
+        rows = []
+        for kind in ("ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "land-mine", "wall"):
+            for name, p in self.raw.get(kind, {}).items():
+                if name not in self.item_prototypes:
+                    continue
+                attack = p.get("attack_parameters") or {}
+                if kind == "artillery-turret":
+                    attack = self.raw["gun"][p["gun"]]["attack_parameters"]
+                source = p.get("energy_source") or {}
+                fluid = (attack.get("fluids") or [{}])[0].get("type")
+                ammo = self._first_ammo(attack) if kind in ("ammo-turret", "artillery-turret") else None
+                rows.append((self._sorting(self.item_prototypes[name], False)[1], compact({
+                    "id": name, "name": self.item_names[name],
+                    "kind": {"land-mine": "MINE", "wall": "WALL"}.get(kind, "TURRET"),
+                    "size": self._selected_size(p),
+                    "range": clean(attack.get("range") or p.get("trigger_radius") or 0) or None,
+                    "minimumRange": attack.get("min_range"),
+                    "ammoId": ammo,
+                    "friendlyFire": self._pierces(ammo),
+                    "fluidId": fluid,
+                    # Consumption is given per shot.
+                    "fluidPerSecond": clean(attack["fluid_consumption"] * TICKS / attack["cooldown"]) if fluid else None,
+                    "electric": source.get("type") == "electric",
+                    "drainWatts": quantity(source.get("drain")) or None,
+                    "icon": self.icons.get(name),
+                })))
+        return [row for _, row in sorted(rows, key=lambda r: r[0])]
+
+    @staticmethod
+    def _selected_size(p: dict) -> list[int]:
+        """Tiles that the building takes; collision boxes of turrets leave gaps of different widths."""
+        (x1, y1), (x2, y2) = p["selection_box"]
+        return [round(x2 - x1), round(y2 - y1)]
+
+    def _pierces(self, ammo: str | None) -> bool:
+        """Whether the shot hits everything in a line, the player's own buildings too."""
+        effect = self.raw["ammo"][ammo]["ammo_type"] if ammo else None
+        action = effect.get("action") if isinstance(effect, dict) else None
+        return isinstance(action, dict) and action.get("type") == "line" and "force" not in action
+
+    def _first_ammo(self, attack: dict) -> str:
+        """The simplest ammunition that fits the weapon."""
+        categories = attack.get("ammo_categories") or [attack["ammo_category"]]
+        fitting = [n for n, p in self.raw["ammo"].items() if n in self.item_prototypes and self._ammo_category(p) in categories]
+        return min(fitting, key=lambda n: self._sorting(self.item_prototypes[n], False)[1])
+
+    @staticmethod
+    def _ammo_category(p: dict) -> str:
+        if p.get("ammo_category"):
+            return p["ammo_category"]
+        # Before 2.0 it is part of the effect, of which there are several when weapons use the ammunition differently.
+        effects = p["ammo_type"]
+        return (effects[0] if isinstance(effects, list) else effects)["category"]
 
     def inserter_capacity_levels(self) -> list[dict]:
         """Hand size after each 'inserter capacity bonus' technology."""

@@ -2,6 +2,7 @@ package com.factorioplanner.support;
 
 import com.factorioplanner.calculation.Process;
 import com.factorioplanner.calculation.ProcessFactory;
+import com.factorioplanner.defence.Defence;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.machine.FluidPort;
@@ -145,6 +146,12 @@ public final class GameSimulation {
     private final Set<Pipes> networks = new HashSet<>();
     private final Map<String, Double> delivered = new HashMap<>();
     private boolean isCounting;
+    /** Turrets with a chest of their own. */
+    private final Set<Thing> supplied = new HashSet<>();
+    private final Map<Thing, BeltTile> fedFrom = new HashMap<>();
+    /** Belt tiles on which ammunition is put. */
+    private final Set<BeltTile> loaded = new HashSet<>();
+    private final Set<Pipes> fuelled = new HashSet<>();
 
     public GameSimulation(GameDataset dataset, ProductionPlan plan, JsonNode blueprint) {
         this.dataset = dataset;
@@ -160,6 +167,7 @@ public final class GameSimulation {
         all.forEach(this::readInserter);
         connectPipes(all);
         checkPower(all, blueprint);
+        checkDefence(all);
     }
 
     // --- reading ---------------------------------------------------------------------------------
@@ -171,6 +179,7 @@ public final class GameSimulation {
         thing.direction = json.path("direction").asInt() / directionsPerTurn;
         List<Integer> size = dataset.findMachine(thing.name).map(Machine::size)
                 .or(() -> thing.name.equals("roboport") ? Optional.of(List.of(4, 4)) : Optional.empty())
+                .or(() -> dataset.findDefence(thing.name).map(Defence::size))
                 .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size()))).orElse(List.of(1, 1));
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);
@@ -338,6 +347,9 @@ public final class GameSimulation {
                 pickup = pickup.next(thing.direction);
                 drop = drop.next(dropDirection);
             }
+            if (readSupply(things.get(pickup), things.get(drop), lanes.get(pickup), lanes.get(drop))) {
+                return;
+            }
             arm.fromBelt = lanes.get(pickup);
             arm.from = worksOf.get(things.get(pickup));
             arm.toBelt = lanes.get(drop);
@@ -355,6 +367,60 @@ public final class GameSimulation {
             arm.hand = (inserter.bulk() ? level.bulkHand() : level.hand()) + inserter.stackSizeBonus();
             arm.halfTurnSteps = inserter.cycleTicks() / 2.0 / TICKS_PER_STEP;
             arms.add(arm);
+        });
+    }
+
+    // --- defence ---------------------------------------------------------------------------------
+
+    /** @return whether the inserter carries ammunition from a chest or to a turret, which takes no part in the production */
+    private boolean readSupply(Thing from, Thing to, BeltTile fromBelt, BeltTile toBelt) {
+        boolean isChest = from != null && from.name.equals("steel-chest");
+        if (to != null && dataset.findDefence(to.name).isPresent()) {
+            require(isChest || fromBelt != null, "turret at " + to.left + "," + to.top + " gets ammunition from nothing");
+            if (isChest) {
+                supplied.add(to);
+            } else {
+                fedFrom.put(to, fromBelt);
+            }
+            return true;
+        }
+        if (isChest) {
+            require(toBelt != null, "chest at " + from.left + "," + from.top + " feeds nothing");
+            loaded.add(toBelt);
+        }
+        return isChest;
+    }
+
+    /** Every turret has to get its ammunition or fuel. */
+    private void checkDefence(List<Thing> all) {
+        Set<BeltTile> reached = new HashSet<>();
+        for (BeltTile start : loaded) {
+            for (BeltTile at = start; at != null && reached.add(at); at = at.next) {
+                require(!at.isExit && !at.isEntrance, "ammunition goes underground at " + at.at);
+            }
+        }
+        for (Thing thing : all) {
+            Defence defence = dataset.findDefence(thing.name).orElse(null);
+            if (defence == null) {
+                continue;
+            }
+            if (defence.ammoId() != null) {
+                require(supplied.contains(thing) || reached.contains(fedFrom.get(thing)), "no ammunition for " + thing.name + " at " + thing.left + "," + thing.top);
+            }
+            if (defence.fluidId() != null) {
+                // Openings are on both sides of the row that is farthest from the enemy.
+                int facing = thing.direction;
+                Point left = facing % 2 == 0 ? new Point(thing.left - 1, facing == 0 ? thing.top + thing.height - 1 : thing.top)
+                        : new Point(facing == 1 ? thing.left : thing.left + thing.width - 1, thing.top - 1);
+                Point right = facing % 2 == 0 ? new Point(thing.left + thing.width, left.y) : new Point(left.x, thing.top + thing.height);
+                fuelled.add(Stream.of(left, right).filter(p -> opens(p, facing % 2 == 0 ? p == left ? 1 : 3 : p == left ? 2 : 0)).map(pipes::get)
+                        .findFirst().orElseThrow(() -> new AssertionError("no fuel for the turret at " + thing.left + "," + thing.top)));
+            }
+        }
+        require(fuelled.size() <= 1, "turrets get fuel from different pipes");
+        fuelled.forEach(p -> {
+            require(p.fluid == null, "the fuel of turrets mixes with " + p.fluid);
+            p.fluid = dataset.content().defences().stream().map(Defence::fluidId).filter(Objects::nonNull).findFirst().orElseThrow();
         });
     }
 
@@ -502,6 +568,7 @@ public final class GameSimulation {
         require(new HashSet<>(network.values()).size() == 1, "poles are not one network");
         for (Thing thing : all) {
             boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent()
+                    || dataset.findDefence(thing.name).filter(Defence::electric).isPresent()
                     || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
             double reach = kind.supplyDistance() + level;
             double middle = kind.size() / 2.0;
@@ -562,7 +629,8 @@ public final class GameSimulation {
     private void checkDeadEnds() {
         Map<BeltTile, List<BeltTile>> sources = new HashMap<>();
         lanes.values().stream().filter(l -> l.next != null).forEach(l -> sources.computeIfAbsent(l.next, n -> new ArrayList<>()).add(l));
-        Set<BeltTile> emptied = new HashSet<>();
+        // A belt with ammunition is full most of the time, so its last turret may stand before its end.
+        Set<BeltTile> emptied = new HashSet<>(fedFrom.values());
         arms.stream().filter(a -> a.fromBelt != null).forEach(a -> emptied.add(a.fromBelt));
         for (BeltTile end : lanes.values()) {
             // One half of a splitter often leads nowhere on purpose.

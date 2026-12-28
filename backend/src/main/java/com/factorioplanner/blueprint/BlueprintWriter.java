@@ -3,6 +3,7 @@ package com.factorioplanner.blueprint;
 import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.Direction;
 import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.construction.PlacedEntity.ChestOrder;
 import com.factorioplanner.construction.PlacedEntity.InserterFilter;
 import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
@@ -153,6 +154,7 @@ public final class BlueprintWriter {
                     writeRequests(node, constructionRobots, logisticRobots);
                 }
             }
+            case ChestOrder order -> writeOrder(node, order, modern);
             case Sign sign -> {
                 node.put("text", sign.text()).put("always_show", true);
                 node.putObject("icon").put("type", sign.isFluid() ? "fluid" : "item").put("name", sign.itemId());
@@ -169,6 +171,16 @@ public final class BlueprintWriter {
             filters.addObject().put("index", 2).put("name", ConstructedFactory.LOGISTIC_ROBOT).put("quality", "normal").put("comparator", "=")
                     .put("count", logisticRobots);
         }
+    }
+
+    private static void writeOrder(ObjectNode node, ChestOrder order, boolean modern) {
+        if (!modern) {
+            node.putArray("request_filters").addObject().put("index", 1).put("name", order.itemId()).put("count", order.count());
+            return;
+        }
+        ObjectNode section = node.putObject("request_filters").putArray("sections").addObject().put("index", 1).put("group", order.group());
+        section.putArray("filters").addObject().put("index", 1).put("name", order.itemId()).put("quality", "normal").put("comparator", "=")
+                .put("count", order.count());
     }
 
     private static void writeSetup(ObjectNode node, MachineSetup setup, int inventory, boolean modern) {

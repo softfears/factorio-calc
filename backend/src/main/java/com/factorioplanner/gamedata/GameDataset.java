@@ -1,5 +1,6 @@
 package com.factorioplanner.gamedata;
 
+import com.factorioplanner.defence.Defence;
 import com.factorioplanner.item.Flooring;
 import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.Belt;
@@ -110,6 +111,10 @@ public final class GameDataset {
     }
 
     /** Empty for a missing id: such a plan is not tied to any planet. */
+    public Optional<Defence> findDefence(String id) {
+        return content.defences().stream().filter(d -> d.id().equals(id)).findFirst();
+    }
+
     public Optional<Flooring> findFlooring(String id) {
         return content.floorings().stream().filter(f -> f.id().equals(id)).findFirst();
     }

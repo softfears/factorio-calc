@@ -16,10 +16,10 @@ function reach(construction: number, logistic: number): string {
 }
 
 /** What the player puts into the roboports and chests so that the robots can start. */
-export function RobotSupplies({ robots }: { robots: RobotService }) {
+export function RobotSupplies({ robots, deliversAmmo }: { robots: RobotService; deliversAmmo: boolean }) {
   const index = useGameIndex();
   const { roboport, qualities } = index.dataset;
-  const { roboports, constructionRobots, logisticRobots, spareParts, constructionShare, logisticShare } = robots;
+  const { roboports, constructionRobots, logisticRobots, spareParts, store, constructionShare, logisticShare } = robots;
   if (!roboport) return null;
   const count = roboports.length;
   // Before 2.0 robots did not spread by themselves.
@@ -65,8 +65,8 @@ export function RobotSupplies({ robots }: { robots: RobotService }) {
         ))}
       </ul>
       <p className={styles.hint}>
-        To zapas na zniszczenia: około 2% każdego budynku i zestawy naprawcze (repair pack). Roboty biorą z niego same, ale go nie dorabiają, więc uzupełniaj go
-        od czasu do czasu. Cztery skrzynie stoją obok siebie i są zaznaczone na podglądzie.
+        To zapas na zniszczenia: około 2% każdego budynku i zestawy naprawcze (repair pack).{deliversAmmo && ' Amunicja wystarczy na pierwsze napełnienie skrzyń przy wieżyczkach.'} Roboty biorą z niego same, ale go nie dorabiają, więc uzupełniaj go
+        od czasu do czasu. {formatInteger(store.length)} {plural(store.length, 'skrzynia stoi', 'skrzynie stoją', 'skrzyń stoi')} obok siebie, na podglądzie {plural(store.length, 'jest zaznaczona', 'są zaznaczone', 'są zaznaczone')} na żółto.
       </p>
     </section>
   );

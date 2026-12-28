@@ -8,9 +8,11 @@ import com.factorioplanner.construction.ConstructedFactory.SparePart;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
+import com.factorioplanner.defence.Defence;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Roboport;
+import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.support.Plans;
@@ -121,6 +123,45 @@ class RobotExportTest {
                 .path("entities").valueStream().filter(e -> e.has("request_filters")).findFirst().orElseThrow()
                 .path("request_filters").path("sections").path(0).path("filters").valueStream().map(f -> f.path("name").asText() + " " + f.path("count").asInt()))
                 .containsExactly("construction-robot 10", "logistic-robot 10");
+    }
+
+    /** The simulation of robots is their range: a chest that no roboport reaches would stay empty. */
+    @ParameterizedTest
+    @CsvSource({"COMPACT, true, 6", "COMPACT, true, 3", "MAIN_BUS, true, 6", "MAIN_BUS, false, 6"})
+    void robotsBringAmmunitionToEveryTurret(FactoryStyle style, boolean isModern, int margin) {
+        GameDataset dataset = isModern ? SPACE_AGE : VANILLA_1;
+        ProductionPlan plan = twoPacks(dataset).robots(RobotNetwork.TRANSPORT).defendedBy(everything(dataset, margin)).build();
+        ExportedBlueprint exported = export(dataset, plan, style, null);
+        RobotService robots = exported.robots();
+
+        List<DrawnEntity> chests = exported.content().drawing().stream().filter(e -> e.name().contains("requester")).toList();
+        assertThat(chests).isNotEmpty().allMatch(c -> robots.roboports().stream().anyMatch(r -> reaches(r, c, dataset.content().roboport().logisticDistance())));
+        assertThat(exported.content().drawing()).allMatch(e -> robots.roboports().stream().anyMatch(r -> reaches(r, e, dataset.content().roboport().constructionDistance())));
+        assertIsOneNetwork(robots, dataset.content().roboport());
+        exported.defence().ammo().forEach(ammo -> assertThat(robots.spareParts()).contains(new SparePart(ammo.itemId(), null, ammo.chests() * ammo.order())));
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("amunicji"));
+
+        // Turrets protect the roboports, so none stands outside the wall.
+        List<DrawnEntity> wall = exported.content().drawing().stream().filter(e -> e.name().equals("stone-wall")).toList();
+        double left = wall.stream().mapToDouble(DrawnEntity::x).min().orElseThrow();
+        double top = wall.stream().mapToDouble(DrawnEntity::y).min().orElseThrow();
+        double right = wall.stream().mapToDouble(DrawnEntity::x).max().orElseThrow();
+        double bottom = wall.stream().mapToDouble(DrawnEntity::y).max().orElseThrow();
+        assertThat(robots.roboports()).allMatch(r -> r.x() > left && r.x() + r.width() <= right && r.y() > top && r.y() + r.height() <= bottom);
+    }
+
+    @Test
+    void withoutTransportABeltBringsTheAmmunition() {
+        ProductionPlan plan = twoPacks(VANILLA_2).robots(RobotNetwork.REPAIR).defendedBy(everything(VANILLA_2, 6)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT, null);
+
+        assertThat(exported.content().drawing()).noneMatch(e -> e.name().contains("requester"));
+        assertThat(exported.defence().ammo()).allMatch(a -> a.order() == 0).anyMatch(a -> a.onBelt() > 0);
+        assertThat(exported.robots().constructionShare()).isEqualTo(1);
+    }
+
+    private static DefenceSettings everything(GameDataset dataset, int margin) {
+        return new DefenceSettings(dataset.content().defences().stream().map(Defence::id).toList(), null, margin);
     }
 
     @Test

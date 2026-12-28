@@ -147,7 +147,7 @@ class PowerExtractor:
         for source in self.x.definition["powerSources"]:
             if source["id"] in sources and not set(source["recipes"].values()) <= usable.keys():
                 raise ValueError(f"{source['id']} does not work on {d['id']}")
-        return {
+        planet = {
             "id": d["id"], "name": d["name"], "description": d["description"], "surface": surface,
             "icon": self.x.icons.get(d["id"]),
             "solarPercent": sunlight, "daySeconds": self.clean(properties["day-night-cycle"] / TICKS),
@@ -157,6 +157,18 @@ class PowerExtractor:
             "fuels": d.get("fuels", {}),
             "powerSources": sources,
         }
+        enemies = self._enemies(surface)
+        return {**planet, "enemies": enemies} if enemies else planet
+
+    def _enemies(self, surface: str) -> str | None:
+        """Whether the map generator places nests, or lands guarded by demolishers."""
+        planet = self.raw.get("planet", {}).get(surface)
+        if planet is None:
+            return "NESTS" if self.x.legacy else None
+        settings = planet["map_gen_settings"]
+        if settings.get("territory_settings"):
+            return "TERRITORIES"
+        return "NESTS" if any(name.endswith(("enemy-base", "enemy_base")) for name in settings["autoplace_controls"]) else None
 
     def _properties(self, surface: str) -> dict:
         if "surface-property" not in self.raw or not self.raw["surface-property"]:

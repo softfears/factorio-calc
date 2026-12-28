@@ -46,7 +46,7 @@ const CHOICES: { value: RobotNetwork; name: string; text: string }[] = [
   {
     value: 'TRANSPORT',
     name: 'Naprawa, budowa i transport',
-    text: 'Dodatkowo roboty noszą przedmioty między skrzyniami i do Ciebie, w całej fabryce. Potrzeba około dwa razy więcej roboportów.',
+    text: 'Dodatkowo roboty noszą przedmioty między skrzyniami i do Ciebie, a do wieżyczek obrony amunicję. Potrzeba około dwa razy więcej roboportów.',
   },
 ];
 

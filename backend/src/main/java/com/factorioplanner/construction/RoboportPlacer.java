@@ -35,7 +35,10 @@ final class RoboportPlacer {
     private final int size;
     private final int distance;
     private final int constructionDistance;
+    private final int logisticDistance;
     private final boolean isForTransport;
+    /** Tiles to which robots have to carry items, however far they are from the rest. */
+    private final List<Tile> deliveries;
     /** Farthest apart, along both axes, that two roboports still work together. */
     private final int link;
     private final List<Tile> spots;
@@ -43,17 +46,20 @@ final class RoboportPlacer {
     private final List<Tile> chosen = new ArrayList<>();
 
     /**
-     * @param area   what has to be covered
-     * @param margin tiles around it on which roboports may stand too
+     * @param area       what has to be covered
+     * @param margin     tiles around it on which roboports may stand too
+     * @param deliveries tiles of the area to which robots carry items
      */
-    RoboportPlacer(Roboport roboport, RobotNetwork network, BuildingSite site, Area area, int margin) {
+    RoboportPlacer(Roboport roboport, RobotNetwork network, BuildingSite site, Area area, int margin, List<Tile> deliveries) {
         this.site = site;
         this.area = area;
         this.size = roboport.size();
+        this.deliveries = deliveries;
         this.isForTransport = network == RobotNetwork.TRANSPORT;
         this.constructionDistance = roboport.constructionDistance();
-        this.distance = isForTransport ? roboport.logisticDistance() : constructionDistance;
-        this.link = 2 * roboport.logisticDistance() - OVERLAP;
+        this.logisticDistance = roboport.logisticDistance();
+        this.distance = isForTransport ? logisticDistance : constructionDistance;
+        this.link = 2 * logisticDistance - OVERLAP;
         this.spots = freeSpots(margin);
         this.sample = sample();
     }
@@ -66,6 +72,7 @@ final class RoboportPlacer {
         placeOnLattice();
         join();
         cover(distance, isForTransport ? (long) (WORTHWHILE * 4 * distance * distance) : 1);
+        reachDeliveries();
         cover(constructionDistance, 1);
         dropSuperfluous();
         if (chosen.size() == 1) {
@@ -205,6 +212,31 @@ final class RoboportPlacer {
             }
             chosen.add(best);
         }
+    }
+
+    /** Adds roboports, also poorly placed ones, until robots carry items to every delivery that they can get to. */
+    private void reachDeliveries() {
+        List<Tile> waiting = new ArrayList<>(deliveries);
+        while (true) {
+            waiting.removeIf(d -> chosen.stream().anyMatch(c -> delivers(c, d)));
+            ToLongFunction<Tile> gain = s -> waiting.stream().filter(d -> delivers(s, d)).count();
+            Tile best = spots.stream().filter(s -> chosen.stream().anyMatch(c -> isLinked(s, c)) && chosen.stream().noneMatch(c -> overlap(s, c)))
+                    .max(Comparator.comparingLong(gain)).orElse(null);
+            if (best == null || gain.applyAsLong(best) == 0) {
+                return;
+            }
+            chosen.add(best);
+        }
+    }
+
+    boolean isDelivered(Tile tile) {
+        return chosen.stream().anyMatch(c -> delivers(c, tile));
+    }
+
+    private boolean delivers(Tile roboport, Tile tile) {
+        int x = tile.x() - roboport.x() - size / 2;
+        int y = tile.y() - roboport.y() - size / 2;
+        return x >= -logisticDistance && x < logisticDistance && y >= -logisticDistance && y < logisticDistance;
     }
 
     /** Takes away roboports without which the network still holds together and covers as much. */

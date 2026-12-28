@@ -68,6 +68,17 @@ export interface LaboratoryPlace {
   y?: number;
 }
 
+export type DefenceStrength = 'LIGHT' | 'NORMAL' | 'HEAVY';
+
+/** Turrets, mines and walls around an exported factory. */
+export interface DefenceSettings {
+  buildingIds: string[];
+  /** How close together they stand; `NORMAL` when missing. */
+  strength?: DefenceStrength;
+  /** Free tiles between the factory and the defence. */
+  margin?: number;
+}
+
 /** Flying robots of an exported factory. Those for `TRANSPORT` also repair. */
 export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT';
 
@@ -96,6 +107,8 @@ export interface ProductionPlan {
   flooringId?: string;
   /** Below the factory when missing. */
   laboratoryPlace?: LaboratoryPlace;
+  /** Nothing is built around the exported factory when missing. */
+  defence?: DefenceSettings;
   /** `NONE` when missing. */
   robots?: RobotNetwork;
 }
