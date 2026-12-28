@@ -31,7 +31,8 @@ public final class ProductionCalculator {
 
     public CalculationResult calculate(GameDataset dataset, ProductionPlan plan) {
         new PlanValidator(dataset).validate(plan);
-        return new Assembly(dataset, plan, new PowerPlanner(dataset, plan).solve()).result();
+        ProductionPlan equipped = new ModulePlanner(dataset, plan).equip();
+        return new Assembly(dataset, equipped, new PowerPlanner(dataset, equipped).solve()).result();
     }
 
     private static final class Assembly {

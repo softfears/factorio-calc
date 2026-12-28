@@ -40,6 +40,7 @@ import java.util.stream.Stream;
  */
 public final class GameSimulation {
 
+    private static final double MOST_WAITING = 4;
     private static final int[] DX = {0, 1, 0, -1};
     private static final int[] DY = {-1, 0, 1, 0};
     private static final int LEFT = 0;
@@ -148,6 +149,9 @@ public final class GameSimulation {
     private final Map<Point, Pipes> pipes = new HashMap<>();
     private final Set<Pipes> networks = new HashSet<>();
     private final Map<String, Double> delivered = new HashMap<>();
+    private final Map<String, Double> usedPerSecond = new HashMap<>();
+    /** Items that the users outside would take at this moment. */
+    private final Map<String, Double> wanted = new HashMap<>();
     private boolean isCounting;
     /** Turrets with a chest of their own. */
     private final Set<Thing> supplied = new HashSet<>();
@@ -647,6 +651,11 @@ public final class GameSimulation {
         }
     }
 
+    /** From now on users outside take no more of the item than this, and the rest waits on the belts. */
+    public void limitUse(String item, double perSecond) {
+        usedPerSecond.put(item, perSecond);
+    }
+
     /** Puts items into every machine that uses them, as a player does to start a closed loop. */
     public void start(String item, int amount) {
         works.stream().filter(w -> w.process != null && w.process.consumption().containsKey(item))
@@ -715,7 +724,12 @@ public final class GameSimulation {
         return crafts;
     }
 
+    private boolean isWanted(String item) {
+        return !usedPerSecond.containsKey(item) || wanted.getOrDefault(item, 0.0) >= 1;
+    }
+
     private void step() {
+        usedPerSecond.forEach((item, rate) -> wanted.merge(item, rate / STEPS_PER_SECOND, (had, more) -> Math.min(had + more, MOST_WAITING)));
         for (BeltTile lane : order) {
             lane.progress += lane.tilesPerTick * TICKS_PER_STEP * SLOTS;
             if (lane.progress >= 1 - 1e-9) {
@@ -744,6 +758,10 @@ public final class GameSimulation {
             String[] slots = lane.slots[side];
             if (slots[SLOTS - 1] != null) {
                 if (lane.isDrain) {
+                    if (!isWanted(slots[SLOTS - 1])) {
+                        continue;
+                    }
+                    wanted.merge(slots[SLOTS - 1], -1.0, Double::sum);
                     count(slots[SLOTS - 1], 1);
                     lane.arrived += isCounting ? 1 : 0;
                     slots[SLOTS - 1] = null;
