@@ -58,6 +58,7 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    jednym kliknięciem w gotowej. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
    daje blueprint z maszynami, taśmami, podajnikami, rurami, wybranymi słupami i podłożem (cegły albo beton), po którym chodzi się szybciej.
    Dookoła może postawić obronę: mur z bramami, miny i wybrane wieżyczki z amunicją, paliwem i prądem.
+   Gniazda na moduły może wypełnić sama: najlepiej dla każdej maszyny, pod mniej maszyn, mniej prądu albo mniej surowców.
 4. **Ocena świata**: wgraj zapis gry, a program otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy na
    każdą maszynę i oceni fabrykę. Pokaże przyczyny przestojów od najważniejszej, co i ile dobudować, mapę ze stanem maszyn
    i przeniesie fabrykę albo jej rozbudowę do planera.

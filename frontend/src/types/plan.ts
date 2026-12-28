@@ -82,6 +82,15 @@ export interface DefenceSettings {
   margin?: number;
 }
 
+/** What the modules chosen by the program are for. */
+export type ModuleGoal = 'AUTO' | 'FEWER_MACHINES' | 'LESS_POWER' | 'FEWER_RESOURCES';
+
+export interface ModuleStrategy {
+  goal: ModuleGoal;
+  /** The best modules that the player has, the first ones when missing. */
+  tier?: number;
+}
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -111,4 +120,6 @@ export interface ProductionPlan {
   laboratoryScheme?: LaboratoryScheme;
   /** Nothing is built around the exported factory when missing. */
   defence?: DefenceSettings;
+  /** Fills the slots about which the player has not decided; they stay empty when missing. */
+  modules?: ModuleStrategy;
 }

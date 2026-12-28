@@ -3,6 +3,8 @@ import { Section } from '../../components/Section';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Machine } from '../../types/gameData';
+import type { ModuleGoal } from '../../types/plan';
+import { MODULE_GOALS } from '../../utils/moduleChoice';
 import { localFuel, usualFuel, withEntry } from '../../utils/plan';
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -14,6 +16,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   'mining:basic-solid': 'Wydobycie rud',
   research: 'Laboratoria',
 };
+
+const NO_MODULES = 'none';
 
 const FUEL_LABELS: Record<string, string> = {
   chemical: 'Paliwo chemiczne',
@@ -63,6 +67,19 @@ export function MachineSettings() {
           />
         </SettingRow>
       ))}
+      <SettingRow label="Moduły dobierane przez program" hint="Dotyczy kalkulatora i nowych fabryk. Narysowane maszyny zachowują swoje moduły.">
+        <Select
+          label="Moduły dobierane przez program"
+          value={plan.modules?.goal ?? NO_MODULES}
+          options={[{ value: NO_MODULES, label: 'Bez modułów' }, ...MODULE_GOALS.map(({ id, name }) => ({ value: id, label: name }))]}
+          onChange={(goal) => updatePlan({ modules: goal === NO_MODULES ? undefined : { tier: plan.modules?.tier ?? 1, goal: goal as ModuleGoal } })}
+        />
+      </SettingRow>
+      {plan.modules && (
+        <SettingRow label="Poziom modułów">
+          <NumberField label="Poziom modułów" value={plan.modules.tier ?? 1} min={1} max={3} integer onChange={(tier) => plan.modules && updatePlan({ modules: { ...plan.modules, tier } })} />
+        </SettingRow>
+      )}
       <SettingRow label="Paliwo w łańcuchu produkcji" hint="Piece i kotły dostają paliwo wydobyte lub wytworzone w fabryce.">
         <Checkbox checked={plan.includeFuel} onChange={(includeFuel) => updatePlan({ includeFuel })}>
           Uwzględniaj paliwo

@@ -52,8 +52,8 @@ export function planWithoutModules(plan: ProductionPlan, index: GameIndex): Prod
   const ownRecipe = (id: string) => isOurs(index.recipes.get(id)?.categories);
   const hasModules = (setups: Record<string, MachineSetup>, isOurSetup: (id: string) => boolean) =>
     Object.entries(setups).some(([id, { modules, beacons }]) => isOurSetup(id) && (modules?.length ?? 0) + (beacons?.length ?? 0) > 0);
-  if (!hasModules(plan.machineSetups, ownMachine) && !hasModules(plan.recipeSetups, ownRecipe)) return undefined;
-  return { ...plan, machineSetups: empty(plan.machineSetups, ownMachine), recipeSetups: empty(plan.recipeSetups, ownRecipe) };
+  if (!plan.modules && !hasModules(plan.machineSetups, ownMachine) && !hasModules(plan.recipeSetups, ownRecipe)) return undefined;
+  return { ...plan, modules: undefined, machineSetups: empty(plan.machineSetups, ownMachine), recipeSetups: empty(plan.recipeSetups, ownRecipe) };
 }
 
 const sum = (steps: Step[], valueOf: (step: Step) => number) => steps.reduce((total, step) => total + valueOf(step), 0);

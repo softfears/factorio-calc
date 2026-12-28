@@ -4,6 +4,7 @@ import com.factorioplanner.calculation.CalculationResult.Step;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalysis;
 import com.factorioplanner.factory.LayoutAnalyzer;
+import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.MachineSetup;
@@ -14,7 +15,7 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 
@@ -145,14 +146,14 @@ class ModulePlannerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ModuleGoal.class)
-    void theDrawingKeepsTheChosenModules(ModuleGoal goal) {
+    @CsvSource({"AUTO, CHAIN", "AUTO, MAIN_BUS", "FEWER_MACHINES, CHAIN", "LESS_POWER, MAIN_BUS", "FEWER_RESOURCES, MAIN_BUS"})
+    void theDrawingKeepsTheChosenModules(ModuleGoal goal, LayoutArrangement arrangement) {
         ProductionPlan plan = science().modules(goal, 2).build();
         CalculationResult result = new ProductionCalculator().calculate(SPACE_AGE, plan);
-        FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, result);
+        FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, result, arrangement);
         result.steps().stream().filter(s -> s.machineId() != null && SPACE_AGE.machine(s.machineId()).moduleSlots() > 0)
                 .forEach(s -> assertThat(layout.nodes()).filteredOn(n -> s.recipeId().equals(n.recipeId()))
-                        .singleElement().satisfies(n -> assertThat(n.setup().modules()).isEqualTo(s.setup().modules())));
+                        .isNotEmpty().allSatisfy(n -> assertThat(n.setup().modules()).isEqualTo(s.setup().modules())));
         // The settings may change for the next factory, and this one still reaches its goals.
         ProductionPlan later = science().build();
         LayoutAnalysis analysis = new LayoutAnalyzer().analyze(SPACE_AGE, later, layout);
