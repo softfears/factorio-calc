@@ -43,9 +43,14 @@ public final class BlueprintImporter {
     PlacedBlueprint place(GameDataset dataset, ProductionPlan plan, Blueprint blueprint, Map<String, String> recipes) {
         new PlanValidator(dataset).validate(plan);
         BlueprintContent content = new BlueprintReader(dataset).read(0, blueprint, false);
-        BlueprintLayoutBuilder builder = new BlueprintLayoutBuilder(dataset, plan, analyzer, content.beltId());
+        return place(dataset, plan, content.machines(), content.beltId(), recipes);
+    }
+
+    /** Connects groups of machines from anywhere, not only from a blueprint, into a part of a factory layout. */
+    public PlacedBlueprint place(GameDataset dataset, ProductionPlan plan, List<MachineGroup> machines, String beltId, Map<String, String> recipes) {
+        BlueprintLayoutBuilder builder = new BlueprintLayoutBuilder(dataset, plan, analyzer, beltId);
         boolean empty = true;
-        for (MachineGroup group : content.machines()) {
+        for (MachineGroup group : machines) {
             String recipeId = group.recipeId() != null ? group.recipeId() : recipes.getOrDefault(group.id(), group.suggestedRecipeId());
             if (recipeId != null) {
                 builder.addMachines(group, recipe(dataset, recipeId, dataset.machine(group.machineId())));
@@ -53,7 +58,7 @@ public final class BlueprintImporter {
             }
         }
         if (empty) {
-            throw new InvalidRequestException("W tym blueprincie nie ma maszyn z recepturą, więc nie ma czego dodać do planu.", List.of());
+            throw new InvalidRequestException("Nie ma tu maszyn z recepturą, więc nie ma czego dodać do planu.", List.of());
         }
         return new PlacedBlueprint(builder.build(), List.copyOf(builder.warnings()));
     }

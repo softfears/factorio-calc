@@ -4,6 +4,7 @@ import type { DatasetSummary, GameDataset } from '../types/gameData';
 import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
+import type { PlannedWorld, WorldMap, WorldReview, WorldStatus } from '../types/world';
 import { request, send } from './http';
 
 export const datasetApi = {
@@ -64,4 +65,23 @@ export const projectApi = {
   },
   exportFile: async (id: string) => (await send(`/projects/${id}/export`)).blob(),
   importFile: (content: unknown) => request<Project>('/projects/import', { method: 'POST', body: content }),
+};
+
+export const worldApi = {
+  list: (signal?: AbortSignal) => request<WorldStatus[]>('/worlds', { signal }),
+  /** Takes a save, or the file written by the export mod. The world is then read in the background. */
+  add: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return request<WorldStatus>('/worlds', { method: 'POST', body });
+  },
+  review: (id: string, signal?: AbortSignal) => request<WorldReview>(`/worlds/${id}/review`, { signal }),
+  map: (id: string, signal?: AbortSignal) => request<WorldMap>(`/worlds/${id}/map`, { signal }),
+  /** @param withLayout `false` gives only the settings: research, belts and the planet */
+  plan: (id: string, surface: number, withLayout: boolean) =>
+    request<PlannedWorld>(`/worlds/${id}/plan?surface=${surface}&layout=${withLayout}`),
+  remove: async (id: string) => {
+    await send(`/worlds/${id}`, { method: 'DELETE' });
+  },
+  exportModUrl: (series: string) => `/api/v1/worlds/export-mod?series=${series}`,
 };

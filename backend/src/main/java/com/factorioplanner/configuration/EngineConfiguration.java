@@ -12,6 +12,8 @@ import com.factorioplanner.factory.LayoutBalancer;
 import com.factorioplanner.factory.LayoutCompleter;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.factory.LayoutOptimizer;
+import com.factorioplanner.world.WorldAssessor;
+import com.factorioplanner.world.WorldPlan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -69,6 +71,16 @@ class EngineConfiguration {
     @Bean
     BlueprintExporter blueprintExporter(LayoutAnalyzer analyzer, BlueprintDecoder decoder, BlueprintImporter importer) {
         return new BlueprintExporter(new FactoryBuilder(analyzer), new BlueprintWriter(), decoder, importer);
+    }
+
+    @Bean
+    WorldAssessor worldAssessor() {
+        return new WorldAssessor();
+    }
+
+    @Bean
+    WorldPlan worldPlan(BlueprintImporter importer) {
+        return new WorldPlan(importer);
     }
 
     @Bean

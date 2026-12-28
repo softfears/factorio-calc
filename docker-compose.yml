@@ -25,7 +25,10 @@ services:
       DB_USER: ${DB_USER:-planner}
       DB_PASSWORD: ${DB_PASSWORD:-planner}
       DATASETS_DIR: /datasets
+      FACTORIO_DIRECTORY: /factorio
     volumes:
+      # Servers of the game that open uploaded worlds, downloaded once for each version.
+      - factorio:/factorio
       - ./datasets:/datasets:ro
     depends_on:
       database:
@@ -43,3 +46,4 @@ services:
 
 volumes:
   database:
+  factorio:
