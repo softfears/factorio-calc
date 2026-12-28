@@ -108,11 +108,15 @@ public final class GameSimulation {
         Machine machine;
         Process process;
         final Map<String, Double> stock = new HashMap<>();
+        /** Carried by inserters on their way to the machine. */
+        final Map<String, Double> coming = new HashMap<>();
         final Map<String, Double> products = new HashMap<>();
         final Map<String, Pipes> pipesIn = new HashMap<>();
         final Map<String, Pipes> pipesOut = new HashMap<>();
         double remaining = -1;
         int crafts;
+        /** Since the start, unlike {@link #crafts}. */
+        boolean hasWorked;
         MachineSetup setup;
     }
 
@@ -164,6 +168,7 @@ public final class GameSimulation {
     private boolean isCounting;
     /** Turrets with a chest of their own. */
     private final Set<Thing> supplied = new HashSet<>();
+    private final Set<Works> servedByRobots = new HashSet<>();
     private final Map<Thing, BeltTile> fedFrom = new HashMap<>();
     /** Belt tiles on which ammunition is put. */
     private final Set<BeltTile> loaded = new HashSet<>();
@@ -406,6 +411,7 @@ public final class GameSimulation {
     private boolean readSupply(Thing from, Thing to, BeltTile fromBelt, BeltTile toBelt) {
         boolean isOrdering = from != null && from.name.contains("requester");
         if (isOrdering && worksOf.containsKey(to)) {
+            servedByRobots.add(worksOf.get(to));
             return true;
         }
         boolean isChest = from != null && (isOrdering || from.name.equals("steel-chest"));
@@ -747,6 +753,181 @@ public final class GameSimulation {
         return crafts;
     }
 
+    /**
+     * Machines that have not worked at all since the start. In a sound factory every machine gets its ingredients while
+     * the belts fill up, even the spare ones, so each of these has a connection missing.
+     *
+     * @return recipe, position and missing ingredients of every such machine
+     */
+    public List<String> idleMachines() {
+        return works.stream().filter(w -> !w.hasWorked && !servedByRobots.contains(w)).map(w -> (w.process == null ? w.machine.id() : w.process.recipe().id())
+                + " at " + w.thing.left + "," + w.thing.top + " lacks " + (w.process == null ? "anything to work on" : w.process.consumption().entrySet().stream()
+                .filter(need -> !w.pipesIn.containsKey(need.getKey()) ? w.stock.getOrDefault(need.getKey(), 0.0) < need.getValue() - 1e-9
+                        : !w.pipesIn.get(need.getKey()).isEndless && w.pipesIn.get(need.getKey()).amount < need.getValue() - 1e-9)
+                .map(Map.Entry::getKey).sorted().toList())).toList();
+    }
+
+    /**
+     * Follows every item from the supplies and the machines along belts, inserters and pipes, without counting how much
+     * there is of it. This takes no time compared to playing, so it suits very many and very large factories.
+     *
+     * @return what can never work: machines that an ingredient does not reach, and items that block others on a belt because
+     * nothing further on takes them
+     */
+    public List<String> brokenConnections() {
+        return new Connections().faults();
+    }
+
+    /** What can lie on each side of each belt tile and get into each machine. */
+    private final class Connections {
+
+        private final Map<BeltTile, List<Set<String>>> carried = new HashMap<>();
+        private final Map<Works, Set<String>> received = new HashMap<>();
+        private final Map<BeltTile, List<Arm>> takers = new HashMap<>();
+        private final Map<Works, List<Arm>> emptiers = new HashMap<>();
+        private final Map<Works, Set<Recipe>> recipes = new HashMap<>();
+        private final Set<Pipes> filled = new HashSet<>();
+        private final Set<Works> ready = new HashSet<>();
+
+        Connections() {
+            arms.forEach(a -> {
+                if (a.fromBelt != null) {
+                    takers.computeIfAbsent(a.fromBelt, t -> new ArrayList<>()).add(a);
+                } else {
+                    emptiers.computeIfAbsent(a.from, w -> new ArrayList<>()).add(a);
+                }
+            });
+            works.stream().filter(w -> w.process != null).forEach(w -> recipes.put(w, Set.of(w.process.recipe())));
+            networks.stream().filter(n -> n.isEndless).forEach(filled::add);
+            lanes.values().stream().filter(l -> l.endlessItem != null).forEach(l -> {
+                put(l, LEFT, l.endlessItem);
+                put(l, RIGHT, l.endlessItem);
+            });
+            for (int before = -1; before != ready.size(); ) {
+                before = ready.size();
+                works.stream().filter(w -> !ready.contains(w) && canStart(w)).toList().forEach(this::makes);
+            }
+        }
+
+        /** The player puts the first items into a machine that makes its own ingredients. */
+        private boolean canStart(Works w) {
+            Set<String> made = recipes.getOrDefault(w, Set.of()).stream().flatMap(r -> r.products().stream()).map(p -> p.item()).collect(Collectors.toSet());
+            return !made.isEmpty() && made.containsAll(missing(w));
+        }
+
+        private void put(BeltTile start, int startSide, String item) {
+            Deque<BeltTile> tiles = new ArrayDeque<>(List.of(start));
+            Deque<Integer> sides = new ArrayDeque<>(List.of(startSide));
+            while (!tiles.isEmpty()) {
+                BeltTile tile = tiles.pop();
+                int side = sides.pop();
+                if (!carried.computeIfAbsent(tile, t -> List.of(new HashSet<>(), new HashSet<>())).get(side).add(item)) {
+                    continue;
+                }
+                takers.getOrDefault(tile, List.of()).stream().filter(a -> takes(a, item)).forEach(a -> hand(a, item));
+                for (BeltTile from : exits(tile, item)) {
+                    if (from.next != null) {
+                        tiles.push(from.next);
+                        sides.push(from.isSideLoading ? from.sideLane : side);
+                    }
+                }
+            }
+        }
+
+        /** The tile itself, or the halves of its splitter through which the item can leave. */
+        private List<BeltTile> exits(BeltTile tile, String item) {
+            if (tile.split == null) {
+                return List.of(tile);
+            }
+            Split split = tile.split;
+            return split.filter == null ? List.of(split.halves) : List.of(split.halves[split.filter.equals(item) ? split.preferred : 1 - split.preferred]);
+        }
+
+        private boolean takes(Arm arm, String item) {
+            return (arm.filter.isEmpty() || arm.filter.contains(item)) && (arm.to == null
+                    || (arm.to.process != null ? arm.to.process.recipe().consumes(item) : dataset.recipes().stream().anyMatch(r -> arm.to.machine.canRun(r) && r.consumes(item))));
+        }
+
+        private void hand(Arm arm, String item) {
+            if (arm.toBelt != null) {
+                put(arm.toBelt, arm.dropLane, item);
+            } else if (arm.to != null && received.computeIfAbsent(arm.to, w -> new HashSet<>()).add(item)) {
+                if (arm.to.process == null) {
+                    dataset.recipes().stream().filter(r -> arm.to.machine.canRun(r) && r.consumes(item)).findFirst()
+                            .ifPresent(r -> recipes.computeIfAbsent(arm.to, w -> new HashSet<>()).add(r));
+                }
+                if (isLaboratory(arm.to)) {
+                    emptiers.getOrDefault(arm.to, List.of()).stream().filter(a -> isLaboratory(a.to) && takes(a, item)).forEach(a -> hand(a, item));
+                }
+            }
+        }
+
+        private void makes(Works w) {
+            ready.add(w);
+            w.pipesOut.values().forEach(filled::add);
+            for (Recipe recipe : recipes.get(w)) {
+                recipe.products().stream().map(p -> p.item()).filter(i -> !w.pipesOut.containsKey(i))
+                        .forEach(item -> emptiers.getOrDefault(w, List.of()).stream().filter(a -> !(isLaboratory(w) && isLaboratory(a.to)) && takes(a, item))
+                                .forEach(a -> hand(a, item)));
+            }
+        }
+
+        private List<String> missing(Works w) {
+            return recipes.getOrDefault(w, Set.of()).stream().flatMap(r -> r.ingredients().stream()).map(i -> i.item())
+                    .filter(i -> w.pipesIn.containsKey(i) ? !filled.contains(w.pipesIn.get(i)) : !received.getOrDefault(w, Set.of()).contains(i)).distinct().sorted().toList();
+        }
+
+        List<String> faults() {
+            List<String> faults = new ArrayList<>();
+            for (Works w : works.stream().filter(w -> !servedByRobots.contains(w)).toList()) {
+                Set<Recipe> own = recipes.getOrDefault(w, Set.of());
+                String place = (own.isEmpty() ? w.machine.id() : own.stream().map(Recipe::id).sorted().collect(Collectors.joining("+"))) + " at " + w.thing.left + "," + w.thing.top;
+                if (own.size() > 1) {
+                    faults.add(place + " gets ingredients of several recipes");
+                } else if (own.isEmpty()) {
+                    faults.add(place + " gets nothing");
+                } else if (!missing(w).isEmpty()) {
+                    faults.add(place + " never gets " + missing(w));
+                }
+            }
+            carried.forEach((tile, sides) -> {
+                for (int side : new int[]{LEFT, RIGHT}) {
+                    if (sides.get(side).size() > 1) {
+                        for (String item : sides.get(side)) {
+                            if (!isTakenFurtherOn(tile, side, item)) {
+                                faults.add(item + " blocks " + sides.get(side) + " at " + tile.at.x + "," + tile.at.y);
+                            }
+                        }
+                    }
+                }
+            });
+            return faults;
+        }
+
+        private boolean isTakenFurtherOn(BeltTile start, int startSide, String item) {
+            Set<List<Object>> seen = new HashSet<>();
+            Deque<BeltTile> tiles = new ArrayDeque<>(List.of(start));
+            Deque<Integer> sides = new ArrayDeque<>(List.of(startSide));
+            while (!tiles.isEmpty()) {
+                BeltTile tile = tiles.pop();
+                int side = sides.pop();
+                if (!seen.add(List.of(tile, side))) {
+                    continue;
+                }
+                if (tile.isDrain || takers.getOrDefault(tile, List.of()).stream().anyMatch(a -> takes(a, item))) {
+                    return true;
+                }
+                for (BeltTile from : exits(tile, item)) {
+                    if (from.next != null) {
+                        tiles.push(from.next);
+                        sides.push(from.isSideLoading ? from.sideLane : side);
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
     private boolean isWanted(String item) {
         return !usedPerSecond.containsKey(item) || wanted.getOrDefault(item, 0.0) >= 1;
     }
@@ -902,6 +1083,7 @@ public final class GameSimulation {
 
     private void start(Works w) {
         w.crafts += isCounting ? 1 : 0;
+        w.hasWorked = true;
         w.process.consumption().forEach((item, amount) -> {
             Pipes network = w.pipesIn.get(item);
             if (network == null) {
@@ -950,7 +1132,7 @@ public final class GameSimulation {
                     && (arm.held == null || arm.held.equals(product.getKey())) && (arm.to == null || accepts(arm.to, product.getKey()))) {
                 product.setValue(product.getValue() - 1);
                 if (arm.to != null) {
-                    arm.to.stock.merge(product.getKey() + "/coming", 1.0, Double::sum);
+                    arm.to.coming.merge(product.getKey(), 1.0, Double::sum);
                 }
                 return product.getKey();
             }
@@ -969,7 +1151,7 @@ public final class GameSimulation {
                     String item = lane[i];
                     lane[i] = null;
                     if (arm.to != null) {
-                        arm.to.stock.merge(item + "/coming", 1.0, Double::sum);
+                        arm.to.coming.merge(item, 1.0, Double::sum);
                     }
                     return item;
                 }
@@ -986,12 +1168,12 @@ public final class GameSimulation {
             }
         }
         Double need = w.process.consumption().get(item);
-        return need != null && w.stock.getOrDefault(item, 0.0) + w.stock.getOrDefault(item + "/coming", 0.0) < Math.max(2, 2 * need);
+        return need != null && w.stock.getOrDefault(item, 0.0) + w.coming.getOrDefault(item, 0.0) < Math.max(2, 2 * need);
     }
 
     private static boolean drop(Arm arm) {
         if (arm.to != null) {
-            arm.to.stock.merge(arm.held + "/coming", -1.0, Double::sum);
+            arm.to.coming.merge(arm.held, -1.0, Double::sum);
             arm.to.stock.merge(arm.held, 1.0, Double::sum);
             return true;
         }

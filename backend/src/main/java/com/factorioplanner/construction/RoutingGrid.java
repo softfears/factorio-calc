@@ -4,7 +4,9 @@ import com.factorioplanner.logistics.Belt;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Who uses which tile while belts and pipes look for their way. Blocks never move. Tiles are numbered row by row.
@@ -65,6 +67,7 @@ final class RoutingGrid {
     final double[] price;
     /** Tiles where a belt would take items out of a splitter. */
     final int[] closedToBelts;
+    private final Map<Integer, List<Integer>> closers = new HashMap<>();
     private final int[] pipeOwner;
     private final int[] pipeOpenings;
     /** Tiles where a pipe would join a machine. */
@@ -189,11 +192,19 @@ final class RoutingGrid {
         route.beside.add(beside);
     }
 
+    /** Several routes may close the same tile. It stays closed until the last of them has gone. */
     void close(Route route, int tile) {
-        if (closedToBelts[tile] == FREE) {
+        if (closedToBelts[tile] != BLOCK) {
             closedToBelts[tile] = route.owner;
             route.closed.add(tile);
+            closers.computeIfAbsent(tile, t -> new ArrayList<>()).add(route.owner);
         }
+    }
+
+    private void open(Route route, int tile) {
+        List<Integer> owners = closers.get(tile);
+        owners.remove((Integer) route.owner);
+        closedToBelts[tile] = owners.isEmpty() ? FREE : owners.getLast();
     }
 
     void dig(Route route, boolean isPipe, Direction direction, int from, int to) {
@@ -217,7 +228,7 @@ final class RoutingGrid {
         }
         route.beside.forEach(t -> owner[t] = FREE);
         route.spans.forEach(s -> Arrays.stream(s.tiles()).forEach(t -> s.owners()[t] = FREE));
-        route.closed.forEach(t -> closedToBelts[t] = FREE);
+        route.closed.forEach(t -> open(route, t));
     }
 
     /**

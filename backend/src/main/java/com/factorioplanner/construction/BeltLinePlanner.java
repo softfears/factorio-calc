@@ -27,6 +27,7 @@ final class BeltLinePlanner {
         planner.supply();
         planner.assignUsers(new ArrayList<>(pins(net, blocks, false)));
         planner.deliver();
+        planner.joinUnused();
         planner.linkOverflow();
         planner.lines.removeIf(l -> l.sources.isEmpty() && l.users.isEmpty() && l.overflow == null && !l.isDelivered);
         return planner.lines;
@@ -73,7 +74,12 @@ final class BeltLinePlanner {
 
     private boolean hasRoom(BeltLine line, Pin source, boolean isEast) {
         double[] rates = rates(source, isEast);
-        return line.lanes[0] + rates[0] <= capacity / 2 && line.lanes[1] + rates[1] <= capacity / 2;
+        return hasRoom(line.lanes[0], rates[0]) && hasRoom(line.lanes[1], rates[1]);
+    }
+
+    /** A machine that alone makes more than one lane carries fills it, whichever belt it gets. */
+    private boolean hasRoom(double present, double added) {
+        return added == 0 || present == 0 || present + added <= capacity / 2;
     }
 
     private static double[] rates(Pin source, boolean isEast) {
@@ -141,13 +147,28 @@ final class BeltLinePlanner {
                     available -= user.rate();
                 }
             }
-            carried = Math.max(0, available);
-            if (net.isSupplied && line.users.isEmpty() && line.supply >= capacity * 0.999) {
-                break;
+            if (line.users.isEmpty() && available >= capacity * 0.999 && !waiting.isEmpty()) {
+                // More than any belt brings, so this machine gets a whole one.
+                assign(line, waiting.removeFirst());
+                available = 0;
             }
+            carried = Math.max(0, available);
         }
-        // Not enough for everyone: the shortage is shared by the users of the fullest belts.
-        waiting.forEach(u -> assign(lines.stream().max(Comparator.comparingDouble(l -> l.supply - l.demand)).orElseThrow(), u));
+        // Not enough for everyone: the shortage is shared by the users of the last belt, to which the others pass on what they have left.
+        waiting.forEach(u -> assign(lines.getLast(), u));
+    }
+
+    /** Machines on a belt that nobody takes from work for the users that lack most. A belt of their own would lead out of the factory. */
+    private void joinUnused() {
+        List<BeltLine> unused = lines.stream().filter(l -> l.users.isEmpty() && !l.isDelivered && !l.sources.isEmpty()).toList();
+        if (unused.size() == lines.size()) {
+            return;
+        }
+        lines.removeAll(unused);
+        for (BeltLine line : unused) {
+            BeltLine other = lines.stream().max(Comparator.comparingDouble(l -> l.demand - l.supply)).orElseThrow();
+            line.sources.forEach(s -> add(other, s));
+        }
     }
 
     private static void assign(BeltLine line, Pin user) {
