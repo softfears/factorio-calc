@@ -44,13 +44,16 @@ final class BlockDivider {
     /** Items that inserters pass on without a belt. */
     private final Set<ItemNet> handedOver = new HashSet<>();
 
-    /** @param isDirectAllowed whether inserters may pass items straight from machine to machine */
-    BlockDivider(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, boolean isDirectAllowed) {
+    /**
+     * @param isDirectAllowed whether inserters may pass items straight from machine to machine
+     * @param width           tiles that a row of machines may take even if the factory is small
+     */
+    BlockDivider(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, boolean isDirectAllowed, int width) {
         this.designer = designer;
         this.tasks = tasks;
         this.nets = nets;
         this.pole = pole;
-        divide(isDirectAllowed);
+        divide(isDirectAllowed, width);
     }
 
     boolean handsOver() {
@@ -67,9 +70,9 @@ final class BlockDivider {
     }
 
     /** Starts with the largest blocks that belts can serve, and splits the ones that belts cannot share out evenly. */
-    private void divide(boolean isDirectAllowed) {
+    private void divide(boolean isDirectAllowed, int width) {
         double area = tasks.stream().mapToDouble(t -> t.machines() * design(t).tilesPerMachine()).sum();
-        int widest = Math.max(12, Math.min(WIDEST, (int) Math.sqrt(area * 1.5)));
+        int widest = Math.max(width, Math.min(WIDEST, (int) Math.sqrt(area * 1.5)));
         List<RowTask> open = new ArrayList<>(tasks);
         if (isDirectAllowed) {
             solids().sorted(Comparator.comparingDouble((ItemNet n) -> -stream(n))).toList().forEach(n -> handOver(n, open, widest));

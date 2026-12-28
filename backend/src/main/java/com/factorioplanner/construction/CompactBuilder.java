@@ -31,6 +31,7 @@ final class CompactBuilder {
     private static final int LARGEST_MODULE = 100;
     /** Tiles taken by machines alone. */
     private static final long LARGEST_MODULE_AREA = 7_500;
+    private static final int NARROWEST = 12;
     /** Free columns between modules. */
     private static final int MODULE_GAP = 2;
 
@@ -85,8 +86,15 @@ final class CompactBuilder {
     private final List<ItemNet> nets;
     private final Pole pole;
     private final int pipeReach;
+    private final int width;
 
     CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach) {
+        this(designer, tasks, nets, pole, pipeReach, NARROWEST);
+    }
+
+    /** @param width tiles that a row of machines may take even if the factory is small */
+    CompactBuilder(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, int width) {
+        this.width = width;
         this.designer = designer;
         this.tasks = List.copyOf(tasks);
         this.nets = nets;
@@ -130,7 +138,7 @@ final class CompactBuilder {
     /** Builds a part of the factory and repeats it. Each part needs whole machines, so there may be a few more than planned. */
     private Result modules(int count) {
         List<RowTask> parts = tasks.stream().map(t -> t.share(count)).toList();
-        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach).build();
+        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach, width).build();
         if (module == null) {
             return null;
         }
@@ -154,14 +162,14 @@ final class CompactBuilder {
         List<BlockDivider> dividers = new ArrayList<>();
         StreamDivider streams = new StreamDivider(designer, tasks, nets, pole);
         if (streams.nets().size() > nets.size()) {
-            dividers.add(new BlockDivider(designer, streams.tasks(), streams.nets(), pole, true));
+            dividers.add(new BlockDivider(designer, streams.tasks(), streams.nets(), pole, true, width));
             if (dividers.getFirst().blocks().size() > MANY_BLOCKS) {
                 return dividers;
             }
         }
-        dividers.add(new BlockDivider(designer, tasks, nets, pole, true));
+        dividers.add(new BlockDivider(designer, tasks, nets, pole, true, width));
         if (dividers.getLast().handsOver()) {
-            dividers.add(new BlockDivider(designer, tasks, nets, pole, false));
+            dividers.add(new BlockDivider(designer, tasks, nets, pole, false, width));
         }
         return dividers;
     }

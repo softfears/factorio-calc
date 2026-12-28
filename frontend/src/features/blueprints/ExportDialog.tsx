@@ -22,6 +22,7 @@ import { isLab } from '../../utils/research';
 import { ErrorBanner } from '../calculation/Messages';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
+import { BusCompactnessSlider } from '../planner/BusCompactnessSlider';
 import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
@@ -170,7 +171,7 @@ const BUS_HINTS: Record<BusSide, string> = {
   RIGHT: 'w prawo',
 };
 const busHint = (side: BusSide) =>
-  `Z góry na dół biegną równoległe taśmy, w grupach po najwyżej cztery. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[side]}, do bloków produkcji.`;
+  `Z góry na dół biegną równoległe taśmy, w grupach z przerwami. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[side]}, do bloków produkcji.`;
 
 const STYLES: Record<FactoryStyle, { ports: string; wait: string }> = {
   COMPACT: {
@@ -266,13 +267,22 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
             : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
         </p>
         {style === 'MAIN_BUS' && (
-          <BusSidePicker
-            side={busSide}
-            onChange={(chosen) => {
-              updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
-              setCopied(undefined);
-            }}
-          />
+          <>
+            <BusSidePicker
+              side={busSide}
+              onChange={(chosen) => {
+                updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
+                setCopied(undefined);
+              }}
+            />
+            <BusCompactnessSlider
+              compactness={plan.logistics.busCompactness}
+              onChange={(busCompactness) => {
+                updatePlan({ logistics: { ...plan.logistics, busCompactness } });
+                setCopied(undefined);
+              }}
+            />
+          </>
         )}
       </section>
       <div className={styles.part}>

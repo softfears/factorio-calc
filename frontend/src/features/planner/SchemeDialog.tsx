@@ -16,6 +16,7 @@ import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
+import { BusCompactnessSlider } from './BusCompactnessSlider';
 import { BusSidePicker } from './BusSidePicker';
 import { ConfirmChoices } from './ConfirmChoices';
 import { missingChoices } from './missingChoices';
@@ -161,10 +162,16 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
       {arrangement === 'MAIN_BUS' && (
-        <BusSidePicker
-          side={draft.logistics.busSide}
-          onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
-        />
+        <>
+          <BusSidePicker
+            side={draft.logistics.busSide}
+            onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
+          />
+          <BusCompactnessSlider
+            compactness={draft.logistics.busCompactness}
+            onChange={(busCompactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busCompactness } }))}
+          />
+        </>
       )}
       {goalId === PACKS && wanted.length > 0 && (
         <>

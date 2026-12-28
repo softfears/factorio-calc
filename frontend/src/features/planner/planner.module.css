@@ -189,6 +189,32 @@
   margin: 0;
 }
 
+.compactness {
+  width: min(460px, 100%);
+}
+
+.compactness input {
+  display: block;
+  /* The middle of the thumb stands over the middle of each name. */
+  width: 78%;
+  margin: 4px auto 6px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.compactnessNames {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.compactnessNames [data-chosen] {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .scheme b {
   font-size: 16px;
 }

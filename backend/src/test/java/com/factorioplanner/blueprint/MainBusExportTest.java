@@ -12,6 +12,7 @@ import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.BusCompactness;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
@@ -53,7 +54,6 @@ import static org.assertj.core.api.Assertions.withinPercentage;
 /** Blueprints with a main bus are read back and played by {@link GameSimulation}. */
 class MainBusExportTest {
 
-    private static final int LARGEST_GROUP = 4;
     private static final int GAP = 2;
     private static final int SOUTH = 8;
 
@@ -72,8 +72,13 @@ class MainBusExportTest {
                 .perMinute("chemical-science-pack", 30).logistics(on(side, null)).build();
     }
 
+    private static ProductionPlan threePacks(BusCompactness compactness) {
+        return plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, compactness)).build();
+    }
+
     private static LogisticsSettings on(BusSide side, String beltId) {
-        return new LogisticsSettings(beltId, null, null, null, side);
+        return new LogisticsSettings(beltId, null, null, null, side, null);
     }
 
     // --- production ------------------------------------------------------------------------------
@@ -84,6 +89,16 @@ class MainBusExportTest {
     void scienceFactoryWorks(BusSide side) {
         ProductionPlan plan = threePacks(VANILLA_2, side);
         assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan)), 2400);
+    }
+
+    @ParameterizedTest
+    @EnumSource(BusCompactness.class)
+    void everyCompactnessWorks(BusCompactness compactness) {
+        ProductionPlan plan = threePacks(compactness);
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+
+        assertHasBusShape(exported, plan);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
     }
 
     @Test
@@ -123,6 +138,14 @@ class MainBusExportTest {
         double average = arrived.stream().mapToInt(n -> n).sum() / 300.0 / belts;
         assertThat(average).isBetween(0.95 * perSecond / belts, 1.1 * perSecond / belts);
         assertThat(arrived).hasSize(belts).allSatisfy(n -> assertThat(n / 300.0).isCloseTo(average, withinPercentage(belts > 4 ? 15 : 5)));
+    }
+
+    /** Machines empty one side of a belt first. Unless branches take from both sides, the other one stands and a tenth is missing. */
+    @Test
+    void bothSidesOfFullBeltsAreUsed() {
+        ProductionPlan plan = plan(VANILLA_2).perSecond("electronic-circuit", 60).build();
+
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan)), 1200);
     }
 
     /** Steel furnaces empty one side of the iron belts. The machines for circuits then need two branches to get enough. */
@@ -197,6 +220,27 @@ class MainBusExportTest {
         assertThat(export(VANILLA_2, threePacks(VANILLA_2, BusSide.BOTH)).content().height()).isLessThan(oneSided * 2 / 3);
     }
 
+    @Test
+    void everyStepOfCompactnessTakesLessRoom() {
+        List<Integer> areas = Stream.of(BusCompactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> c.width() * c.height()).toList();
+
+        assertThat(areas).isSortedAccordingTo(Comparator.reverseOrder());
+        assertThat(areas.getLast()).isLessThan(areas.getFirst() * 9 / 10);
+    }
+
+    /** The block of packs looks the same in every factory: below everything else, and all of it begins in one row. */
+    @ParameterizedTest
+    @EnumSource(BusSide.class)
+    void machinesForPacksStandTogetherAtTheEnd(BusSide side) {
+        List<JsonNode> machines = entities(export(VANILLA_2, threePacks(VANILLA_2, side))).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
+        List<JsonNode> packs = machines.stream().filter(e -> e.path("recipe").asText().endsWith("-science-pack")).toList();
+        double firstRow = packs.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
+
+        assertThat(machines).filteredOn(e -> !packs.contains(e)).allSatisfy(e -> assertThat(y(e) + 1).isLessThan(firstRow - 1));
+        assertThat(packs.stream().collect(Collectors.groupingBy(e -> e.path("recipe").asText(), Collectors.minBy(Comparator.comparingDouble(MainBusExportTest::y)))).values())
+                .hasSize(3).allSatisfy(e -> assertThat(y(e.orElseThrow())).isEqualTo(firstRow));
+    }
+
     /** Building the simulation checks collisions, underground belts, pipes and power. */
     @Test
     void allPacksOfTheFirstPlanetFit() {
@@ -266,9 +310,11 @@ class MainBusExportTest {
         });
         // Belts that go south stand in groups with room for branches between them. Single tiles there lead from one group to the next.
         Set<List<Double>> south = belts.stream().filter(b -> b.path("direction").asInt() == SOUTH).map(b -> List.of(x(b), y(b))).collect(Collectors.toSet());
+        // As many as an underground belt passes below.
+        int largestGroup = belts.stream().anyMatch(b -> name(b).equals("transport-belt")) ? 4 : 6;
         belts.stream().filter(b -> south.contains(List.of(x(b), y(b) - 1)) && south.contains(List.of(x(b), y(b) + 1))).collect(Collectors.groupingBy(MainBusExportTest::y,
                 Collectors.mapping(MainBusExportTest::x, Collectors.toCollection(TreeSet::new)))).forEach((row, columns) ->
-                assertThat(groups(columns)).as("groups in row " + row + ": " + columns).allMatch(g -> g <= LARGEST_GROUP));
+                assertThat(groups(columns)).as("groups in row " + row + ": " + columns).allMatch(g -> g <= largestGroup));
         Set<Double> starts = solids.stream().filter(Port::isInput).map(p -> p.x() + left).collect(Collectors.toCollection(TreeSet::new));
         double previous = Double.NEGATIVE_INFINITY;
         for (double column : starts) {

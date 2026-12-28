@@ -378,7 +378,7 @@ class ProductionCalculatorTest {
         @Test
         void stackedTurboBeltCarries240PerSecond() {
             CalculationResult result = calculate(SPACE_AGE, plan(SPACE_AGE).perSecond("iron-plate", 240)
-                    .logistics(new LogisticsSettings("turbo-transport-belt", 4, "stack-inserter", 7, null)));
+                    .logistics(new LogisticsSettings("turbo-transport-belt", 4, "stack-inserter", 7, null, null)));
 
             assertThat(item(result, "iron-plate").transport().unitCapacity()).isEqualTo(240);
             assertThat(item(result, "iron-plate").transport().built()).isEqualTo(1);

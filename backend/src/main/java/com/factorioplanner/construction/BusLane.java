@@ -46,6 +46,11 @@ final class BusLane {
         return row > start && row <= end && marks.get(row) == null && !isHidden(row - 1) && !isHidden(row + 1);
     }
 
+    /** @return first row below everything that puts items on the belt or takes them away */
+    int freeRow() {
+        return marks.descendingMap().entrySet().stream().filter(e -> e.getValue() != Mark.HIDDEN).findFirst().map(e -> e.getKey() + 1).orElse(start + 1);
+    }
+
     /** Whether the belt can end here. Where it only makes way for others further on, it is not missed. */
     boolean canEnd(int row) {
         return marks.tailMap(row, false).values().stream().allMatch(m -> m == Mark.HIDDEN);

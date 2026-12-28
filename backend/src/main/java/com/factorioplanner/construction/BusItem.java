@@ -1,8 +1,10 @@
 package com.factorioplanner.construction;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -21,7 +23,7 @@ final class BusItem {
     int tapsLeft;
     int joinsLeft;
     int uses;
-    /** Belts filled on one side have to be evened out before they can share a full belt. */
+    /** Machines often fill one side of a belt only. What others need is spread over both, so that the bus carries all it can. */
     boolean isEvenedOut;
 
     /** Belts in use, from west to east. Branches leave the one that is nearest to their area. */
@@ -34,7 +36,8 @@ final class BusItem {
     int madeRow;
     /** Rows in which a pipe has connections. */
     final TreeSet<Integer> knots = new TreeSet<>();
-    int started;
+    /** Which of its own belts, counted from the first one, an output of an area goes to. */
+    final Map<BusModule, Map<ConstructedFactory.Port, Integer>> laneOf = new HashMap<>();
     /** The belt for this pack and another one, or {@code null} when the item has belts of its own. */
     PackColumn packs;
     /** Which lane of that belt the pack takes. */
