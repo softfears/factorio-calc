@@ -117,7 +117,7 @@ public final class FactoryBuilder {
         CompactBuilder.Result result = attached.factory();
         List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis);
         DefenceRing.Result defended = defence == null || defence.buildingIds().isEmpty() ? new DefenceRing.Result(result.ports(), null, List.of())
-                : new DefenceRing(dataset, defence, result.site(), pole).build(result.ports());
+                : new DefenceRing(dataset, defence, result.site(), pole, false).build(result.ports());
         warnings.addAll(defended.warnings());
         List<Port> ports = defended.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
         addSigns(dataset, result.site(), ports);

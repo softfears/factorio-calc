@@ -80,8 +80,9 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
      * @param itemId the simplest one that fits
      * @param chests how many chests take it
      * @param onBelt how much of it lies on the belt before every turret gets some; zero when each turret has its own chest
+     * @param order  how much robots keep in every chest; zero when the player fills them
      */
-    public record AmmoSupply(String itemId, int chests, int onBelt) {
+    public record AmmoSupply(String itemId, int chests, int onBelt, int order) {
     }
 
     public record Omission(String nodeId, String machineId, String recipeId, int count, Reason reason) {

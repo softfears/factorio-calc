@@ -102,6 +102,8 @@ export interface AmmoSupply {
   chests: number;
   /** How much of it fills the belt; zero when every turret has its own chest. */
   onBelt: number;
+  /** How much of it robots keep in every chest; zero when the player fills them. */
+  order: number;
 }
 
 export interface BuiltDefence {

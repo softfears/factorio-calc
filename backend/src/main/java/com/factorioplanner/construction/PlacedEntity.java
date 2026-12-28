@@ -43,6 +43,14 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record InserterFilter(String itemId) implements Details {
     }
 
+    /**
+     * What robots keep in a chest.
+     *
+     * @param group chests with the same name share the order: changing it in one changes it in all of them
+     */
+    public record ChestOrder(String itemId, int count, String group) implements Details {
+    }
+
     /** A sign with an item on it. */
     public record Sign(String itemId, boolean isFluid, String text) implements Details {
     }
