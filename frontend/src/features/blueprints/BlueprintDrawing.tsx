@@ -59,6 +59,9 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'beacon', name: 'beacon' },
 ];
 
+/** Faint, so that buildings stand out from it. */
+const GROUND_OPACITY = 0.4;
+
 const isBelt = (kind: EntityKind) => kind === 'belt' || kind === 'underground' || kind === 'splitter';
 
 interface Shape {
@@ -158,6 +161,8 @@ interface BlueprintDrawingProps {
   recipes: Record<string, string>;
   /** Belts and pipes to connect, marked with the icons of their items. */
   ports?: BlueprintPort[];
+  /** Icon of the item that covers the ground. */
+  ground?: IconPosition;
   /** Pixels that the drawing may take. */
   largest?: { width: number; height: number };
 }
@@ -166,7 +171,7 @@ interface BlueprintDrawingProps {
  * The blueprint seen from above, tile by tile. It is painted on a canvas as large as the frame, which stays in place
  * while the frame scrolls, so blueprints with tens of thousands of entities remain quick.
  */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, largest = LARGEST }: BlueprintDrawingProps) {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST }: BlueprintDrawingProps) {
   const index = useGameIndex();
   const sprites = useSprites(index.dataset.id);
   const frame = useRef<HTMLDivElement>(null);
@@ -208,6 +213,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       return { ...place, kind, icon, items, colors: colors.length > 0 ? colors : [beltColor(name)] };
     });
   }, [content, ports, recipes, index, sprites]);
+  const groundColor = useMemo(() => sprites && ground && iconColor(sprites, ground), [sprites, ground]);
   const labels = useMemo(
     () => [true, false].flatMap((isInput) => portLabels(ports, isInput, tile, PORT_SPACING).map((label) => ({ ...label, isInput }))),
     [ports, tile],
@@ -243,6 +249,12 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       const visible = shapes.filter(
         ({ x, y, width: across, height: down }) => x + across > seen.left && x < seen.right && y + down > seen.top && y < seen.bottom,
       );
+      if (groundColor) {
+        context.globalAlpha = GROUND_OPACITY;
+        context.fillStyle = groundColor;
+        context.fillRect(0, 0, content.width * tile, content.height * tile);
+        context.globalAlpha = 1;
+      }
       const gap = Math.min(0.06, 0.5 / tile) * tile;
       for (const shape of visible) {
         if (isBelt(shape.kind)) paintBelt(context, shape, tile);
@@ -287,7 +299,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       box.removeEventListener('scroll', paint);
       resized.disconnect();
     };
-  }, [shapes, labels, sprites, index, tile, width, strip, content.height]);
+  }, [shapes, labels, sprites, index, tile, width, strip, content.width, content.height, groundColor]);
 
   if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo ten blueprint ma za dużo elementów do narysowania. Sam blueprint jest kompletny.</p>;
 
@@ -338,6 +350,12 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
               {name}
             </li>
           ))}
+          {groundColor && (
+            <li>
+              <i style={{ '--swatch': groundColor, opacity: GROUND_OPACITY } as React.CSSProperties} />
+              podłoże
+            </li>
+          )}
           {followsItems && <li>kolor taśmy: przedmiot, który wiezie</li>}
         </ul>
         <IconButton icon={ZoomOut} label="Pomniejsz" disabled={tile <= whole} onClick={() => zoomTo(tile / ZOOM_STEP)} />
