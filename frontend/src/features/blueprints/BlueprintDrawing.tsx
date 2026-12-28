@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Point
 import { IconButton } from '../../components/Button';
 import { useGameIndex } from '../../hooks/useGameData';
 import { datasetApi } from '../../services/api';
-import type { BlueprintContent, BlueprintPort, Edge, LaboratoryBlock, MachineGroup } from '../../types/blueprint';
+import type { Area, BlueprintContent, BlueprintPort, Edge, LaboratoryBlock, MachineGroup } from '../../types/blueprint';
 import type { IconPosition } from '../../types/gameData';
 import { beltItems } from '../../utils/beltItems';
 import {
@@ -51,6 +51,8 @@ const COLORS: Partial<Record<EntityKind, string>> = {
   inserter: '#b8a05a',
   pipe: '#67b0dc',
   beacon: '#6a5a8c',
+  roboport: '#d9822b',
+  store: '#d8c24a',
   other: '#33373b',
 };
 /** Swatch of belts when their colours stand for items. */
@@ -62,7 +64,13 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'inserter', name: 'podajnik' },
   { kind: 'pipe', name: 'rura' },
   { kind: 'beacon', name: 'beacon' },
+  { kind: 'roboport', name: 'roboport' },
+  { kind: 'store', name: 'magazyn części' },
 ];
+
+/** Colours of both areas of a roboport in the game. */
+const TRANSPORT_AREA = { line: '#e08a2e', fill: 'rgb(224 138 46 / 7%)' };
+const CONSTRUCTION_AREA = { line: 'rgb(109 170 76 / 60%)', fill: 'rgb(109 170 76 / 3%)' };
 
 /** Faint, so that buildings stand out from it. */
 const GROUND_OPACITY = 0.4;
@@ -170,6 +178,8 @@ interface BlueprintDrawingProps {
   ground?: IconPosition;
   /** Pixels that the drawing may take. */
   largest?: { width: number; height: number };
+  /** Those whose reach is shown. */
+  roboports?: Area[];
   laboratories?: LaboratoryBlock;
   /** New place of the laboratories, counted from the upper left corner of the factory without them. */
   onMoveLaboratories?: (x: number, y: number) => void;
@@ -179,7 +189,7 @@ interface BlueprintDrawingProps {
  * The blueprint seen from above, tile by tile. It is painted on a canvas as large as the frame, which stays in place
  * while the frame scrolls, so blueprints with tens of thousands of entities remain quick.
  */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, laboratories, onMoveLaboratories }: BlueprintDrawingProps) {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, roboports, laboratories, onMoveLaboratories }: BlueprintDrawingProps) {
   const index = useGameIndex();
   const sprites = useSprites(index.dataset.id);
   const frame = useRef<HTMLDivElement>(null);
@@ -218,7 +228,9 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       const group = groupId === undefined ? undefined : groups.get(groupId);
       const kind = entityKind(name, groupId !== undefined);
       const recipe = recipeOf(group);
-      const icon = group && ((recipe && index.recipeIcon(recipe)) ?? index.machines.get(group.machineId)?.icon);
+      const icon = group
+        ? ((recipe && index.recipeIcon(recipe)) ?? index.machines.get(group.machineId)?.icon)
+        : kind === 'roboport' || kind === 'store' ? index.items.get(name)?.icon : undefined;
       const items = carried.get(entity) ?? [];
       const colors = isBelt(kind) ? items.map((itemId) => itemColors.get(itemId) ?? beltColor(name)) : [COLORS[kind] ?? ''];
       return { ...place, kind, icon, items, colors: colors.length > 0 ? colors : [beltColor(name)] };
@@ -286,6 +298,28 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
         }
       }
 
+      const { roboport } = index.dataset;
+      if (roboports && roboport) {
+        context.save();
+        context.beginPath();
+        context.rect(0, 0, content.width * tile, content.height * tile);
+        context.clip();
+        context.lineWidth = 1.5;
+        for (const [distance, { line, fill }] of [
+          [roboport.constructionDistance, CONSTRUCTION_AREA],
+          [roboport.logisticDistance, TRANSPORT_AREA],
+        ] as const) {
+          context.strokeStyle = line;
+          context.fillStyle = fill;
+          for (const { x, y, width: across, height: down } of roboports) {
+            const area = [(x + across / 2 - distance) * tile, (y + down / 2 - distance) * tile, 2 * distance * tile, 2 * distance * tile] as const;
+            context.fillRect(...area);
+            context.strokeRect(...area);
+          }
+        }
+        context.restore();
+      }
+
       context.lineWidth = 1;
       context.strokeStyle = '#868b90';
       const painted = { width: content.width * tile, height: content.height * tile };
@@ -309,7 +343,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       box.removeEventListener('scroll', paint);
       resized.disconnect();
     };
-  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor]);
+  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor, roboports]);
 
   if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo ten blueprint ma za dużo elementów do narysowania. Sam blueprint jest kompletny.</p>;
 
@@ -375,6 +409,18 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
               <i style={{ '--swatch': groundColor, opacity: GROUND_OPACITY } as React.CSSProperties} />
               podłoże
             </li>
+          )}
+          {roboports && (
+            <>
+              <li>
+                <i style={{ '--swatch': TRANSPORT_AREA.line } as React.CSSProperties} />
+                zasięg transportu
+              </li>
+              <li>
+                <i style={{ '--swatch': CONSTRUCTION_AREA.line } as React.CSSProperties} />
+                zasięg naprawy i budowy
+              </li>
+            </>
           )}
           {followsItems && <li>kolor taśmy: przedmiot, który wiezie</li>}
         </ul>

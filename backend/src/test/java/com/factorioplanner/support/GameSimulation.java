@@ -170,6 +170,7 @@ public final class GameSimulation {
         thing.name = json.path("name").asText();
         thing.direction = json.path("direction").asInt() / directionsPerTurn;
         List<Integer> size = dataset.findMachine(thing.name).map(Machine::size)
+                .or(() -> thing.name.equals("roboport") ? Optional.of(List.of(4, 4)) : Optional.empty())
                 .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size()))).orElse(List.of(1, 1));
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);

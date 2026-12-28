@@ -79,6 +79,20 @@ export interface LaboratoryBlock {
   factory: Area;
 }
 
+/** Robots that repair and rebuild the factory, and what to give them. */
+export interface RobotService {
+  roboports: Area[];
+  /** Chests for spare parts. */
+  store: Area[];
+  constructionRobots: number;
+  logisticRobots: number;
+  spareParts: { itemId: string; qualityId?: string; count: number }[];
+  /** Part of the factory's area in which robots repair and build. */
+  constructionShare: number;
+  /** Part of the area in which they carry items. */
+  logisticShare: number;
+}
+
 /** Why the player has to place machines by hand. */
 export type OmissionReason = 'NEEDS_PLACE' | 'POWER_PLANT' | 'NEEDS_SORTING' | 'ROCKET' | 'TOO_MANY_ITEMS';
 
@@ -109,4 +123,6 @@ export interface ExportedBlueprint {
   flooring?: { itemId: string; count: number };
   /** Missing when the blueprint has none. */
   laboratories?: LaboratoryBlock;
+  /** Missing when the blueprint has none. */
+  robots?: RobotService;
 }

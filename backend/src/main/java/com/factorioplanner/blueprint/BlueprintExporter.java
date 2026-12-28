@@ -6,6 +6,7 @@ import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.LaboratoryBlock;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.RobotService;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
@@ -44,9 +45,10 @@ public final class BlueprintExporter {
      * @param copies    how many times to paste it: a very large factory is several equal ones
      * @param flooring  ground under the whole factory; {@code null} when it stays bare
      * @param laboratories where they stand, counted like the ports; {@code null} without them
+     * @param robots    roboports and what to put into them, counted like the ports; {@code null} without them
      */
     public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
-                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories) {
+                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories, RobotService robots) {
     }
 
     /** @param count items needed, one for every tile */
@@ -70,7 +72,8 @@ public final class BlueprintExporter {
                 factory.ports().stream().map(p -> p.moved(-left, -top)).toList(),
                 factory.omissions(), factory.warnings(), factory.copies(),
                 ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),
-                factory.block() == null ? null : factory.block().moved(-left, -top));
+                factory.block() == null ? null : factory.block().moved(-left, -top),
+                factory.robots() == null ? null : factory.robots().moved(-left, -top));
     }
 
     /** What leaves the factory; when all of it stays in laboratories, these. */

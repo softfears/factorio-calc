@@ -171,6 +171,19 @@ export interface ElectricPole {
   supplyDistance: number;
 }
 
+/** The building in which flying robots live. Distances go from its centre to the edges of the squares that it covers. */
+export interface Roboport {
+  id: string;
+  size: number;
+  logisticDistance: number;
+  constructionDistance: number;
+  idleWatts: number;
+  maximumWatts: number;
+  robotCapacity: number;
+  /** Chest that robots take spare parts from. */
+  storeId: string;
+}
+
 /** An item laid on the ground on which the player walks faster. */
 export interface Flooring {
   id: string;
@@ -248,6 +261,8 @@ export interface GameDataset {
   pipeline: { perSecond: number; description: string; source: string };
   electricPoles: ElectricPole[];
   floorings: Flooring[];
+  /** Missing in datasets that describe none; factories then have no robots. */
+  roboport?: Roboport;
   qualities: Quality[];
   productivityResearch: ProductivityResearch[];
   labResearch?: LabResearch;

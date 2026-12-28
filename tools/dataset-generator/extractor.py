@@ -101,6 +101,7 @@ class DatasetExtractor:
             "maximumBeltStackSize": self.maximum_belt_stack(),
             "electricPoles": self.electric_poles(),
             "floorings": self.floorings(),
+            "roboport": self.roboport(),
             "pipeline": {**self.definition["pipelineThroughput"], "undergroundDistance": self._underground_pipe_distance()},
             "qualities": self.qualities(),
             "productivityResearch": self.productivity_research(),
@@ -524,6 +525,15 @@ class DatasetExtractor:
                 rows.append({"id": name, "name": self.item_names[name], "tile": tile, "walkingSpeed": clean(speed),
                              "icon": self.icons.get(name)})
         return sorted(rows, key=lambda f: (f["walkingSpeed"], f["id"]))
+
+    def roboport(self) -> dict:
+        p = self.raw["roboport"]["roboport"]
+        store = next(n for n, c in self.raw["logistic-container"].items() if c["logistic_mode"] == "storage")
+        return {"id": p["name"], "size": self._size(p)[0], "logisticDistance": clean(p["logistics_radius"]),
+                "constructionDistance": clean(p["construction_radius"]), "idleWatts": clean(quantity(p["energy_usage"])),
+                "maximumWatts": clean(quantity(p["energy_source"]["input_flow_limit"])),
+                "robotCapacity": p["robot_slots_count"] * self.item_prototypes["construction-robot"]["stack_size"],
+                "storeId": store}
 
     def inserter_capacity_levels(self) -> list[dict]:
         """Hand size after each 'inserter capacity bonus' technology."""

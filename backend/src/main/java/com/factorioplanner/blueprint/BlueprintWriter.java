@@ -8,6 +8,7 @@ import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
 import com.factorioplanner.construction.PlacedEntity.Plain;
 import com.factorioplanner.construction.PlacedEntity.PoleKind;
+import com.factorioplanner.construction.PlacedEntity.RobotRequest;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
@@ -147,10 +148,26 @@ public final class BlueprintWriter {
                     node.put("use_filters", true);
                 }
             }
+            case RobotRequest(int constructionRobots, int logisticRobots) -> {
+                if (modern) {
+                    writeRequests(node, constructionRobots, logisticRobots);
+                }
+            }
             case Sign sign -> {
                 node.put("text", sign.text()).put("always_show", true);
                 node.putObject("icon").put("type", sign.isFluid() ? "fluid" : "item").put("name", sign.itemId());
             }
+        }
+    }
+
+    /** Robots fly to a roboport that asks for them, so the player puts all of them into one. */
+    private static void writeRequests(ObjectNode node, int constructionRobots, int logisticRobots) {
+        ArrayNode filters = node.putObject("request_filters").putArray("sections").addObject().put("index", 1).putArray("filters");
+        filters.addObject().put("index", 1).put("name", ConstructedFactory.CONSTRUCTION_ROBOT).put("quality", "normal").put("comparator", "=")
+                .put("count", constructionRobots);
+        if (logisticRobots > 0) {
+            filters.addObject().put("index", 2).put("name", ConstructedFactory.LOGISTIC_ROBOT).put("quality", "normal").put("comparator", "=")
+                    .put("count", logisticRobots);
         }
     }
 

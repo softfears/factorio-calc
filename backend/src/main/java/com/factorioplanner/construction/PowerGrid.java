@@ -76,6 +76,28 @@ final class PowerGrid {
         }
     }
 
+    /**
+     * Adds poles on free tiles until the given one, which already stands, reaches one of the network.
+     *
+     * @return whether it worked
+     */
+    boolean join(PlacedEntity added, List<PlacedEntity> network) {
+        PlacedEntity last = added;
+        while (true) {
+            PlacedEntity from = last;
+            PlacedEntity nearest = network.stream().min(Comparator.comparingDouble(p -> distance(from, p))).orElse(null);
+            if (nearest == null || distance(from, nearest) <= pole.wireReach()) {
+                return true;
+            }
+            Tile next = stepTowards(from, nearest);
+            if (next == null) {
+                return false;
+            }
+            last = pole.at(next);
+            site.add(last);
+        }
+    }
+
     private Tile stepTowards(PlacedEntity from, PlacedEntity to) {
         int reach = (int) pole.wireReach();
         Tile best = null;

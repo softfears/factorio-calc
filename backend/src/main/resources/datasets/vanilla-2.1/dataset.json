@@ -884,6 +884,16 @@
   { "id": "refined-concrete", "name": "Refined concrete", "tile": "refined-concrete", "walkingSpeed": 1.5, "icon": { "x": 66, "y": 462 } },
   { "id": "refined-hazard-concrete", "name": "Refined hazard concrete", "tile": "refined-hazard-concrete-left", "walkingSpeed": 1.5, "icon": { "x": 132, "y": 462 } }
  ],
+ "roboport": {
+  "id": "roboport",
+  "size": 4,
+  "logisticDistance": 25,
+  "constructionDistance": 55,
+  "idleWatts": 50000,
+  "maximumWatts": 5000000,
+  "robotCapacity": 350,
+  "storeId": "storage-chest"
+ },
  "pipeline": {
   "perSecond": 1200,
   "description": "Rurociąg zasilany jedną pompą normalnej jakości. W wersji 2.x sam segment rur nie ogranicza przepływu, ogranicza go pompa.",

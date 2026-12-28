@@ -80,6 +80,9 @@ public final class PlanValidator {
         if (plan.flooringId() != null && dataset.findFlooring(plan.flooringId()).isEmpty()) {
             violations.add(new Violation("flooringId", "Nieznane podłoże: " + plan.flooringId()));
         }
+        if (plan.robots() != RobotNetwork.NONE && dataset.content().roboport() == null) {
+            violations.add(new Violation("robots", "Ten zestaw danych nie opisuje roboportów."));
+        }
         PowerSettings power = plan.power();
         if (power == null) {
             return;

@@ -904,6 +904,16 @@
   { "id": "refined-concrete", "name": "Refined concrete", "tile": "refined-concrete", "walkingSpeed": 1.5, "icon": { "x": 132, "y": 462 } },
   { "id": "refined-hazard-concrete", "name": "Refined hazard concrete", "tile": "refined-hazard-concrete-left", "walkingSpeed": 1.5, "icon": { "x": 198, "y": 462 } }
  ],
+ "roboport": {
+  "id": "roboport",
+  "size": 4,
+  "logisticDistance": 25,
+  "constructionDistance": 55,
+  "idleWatts": 50000,
+  "maximumWatts": 5000000,
+  "robotCapacity": 350,
+  "storeId": "logistic-chest-storage"
+ },
  "pipeline": {
   "perSecond": 1000,
   "description": "Bezpieczna wartość planistyczna dla dłuższego odcinka rur między pompami; w wersji 1.1 przepływ maleje z długością rurociągu.",

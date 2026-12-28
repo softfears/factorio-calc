@@ -68,6 +68,9 @@ export interface LaboratoryPlace {
   y?: number;
 }
 
+/** Flying robots of an exported factory. Those for `TRANSPORT` also repair. */
+export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT';
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -93,4 +96,6 @@ export interface ProductionPlan {
   flooringId?: string;
   /** Below the factory when missing. */
   laboratoryPlace?: LaboratoryPlace;
+  /** `NONE` when missing. */
+  robots?: RobotNetwork;
 }

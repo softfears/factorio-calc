@@ -43,6 +43,12 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record InserterFilter(String itemId) implements Details {
     }
 
+    /**
+     * Robots that a roboport asks the rest of its network for. The game has this since 2.0.
+     */
+    public record RobotRequest(int constructionRobots, int logisticRobots) implements Details {
+    }
+
     /** A sign with an item on it. */
     public record Sign(String itemId, boolean isFluid, String text) implements Details {
     }

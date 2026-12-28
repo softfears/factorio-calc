@@ -289,6 +289,44 @@ kosztorysie planera, bo powierzchnia jest znana dopiero po ułożeniu fabryki.
 Na serwerze Factorio 2.1.28 (Space Age) i 1.1.110 wklejono małą fabrykę na każdym z pięciu podłoży, a w 2.1.28 także
 main bus sześciu pakietów z 236 913 polami ulepszonego betonu. Gra przyjęła każde pole i każdy budynek.
 
+### Sieć logistyczna
+
+Roboport ma dwa kwadraty zasięgu: w większym (110 × 110 pól) roboty budowlane naprawiają, odbudowują i stawiają
+blueprinty, a w mniejszym (50 × 50) roboty logistyczne noszą przedmioty między skrzyniami. Roboporty, których mniejsze
+kwadraty się stykają, tworzą jedną sieć i dzielą się robotami oraz zawartością skrzyń. Gdy technologia robotów
+budowlanych jest zbadana, zniszczony budynek zostawia ducha, a robot przynosi nowy ze skrzyni sieci. Uszkodzony naprawia
+zestawem naprawczym, też z tej skrzyni.
+
+Wybór jest pod stroną main busa w oknie dodawania fabryki i w oknie eksportu, zapisuje się w planie (`robots`), a na
+początku nic nie jest zaznaczone. Na platformie kosmicznej go nie ma, bo roboporty tam nie działają.
+
+| Wybór | Co obejmuje całą fabrykę |
+| --- | --- |
+| Bez robotów (`NONE`) | nic |
+| Naprawa i budowa (`REPAIR`) | zasięg budowy |
+| Naprawa, budowa i transport (`TRANSPORT`) | zasięg budowy i, na ile starcza wolnych miejsc, zasięg transportu |
+
+`RoboportPlacer` działa na gotowym układzie, więc maszyny i taśmy nie zmieniają miejsc:
+
+1. Szuka wolnych kwadratów 4 × 4 w fabryce i tuż przy jej brzegu.
+2. Kładzie na fabrykę równą kratę i przy każdym jej punkcie bierze najbliższe wolne miejsce.
+3. Dokłada roboporty tam, gdzie czegoś brakuje, i łączy je w jedną sieć. Sąsiednie zasięgi nachodzą na siebie co
+   najmniej o 2 pola, żeby sieć nie zależała od styku na jedno pole.
+4. Usuwa te, bez których zasięg się nie zmienia. Zostają co najmniej dwa, bo jedynego nie miałby kto odbudować.
+
+`RobotStation` podłącza roboporty do słupów i stawia cztery skrzynie magazynowe (storage chest) tam, gdzie sięgają dwa
+roboporty. Gdy jeden zginie, drugi nadal wydaje części. Okno eksportu wymienia, co włożyć: po 10 robotów
+każdego rodzaju na roboport, zestawy naprawcze i około 2% budynków każdego rodzaju. W Factorio 2.x roboporty z
+blueprintu zamawiają swoją część robotów, więc wszystkie można włożyć do jednego. W 1.1 trzeba je rozłożyć.
+
+Ograniczenia:
+
+- Fabryka nie dorabia części zapasowych ani robotów. Gdy magazyn się opróżni, duchy czekają.
+- W zwartej fabryce brakuje wolnych miejsc, więc transport obejmuje w niej 84–88% powierzchni, a przy main busie 98–99%.
+  Zasięg budowy był pełny w każdej sprawdzonej fabryce.
+- Prądu roboportów (50 kW każdy, do 5 MW podczas ładowania) nie ma w bilansie planera, bo ich liczba jest znana dopiero
+  po ułożeniu. Podaje go okno eksportu.
+
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
@@ -329,3 +367,8 @@ każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad 
 Laboratoria policzone dla cyklu 60 s sprawdzono z technologiami o takim cyklu: dwa pakiety po 60/min w obu układach i cztery po
 30/min w zwartej fabryce dały 100%. Przy czterech pakietach ostatnie laboratorium ruszyło dopiero po prawie 4 godzinach gry, gdy taśmy się
 zapełniły. Wcześniej tempo wynosiło 97%.
+
+Sieć logistyczną sprawdzono w 2.1.28 na dwóch pakietach w obu układach, main busie trzech pakietów i zwartej fabryce
+sześciu pakietów, a w 1.1.110 na main busie dwóch pakietów. Wszystkie budynki stały, roboporty miały prąd i tworzyły jedną sieć, a poza
+zasięgiem budowy nie było niczego. Po zniszczeniu 15 budynków z jednym roboportem i uszkodzeniu kolejnych 15 roboty naprawiły i
+odbudowały wszystko w 2 minuty gry (w 1.1 w 4).

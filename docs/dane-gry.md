@@ -67,4 +67,6 @@ której nie obsłuży żadna maszyna, zatrzymuje uruchomienie z opisem błędu.
 Eksport do gry potrzebuje jeszcze kilku pól: przyłączy rur maszyny (`fluidInputs`, `fluidOutputs`), `fluidPort` przy
 cieczach w recepturze, `undergroundId`, `splitterId` i `undergroundDistance` taśmy, `reach` podajnika oraz sekcji
 `electricPoles`. Podłoża do wyboru to sekcja `floorings`: `id` przedmiotu, `tile` (nazwa pola w grze) i `walkingSpeed`
-(mnożnik szybkości chodu). Maszyna moda bez przyłączy nie trafi do blueprintu z recepturą, która używa cieczy.
+(mnożnik szybkości chodu). Sekcja `roboport` opisuje roboport: `size`, `logisticDistance` i `constructionDistance`
+(zasięg od środka w polach), `idleWatts`, `maximumWatts`, `robotCapacity` i `storeId` (skrzynia na części). Bez niej nie
+ma wyboru sieci logistycznej. Maszyna moda bez przyłączy nie trafi do blueprintu z recepturą, która używa cieczy.

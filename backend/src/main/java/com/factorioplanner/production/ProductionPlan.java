@@ -32,6 +32,7 @@ import java.util.Set;
  * @param smelting             whether the furnaces are built with the factory; does not change any amounts
  * @param flooringId           what the ground under an exported factory is covered with; {@code null} leaves it bare
  * @param laboratoryPlace      where the laboratories of an exported factory stand
+ * @param robots               flying robots in an exported factory
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -51,7 +52,8 @@ public record ProductionPlan(
         @Valid PowerSettings power,
         Smelting smelting,
         String flooringId,
-        @Valid LaboratoryPlace laboratoryPlace) {
+        @Valid LaboratoryPlace laboratoryPlace,
+        RobotNetwork robots) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -68,12 +70,13 @@ public record ProductionPlan(
         logistics = logistics == null ? LogisticsSettings.DEFAULT : logistics;
         smelting = smelting == null ? Smelting.INCLUDED : smelting;
         laboratoryPlace = laboratoryPlace == null ? LaboratoryPlace.DEFAULT : laboratoryPlace;
+        robots = robots == null ? RobotNetwork.NONE : robots;
     }
 
     /** The same settings for other goals. Electricity is made only if it is one of them. */
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, robots);
     }
 }

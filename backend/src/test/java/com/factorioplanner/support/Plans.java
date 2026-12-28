@@ -8,6 +8,7 @@ import com.factorioplanner.production.PowerSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RateUnit;
+import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.production.Smelting;
 
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ public final class Plans {
     private Smelting smelting;
     private String flooringId;
     private LaboratoryPlace laboratoryPlace;
+    private RobotNetwork robots;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -131,8 +133,13 @@ public final class Plans {
         return this;
     }
 
+    public Plans robots(RobotNetwork network) {
+        robots = network;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace, robots);
     }
 }

@@ -20,6 +20,9 @@ export const SOURCES = {
   vulcanus: { name: 'Wiki: Vulcanus', url: 'https://wiki.factorio.com/index.php?title=Vulcanus' },
   gleba: { name: 'Wiki: Gleba', url: 'https://wiki.factorio.com/Gleba' },
   aquilo: { name: 'Blog Wube: Aquilo', url: 'https://factorio.com/blog/post/fff-432' },
+  roboport: { name: 'Wiki: Roboport', url: 'https://wiki.factorio.com/Roboport' },
+  logistics: { name: 'Wiki: Logistic network', url: 'https://wiki.factorio.com/Logistic_network' },
+  construction: { name: 'Wiki: Construction robot', url: 'https://wiki.factorio.com/Construction_robot' },
 } satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SOURCES;
@@ -79,6 +82,29 @@ export const BUS_STEPS = [
   {
     title: 'Zostaw miejsce',
     text: 'Między blokami trzymaj od 3 do 10 wolnych pól. Na początku buduj po jednej stronie main busa, żeby druga została na dodatkowe linie.',
+  },
+] as const;
+
+export const ROBOTS = [
+  {
+    title: 'Roboport to stacja robotów',
+    text: 'Roboty w nim mieszkają i się ładują. Wokół siebie ma dwa kwadraty: pomarańczowy 50×50 pól, w którym roboty noszą przedmioty, i zielony 110×110, w którym naprawiają i budują.',
+  },
+  {
+    title: 'Roboporty łączą się w jedną sieć',
+    text: 'Wystarczy, że ich pomarańczowe kwadraty się stykają, czyli środki są najwyżej 50 pól od siebie. Wtedy wszystkie roboty i skrzynie są wspólne.',
+  },
+  {
+    title: 'Roboty budowlane naprawiają same',
+    text: 'Construction robot leci do uszkodzonego budynku z zestawem naprawczym (repair pack). Zniszczony stawia od nowa, jeśli taki sam leży w skrzyni sieci. Tak samo buduje wklejony blueprint.',
+  },
+  {
+    title: 'Roboty transportowe noszą przedmioty między skrzyniami',
+    text: 'Logistic robot bierze ze skrzyń provider i storage, a zanosi do requester i buffer oraz do postaci gracza. Najlepiej sprawdza się przy rzeczach potrzebnych w małych ilościach. Rudę i płyty dalej wożą taśmy.',
+  },
+  {
+    title: 'Skrzynia storage jest magazynem',
+    text: 'Tu trafia to, co roboty rozbiorą, i stąd biorą części do odbudowy. Skrzynia musi stać w pomarańczowym kwadracie, inaczej roboty jej nie widzą.',
   },
 ] as const;
 

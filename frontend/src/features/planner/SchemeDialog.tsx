@@ -10,11 +10,13 @@ import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
+import { hasRobots } from '../../utils/robots';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
+import { RobotPicker } from '../robots/RobotPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { BusSidePicker } from './BusSidePicker';
 import { ConfirmChoices } from './ConfirmChoices';
@@ -93,6 +95,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     perMinute,
     hasPowerPlantSize: hasGoals(chosen),
     arrangement,
+    canUseRobots: hasRobots(draft, index),
+    hasRobotChoice: draft.robots !== undefined,
     hasLabs,
     hasBelt: draft.logistics.beltId !== undefined,
     hasSmelting: draft.smelting !== undefined,
@@ -165,6 +169,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           side={draft.logistics.busSide}
           onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
         />
+      )}
+      {goalId !== ONLY_POWER && hasRobots(draft, index) && (
+        <>
+          <h3 id="scheme-robots" className={styles.dialogPart}>Sieć logistyczna</h3>
+          <RobotPicker network={draft.robots} onChange={(robots) => setDraft((current) => ({ ...current, robots }))} />
+        </>
       )}
       {goalId === PACKS && wanted.length > 0 && (
         <>
