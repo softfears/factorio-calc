@@ -12,7 +12,7 @@ import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
-import { needsPacks, turnBus } from '../../utils/bus';
+import { busDirectionOf, needsPacks, turnBus } from '../../utils/bus';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { DefencePicker } from '../defence/DefencePicker';
 import { ModulePicker } from '../equipment/ModulePicker';
@@ -240,7 +240,11 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       {goalId !== ONLY_POWER && (
         <>
           <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
-          <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
+          <SmeltingPicker
+            smelting={draft.smelting}
+            direction={arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined}
+            onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))}
+          />
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
           <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
           <ModulePicker plan={chosen} isUndecided={!isModulesDecided} onChange={chooseModules} />

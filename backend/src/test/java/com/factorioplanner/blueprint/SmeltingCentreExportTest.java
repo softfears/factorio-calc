@@ -1,0 +1,144 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
+import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
+import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
+import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
+import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.BusDirection;
+import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.RobotNetwork;
+import com.factorioplanner.production.Smelting;
+import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.support.Plans;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
+import static com.factorioplanner.blueprint.ExportedGames.game;
+import static com.factorioplanner.blueprint.ExportedGames.layout;
+import static com.factorioplanner.support.Datasets.SPACE_AGE;
+import static com.factorioplanner.support.Datasets.VANILLA_2;
+import static com.factorioplanner.support.Plans.plan;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Factories with all furnaces beside them are read back and played by {@link GameSimulation}. */
+class SmeltingCentreExportTest {
+
+    private static final LogisticsSettings HORIZONTAL = new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL);
+
+    private static ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryStyle style, FactoryPart part) {
+        LayoutArrangement arrangement = style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN;
+        return ExportedGames.exporter().export(dataset, plan, layout(dataset, plan, arrangement), "Test", PoleChoice.DEFAULT, part, style);
+    }
+
+    /** Blue packs need steel, so some furnaces work for others. */
+    private static Plans threePacks(Smelting smelting, String furnace) {
+        return plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45).perMinute("chemical-science-pack", 45)
+                .machine("smelting", furnace).smelting(smelting);
+    }
+
+    private static List<Port> inputs(ExportedBlueprint exported, Edge edge) {
+        return exported.ports().stream().filter(p -> p.isInput() && p.edge() == edge).toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MAIN_BUS, CENTRE_LEFT, electric-furnace, WEST", "MAIN_BUS, CENTRE_RIGHT, stone-furnace, EAST",
+            "COMPACT, CENTRE_RIGHT, electric-furnace, EAST", "COMPACT, CENTRE_LEFT, steel-furnace, WEST"})
+    void feedsTheFactoryFromItsSide(FactoryStyle style, Smelting smelting, String furnace, Edge edge) {
+        ProductionPlan plan = threePacks(smelting, furnace).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style, FactoryPart.ALL);
+
+        assertThat(exported.warnings()).isEmpty();
+        assertThat(exported.ports()).extracting(Port::itemId).doesNotContain("iron-plate", "copper-plate", "steel-plate");
+        assertThat(inputs(exported, edge)).extracting(Port::itemId).contains("iron-ore", "copper-ore");
+        assertThat(inputs(exported, Edge.NORTH)).extracting(Port::itemId).doesNotContain("iron-ore", "copper-ore").contains("crude-oil");
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
+    /** The bus runs from left to right, so what is to the left of it stands below. */
+    @Test
+    void turnsWithTheMainBus() {
+        ProductionPlan plan = threePacks(Smelting.CENTRE_LEFT, "electric-furnace").logistics(HORIZONTAL).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS, FactoryPart.ALL);
+
+        assertThat(inputs(exported, Edge.SOUTH)).extracting(Port::itemId).contains("iron-ore", "copper-ore");
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
+    /** Both blueprints side by side are the same as the one with everything. */
+    @ParameterizedTest
+    @CsvSource({"MAIN_BUS", "COMPACT"})
+    void standsBesideTheFactoryAsItsOwnBlueprint(FactoryStyle style) {
+        ProductionPlan plan = threePacks(Smelting.CENTRE_LEFT, "electric-furnace").build();
+        ExportedBlueprint centre = export(VANILLA_2, plan, style, FactoryPart.SMELTING);
+        ExportedBlueprint factory = export(VANILLA_2, plan, style, FactoryPart.WITHOUT_SMELTING);
+
+        assertThat(centre.content().machines()).extracting(MachineGroup::machineId).containsOnly("electric-furnace");
+        assertThat(factory.content().machines()).extracting(MachineGroup::machineId).doesNotContain("electric-furnace");
+        List<Port> plates = centre.ports().stream().filter(p -> !p.isInput() && p.itemId().endsWith("-plate")).toList();
+        List<Port> expected = factory.ports().stream().filter(p -> p.isInput() && p.itemId().endsWith("-plate")).toList();
+        assertThat(plates).extracting(Port::itemId).containsExactlyElementsOf(expected.stream().map(Port::itemId).toList());
+        // The same distances between the belts, so one position fits all of them.
+        assertThat(plates.stream().map(p -> p.x() - plates.getFirst().x()).toList())
+                .isEqualTo(expected.stream().map(p -> p.x() - expected.getFirst().x()).toList());
+
+        GameSimulation game = new GameSimulation(VANILLA_2, plan, ExportedGames.json(centre));
+        // Pipes only pass through it, so nothing in it tells the simulation what they carry.
+        centre.ports().stream().filter(p -> !VANILLA_2.item(p.itemId()).isFluid()).forEach(p -> {
+            if (p.isInput()) {
+                game.supply(p.itemId(), p.x() + game.left(), p.y() + game.top());
+            } else {
+                game.collect(p.itemId(), p.x() + game.left(), p.y() + game.top());
+            }
+        });
+        Map<String, Double> made = game.run(600, 120);
+        plates.stream().collect(Collectors.groupingBy(Port::itemId, Collectors.summingDouble(Port::perSecond)))
+                .forEach((item, needed) -> assertThat(made.get(item)).as(item).isGreaterThan(0.95 * needed));
+    }
+
+    @Test
+    void platesCanAlsoLeave() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("iron-gear-wheel", 120).perMinute("iron-plate", 600).machine("smelting", "electric-furnace")
+                .smelting(Smelting.CENTRE_LEFT).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
+
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).containsOnly("iron-gear-wheel", "iron-plate");
+        assertWorks(plan, game(VANILLA_2, plan, exported), 1200);
+    }
+
+    /** On every side of the factory, with robots that need room. */
+    @ParameterizedTest
+    @CsvSource({"BOTTOM, MAIN_BUS", "LEFT, COMPACT", "RIGHT, COMPACT", "TOP, COMPACT"})
+    void leavesRoomForLaboratories(LaboratoryPlace.Side side, FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("laboratories:60:automation+logistic", 60).machine("smelting", "electric-furnace")
+                .laboratories(new LaboratoryPlace(side, null, null)).robots(RobotNetwork.REPAIR).smelting(Smelting.CENTRE_LEFT).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style, FactoryPart.ALL);
+
+        assertThat(exported.laboratories()).isNotNull();
+        assertThat(exported.warnings().toString()).doesNotContain("centrum przepalania");
+        assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
+    }
+
+    /** Foundries take molten metal, so they do not stand in lines and the player connects them. */
+    @Test
+    void foundriesStandBesideTheFactoryUnconnected() {
+        ProductionPlan plan = plan(SPACE_AGE).on("vulcanus").perMinute("electronic-circuit", 60).smelting(Smelting.CENTRE_LEFT).build();
+        ExportedBlueprint exported = export(SPACE_AGE, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
+
+        assertThat(exported.content().machines()).extracting(MachineGroup::machineId).contains("foundry");
+        assertThat(exported.warnings()).anyMatch(w -> w.contains("Połącz w grze"));
+        assertThat(exported.ports().stream().collect(Collectors.partitioningBy(Port::isInput)).get(false)).hasSizeGreaterThan(1);
+    }
+}

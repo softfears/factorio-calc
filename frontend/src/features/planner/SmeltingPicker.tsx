@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import type { Smelting } from '../../types/plan';
+import { Field, Segmented } from '../../components/fields';
+import type { BusDirection, Smelting } from '../../types/plan';
+import { CENTRE_SIDES, isCentre } from '../../utils/smeltingGroup';
 import styles from './planner.module.css';
 
 /** Furnaces, then the belts they feed, then the blocks that use the plates. */
@@ -25,6 +27,24 @@ function Sketch({ children }: { children?: ReactNode }) {
 
 const frame = { rx: 4, fill: 'none', stroke: 'var(--text-secondary)', strokeDasharray: '4 3' };
 
+/** Rows of furnaces beside the factory. Their belts lead over its edge and into it. */
+function CentreSketch() {
+  return (
+    <svg viewBox="0 0 200 76" aria-hidden>
+      <g fill="var(--line-strong)">
+        {[14, 34, 54].flatMap((y) => [y, y + 9].map((top) => <rect key={top} x="14" y={top} width="52" height="6" rx="1" />))}
+        <rect x="104" y="26" width="24" height="12" rx="2" />
+        <rect x="104" y="46" width="24" height="12" rx="2" />
+        <rect x="166" y="26" width="24" height="12" rx="2" />
+        <rect x="166" y="46" width="24" height="12" rx="2" />
+      </g>
+      <path d="M2 21.5H14M2 41.5H14M2 61.5H14" stroke="var(--text-muted)" strokeWidth="2" fill="none" />
+      <path d="M66 21.5H76V4H154V72M66 41.5H80V8H148V72M66 61.5H84V12H142V72" stroke="var(--accent)" strokeWidth="2.5" fill="none" />
+      <path d="M142 32H128M142 52H128M154 32H166M154 52H166" stroke="var(--text-muted)" strokeWidth="2" fill="none" />
+    </svg>
+  );
+}
+
 const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[] = [
   {
     id: 'INCLUDED',
@@ -35,6 +55,12 @@ const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[]
         <rect x="8" y="2" width="188" height="72" {...frame} />
       </Sketch>
     ),
+  },
+  {
+    id: 'CENTRE_LEFT',
+    name: 'Centrum obok fabryki',
+    text: 'Doprowadzasz rudę. Wszystkie piece stoją razem po jednej stronie fabryki i nie wydłużają jej. Gotowe płyty wchodzą do niej taśmami. Centrum skopiujesz razem z fabryką albo jako osobny blueprint.',
+    sketch: <CentreSketch />,
   },
   {
     id: 'SEPARATE',
@@ -52,20 +78,32 @@ const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[]
 interface SmeltingPickerProps {
   /** Nothing is marked until the user chooses. */
   smelting: Smelting | undefined;
+  /** Of the main bus; `undefined` for a compact factory. */
+  direction?: BusDirection;
   onChange: (smelting: Smelting) => void;
 }
 
 /** Whether the furnaces are designed into the factory or stand on their own. */
-export function SmeltingPicker({ smelting, onChange }: SmeltingPickerProps) {
+export function SmeltingPicker({ smelting, direction = 'VERTICAL', onChange }: SmeltingPickerProps) {
+  const centre = smelting && isCentre(smelting) ? smelting : undefined;
   return (
+    <>
     <div className={styles.schemes} role="group" aria-label="Przepalanie rudy">
       {CHOICES.map(({ id, name, text, sketch }) => (
-        <button key={id} type="button" className={styles.scheme} aria-pressed={id === smelting} onClick={() => onChange(id)}>
+        <button key={id} type="button" className={styles.scheme} aria-pressed={id === smelting || (centre !== undefined && isCentre(id))} onClick={() => onChange(isCentre(id) && centre ? centre : id)}>
           {sketch}
           <b>{name}</b>
           <span>{text}</span>
         </button>
       ))}
     </div>
+    {centre && (
+      <div className={styles.busSide}>
+        <Field label="Gdzie ma stać centrum przepalania">
+          <Segmented label="Gdzie ma stać centrum przepalania" value={centre} options={CENTRE_SIDES[direction]} onChange={onChange} />
+        </Field>
+      </div>
+    )}
+    </>
   );
 }
