@@ -3,6 +3,7 @@ package com.factorioplanner.blueprint;
 import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
@@ -13,6 +14,7 @@ import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.Compactness;
+import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.PackBlockStyle;
@@ -81,11 +83,11 @@ class MainBusExportTest {
 
     private static ProductionPlan threePacks(BusSide side, Compactness compactness) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
-                .logistics(new LogisticsSettings(null, null, null, null, side, compactness, null)).build();
+                .logistics(new LogisticsSettings(null, null, null, null, side, compactness, null, null)).build();
     }
 
     private static LogisticsSettings on(BusSide side, String beltId) {
-        return new LogisticsSettings(beltId, null, null, null, side, null, null);
+        return new LogisticsSettings(beltId, null, null, null, side, null, null, null);
     }
 
     // --- production ------------------------------------------------------------------------------
@@ -209,6 +211,20 @@ class MainBusExportTest {
         assertThat(export(VANILLA_2, plan).text()).isEqualTo(export(VANILLA_2, plan).text());
     }
 
+    /** Every area, pipe and splitter also has to work after the turn, and the bus runs from left to right. */
+    @Test
+    void horizontalBusWorks() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+        BlueprintContent upright = export(VANILLA_2, threePacks(VANILLA_2, BusSide.BOTH)).content();
+
+        assertThat(List.of(exported.content().width(), exported.content().height())).containsExactly(upright.height(), upright.width());
+        assertThat(exported.ports()).filteredOn(Port::isInput).extracting(Port::edge).containsOnly(Edge.WEST);
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::edge).containsOnly(Edge.EAST);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
     // --- shape -----------------------------------------------------------------------------------
 
     @ParameterizedTest
@@ -242,7 +258,7 @@ class MainBusExportTest {
     @EnumSource(PackBlockStyle.class)
     void machinesForPacksStandTogetherAtTheEnd(PackBlockStyle style) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
-                .logistics(new LogisticsSettings(null, null, null, null, null, null, style)).build();
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, style, null)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan);
         List<JsonNode> machines = entities(exported).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
         List<JsonNode> packs = machines.stream().filter(MainBusExportTest::makesPacks).toList();

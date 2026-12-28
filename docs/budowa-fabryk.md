@@ -184,6 +184,14 @@ najwyżej, ale zawsze pod obszarami, z których bierze. Odgałęzienie wychodzi 
 następne idzie w drugą stronę, rozdzielacze dosuwają materiał z powrotem. Rysunek w planerze stosuje ten sam wybór: main
 bus biegnie na nim w prawo, więc to, co w grze stoi po prawej, jest na nim powyżej.
 
+#### Kierunek
+
+Bus biegnie w grze z góry na dół albo od lewej do prawej (`logistics.busDirection`). `FactoryBuilder` układa go zawsze pionowo,
+a gotową fabrykę obraca o ćwierć obrotu w lewo (`ConstructedFactory.turned`), razem z laboratoriami, obroną i roboportami. Oba
+kierunki dają więc tę samą fabrykę. Obszary z lewej strony pionowego busa stoją pod poziomym, a te z prawej nad nim.
+Miejsce laboratoriów gracz wybiera na gotowej mapie, więc `Laboratories.place` przelicza je na układ sprzed obrotu. Gdy laboratoria
+stoją na końcu busa, zmiana kierunku zostawia je na końcu. Rysunek w planerze zawsze biegnie w prawo.
+
 #### Blok pakietów naukowych
 
 Bus traktuje składniki pakietów jak wyroby, które wychodzą na jego końcu. Blok pakietów zaczyna się dokładnie w tych kolumnach,
@@ -239,6 +247,9 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   taśmy, a ostatnie nie dostawały nic przez ponad godzinę gry: tak brakowało układów zaawansowanych w pakietach
   chemicznych. Bez niego odgałęzienie dostaje od razu pół taśmy, a więcej, gdy inni mają dość. Priorytet zostaje tylko tam,
   gdzie obszar stale potrzebuje ponad pół taśmy.
+- **Koniec busa.** Gdy przedmiot ma na busie już tylko jedną taśmę, pierwszeństwo ma to, co jest za odgałęzieniem, o ile potrzebuje
+  nie więcej niż sam obszar. Bez tego po kilku odgałęzieniach do pakietów na końcu dochodziła resztka i czekały, aż inni
+  zapełnią swoje taśmy.
 - **Obie strony taśmy.** Maszyny często opróżniają tylko jedną stronę. Dlatego obszar, który bierze od 0,35 do 0,75 taśmy,
   ma dwa odgałęzienia, które spotykają się czołowo, a mniejszy bierze z boku. Oba sposoby opróżniają obie strony busa
   jednakowo. Wyrób, z którego ktoś jeszcze bierze, obszar oddaje na obie strony.

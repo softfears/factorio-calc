@@ -120,6 +120,8 @@ final class BusBuilder {
     private void readItems(List<BusModule> modules) {
         for (ItemNet net : shared) {
             BusItem item = new BusItem(net);
+            item.demand = net.delivery + modules.stream().filter(m -> m.touches(net) && m.uses(net)).flatMap(m -> m.ports(true).stream())
+                    .filter(p -> p.itemId().equals(net.item)).mapToDouble(Port::perSecond).sum();
             item.firstModule = net.isSupplied ? -1 : Integer.MAX_VALUE;
             item.lastModule = net.isDelivered ? Integer.MAX_VALUE : -1;
             for (int i = 0; i < modules.size(); i++) {
@@ -242,13 +244,14 @@ final class BusBuilder {
         for (int i = inputs.size() - 1; i >= 0; i--) {
             BusItem item = item(inputs.get(i));
             Port port = inputs.get(i).port;
+            item.demand -= port.perSecond();
             if (isDouble(port, item)) {
                 entries[i] = tapTwice(item, edge, inputs.get(i), row);
                 row = entries[i] + 2;
             } else {
                 boolean isFromSide = isFromSide(port, item);
                 entries[i] = tap(item, edge, inputs.get(i).position,
-                        item.isFluid() ? null : priority(item, edge, port.perSecond(), 1), isFromSide ? row + 1 : row, true);
+                        item.isFluid() ? null : priority(item, edge, port.perSecond(), port.perSecond()), isFromSide ? row + 1 : row, true);
                 if (isFromSide) {
                     site.beltTile(item.net.belt, new Tile(edge.column(inputs.get(i).position), entries[i] - 1), Direction.SOUTH);
                 }
@@ -360,8 +363,8 @@ final class BusBuilder {
     private int tapTwice(BusItem item, BusEdge edge, Gate gate, int firstRow) {
         Belt belt = item.net.belt;
         double half = gate.port.perSecond() / 2;
-        int first = tap(item, edge, MEETING_POSITION, priority(item, edge, half, 2), firstRow, !isDense);
-        int second = tap(item, edge, MEETING_POSITION, priority(item, edge, isDense ? Double.MAX_VALUE : half, 1), first + 2, true);
+        int first = tap(item, edge, MEETING_POSITION, priority(item, edge, half, gate.port.perSecond()), firstRow, !isDense);
+        int second = tap(item, edge, MEETING_POSITION, priority(item, edge, isDense ? Double.MAX_VALUE : half, gate.port.perSecond()), first + 2, true);
         for (int row = first; row < second - 1; row++) {
             site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), row), Direction.SOUTH);
         }
@@ -437,14 +440,15 @@ final class BusBuilder {
      * What goes first at a branch. Usually nothing: with priority, the first areas would fill all their machines and belts
      * before the last ones got anything, which takes hours in a large factory. Without it a branch gets half a belt at
      * once, and more as soon as the others have enough. Only a branch that needs more than that all the time goes first.
-     * After several branches little is left for the machines at the end of the bus, so they go before the last area.
+     * On a bus of one belt, everything behind the branch goes first if it needs less than the area. Otherwise little would be
+     * left after several branches, and the packs at the end of the bus would wait until all others have filled their belts.
      *
      * @param needed what this branch needs
-     * @param taps   how many branches the area has for the item, this one and those that follow
+     * @param whole  what its area needs, maybe through two branches
      */
-    private static String priority(BusItem item, BusEdge edge, double needed, int taps) {
+    private static String priority(BusItem item, BusEdge edge, double needed, double whole) {
         if (item.lanes.size() == 1) {
-            return item.net.isDelivered && item.tapsLeft == taps ? edge.innerSide() : null;
+            return item.demand <= whole ? edge.innerSide() : null;
         }
         return needed > item.usableBelt() / 2 ? edge.outerSide() : null;
     }

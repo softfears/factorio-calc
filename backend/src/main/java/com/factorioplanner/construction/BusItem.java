@@ -20,6 +20,8 @@ final class BusItem {
     /** Branches and outputs that are still to be built. */
     int tapsLeft;
     int joinsLeft;
+    /** Items per second for the areas that have no branch yet and for what stands at the end of the bus. */
+    double demand;
     int uses;
     /** Machines often fill one side of a belt only. What others need is spread over both, so that the bus carries all it can. */
     boolean isEvenedOut;
@@ -36,6 +38,7 @@ final class BusItem {
     final TreeSet<Integer> knots = new TreeSet<>();
     /** Which of its own belts, counted from the first one, an output of an area goes to. */
     final Map<BusModule, Map<ConstructedFactory.Port, Integer>> laneOf = new HashMap<>();
+
     BusItem(ItemNet net) {
         this.net = net;
     }

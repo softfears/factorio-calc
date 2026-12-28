@@ -108,6 +108,14 @@ public record PlacedEntity(String name, int left, int top, int width, int height
         return new PlacedEntity(name, isAcross ? -left - width : left, isDown ? -top - height : top, width, height, turned, details);
     }
 
+    /** See {@link Direction#LEFT_TURN}. */
+    PlacedEntity turned() {
+        // The game does not turn these.
+        boolean isRigid = details instanceof PoleKind || details instanceof Sign || details instanceof LaboratoryWork || details instanceof BeaconWork
+                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest;
+        return new PlacedEntity(name, top, -left - width, height, width, isRigid ? direction : direction.turned(Direction.LEFT_TURN), details);
+    }
+
     PlacedEntity moved(int x, int y) {
         return new PlacedEntity(name, left + x, top + y, width, height, direction, details);
     }

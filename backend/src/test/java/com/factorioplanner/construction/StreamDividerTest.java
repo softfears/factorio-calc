@@ -31,7 +31,7 @@ class StreamDividerTest {
         }
         ProductionPlan plan = plans.build();
         FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, new ProductionCalculator().calculate(SPACE_AGE, plan), LayoutArrangement.CHAIN);
-        PlanReader reader = new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL);
+        PlanReader reader = new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, false);
         Pole pole = Pole.create(SPACE_AGE.content().electricPoles().stream().filter(p -> p.id().equals("medium-electric-pole")).findFirst().orElseThrow(),
                 SPACE_AGE.findQuality(null).orElseThrow());
 

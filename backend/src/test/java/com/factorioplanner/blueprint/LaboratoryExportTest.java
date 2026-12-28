@@ -11,6 +11,7 @@ import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.BeaconSelection;
+import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LaboratoryPlace.Side;
@@ -20,6 +21,7 @@ import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.support.Plans;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -195,7 +197,7 @@ class LaboratoryExportTest {
     @EnumSource(BusSide.class)
     void sixPacksShareThreeBelts(BusSide side) {
         ProductionPlan plan = Stream.of(SIX_PACKS).reduce(plan(VANILLA_2), (p, pack) -> p.perMinute(pack, 60), (a, b) -> a)
-                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, side, null, null)).build();
+                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, side, null, null, null)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS);
         GameSimulation game = game(VANILLA_2, plan, exported);
 
@@ -273,7 +275,19 @@ class LaboratoryExportTest {
             "automation-2, COMPACT, , -8, 90", "automation-2, COMPACT, , 15, 90", "automation-2, COMPACT, , 0, 90",
     })
     void laboratoriesStandWhereThePlayerWants(String technology, FactoryStyle style, Side side, Integer x, Integer y) {
-        ProductionPlan plan = plan(VANILLA_2).perMinute("research:" + technology, 30).laboratories(new LaboratoryPlace(side, x, y)).build();
+        assertStandWhereThePlayerWants(plan(VANILLA_2).perMinute("research:" + technology, 30), style, side, x, y);
+    }
+
+    /** The player always chooses the place on the finished map. */
+    @ParameterizedTest
+    @CsvSource({"LEFT, , ", "RIGHT, , ", "TOP, , ", "BOTTOM, , ", ", 30, -60", ", 160, 12"})
+    void laboratoriesStandWhereThePlayerWantsBesideAHorizontalBus(Side side, Integer x, Integer y) {
+        assertStandWhereThePlayerWants(plan(VANILLA_2).perMinute("research:automation-2", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)), FactoryStyle.MAIN_BUS, side, x, y);
+    }
+
+    private static void assertStandWhereThePlayerWants(Plans unplaced, FactoryStyle style, Side side, Integer x, Integer y) {
+        ProductionPlan plan = unplaced.laboratories(new LaboratoryPlace(side, x, y)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, style);
 
         Area field = exported.laboratories().laboratories();

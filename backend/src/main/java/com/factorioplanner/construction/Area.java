@@ -49,6 +49,11 @@ public record Area(int x, int y, int width, int height) {
         return at(x + byX, y + byY);
     }
 
+    /** See {@link Direction#LEFT_TURN}. */
+    Area turned() {
+        return new Area(y, -x - width, height, width);
+    }
+
     Area mirrored() {
         return at(-x - width, y);
     }

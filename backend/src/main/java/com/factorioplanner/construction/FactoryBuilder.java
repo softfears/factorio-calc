@@ -15,6 +15,7 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.ElectricPole;
 import com.factorioplanner.production.DefenceSettings;
+import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.recipe.Ingredient;
@@ -67,7 +68,8 @@ public final class FactoryBuilder {
     public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
                                     FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
+        boolean isTurned = style == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part, isTurned);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();
         }
@@ -89,7 +91,7 @@ public final class FactoryBuilder {
             ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style, plan);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
-                return factory;
+                return isTurned ? factory.turned() : factory;
             }
             if (whole.machines() <= copies) {
                 throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");

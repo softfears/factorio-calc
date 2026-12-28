@@ -12,7 +12,7 @@ import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
-import { needsPacks } from '../../utils/bus';
+import { needsPacks, turnBus } from '../../utils/bus';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { DefencePicker } from '../defence/DefencePicker';
 import { ModulePicker } from '../equipment/ModulePicker';
@@ -24,6 +24,7 @@ import { RobotPicker } from '../robots/RobotPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
+import { BusDirectionPicker } from './BusDirectionPicker';
 import { BusSidePicker } from './BusSidePicker';
 import { ConfirmChoices } from './ConfirmChoices';
 import { missingChoices } from './missingChoices';
@@ -182,14 +183,19 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       <h3 id="scheme-style" className={styles.dialogPart}>Jak ułożyć</h3>
       <StylePicker
         busSide={draft.logistics.busSide}
+        busDirection={draft.logistics.busDirection}
         style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
       {arrangement === 'MAIN_BUS' && (
-        <BusSidePicker
-          side={draft.logistics.busSide}
-          onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
-        />
+        <>
+          <BusDirectionPicker direction={draft.logistics.busDirection} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
+          <BusSidePicker
+            side={draft.logistics.busSide}
+            direction={draft.logistics.busDirection}
+            onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
+          />
+        </>
       )}
       {arrangement && (
         <CompactnessSlider
@@ -201,6 +207,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       {arrangement === 'MAIN_BUS' && (goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId))) && (
         <PackBlockPicker
           style={draft.logistics.packBlockStyle}
+          direction={draft.logistics.busDirection}
           onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
         />
       )}

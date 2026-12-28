@@ -4,6 +4,12 @@ package com.factorioplanner.construction;
 public enum Direction {
     NORTH(0, -1), EAST(1, 0), SOUTH(0, 1), WEST(-1, 0);
 
+    /**
+     * Quarter turns that make a factory running from top to bottom run from left to right. Everything turns around the
+     * corner between the tiles, so what was at the left is at the bottom afterwards.
+     */
+    static final int LEFT_TURN = -1;
+
     final int dx;
     final int dy;
 

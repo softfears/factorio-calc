@@ -1,6 +1,6 @@
 package com.factorioplanner.production;
 
-/** Where the production areas stand, seen on the map with the main bus running from top to bottom. */
+/** Where the production areas stand, seen on the map with the main bus running from top to bottom. Beside one that runs to the right, left is below and right is above. */
 public enum BusSide {
     LEFT,
     RIGHT,

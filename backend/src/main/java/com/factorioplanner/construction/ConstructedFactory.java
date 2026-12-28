@@ -1,7 +1,9 @@
 package com.factorioplanner.construction;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -22,6 +24,14 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
 
     public static final String CONSTRUCTION_ROBOT = "construction-robot";
     public static final String LOGISTIC_ROBOT = "logistic-robot";
+
+    /** The same factory running from left to right instead of from top to bottom. */
+    ConstructedFactory turned() {
+        return new ConstructedFactory(entities.stream().map(PlacedEntity::turned).toList(), wires,
+                ports.stream().map(Port::turned).sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x).thenComparingInt(Port::y)).toList(),
+                omissions, warnings, copies, block == null ? null : block.turned(), defence == null ? null : defence.turned(),
+                robots == null ? null : robots.turned());
+    }
 
     public record Wire(int from, int to) {
     }
@@ -54,6 +64,10 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
             return new Port(itemId, isInput, perSecond, -1 - x, y, opposite);
         }
 
+        Port turned() {
+            return new Port(itemId, isInput, perSecond, y, -1 - x, Edge.values()[Direction.values()[edge.ordinal()].turned(Direction.LEFT_TURN).ordinal()]);
+        }
+
         public Port moved(int byX, int byY) {
             return new Port(itemId, isInput, perSecond, x + byX, y + byY, edge);
         }
@@ -68,6 +82,10 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
 
         LaboratoryBlock mirrored() {
             return new LaboratoryBlock(laboratories.mirrored(), factory.mirrored());
+        }
+
+        LaboratoryBlock turned() {
+            return new LaboratoryBlock(laboratories.turned(), factory.turned());
         }
 
         public LaboratoryBlock moved(int byX, int byY) {
@@ -90,9 +108,16 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
                                double constructionShare, double logisticShare, RobotSupplies supplies) {
 
         public RobotService moved(int byX, int byY) {
-            return new RobotService(roboports.stream().map(a -> a.moved(byX, byY)).toList(), store.stream().map(a -> a.moved(byX, byY)).toList(),
-                    constructionRobots, logisticRobots, spareParts, constructionShare, logisticShare,
-                    supplies == null ? null : supplies.moved(byX, byY));
+            return with(a -> a.moved(byX, byY));
+        }
+
+        RobotService turned() {
+            return with(Area::turned);
+        }
+
+        private RobotService with(UnaryOperator<Area> change) {
+            return new RobotService(roboports.stream().map(change).toList(), store.stream().map(change).toList(), constructionRobots, logisticRobots,
+                    spareParts, constructionShare, logisticShare, supplies == null ? null : supplies.with(change));
         }
     }
 
@@ -103,8 +128,8 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
      */
     public record RobotSupplies(List<String> offers, List<SparePart> made, Area workshop) {
 
-        RobotSupplies moved(int byX, int byY) {
-            return new RobotSupplies(offers, made, workshop == null ? null : workshop.moved(byX, byY));
+        private RobotSupplies with(UnaryOperator<Area> change) {
+            return new RobotSupplies(offers, made, workshop == null ? null : change.apply(workshop));
         }
     }
 
@@ -118,6 +143,10 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
      * @param idleWatts electric power while there are no enemies
      */
     public record BuiltDefence(Area factory, Map<String, Integer> items, List<AmmoSupply> ammo, double idleWatts) {
+
+        BuiltDefence turned() {
+            return new BuiltDefence(factory.turned(), items, ammo, idleWatts);
+        }
 
         public BuiltDefence moved(int byX, int byY) {
             return new BuiltDefence(factory.moved(byX, byY), items, ammo, idleWatts);
