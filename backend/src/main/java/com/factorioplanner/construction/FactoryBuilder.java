@@ -68,7 +68,8 @@ public final class FactoryBuilder {
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Pole pole = pole(dataset, poles);
         if (style == FactoryStyle.MAIN_BUS) {
-            CompactBuilder.Result bus = new BusBuilder(designer, reader.tasks, reader.nets, pole, dataset.content().pipeline().undergroundDistance()).build();
+            CompactBuilder.Result bus = new BusBuilder(designer, reader.tasks, reader.nets, pole, dataset.content().pipeline().undergroundDistance(),
+                    plan.logistics().busSide()).build();
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }

@@ -122,16 +122,27 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
 2. `BusColumns` przydziela kolumny. Taśmy biegną w grupach najwyżej po cztery, z dwoma wolnymi polami między grupami, bo
    tyle potrzebuje rozdzielacz i taśma podziemna. Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć
    inna. Płyny mają osobne grupy.
-3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarom. Sąsiednie taśmy schodzą
+3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą
    pod ziemię. Za odgałęzieniem rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
 4. Odbiorcy często opróżniają tylko jedną stronę taśmy. Dlatego obszar, który bierze ponad pół taśmy, dostaje dwa
    odgałęzienia, a każde zapełnia inną stronę jego taśmy. Bez tego pakiet użytkowy miał w grze dwie trzecie celu.
 5. Wyrób obszaru wraca na main bus i rozdziela się równo na swoje taśmy.
 6. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
 
-Wszystkie obszary stoją po prawej stronie, a materiał płynie z góry na dół. Sześć pakietów Nauvis po 60/min to około
-38 000 budynków na polu 166 × 1131 z szybkimi taśmami albo 54 000 na 157 × 1509 z żółtymi, czyli dużo więcej niż w
-zwartej fabryce. Układa się to w 11–25 sekund.
+Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
+po obu, co jest ustawieniem domyślnym. Przy obu stronach `BusSchedule` stawia każdy następny obszar tam, gdzie może stać
+najwyżej, ale zawsze pod obszarami, z których bierze. Odgałęzienie wychodzi z taśmy najbliższej danej stronie, a gdy
+następne idzie w drugą stronę, rozdzielacze dosuwają materiał z powrotem. Rysunek w planerze stosuje ten sam wybór: main
+bus biegnie na nim w prawo, więc to, co w grze stoi po prawej, jest na nim powyżej.
+
+Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
+
+| Taśmy | Po jednej stronie | Po obu stronach |
+|---|---|---|
+| szybkie | 166 × 1131, 38 000 budynków | 211 × 647, 27 000 budynków |
+| żółte | 157 × 1509, 54 000 budynków | 206 × 981, 41 000 budynków |
+
+To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
 
 ### Czego nie ma w blueprincie
 

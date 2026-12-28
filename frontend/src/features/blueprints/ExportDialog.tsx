@@ -10,13 +10,15 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BusSide } from '../../types/plan';
 import type { FactoryLayout } from '../../types/layout';
 import { groupPorts } from '../../utils/blueprintPorts';
-import { styleOf } from '../../utils/bus';
+import { busSideOf, styleOf } from '../../utils/bus';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { ErrorBanner } from '../calculation/Messages';
 import { DrawnBelts } from '../logistics/DrawnBelts';
+import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
@@ -131,14 +133,20 @@ const PARTS: Record<FactoryPart, { label: string; hint: string; suffix: string }
 };
 const PART_OPTIONS = (['ALL', 'WITHOUT_SMELTING', 'SMELTING'] as const).map((value) => ({ value, label: PARTS[value].label }));
 
-const STYLES: Record<FactoryStyle, { hint: string; ports: string; wait: string }> = {
+const BUS_HINTS: Record<BusSide, string> = {
+  BOTH: 'na obie strony',
+  LEFT: 'w lewo',
+  RIGHT: 'w prawo',
+};
+const busHint = (side: BusSide) =>
+  `Z góry na dół biegną równoległe taśmy, w grupach po najwyżej cztery. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[side]}, do bloków produkcji.`;
+
+const STYLES: Record<FactoryStyle, { ports: string; wait: string }> = {
   COMPACT: {
-    hint: 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.',
     ports: 'Wejścia są u góry, wyjścia u dołu.',
     wait: 'Szukam ciasnego ułożenia maszyn, taśm i rur.',
   },
   MAIN_BUS: {
-    hint: 'Z lewej strony biegną z góry na dół równoległe taśmy, w grupach po najwyżej cztery. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi w prawo, do bloków produkcji.',
     ports: 'Wejścia są u góry, wyjścia u dołu. Main bus możesz w grze przedłużyć w dół i dostawić obok kolejne bloki.',
     wait: 'Układam main bus i bloki produkcji obok niego.',
   },
@@ -153,7 +161,8 @@ interface ExportDialogProps {
 
 /** Turns the drawn factory into a blueprint to paste into the game. */
 export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportDialogProps) {
-  const { plan, name } = useProjectStore();
+  const { plan, name, updatePlan } = useProjectStore();
+  const { busSide } = plan.logistics;
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
   /** Follows the drawing until the player chooses. */
@@ -202,13 +211,27 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
         <h3>Jak ułożyć</h3>
         <StylePicker
           brief
+          busSide={busSide}
           style={style}
           onChange={(chosen) => {
             setChosenStyle(chosen);
             setCopied(undefined);
           }}
         />
-        <p className={styles.hint}>{STYLES[style].hint}</p>
+        <p className={styles.hint}>
+          {style === 'MAIN_BUS'
+            ? busHint(busSideOf(busSide))
+            : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
+        </p>
+        {style === 'MAIN_BUS' && (
+          <BusSidePicker
+            side={busSide}
+            onChange={(chosen) => {
+              updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
+              setCopied(undefined);
+            }}
+          />
+        )}
       </section>
       <div className={styles.part}>
         <Segmented

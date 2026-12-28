@@ -46,8 +46,9 @@ final class BusLane {
         return row > start && row <= end && marks.get(row) == null && !isHidden(row - 1) && !isHidden(row + 1);
     }
 
-    boolean isUntouchedAfter(int row) {
-        return marks.higherKey(row) == null;
+    /** Whether the belt can end here. Where it only makes way for others further on, it is not missed. */
+    boolean canEnd(int row) {
+        return marks.tailMap(row, false).values().stream().allMatch(m -> m == Mark.HIDDEN);
     }
 
     void split(int row) {
@@ -57,6 +58,7 @@ final class BusLane {
     void end(int row, Direction leaving) {
         this.end = row;
         this.leaving = leaving;
+        marks.tailMap(row, false).clear();
         marks.putIfAbsent(row, Mark.PLAIN);
     }
 

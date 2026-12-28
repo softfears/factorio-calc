@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutNode } from '../types/layout';
+import type { BusSide } from '../types/plan';
 import { autoLayout } from './autoLayout';
-import { branchPath, branchTracks, laneHeight, laneLengths, styleOf } from './bus';
+import { branchPath, branchTracks, isBus, laneHeight, laneLengths, styleOf, withoutBusSide } from './bus';
 import { connect, insertFragment } from './layoutEdit';
+import { emptyPlan } from './plan';
 
 const node = (id: string, part: Partial<LayoutNode>): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, x: 0, y: 0, ...part });
 
@@ -46,6 +48,27 @@ describe('main bus', () => {
       expect(at(id).y > bottom || at(id).y + SIZE.height < top).toBe(true);
     }
     expect(at('bus/gear').y - top - laneHeight(4)).toBeGreaterThan(30);
+  });
+
+  it('puts blocks on the chosen side', () => {
+    const chain = sample();
+    const parallel = { ...chain, nodes: [...chain.nodes, node('pipes', {})] };
+    const drawing = connect(parallel, 'bus/iron', 'pipes', 'iron');
+    const sides = (busSide?: BusSide) => {
+      const { nodes } = autoLayout(drawing, () => SIZE, busSide);
+      const top = Math.min(...nodes.filter(isBus).map(({ y }) => y));
+      return new Set(nodes.filter(({ id }) => ['gears', 'science', 'pipes'].includes(id)).map(({ y }) => (y < top ? 'above' : 'below')));
+    };
+    // The map shows the drawn bus turned by a quarter, so its right side is above.
+    expect(sides('RIGHT')).toEqual(new Set(['above']));
+    expect(sides('LEFT')).toEqual(new Set(['below']));
+    expect(sides('BOTH').size).toBe(2);
+    expect(sides()).toEqual(sides('BOTH'));
+  });
+
+  it('calculates the same for every side', () => {
+    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const } };
+    expect(withoutBusSide(plan).logistics).toEqual({ beltId: 'fast-transport-belt' });
   });
 
   it('is exported with a main bus only when the drawing has one', () => {

@@ -1,4 +1,5 @@
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
+import type { BusSide } from '../types/plan';
 import { arrangeApart, arrangeInLayers, type Size } from './layers';
 import { isBus, laneHeight } from './bus';
 import { separateSmelting } from './smeltingGroup';
@@ -90,10 +91,11 @@ function placeLanes(lanes: LayoutNode[]): { placed: LayoutNode[]; height: number
 }
 
 /**
- * Raw materials and smelting stand at the beginning of the bus. Production blocks follow on both sides, each one after
- * the blocks that make its ingredients.
+ * Raw materials and smelting stand at the beginning of the bus. Production blocks follow on the chosen side or on both,
+ * each one after the blocks that make its ingredients. The drawn bus runs to the right and the one on the game's map
+ * down, so what is above here is right of the bus there.
  */
-export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf): FactoryLayout {
+export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf, busSide: BusSide = 'BOTH'): FactoryLayout {
   const lanes = layout.nodes.filter(isBus);
   const smelting = separateSmelting(layout);
   const blocks = findBlocks(layout, new Set(lanes.map(({ id }) => id)), smelting);
@@ -123,7 +125,8 @@ export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf): FactoryL
   for (const block of consumers) {
     const { nodes, width, height } = arrangeInLayers(block.nodes, block.edges, sizeOf);
     const earliest = Math.max(0, ...[...block.takes].map((lane) => suppliedFrom.get(lane) ?? 0));
-    const side = Math.max(free.above, earliest) < Math.max(free.below, earliest) ? 'above' : 'below';
+    const isShorterAbove = Math.max(free.above, earliest) < Math.max(free.below, earliest);
+    const side = busSide === 'RIGHT' || (busSide === 'BOTH' && isShorterAbove) ? 'above' : 'below';
     const x = Math.max(free[side], earliest);
     place(nodes, x, side === 'above' ? -BUS_TO_BLOCKS - height : bus.height + BUS_TO_BLOCKS);
     free[side] = x + width + BLOCK_GAP;

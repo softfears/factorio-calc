@@ -22,10 +22,14 @@ final class BusItem {
     /** Belts filled on one side have to be evened out before they can share a full belt. */
     boolean isEvenedOut;
 
-    /** Belts in use, from west to east. The easternmost one has the branches. */
+    /** Belts in use, from west to east. Branches leave the one that is nearest to their area. */
     final List<BusLane> lanes = new ArrayList<>();
-    /** First row in which the easternmost belt is as full as it can be. */
+    /** First row in which one of the outer belts is as full as it can be. */
     int readyRow;
+    /** Which of them it is. */
+    boolean isFullInEast = true;
+    /** First row below everything that areas have given to the bus so far. */
+    int madeRow;
     /** Rows in which a pipe has connections. */
     final TreeSet<Integer> knots = new TreeSet<>();
     int started;
@@ -40,9 +44,5 @@ final class BusItem {
 
     double usableBelt() {
         return net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE;
-    }
-
-    BusLane east() {
-        return lanes.getLast();
     }
 }
