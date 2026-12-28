@@ -24,7 +24,7 @@ import jakarta.validation.constraints.Size;
  * @param builtCount    how many of the machines already stand in the game
  */
 public record LayoutNode(
-        @NotBlank @Size(max = 100) String id,
+        @NotBlank @Size(max = 200) String id,
         @NotNull NodeType type,
         String recipeId,
         String itemId,

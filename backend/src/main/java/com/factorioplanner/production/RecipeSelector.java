@@ -40,7 +40,7 @@ public final class RecipeSelector {
         if (chosen != null) {
             return chosen;
         }
-        String usual = dataset.content().defaults().recipes().get(item);
+        String usual = dataset.usualRecipe(item);
         if (planet == null) {
             return usual;
         }

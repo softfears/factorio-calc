@@ -308,3 +308,9 @@
   display: grid;
   gap: 6px;
 }
+
+.labBlock {
+  display: grid;
+  flex: none;
+  grid-template-columns: 18px 18px;
+}

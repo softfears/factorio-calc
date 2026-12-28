@@ -16,7 +16,8 @@ import java.util.Set;
  * @param fixedDuration       crafting speed does not shorten it (rocket launch animation)
  * @param powerWatts          overrides the power draw of the machine while this recipe runs
  * @param neighbourBonusFrom  reactor whose neighbours add energy to this recipe, or {@code null}
- * @param research            what the technology takes and gives, for recipes of laboratories; otherwise {@code null}
+ * @param research            what the technology takes and gives, for recipes of laboratories; {@code null} for all others and
+ *                            for laboratories that only use up packs
  */
 public record Recipe(
         String id,
@@ -43,6 +44,11 @@ public record Recipe(
         products = products == null ? List.of() : List.copyOf(products);
         allowedEffects = allowedEffects == null ? Set.of() : Set.copyOf(allowedEffects);
         surfaces = surfaces == null ? List.of() : List.copyOf(surfaces);
+    }
+
+    /** Laboratories without a chosen technology: the product counts used packs, so their bonuses do not multiply it. */
+    public boolean countsUsedPacks() {
+        return kind == RecipeKind.RESEARCH && research == null;
     }
 
     public boolean produces(String itemId) {

@@ -3,63 +3,59 @@ import type { Recipe } from '../types/gameData';
 import type { FactoryLayout } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { GameIndex } from './gameIndex';
-import { isLab, nextTiers, researchLast, technologiesFor, withResearch } from './research';
+import { isLab, researchCycles, researchLast, withLaboratories } from './research';
 import { dataset } from './testData';
 
 const RED = 'automation-science-pack';
 const GREEN = 'logistic-science-pack';
 const BLUE = 'chemical-science-pack';
-const technology = (name: string, packs: string[], unlocks?: string[]): Recipe => ({
+const technology = (name: string, packs: string[], seconds = 10): Recipe => ({
   id: `research:${name}`,
   name,
   kind: 'RESEARCH',
   categories: ['research'],
-  seconds: 10,
+  seconds,
   ingredients: packs.map((item) => ({ item, amount: 1 })),
   products: [{ item: `research:${name}`, amount: 1 }],
-  research: { units: 75, unlocks },
+  research: { units: 75 },
 });
 const index = new GameIndex({
   ...dataset,
   recipes: [
     ...dataset.recipes,
     technology('automation', [RED]),
-    technology('green', [RED], [GREEN]),
+    technology('green', [RED]),
     technology('steel', [RED, GREEN]),
-    technology('military', [RED, GREEN], ['military-science-pack']),
-    technology('blue', [RED, GREEN], [BLUE]),
+    technology('blue', [RED, GREEN], 60),
     technology('laser', [RED, GREEN, BLUE]),
   ],
 });
-const names = (...packs: string[]) => technologiesFor(index, new Set(packs)).map(({ name }) => name);
+const cycles = (...packs: string[]) => researchCycles(index, new Set(packs));
 
-describe('technologies for the chosen packs', () => {
-  it('start with the one that opens the next pack', () => {
-    expect(names(RED)).toEqual(['green', 'automation']);
-    expect(names(RED, GREEN)).toEqual(['blue', 'military', 'steel', 'automation', 'green']);
+describe('laboratories without a technology', () => {
+  it('keep up with the slowest technology of the chosen packs', () => {
+    expect(cycles(RED)).toEqual([{ seconds: 10, technologies: 2 }]);
+    expect(cycles(RED, GREEN)).toEqual([
+      { seconds: 60, technologies: 4 },
+      { seconds: 10, technologies: 3 },
+    ]);
   });
 
-  it('put those that use most packs first when nothing new can be opened', () => {
-    expect(names(RED, GREEN, BLUE, 'military-science-pack')[0]).toBe('laser');
+  it('can stand for packs that no technology uses on their own', () => {
+    expect(cycles(GREEN)).toEqual([{ seconds: 60, technologies: 0 }]);
   });
 
-  it('suggest only those that lead to a missing pack', () => {
-    const packs = new Set([RED, GREEN]);
-    expect(nextTiers(technologiesFor(index, packs), packs).map(({ name }) => name)).toEqual(['blue', 'military']);
+  it('take all packs as one goal that the index knows', () => {
+    const [target] = withLaboratories([RED, GREEN], 60, 45);
+    expect(target).toEqual({ itemId: 'laboratories:60:automation+logistic', amount: 45, unit: 'PER_MINUTE' });
+    const id = target?.itemId ?? '';
+    expect(index.recipes.get(id)).toMatchObject({ seconds: 60, ingredients: [{ item: RED }, { item: GREEN }] });
+    expect(index.recipeName(id)).toBe('Laboratoria');
+    expect(index.isResearch(id)).toBe(true);
+    expect(index.recipesProducing(id)).toHaveLength(1);
+    expect(isLab({ type: 'MACHINES', recipeId: id })).toBe(true);
+    expect(withLaboratories([], 60, 45)).toEqual([]);
   });
-
-  it('never need a pack that the factory does not make', () => {
-    expect(names(GREEN)).toEqual([]);
-  });
-});
-
-it('replaces the packs of the technology with the research', () => {
-  const packs = [RED, GREEN, 'military-science-pack'].map((itemId) => ({ itemId, amount: 45, unit: 'PER_MINUTE' as const }));
-  expect(withResearch(packs, undefined, 45)).toBe(packs);
-  expect(withResearch(packs, technology('blue', [RED, GREEN]), 45)).toEqual([
-    { itemId: 'research:blue', amount: 45, unit: 'PER_MINUTE' },
-    { itemId: 'military-science-pack', amount: 45, unit: 'PER_MINUTE' },
-  ]);
 });
 
 it('lists technologies after products', () => {

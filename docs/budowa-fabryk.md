@@ -189,7 +189,7 @@ Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabry
   przejazd pod taśmą i zakręt po drugiej stronie.
 - Laboratorium stoi między dwiema wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą długi. Bez
   trzeciej taśmy wystarcza jedna wiązka na dwie kolumny laboratoriów.
-- Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w wybranej technologii. Dzięki temu w grze
+- Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w badanej technologii. Dzięki temu w grze
   można zmienić badanie bez przebudowy. Pakiety, których fabryka nie robi, mają wejścia z boku, tuż pod maszynami.
 - Inne wyroby, na przykład nadmiar z rafinerii, wychodzą wtedy z boku zamiast u dołu.
 
@@ -202,6 +202,28 @@ Ograniczenia:
 - W main busie z sześcioma pakietami, z których badanie nie używa wojskowego, pakiet użytkowy dochodził w grze do 89% celu,
   bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
 - Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
+
+#### Czy to rozłożenie jest optymalne
+
+Blok jest ułożony tak, żeby taśmy na pewno zaopatrzyły każde laboratorium, a nie tak, żeby zajął najmniej miejsca. `LaboratoryField`
+sprawdza każdą wysokość kolumn i bierze układ najbliższy kwadratu, który nie wystaje poza szerokość fabryki. Wymiary z eksportu
+przy cyklu 60 s, bez premii, dla samych laboratoriów (bez fabryki, która ogranicza ich szerokość):
+
+| SPM | laboratoria | 2 pakiety (1 taśma) | 6 pakietów (3 taśmy) |
+|---|---|---|---|
+| 10 | 10 | 10×18 | 16×24 |
+| 60 | 60 | 19×48 | 29×54 |
+| 100 | 100 | 28×54 | 35×69 |
+| 300 | 300 | 46×93 | 61×111 |
+
+- **Liczba laboratoriów** jest najmniejsza możliwa dla wybranego cyklu.
+- **Taśmy**: mniej się nie da, dopóki na pasie jedzie jeden rodzaj pakietu.
+- **Podajniki**: jeden na taśmę, bo każde laboratorium bierze pakiety prosto z taśmy.
+- **Miejsce**: przy jednej lub dwóch taśmach laboratoria zajmują około 60% pola, przy trzech i czterech około 37%, bo na każdą
+  kolumnę szerokości 3 przypadają 4 kratki taśm i podajników. Gdyby laboratoria podawały sobie pakiety w parach (podajnik z
+  laboratorium do laboratorium), kolumna zajmowałaby średnio 5,5 kratki zamiast 7, czyli blok byłby o około 20% mniejszy. Dalsze w parze
+  dostają jednak pakiety na końcu i pierwsze stają, gdy jakiegoś brakuje. Tego układu nie ma w programie.
+- **Beacony**: program ich tu nie stawia. Moduły szybkości w laboratoriach i badanie Lab research speed zmniejszają liczbę laboratoriów.
 
 ### Zapas maszyn
 
@@ -228,13 +250,30 @@ odległość w polach od lewego górnego rogu fabryki. Bez wyboru laboratoria st
 
 ### Science per minute i bardzo duże fabryki
 
-SPM to liczba sztuk każdego pakietu na minutę. Z laboratoriami cel liczy się razem z ich premiami (w społeczności: eSPM), więc przy
-biolabach i modułach produktywności wystarczy mniej pakietów. Okno podaje wtedy, ile ich potrzeba. Za megabazę uchodzi zwykle
+SPM to liczba sztuk każdego pakietu na minutę, które fabryka robi, a laboratoria zużywają. Technologii się nie wybiera: liczba
+laboratoriów wynika z SPM i długości cyklu badania (niżej). Premie laboratoriów nie zmieniają liczby pakietów. Dają za to więcej
+badań (w społeczności: eSPM) i okno podaje, ile. Za megabazę uchodzi zwykle
 1000 pakietów na minutę ([słownik na wiki](https://wiki.factorio.com/Glossary)).
 
 Fabryka, która nie zmieści się w 60 000 budynków albo której pakiety nie zmieszczą się na jednym pasie, powstaje jako kilka
 równych fabryk (`BuildTask`). Odpowiedź podaje w `copies`, ile razy wkleić ten sam blueprint, a wejścia i liczby dotyczą jednej z nich.
 Sześć pakietów przy 1000 SPM i czerwonych taśmach to 6 zwartych blueprintów albo 13 z main busem, po około 52 000 budynków.
+
+#### Ile laboratoriów na ile pakietów
+
+`laboratoria = SPM / 60 × cykl w sekundach / szybkość laboratorium` ([wiki](https://wiki.factorio.com/Lab)). Cykl zależy od technologii i ma
+od 5 do 60 s (jedna w Space Age 120 s). Domyślny jest najdłuższy cykl wśród technologii, na które starczą wybrane pakiety, więc
+laboratoria nadążą przy każdej. Przy dwóch i większej liczbie pakietów to zwykle 60 s i wtedy zwykłe laboratorium bez premii
+zużywa dokładnie jedną sztukę każdego pakietu na minutę. Gracz może wybrać krótszy cykl: 30 s wystarcza na większość
+technologii i potrzebuje połowy laboratoriów, ale przy dłuższych część pakietów poczeka na taśmach.
+
+| SPM | cykl 60 s | cykl 30 s | 60 s z Lab research speed 6 (+250%) |
+|---|---|---|---|
+| 10 | 10 | 5 | 3 |
+| 60 | 60 | 30 | 18 |
+| 100 | 100 | 50 | 29 |
+| 300 | 300 | 150 | 86 |
+| 1000 | 1000 | 500 | 286 |
 
 ### Podłoże
 
@@ -287,3 +326,6 @@ co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut 
 Zwarta fabryka z sześcioma pakietami osiąga cel po około 80 minutach gry przy 60 SPM i po 140 przy 10 SPM. Jedna z części fabryki
 na 1000 SPM dała 98% (zwarta) i 100% (main bus). Trzy pakiety w obu układach i same laboratoria sprawdzono z laboratoriami po
 każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad lewy górny róg: wszędzie 100% planu.
+Laboratoria policzone dla cyklu 60 s sprawdzono z technologiami o takim cyklu: dwa pakiety po 60/min w obu układach i cztery po
+30/min w zwartej fabryce dały 100%. Przy czterech pakietach ostatnie laboratorium ruszyło dopiero po prawie 4 godzinach gry, gdy taśmy się
+zapełniły. Wcześniej tempo wynosiło 97%.

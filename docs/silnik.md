@@ -54,6 +54,12 @@ Jednostka badań technologii to przedmiot typu `RESEARCH`, a laboratorium robi j
 - produktywność = moduły + Research productivity, bez mnożenia jednej przez drugą; mniej pakietów na jednostkę
 - Biolab zużywa połowę pakietów (`ingredientShare` 0,5), laboratorium nie przyjmuje modułów jakości i nie ma stałego poboru prądu
 
+Laboratoria nie potrzebują technologii. Cel `laboratories:<cykl w s>:<pakiety>`, na przykład `laboratories:60:automation+logistic`,
+to laboratoria, które zużywają podane pakiety po równo (`LaboratoryWork`). Jego jednostka to po jednej zużytej sztuce każdego pakietu,
+więc 100/min zawsze daje 100 pakietów na minutę, także z Biolabem i produktywnością. Takich receptur jest za dużo na listę w
+zestawie danych, dlatego powstają na żądanie, tak samo w przeglądarce. Cele `research:<technologia>` z kalkulatora i starszych
+projektów działają jak dotąd.
+
 Badania szybkości ustawia się w planie jako poziom `lab-research-speed`. Pakiety, których nie da się zrobić na planecie, są
 dostawą z zewnątrz, tak jak inne przedmioty.
 

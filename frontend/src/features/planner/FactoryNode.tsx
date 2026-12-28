@@ -9,6 +9,7 @@ import type { FlowStatus, LayoutNode } from '../../types/layout';
 import { cx } from '../../utils/classNames';
 import { formatInteger, formatNumber, formatPercent, formatPower, formatRate, fromUnit, toUnit, unitLabel } from '../../utils/format';
 import { FLOW_STATUS_LABELS } from '../../utils/labels';
+import { isLaboratoryWork } from '../../utils/laboratoryWork';
 import { changeNode } from '../../utils/layoutEdit';
 import { countEdit, isBuilt, setBuilt, setLocked, streamEdit } from '../../utils/nodeEdits';
 import { hasFooter, type FactoryFlowNode, type FactoryNodeData } from './flowTypes';
@@ -121,17 +122,32 @@ function Footer({ data }: { data: FactoryNodeData }) {
   );
 }
 
+/** Many laboratories side by side, as they stand in the game. */
+function LabBlock({ machineId }: { machineId: string }) {
+  return (
+    <span className={tools.labBlock}>
+      {[0, 1, 2, 3].map((at) => (
+        <MachineIcon key={at} id={machineId} size={18} />
+      ))}
+    </span>
+  );
+}
+
 function Title({ data }: { data: FactoryNodeData }) {
   const index = useGameIndex();
   const unitOf = useUnitOf();
   const { node, state } = data;
   if (node.type === 'MACHINES' && node.recipeId) {
     const machineId = state?.machineId ?? node.setup?.machineId;
+    const isWork = isLaboratoryWork(node.recipeId);
     return (
       <>
-        <RecipeIcon id={node.recipeId} size={36} />
+        {isWork && machineId ? <LabBlock machineId={machineId} /> : <RecipeIcon id={node.recipeId} size={36} />}
         <div className={styles.title}>
-          <div className={styles.name}>{index.recipeName(node.recipeId)}</div>
+          <div className={styles.name}>
+            {index.recipeName(node.recipeId)}
+            {isWork && state && ` ${formatNumber(toUnit(state.fullOutputs[0]?.perSecond ?? 0, 'PER_MINUTE'))} SPM`}
+          </div>
           <div className={cx(styles.machine, styles.detail)}>
             {machineId ? (
               <>

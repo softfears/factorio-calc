@@ -14,11 +14,27 @@ import type {
   Recipe,
 } from '../types/gameData';
 
+import { isLaboratoryWork, laboratoryItem, laboratoryRecipe } from './laboratoryWork';
+
 interface Identified {
   id: string;
 }
 
 const byId = <T extends Identified>(list: T[]) => new Map(list.map((entry) => [entry.id, entry]));
+
+/** Entries of the dataset and those that are made on demand. */
+class ExtendedMap<T extends Identified> extends Map<string, T> {
+  constructor(
+    list: T[],
+    private readonly create: (id: string) => T | undefined,
+  ) {
+    super(list.map((entry) => [entry.id, entry]));
+  }
+
+  override get(id: string): T | undefined {
+    return super.get(id) ?? this.create(id);
+  }
+}
 
 function groupRecipes(recipes: Recipe[], itemsOf: (recipe: Recipe) => { item: string }[]): Map<string, Recipe[]> {
   const groups = new Map<string, Recipe[]>();
@@ -54,8 +70,8 @@ export class GameIndex {
 
   constructor(dataset: GameDataset) {
     this.dataset = dataset;
-    this.items = byId(dataset.items);
-    this.recipes = byId(dataset.recipes);
+    this.items = new ExtendedMap(dataset.items, (id) => laboratoryItem(dataset, id));
+    this.recipes = new ExtendedMap(dataset.recipes, (id) => laboratoryRecipe(dataset, id));
     this.machines = byId(dataset.machines);
     this.modules = byId(dataset.modules);
     this.beacons = byId(dataset.beacons);
@@ -71,12 +87,12 @@ export class GameIndex {
 
   itemName(id: string): string {
     const item = this.items.get(id);
-    return item?.type === 'RESEARCH' ? researchName(item.name) : (item?.name ?? id);
+    return item?.type === 'RESEARCH' && !isLaboratoryWork(id) ? researchName(item.name) : (item?.name ?? id);
   }
 
   recipeName(id: string): string {
     const recipe = this.recipes.get(id);
-    return recipe?.kind === 'RESEARCH' ? researchName(recipe.name) : (recipe?.name ?? id);
+    return recipe?.kind === 'RESEARCH' && !isLaboratoryWork(id) ? researchName(recipe.name) : (recipe?.name ?? id);
   }
 
   machineName(id: string): string {
@@ -101,7 +117,8 @@ export class GameIndex {
   }
 
   recipesProducing(itemId: string): Recipe[] {
-    return this.producers.get(itemId) ?? [];
+    const laboratories = isLaboratoryWork(itemId) ? this.recipes.get(itemId) : undefined;
+    return laboratories ? [laboratories] : (this.producers.get(itemId) ?? []);
   }
 
   recipesConsuming(itemId: string): Recipe[] {

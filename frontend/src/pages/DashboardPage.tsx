@@ -14,7 +14,8 @@ import { useProjectStore } from '../stores/projectStore';
 import type { CalculationResult } from '../types/calculation';
 import type { RateUnit } from '../types/plan';
 import { cx } from '../utils/classNames';
-import { formatInteger, formatPower, formatRate, plural } from '../utils/format';
+import { formatInteger, formatNumber, formatPower, formatRate, plural, toUnit } from '../utils/format';
+import { isLaboratoryWork } from '../utils/laboratoryWork';
 import page from './page.module.css';
 
 const UNITS: { value: RateUnit; label: string }[] = [
@@ -31,12 +32,15 @@ function Headline({ result }: { result: CalculationResult }) {
   const watts = result.power.peakElectricWatts;
   const { powerPlant: plant } = result;
   const only = products.length === 1 ? products[0] : undefined;
+  const isWork = only !== undefined && isLaboratoryWork(only.itemId);
   return (
     <h1 className={styles.headline}>
-      {only && index.isResearch(only.itemId) ? 'Aby badać ' : products.length > 0 ? 'Aby wytwarzać ' : 'Aby zasilać inne fabryki mocą '}
+      {isWork ? 'Aby zużywać w laboratoriach ' : only && index.isResearch(only.itemId) ? 'Aby badać ' : products.length > 0 ? 'Aby wytwarzać ' : 'Aby zasilać inne fabryki mocą '}
       <strong>
         {products.length === 0
           ? formatPower(plant?.demandWatts ?? 0)
+          : only && isWork
+          ? `${formatNumber(toUnit(only.demanded, 'PER_MINUTE'))} SPM`
           : only
           ? index.isResearch(only.itemId)
             ? `${index.items.get(only.itemId)?.name} w tempie ${formatRate(only.demanded, unitOf(only.itemId))}`

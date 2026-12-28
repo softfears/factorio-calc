@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size;
  * @param lines  parallel belts or pipelines
  */
 public record LayoutEdge(
-        @NotBlank @Size(max = 200) String id,
+        @NotBlank @Size(max = 500) String id,
         @NotBlank String source,
         @NotBlank String target,
         @NotBlank String itemId,

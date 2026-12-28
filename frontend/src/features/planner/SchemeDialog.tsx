@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
@@ -9,7 +9,7 @@ import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
-import { technologiesFor, withResearch } from '../../utils/research';
+import { researchCycles, withLaboratories } from '../../utils/research';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
@@ -66,8 +66,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
   const [isPowerDecided, setIsPowerDecided] = useState(plan.power !== undefined);
-  /** Counts only as long as the chosen packs are enough for it. */
-  const [technologyId, setTechnologyId] = useState<string>();
+  /** Nothing means the longest one, with which laboratories keep up with every technology. */
+  const [chosenCycle, setChosenCycle] = useState<number>();
 
   const options = [
     { value: PACKS, label: 'Pakiety nauki' },
@@ -78,13 +78,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const goal = goals.find(({ id }) => id === goalId);
   const wanted = packs.filter(({ itemId }) => chosenPacks.has(itemId));
   const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
-  const technologies = useMemo(() => technologiesFor(index, chosenPacks), [index, chosenPacks]);
-  const technology = technologies.find(({ id }) => id === technologyId);
-  const wantsLabs = goalId === PACKS && hasLabs && technologies.length > 0;
-  const research = wantsLabs ? technology : undefined;
-  const products = perMinute === undefined ? [] : withResearch(toTargets(items, perMinute), research, perMinute);
+  const cycles = researchCycles(index, chosenPacks);
+  const cycle = (cycles.find(({ seconds }) => seconds === chosenCycle) ?? cycles[0])?.seconds ?? 0;
+  const wantsLabs = goalId === PACKS && hasLabs === true;
+  const products = perMinute === undefined ? [] : wantsLabs ? withLaboratories(items, cycle, perMinute) : toTargets(items, perMinute);
   const targets = goalId === CALCULATOR ? plan.targets : products;
-  const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${research ? ' + laboratoria' : ''}`;
+  const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${wantsLabs ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...draft, targets };
   const floorings = flooringsFor(draft, index);
@@ -94,9 +93,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     perMinute,
     hasPowerPlantSize: hasGoals(chosen),
     arrangement,
-    canResearch: technologies.length > 0,
     hasLabs,
-    hasTechnology: technology !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
     hasSmelting: draft.smelting !== undefined,
     canPave: floorings.length > 0,
@@ -171,14 +168,13 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       )}
       {goalId === PACKS && wanted.length > 0 && (
         <>
-          <h3 id="scheme-labs" className={styles.dialogPart}>Laboratoria i badania</h3>
+          <h3 id="scheme-labs" className={styles.dialogPart}>Laboratoria</h3>
           <LabPicker
             isOn={hasLabs}
             onToggle={setHasLabs}
-            technologies={technologies}
-            packs={chosenPacks}
-            technology={technology}
-            onChoose={setTechnologyId}
+            cycles={cycles}
+            cycle={cycle}
+            onChooseCycle={setChosenCycle}
             plan={chosen}
             onChange={setDraft}
             perMinute={perMinute}
