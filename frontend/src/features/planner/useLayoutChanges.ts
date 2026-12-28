@@ -6,6 +6,7 @@ import { showError, useToastStore } from '../../stores/toastStore';
 import type { FactoryLayout, LayoutChange } from '../../types/layout';
 import type { SizeOf } from '../../utils/layoutEdit';
 import { formatInteger, plural } from '../../utils/format';
+import { shownLayout } from '../../utils/smeltingGroup';
 import { placeAdded } from '../../utils/placement';
 
 interface Completion {
@@ -99,7 +100,7 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
       const isChanged = change.addedNodeIds.length > 0 || change.layout.edges.length > drawn.edges.length || countResized(drawn, change.layout) > 0;
       if (isChanged && !keep(placeAdded(change.layout, change.addedNodeIds, sizeOf), drawn)) return;
       sayConflicts(change);
-      if (isChanged) sayOptimized(drawn, change.layout, (recipeId) => index.recipeName(recipeId));
+      if (isChanged) sayOptimized(shownLayout(drawn), shownLayout(change.layout), (recipeId) => index.recipeName(recipeId));
       else if (change.conflicts.length === 0) say('Wszystkie maszyny mogą już pracować bez przerwy.', 'info');
     },
     onError: showError,

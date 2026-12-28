@@ -7,6 +7,7 @@ import { branchTracks, isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { groupBox } from '../../utils/groups';
 import { moveNodes } from '../../utils/layoutEdit';
 import { portsOf } from '../../utils/ports';
+import { shownLayout } from '../../utils/smeltingGroup';
 import {
   GROUP_HANDLE,
   NODE_WIDTH,
@@ -41,6 +42,8 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   const [views, setViews] = useState<ReadonlyMap<string, NodeView>>(new Map());
   const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set());
 
+  const shown = useMemo(() => shownLayout(layout), [layout]);
+
   const data = useMemo(() => {
     const states = byId(analysis?.nodes);
     const lengths = laneLengths(layout, NODE_WIDTH);
@@ -57,7 +60,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   }, [layout, analysis, index, plan]);
 
   const toElements = (current: ReadonlyMap<string, NodeView>): FactoryFlowNode[] =>
-    layout.nodes.map((node) => {
+    shown.nodes.map((node) => {
       const { position = { x: node.x, y: node.y }, ...view } = current.get(node.id) ?? {};
       const nodeData = data.get(node.id) ?? { node, ports: portsOf(node, [], index, plan), unsupplied: [] };
       return { ...view, id: node.id, type: isBus(node) ? 'bus' : 'factory', zIndex: isBus(node) ? BELOW_LINES : 0, position, data: nodeData };
@@ -72,7 +75,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
       const size = isBus(node) ? { width: length ?? 0, height: laneHeight(node.lines) } : nodeSize(node, ports);
       return { ...element.position, ...size };
     };
-    return (layout.groups ?? []).flatMap((group) => {
+    return (shown.groups ?? []).flatMap((group) => {
       const box = groupBox(group, boxOf);
       if (!box) return [];
       const { x, y, width, height } = box;
@@ -97,11 +100,11 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
     return [...toGroups(elements, current), ...elements];
   };
 
-  const selectedNodes = layout.nodes.filter(({ id }) => views.get(id)?.selected).map(({ id }) => id);
+  const selectedNodes = shown.nodes.filter(({ id }) => views.get(id)?.selected).map(({ id }) => id);
   /** With one element selected, everything not connected to it steps back. */
   const focusId = selectedNodes.length === 1 ? selectedNodes[0] : undefined;
   const related = new Set(
-    layout.edges
+    shown.edges
       .filter((edge) => edge.source === focusId || edge.target === focusId)
       .flatMap((edge) => [edge.source, edge.target]),
   );
@@ -112,8 +115,8 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   const edges = useMemo<FactoryFlowEdge[]>(() => {
     const states = byId(analysis?.edges);
     const problems = new Map(analysis?.violations.map(({ path, message }) => [path, message]));
-    const tracks = branchTracks(layout);
-    const nodesById = byId(layout.nodes);
+    const tracks = branchTracks(shown);
+    const nodesById = byId(shown.nodes);
     const branchOf = (edge: LayoutEdge) => {
       const track = tracks.get(edge.id);
       if (track === undefined) return undefined;
@@ -121,7 +124,7 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
       const lane = nodesById.get(side === 'in' ? edge.source : edge.target);
       return { side, laneX: lane?.x ?? 0, track };
     };
-    return layout.edges.map((edge) => ({
+    return shown.edges.map((edge) => ({
       id: edge.id,
       type: 'flow',
       source: edge.source,
@@ -137,12 +140,12 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
         dimmed: focusId !== undefined && edge.source !== focusId && edge.target !== focusId,
       },
     }));
-  }, [layout, analysis, selectedEdges, focusId]);
+  }, [shown, analysis, selectedEdges, focusId]);
 
   const onNodesChange: OnNodesChange<CanvasNode> = (changes) => {
     const groupMoves = new Map<string, { position: XYPosition; dragging: boolean }>();
     const dropped = new Map<string, XYPosition>();
-    const saved = new Map(layout.nodes.map(({ id, x, y }) => [id, { x, y }]));
+    const saved = new Map(shown.nodes.map(({ id, x, y }) => [id, { x, y }]));
     const frames = byId(toGroups(toElements(new Map()), new Map()));
     for (const change of changes) {
       if (change.type !== 'position' || !change.position) continue;
@@ -208,5 +211,5 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   /** Elements chosen directly or through their group. */
   const selectedIds = new Set(chosenNodes.flatMap((node) => (node.type === 'group' ? node.data.group.nodeIds : [node.id])));
 
-  return { nodes, edges, data, onNodesChange, onEdgesChange, select, selected, selectedGroup, selectedIds, selectedCount: chosenNodes.length + chosenEdges.length };
+  return { shown, nodes, edges, data, onNodesChange, onEdgesChange, select, selected, selectedGroup, selectedIds, selectedCount: chosenNodes.length + chosenEdges.length };
 }

@@ -266,17 +266,25 @@ export function PlannerHelp() {
   );
 }
 
+const countMachines = ({ nodes }: FactoryLayout) => nodes.reduce((sum, { machineCount = 0 }) => sum + machineCount, 0);
+
 /** What the drawn factory achieves as a whole. */
-export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis; onLocate: (elementId: string) => void }) {
+export function LayoutSummary({ layout, shown, analysis, onLocate }: {
+  layout: FactoryLayout;
+  shown: FactoryLayout;
+  analysis: LayoutAnalysis;
+  onLocate: (elementId: string) => void;
+}) {
   const index = useGameIndex();
   const unitOf = useUnitOf();
+  const hiddenMachines = countMachines(layout) - countMachines(shown);
   return (
     <div className={calculation.inspector}>
       <div className={calculation.part}>
         <h2 className={calculation.headName}>Narysowana fabryka</h2>
         <dl className={calculation.facts}>
           <dt>Maszyny</dt>
-          <dd>{formatInteger(analysis.machines)}</dd>
+          <dd>{formatInteger(analysis.machines - hiddenMachines)}</dd>
           <dt>Średni pobór mocy</dt>
           <dd>{formatPower(analysis.averageElectricWatts)}</dd>
           <dt>Szczytowy pobór mocy</dt>
@@ -298,6 +306,7 @@ export function LayoutSummary({ analysis, onLocate }: { analysis: LayoutAnalysis
             </>
           )}
         </dl>
+        {hiddenMachines > 0 && <p className={calculation.sub}>Moc obejmuje też osobne piece i ich koparki.</p>}
       </div>
       {analysis.targets.length > 0 && (
         <div className={calculation.part}>

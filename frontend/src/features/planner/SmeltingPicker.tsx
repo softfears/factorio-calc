@@ -39,7 +39,7 @@ const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[]
   {
     id: 'SEPARATE',
     name: 'Osobno',
-    text: 'Fabryka dostaje gotowe płyty. Piece są osobną grupą na schemacie i mają własny blueprint. Ich rodzaj zmienisz w Ustawieniach, a moduły w zakładce Maszyny.',
+    text: 'Fabryka dostaje gotowe płyty. Pieców nie ma na schemacie, a ich osobny blueprint jest w „Przenieś do gry”. Ich rodzaj zmienisz w Ustawieniach, a moduły w zakładce Maszyny.',
     sketch: (
       <Sketch>
         <rect x="8" y="14" width="46" height="48" {...frame} />
