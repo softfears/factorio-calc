@@ -57,7 +57,7 @@
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
 }
 
-@media (min-width: 700px) {
+@container (min-width: 640px) {
   .floorings {
     grid-template-columns: repeat(3, 1fr);
   }
