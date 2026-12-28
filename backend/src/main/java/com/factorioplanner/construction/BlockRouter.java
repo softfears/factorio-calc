@@ -850,6 +850,9 @@ final class BlockRouter {
         ItemNet net = job.fluid;
         List<List<Integer>> open = new ArrayList<>();
         trunks(net).forEach(t -> open.add(tiles(t)));
+        if (open.isEmpty()) {
+            return passThrough(job);
+        }
         List<Integer> joined = new ArrayList<>(open.removeFirst());
         boolean isSupplied = net.isSupplied;
         boolean isDelivered = net.isDelivered;
@@ -891,6 +894,18 @@ final class BlockRouter {
                 isDelivered = false;
             }
         }
+        return true;
+    }
+
+    /** Leads a fluid that no machine here uses from one edge to the other. */
+    private boolean passThrough(Job job) {
+        searches--;
+        Path path = finder.find(job.number, true, pipeReach, edgeStarts(job.fluid), edgeGoals());
+        if (path == null || !isClear(job.pipes, path)) {
+            return false;
+        }
+        layPipe(job.number, job.pipes, path, new ArrayList<>());
+        job.pipePaths.add(path);
         return true;
     }
 

@@ -1,0 +1,111 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
+import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
+import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.BusDirection;
+import com.factorioplanner.production.BusSide;
+import com.factorioplanner.production.Compactness;
+import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.ModuleGoal;
+import com.factorioplanner.production.PackBlockStyle;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.RobotNetwork;
+import com.factorioplanner.support.Plans;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static com.factorioplanner.blueprint.ExportedGames.game;
+import static com.factorioplanner.support.Datasets.SPACE_AGE;
+import static com.factorioplanner.support.Datasets.VANILLA_1;
+import static com.factorioplanner.support.Datasets.VANILLA_2;
+import static com.factorioplanner.support.Plans.plan;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Factories in which some machines once stood without an ingredient, or that could not be laid out at all. {@link ExportedGames#game}
+ * checks that everything reaches every machine.
+ */
+class ConnectionsTest {
+
+    private static final List<String> LATER_PACKS = List.of("logistic", "military", "chemical", "production", "utility");
+
+    /** Gear and cable machines with speed modules take more than one side of a slow belt carries. */
+    @Test
+    void machinesFasterThanABeltGetTheirIngredients() {
+        Plans plan = plan(SPACE_AGE).logistics(settings("transport-belt", Compactness.NORMAL, PackBlockStyle.PUZZLE, BusDirection.VERTICAL))
+                .perMinute("laboratories:60:" + String.join("+", LATER_PACKS), 60);
+        assertConnected(SPACE_AGE, fast(plan).build(), FactoryStyle.COMPACT);
+    }
+
+    @Test
+    void mainBusServesMachinesFasterThanABelt() {
+        Plans plan = plan(SPACE_AGE).logistics(settings("transport-belt", Compactness.TIGHTEST, PackBlockStyle.LINE, BusDirection.VERTICAL));
+        assertConnected(SPACE_AGE, fast(packs(plan, LATER_PACKS, 10)).build(), FactoryStyle.MAIN_BUS);
+    }
+
+    @Test
+    void noSplitterPushesItemsAgainstAnother() {
+        Plans plan = plan(VANILLA_2).logistics(settings("fast-transport-belt", Compactness.NORMAL, PackBlockStyle.PUZZLE, BusDirection.VERTICAL))
+                .modules(ModuleGoal.AUTO, 1).robots(RobotNetwork.REPAIR);
+        assertConnected(VANILLA_2, packs(plan, List.of("automation", "logistic", "military", "chemical", "production"), 200)
+                .machine("crafting", "assembling-machine-2").build(), FactoryStyle.MAIN_BUS);
+    }
+
+    /** A roboport between belts has no room for a pole right beside it. */
+    @Test
+    void substationsPowerRoboportsFromADistance() {
+        Plans plan = plan(SPACE_AGE).logistics(new LogisticsSettings("transport-belt", null, null, null, BusSide.RIGHT, Compactness.TIGHT,
+                PackBlockStyle.PUZZLE, BusDirection.HORIZONTAL)).modules(ModuleGoal.FEWER_MACHINES, 2).robots(RobotNetwork.WORKSHOP);
+        assertConnected(SPACE_AGE, plan.machine("smelting", "steel-furnace").perMinute("assembling-machine-3", 3).build(), FactoryStyle.MAIN_BUS,
+                LayoutArrangement.CHAIN, new PoleChoice("substation", null));
+    }
+
+    /** Oil refining leaves a fluid over that nothing at the end of the bus uses. */
+    @Test
+    void spareFluidPassesTheScienceBlock() {
+        Plans plan = plan(VANILLA_1).logistics(settings("fast-transport-belt", Compactness.NORMAL, PackBlockStyle.PUZZLE, BusDirection.HORIZONTAL))
+                .modules(ModuleGoal.AUTO, 1).machine("smelting", "steel-furnace").perMinute("uranium-235", 3).perMinute("production-science-pack", 3);
+        assertConnected(VANILLA_1, plan.build(), FactoryStyle.MAIN_BUS);
+    }
+
+    /** Bioflux and its nutrients need each other, and one of the machines that make them is hardly used at all. */
+    @Test
+    void machinesThatOnlyMakeTracesDoNotAskForFullBelts() {
+        ProductionPlan plan = plan(SPACE_AGE).logistics(settings("fast-transport-belt", Compactness.NORMAL, PackBlockStyle.PUZZLE, BusDirection.HORIZONTAL))
+                .modules(ModuleGoal.FEWER_MACHINES, 2).machine("smelting", "electric-furnace")
+                .perMinute("efficiency-module-3", 5).perMinute("fusion-power-cell", 5).build();
+        assertThat(assertConnected(SPACE_AGE, plan, FactoryStyle.MAIN_BUS).ports()).filteredOn(p -> p.itemId().equals("nutrients"))
+                .allSatisfy(p -> assertThat(p.perSecond()).isLessThan(0.1));
+    }
+
+    private static LogisticsSettings settings(String beltId, Compactness compactness, PackBlockStyle packs, BusDirection direction) {
+        return new LogisticsSettings(beltId, null, null, null, BusSide.BOTH, compactness, packs, direction);
+    }
+
+    private static Plans packs(Plans plan, List<String> packs, double perMinute) {
+        packs.forEach(p -> plan.perMinute(p + "-science-pack", perMinute));
+        return plan;
+    }
+
+    private static Plans fast(Plans plan) {
+        SPACE_AGE.content().machines().stream().filter(m -> m.id().equals("assembling-machine-3")).flatMap(m -> m.categories().stream())
+                .forEach(c -> plan.machine(c, "assembling-machine-3"));
+        return plan.modules(ModuleGoal.FEWER_MACHINES, 2);
+    }
+
+    private static ExportedBlueprint assertConnected(GameDataset dataset, ProductionPlan plan, FactoryStyle style) {
+        return assertConnected(dataset, plan, style, style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN, PoleChoice.DEFAULT);
+    }
+
+    private static ExportedBlueprint assertConnected(GameDataset dataset, ProductionPlan plan, FactoryStyle style, LayoutArrangement arrangement, PoleChoice poles) {
+        ExportedBlueprint exported = ExportedGames.exporter().export(dataset, plan, ExportedGames.layout(dataset, plan, arrangement), "Test", poles,
+                FactoryPart.ALL, style);
+        game(dataset, plan, exported);
+        return exported;
+    }
+}

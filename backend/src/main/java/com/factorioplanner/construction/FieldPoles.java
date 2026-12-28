@@ -28,7 +28,12 @@ final class FieldPoles {
     /** @return whether everything has power */
     boolean cover(List<PlacedEntity> consumers) {
         Set<PlacedEntity> dark = new LinkedHashSet<>(consumers);
-        List<Place> places = places(consumers);
+        return cover(dark, 0) || cover(dark, (int) Math.ceil(pole.supplyDistance()));
+    }
+
+    /** @param distance how many tiles may lie between a pole and a building */
+    private boolean cover(Set<PlacedEntity> dark, int distance) {
+        List<Place> places = places(List.copyOf(dark), distance);
         while (!dark.isEmpty()) {
             Place best = places.stream().filter(p -> isFree(p.tile())).max(Comparator.comparingLong(p -> p.open(dark))).orElse(null);
             if (best == null || best.open(dark) == 0) {
@@ -41,12 +46,12 @@ final class FieldPoles {
         return true;
     }
 
-    /** Free places beside the buildings, row by row. */
-    private List<Place> places(List<PlacedEntity> consumers) {
+    /** Free places around the buildings, row by row. */
+    private List<Place> places(List<PlacedEntity> consumers, int distance) {
         Set<Tile> tiles = new HashSet<>();
         for (PlacedEntity e : consumers) {
-            for (int x = e.left() - pole.size(); x <= e.left() + e.width(); x++) {
-                for (int y = e.top() - pole.size(); y <= e.top() + e.height(); y++) {
+            for (int x = e.left() - pole.size() - distance; x <= e.left() + e.width() + distance; x++) {
+                for (int y = e.top() - pole.size() - distance; y <= e.top() + e.height() + distance; y++) {
                     tiles.add(new Tile(x, y));
                 }
             }

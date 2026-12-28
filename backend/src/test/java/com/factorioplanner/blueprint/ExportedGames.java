@@ -48,7 +48,7 @@ final class ExportedGames {
         }
     }
 
-    /** The blueprint with endless supplies at its inputs and empty belts behind its outputs. */
+    /** The blueprint with endless supplies at its inputs and empty belts behind its outputs. Every machine has to be connected. */
     static GameSimulation game(GameDataset dataset, ProductionPlan plan, ExportedBlueprint exported) {
         GameSimulation game = new GameSimulation(dataset, plan, json(exported));
         int left = game.left();
@@ -64,6 +64,7 @@ final class ExportedGames {
                 game.collect(port.itemId(), port.x() + left, port.y() + top);
             }
         }
+        assertThat(game.brokenConnections()).as("machines without some ingredient and items that block others").isEmpty();
         return game;
     }
 
