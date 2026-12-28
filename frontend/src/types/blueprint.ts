@@ -86,4 +86,8 @@ export interface ExportedBlueprint {
   ports: BlueprintPort[];
   omissions: OmittedMachines[];
   warnings: string[];
+  /** How many times to paste it: a very large factory is several equal ones. */
+  copies: number;
+  /** Items under the whole factory; missing when the ground stays bare. */
+  flooring?: { itemId: string; count: number };
 }

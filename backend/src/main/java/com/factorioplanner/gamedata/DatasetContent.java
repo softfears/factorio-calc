@@ -1,5 +1,6 @@
 package com.factorioplanner.gamedata;
 
+import com.factorioplanner.item.Flooring;
 import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.Inserter;
@@ -34,6 +35,7 @@ public record DatasetContent(
         List<InserterCapacityLevel> inserterCapacityLevels,
         int maximumBeltStackSize,
         List<ElectricPole> electricPoles,
+        List<Flooring> floorings,
         Pipeline pipeline,
         List<Quality> qualities,
         List<ProductivityResearch> productivityResearch,
@@ -48,6 +50,7 @@ public record DatasetContent(
     public DatasetContent {
         labResearch = labResearch == null ? NO_LAB_RESEARCH : labResearch;
         electricPoles = electricPoles == null ? List.of() : List.copyOf(electricPoles);
+        floorings = floorings == null ? List.of() : List.copyOf(floorings);
         powerSources = powerSources == null ? List.of() : List.copyOf(powerSources);
         planets = planets == null ? List.of() : List.copyOf(planets);
     }

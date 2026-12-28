@@ -25,6 +25,8 @@ final class DatasetIntegrityCheck {
         checkDefaults(dataset.content().defaults());
         dataset.content().powerSources().forEach(s -> checkRecipes("źródło energii " + s.id(), s.recipes()));
         dataset.content().planets().forEach(this::checkPlanet);
+        dataset.content().floorings().stream().filter(f -> dataset.findItem(f.id()).isEmpty())
+                .forEach(f -> problems.add("podłoże " + f.id() + " nie jest znanym przedmiotem"));
         if (dataset.content().qualities().isEmpty()) {
             problems.add("brak definicji jakości");
         }

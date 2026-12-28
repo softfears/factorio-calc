@@ -348,4 +348,32 @@ class BlueprintExporterTest {
             }
         });
     }
+
+    /** In the game bricks become a tile with another name, and 1.1 knows the same grounds. */
+    @ParameterizedTest
+    @CsvSource({"stone-brick, stone-path", "concrete, concrete", "refined-hazard-concrete, refined-hazard-concrete-left"})
+    void flooringCoversTheWholeFactory(String itemId, String tile) {
+        for (GameDataset dataset : List.of(SPACE_AGE, VANILLA_2, VANILLA_1)) {
+            Plans plans = plan(dataset).perMinute("automation-science-pack", 30);
+            ExportedBlueprint bare = export(dataset, plans.build(), LayoutArrangement.CHAIN);
+            ExportedBlueprint paved = export(dataset, plans.withFlooring(itemId).build(), LayoutArrangement.CHAIN);
+
+            Set<String> positions = json(paved).path("tiles").valueStream().peek(t -> assertThat(t.path("name").asText()).isEqualTo(tile))
+                    .map(t -> t.path("position").path("x").asInt() + "," + t.path("position").path("y").asInt()).collect(Collectors.toSet());
+            assertThat(json(paved).path("entities").valueStream().map(e -> e.path("position"))
+                    .map(p -> (int) Math.floor(p.path("x").asDouble()) + "," + (int) Math.floor(p.path("y").asDouble()))).allMatch(positions::contains);
+            assertThat(paved.content()).isEqualTo(bare.content());
+            assertThat(paved.flooring().itemId()).isEqualTo(itemId);
+            assertThat(paved.flooring().count()).isEqualTo(positions.size()).isEqualTo(bare.content().width() * bare.content().height());
+            assertThat(bare.flooring()).isNull();
+            assertThat(json(bare).has("tiles")).isFalse();
+        }
+    }
+
+    @Test
+    void unknownFlooringIsRejected() {
+        ProductionPlan plan = plan(SPACE_AGE).perMinute("automation-science-pack", 30).withFlooring("landfill").build();
+
+        assertThatThrownBy(() -> export(SPACE_AGE, plan, LayoutArrangement.CHAIN)).isInstanceOf(InvalidRequestException.class);
+    }
 }

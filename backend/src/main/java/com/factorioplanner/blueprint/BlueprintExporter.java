@@ -1,5 +1,6 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintWriter.Ground;
 import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
@@ -37,21 +38,34 @@ public final class BlueprintExporter {
      * @param content   the same text read back, for the preview
      * @param ports     belts and pipes to connect; positions count from the corner of the preview
      * @param omissions machines that the player has to place
+     * @param copies    how many times to paste it: a very large factory is several equal ones
+     * @param flooring  ground under the whole factory; {@code null} when it stays bare
      */
-    public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings) {
+    public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
+                                    int copies, LaidFlooring flooring) {
+    }
+
+    /** @param count items needed, one for every tile */
+    public record LaidFlooring(String itemId, int count) {
     }
 
     ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part,
                              FactoryStyle style) {
         ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part, style);
-        String text = writer.write(factory, dataset.content().gameVersion(), name, description(dataset, factory),
-                icons(dataset, factory));
         List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());
         int left = written.stream().mapToInt(e -> e.left()).min().orElse(0);
         int top = written.stream().mapToInt(e -> e.top()).min().orElse(0);
+        int right = written.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0);
+        int bottom = written.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
+        // It ends at the outermost buildings, so the blueprint takes no more room than without it.
+        Ground ground = dataset.findFlooring(plan.flooringId())
+                .map(f -> new Ground(f.tile(), left, top, right - left, bottom - top)).orElse(null);
+        String text = writer.write(factory, ground, dataset.content().gameVersion(), name, description(dataset, factory),
+                icons(dataset, factory));
         return new ExportedBlueprint(text, importer.read(dataset, decoder.decode(text)).getFirst(),
                 factory.ports().stream().map(p -> new Port(p.itemId(), p.isInput(), p.perSecond(), p.x() - left, p.y() - top)).toList(),
-                factory.omissions(), factory.warnings());
+                factory.omissions(), factory.warnings(), factory.copies(),
+                ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()));
     }
 
     /** What leaves the factory; when all of it stays in laboratories, these. */

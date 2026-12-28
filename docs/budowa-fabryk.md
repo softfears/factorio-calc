@@ -152,11 +152,36 @@ Gdy na schemacie są laboratoria, `LaboratoryField` stawia je pod gotową fabryk
 Ograniczenia:
 
 - Najwyżej osiem rodzajów pakietów. Przy większej liczbie laboratoria trafiają na listę maszyn do postawienia ręcznie.
-- Jeden pas przewozi około 425 sztuk pakietu na minutę na żółtej taśmie i 855 na czerwonej. Powyżej okno ostrzega.
+- Jeden pas przewozi około 425 sztuk pakietu na minutę na żółtej taśmie i 855 na czerwonej. Szybsza fabryka dzieli się na
+  kilka równych (niżej).
 - Technologię wybiera się w grze, bo blueprint jej nie zapisuje.
 - W main busie z sześcioma pakietami, z których badanie nie używa wojskowego, pakiet użytkowy dochodził w grze do 89% celu,
   bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
 - Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
+
+### Science per minute i bardzo duże fabryki
+
+SPM to liczba sztuk każdego pakietu na minutę. Z laboratoriami cel liczy się razem z ich premiami (w społeczności: eSPM), więc przy
+biolabach i modułach produktywności wystarczy mniej pakietów. Okno podaje wtedy, ile ich potrzeba. Za megabazę uchodzi zwykle
+1000 pakietów na minutę ([słownik na wiki](https://wiki.factorio.com/Glossary)).
+
+Fabryka, która nie zmieści się w 60 000 budynków albo której pakiety nie zmieszczą się na jednym pasie, powstaje jako kilka
+równych fabryk (`BuildTask`). Odpowiedź podaje w `copies`, ile razy wkleić ten sam blueprint, a wejścia i liczby dotyczą jednej z nich.
+Sześć pakietów przy 1000 SPM i czerwonych taśmach to 6 zwartych blueprintów albo 13 z main busem, po około 52 000 budynków.
+
+### Podłoże
+
+Pod fabryką można położyć cegły, beton albo ulepszony beton (betony także w pasy), po których postać chodzi szybciej o
+30, 40 albo 50%. Lista i prędkości pochodzą z danych gry. Wybór jest w oknie dodawania fabryki i w oknie eksportu,
+zapisuje się w planie (`flooringId`), a na początku nic nie jest wybrane. Na platformie kosmicznej wyboru nie ma, bo
+nikt po niej nie chodzi.
+
+`BlueprintExporter` pokrywa cały prostokąt między skrajnymi budynkami, więc blueprint nie zajmuje więcej miejsca, a
+przejścia między blokami też są utwardzone. Okno eksportu podaje, ile sztuk potrzeba: jedną na pole. Nie ma ich w
+kosztorysie planera, bo powierzchnia jest znana dopiero po ułożeniu fabryki.
+
+Na serwerze Factorio 2.1.28 (Space Age) i 1.1.110 wklejono małą fabrykę na każdym z pięciu podłoży, a w 2.1.28 także
+main bus sześciu pakietów z 236 913 polami ulepszonego betonu. Gra przyjęła każde pole i każdy budynek.
 
 ### Czego nie ma w blueprincie
 

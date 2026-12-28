@@ -139,14 +139,23 @@ class LaboratoryExportTest {
     }
 
     @Test
-    void tooManyPacksOrTooFastOnesAreReported() {
+    void tooManyPacksAreReported() {
         ProductionPlan all = plan(SPACE_AGE).perMinute("research:research-productivity", 10)
                 .imported(SPACE_AGE.recipe("research:research-productivity").ingredients().stream().map(i -> i.item())
                         .filter(i -> !i.equals("automation-science-pack")).toArray(String[]::new)).build();
         assertThat(export(SPACE_AGE, all, FactoryStyle.COMPACT).omissions()).extracting(o -> o.reason()).contains(Reason.TOO_MANY_ITEMS);
+    }
 
-        ProductionPlan fast = plan(VANILLA_2).perMinute("research:automation", 600).build();
-        assertThat(export(VANILLA_2, fast, FactoryStyle.COMPACT).warnings()).anyMatch(w -> w.contains("428 sztuk"));
+    /** One lane of the slowest belt brings 428 packs of a kind per minute. */
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void manyPacksPerMinuteTakeSeveralEqualFactories(FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("research:automation-2", 1000).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        assertThat(exported.copies()).isEqualTo(3);
+        ProductionPlan third = plan(VANILLA_2).perMinute("research:automation-2", 1000 / 3.0).build();
+        assertWorks(third, game(VANILLA_2, third, exported), 2400);
     }
 
     /** Packs share belts, but never more than two kinds. */

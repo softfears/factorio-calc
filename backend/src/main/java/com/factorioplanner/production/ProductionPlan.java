@@ -30,6 +30,7 @@ import java.util.Set;
  * @param planetId             where the factory stands; {@code null} mixes the recipes of all planets
  * @param power                the factory's own power plant; {@code null} means that power comes from outside
  * @param smelting             whether the furnaces are built with the factory; does not change any amounts
+ * @param flooringId           what the ground under an exported factory is covered with; {@code null} leaves it bare
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -47,7 +48,8 @@ public record ProductionPlan(
         @Valid LogisticsSettings logistics,
         String planetId,
         @Valid PowerSettings power,
-        Smelting smelting) {
+        Smelting smelting,
+        String flooringId) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -69,6 +71,6 @@ public record ProductionPlan(
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId);
     }
 }

@@ -9,9 +9,10 @@ import java.util.List;
  * @param ports     belts and pipes that end at the edge, from west to east
  * @param omissions machines of the plan that are not part of it
  * @param warnings  what works differently than planned, for the player
+ * @param copies    how many such factories the plan needs
  */
 public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, List<Port> ports, List<Omission> omissions,
-                                 List<String> warnings) {
+                                 List<String> warnings, int copies) {
 
     public record Wire(int from, int to) {
     }

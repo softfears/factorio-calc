@@ -24,12 +24,16 @@ import java.util.stream.Stream;
 /**
  * Lays a planned factory out on the game's grid. Items enter from the north and leave in the south. The machines are
  * packed into blocks; only if belts cannot reach all of them that way, they stand in rows with room for every belt.
- * With a main bus, areas packed the same way stand beside it.
+ * With a main bus, areas packed the same way stand beside it. A factory too large for one blueprint becomes several
+ * equal ones, so that the player pastes the same blueprint a few times.
  */
 public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 60_000;
+    /** About as many machines as fit in a blueprint of that size; with a main bus there are many more belts. */
+    private static final int MOST_MACHINES = 4_500;
+    private static final int MOST_MACHINES_ON_BUS = 1_700;
     private static final int EDGE = 4;
     private static final String ROOMY_LAYOUT_POLE = "medium-electric-pole";
 
@@ -53,81 +57,76 @@ public final class FactoryBuilder {
     public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
                                     FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
-        if (reader.tasks.isEmpty() && part == FactoryPart.SMELTING) {
+        BuildTask whole = new PlanReader(dataset, plan, layout, analysis, part).task();
+        if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
         }
-        if (reader.tasks.isEmpty() && reader.laboratories.isEmpty() && part == FactoryPart.WITHOUT_SMELTING) {
+        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && part == FactoryPart.WITHOUT_SMELTING) {
             throw invalid("Poza piecami nie ma tu maszyn, które da się ułożyć. Wybierz same piece.");
         }
-        if (reader.tasks.isEmpty() && reader.laboratories.isEmpty()) {
+        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty()) {
             throw invalid("Na schemacie nie ma maszyn, które da się ułożyć. Kopalnie, pompy, elektrownie i receptury z bardzo wieloma składnikami stawia się w grze ręcznie.");
         }
-        if (reader.tasks.values().stream().mapToInt(RowTask::machines).sum() > LARGEST_FACTORY / 4) {
-            throw invalid("Ta fabryka jest za duża na jeden blueprint. Zmniejsz cele albo podziel plan na części.");
-        }
-        checkDataset(dataset, reader.nets);
+        checkDataset(dataset, whole.nets());
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Pole pole = pole(dataset, poles);
-        if (reader.tasks.isEmpty()) {
-            return finish(dataset, reader, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()));
+        int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(whole.machines(), style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
+        while (true) {
+            ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style);
+            int size = factory.entities().size();
+            if (size <= LARGEST_FACTORY) {
+                return factory;
+            }
+            if (whole.machines() <= copies) {
+                throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
+            }
+            copies = Math.max(copies + 1, (int) Math.ceil((double) copies * size / LARGEST_FACTORY));
+        }
+    }
+
+    private static ConstructedFactory build(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
+                                            FactoryStyle style) {
+        if (task.tasks().isEmpty()) {
+            return finish(dataset, task, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()));
         }
         if (style == FactoryStyle.MAIN_BUS) {
-            CompactBuilder.Result bus = new BusBuilder(designer, reader.tasks, reader.nets, reader.laboratories.lines(), pole,
+            CompactBuilder.Result bus = new BusBuilder(designer, task.tasks(), task.nets(), task.laboratories().lines(), pole,
                     dataset.content().pipeline().undergroundDistance()).build();
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }
-            checkSize(bus.site());
-            return finish(dataset, reader, analysis, designer, pole, bus);
+            return finish(dataset, task, analysis, designer, pole, bus);
         }
-        CompactBuilder.Result compact = new CompactBuilder(designer, reader.tasks.values(), reader.nets, pole,
+        CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance()).build();
         if (compact != null) {
-            checkSize(compact.site());
-            return finish(dataset, reader, analysis, designer, pole, compact);
+            return finish(dataset, task, analysis, designer, pole, compact);
         }
         if (poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE)) {
             throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
         }
-        return buildRows(dataset, reader, analysis, designer, pole);
+        return buildRows(dataset, task, analysis, designer, pole);
     }
 
-    private static ConstructedFactory finish(GameDataset dataset, PlanReader reader, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
+    private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                              CompactBuilder.Result factory) {
-        List<String> overloads = new ArrayList<>();
-        CompactBuilder.Result result = reader.laboratories.isEmpty() ? factory
-                : withLaboratories(dataset, reader, designer, pole, factory, overloads);
+        CompactBuilder.Result result = task.laboratories().isEmpty() ? factory
+                : withLaboratories(dataset, task, designer, pole, factory);
         List<Port> ports = result.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
         addSigns(dataset, result.site(), ports);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), ports,
-                List.copyOf(reader.omissions), Stream.concat(new BuildWarnings(dataset, result.stations(), reader.nets, result.scarce()).list(analysis).stream(),
-                overloads.stream()).toList());
+                List.copyOf(task.omissions()), new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis), task.copies());
     }
 
-    /** @param overloads gets a warning when more packs are made than their belts can carry */
-    private static CompactBuilder.Result withLaboratories(GameDataset dataset, PlanReader reader, RowDesigner designer, Pole pole,
-                                                          CompactBuilder.Result factory, List<String> overloads) {
-        LaboratoryField field = new LaboratoryField(designer.inserters(), pole, dataset.content().pipeline().undergroundDistance(), reader.laboratories);
-        CompactBuilder.Result result = field.attach(factory, item -> reader.nets.stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
+    private static CompactBuilder.Result withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,
+                                                          CompactBuilder.Result factory) {
+        LaboratoryField field = new LaboratoryField(designer.inserters(), pole, dataset.content().pipeline().undergroundDistance(), task.laboratories());
+        CompactBuilder.Result result = field.attach(factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
                 .filter(Objects::nonNull).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(null));
         if (result == null) {
             throw invalid("Wybrane słupy nie dosięgną wszystkich laboratoriów i ich podajników. Wybierz średnie słupy albo stacje.");
         }
-        checkSize(result.site());
-        List<PackLine> overloaded = field.overloaded(pack -> Math.max(reader.laboratories.use(pack),
-                reader.nets.stream().filter(n -> n.item.equals(pack)).mapToDouble(n -> n.delivery).sum()));
-        if (!overloaded.isEmpty()) {
-            overloads.add("Każdy pakiet jedzie do laboratoriów jednym pasem taśmy. " + overloaded.getFirst().belt().name() + " przewiezie najwyżej "
-                    + Math.round(overloaded.getFirst().capacity() * 60) + " sztuk każdego pakietu na minutę. Wybierz szybsze taśmy albo podziel fabrykę.");
-        }
         return result;
-    }
-
-    private static void checkSize(BuildingSite site) {
-        if (site.entities().size() > LARGEST_FACTORY) {
-            throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
-        }
     }
 
     private static void addSigns(GameDataset dataset, BuildingSite site, List<Port> ports) {
@@ -142,9 +141,9 @@ public final class FactoryBuilder {
     }
 
     /** The roomy layout, in which every belt is sure to find its place. */
-    private static ConstructedFactory buildRows(GameDataset dataset, PlanReader reader, LayoutAnalysis analysis, RowDesigner designer, Pole pole) {
-        List<MachineRow> rows = new RowPlanner(reader.tasks, reader.nets).rows(designer);
-        List<ItemNet> solids = reader.nets.stream().filter(n -> n.belt != null).toList();
+    private static ConstructedFactory buildRows(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole) {
+        List<MachineRow> rows = new RowPlanner(task.tasks(), task.nets()).rows(designer);
+        List<ItemNet> solids = task.nets().stream().filter(n -> n.belt != null).toList();
         TrackPlanner tracks = new TrackPlanner(rows, designer);
         tracks.plan(solids);
 
@@ -162,16 +161,15 @@ public final class FactoryBuilder {
         belts.build();
         int right = rows.stream().mapToInt(MachineRow::right).max().orElseThrow();
         PipeChannel pipes = new PipeChannel(site, right + 2, north, south, dataset.content().pipeline().undergroundDistance());
-        reader.nets.stream().filter(n -> n.belt == null).forEach(n -> pipes.add(n, rows));
+        task.nets().stream().filter(n -> n.belt == null).forEach(n -> pipes.add(n, rows));
         pipes.build();
         PowerGrid power = new PowerGrid(site, pole);
         power.connectRows(rows);
-        checkSize(site);
 
         List<Port> ports = new ArrayList<>(belts.ports());
         ports.addAll(pipes.ports());
-        return finish(dataset, reader, analysis, designer, pole,
-                new CompactBuilder.Result(site, ports, BuildWarnings.stations(rows), BuildWarnings.scarce(reader.nets)));
+        return finish(dataset, task, analysis, designer, pole,
+                new CompactBuilder.Result(site, ports, BuildWarnings.stations(rows), BuildWarnings.scarce(task.nets())));
     }
 
     /** @return first free row of the band by net, for nets that need one */

@@ -123,6 +123,10 @@ function Research({ technologies, technology, onChoose, plan, onChange, perMinut
   const step = result?.steps.find(({ recipeId }) => recipeId === technology.id);
   const { units = 0, endless, unlocks = [] } = technology.research ?? {};
   const speed = index.dataset.labResearch;
+  const pack = step?.inputs[0];
+  const packsPerMinute = pack && pack.perSecond * 60;
+  const planned = (perMinute ?? 0) * (technology.ingredients.find(({ item }) => item === pack?.itemId)?.amount ?? 1);
+  const isEased = packsPerMinute !== undefined && !isUpdating && packsPerMinute < planned * 0.999;
   const level = speed ? (plan.researchLevels[speed.id] ?? 0) : 0;
   return (
     <div className={styles.research}>
@@ -149,12 +153,13 @@ function Research({ technologies, technology, onChoose, plan, onChange, perMinut
           </>
         )}
         {perMinute === undefined ? (
-          'Wpisz u góry, ile na minutę, a zobaczysz liczbę laboratoriów i czas badania.'
+          'Wybierz u góry SPM, a zobaczysz liczbę laboratoriów i czas badania.'
         ) : (
           <>
             {formatInteger(units)} {plural(units, 'jednostka', 'jednostki', 'jednostek')} badania przy {formatNumber(perMinute)} na minutę zajmie{' '}
             <strong>{formatDuration((units / perMinute) * 60)}</strong>
             {endless && ' (pierwszy poziom, każdy następny trwa dłużej)'}.
+            {isEased && ` Dzięki premiom laboratoriów wystarczy ${formatNumber(packsPerMinute)} sztuk każdego pakietu na minutę.`}
           </>
         )}
       </p>

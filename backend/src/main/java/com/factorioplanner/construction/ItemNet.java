@@ -50,6 +50,7 @@ final class ItemNet {
         ItemNet part = copy();
         part.supply /= parts;
         part.delivery /= parts;
+        part.isOnBus = isOnBus;
         return part;
     }
 

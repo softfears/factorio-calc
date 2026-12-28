@@ -13,10 +13,12 @@ import type { BlueprintPort, ExportedBlueprint, FactoryPart, FactoryStyle, Omiss
 import type { FactoryLayout } from '../../types/layout';
 import { groupPorts } from '../../utils/blueprintPorts';
 import { styleOf } from '../../utils/bus';
+import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { isLab } from '../../utils/research';
 import { ErrorBanner } from '../calculation/Messages';
+import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { StylePicker } from '../planner/StylePicker';
 import { BlueprintDrawing } from './BlueprintDrawing';
@@ -64,14 +66,27 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
 
 function Summary({ exported, style }: { exported: ExportedBlueprint; style: FactoryStyle }) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings } = exported;
+  const { content, ports, omissions, warnings, flooring } = exported;
+  const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
   return (
     <div className={styles.preview}>
-      <BlueprintDrawing content={content} recipes={NO_RECIPES} ports={ports} largest={largest} />
+      <BlueprintDrawing content={content} recipes={NO_RECIPES} ports={ports} ground={floor?.icon} largest={largest} />
       <p className={styles.hint}>
         Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {STYLES[style].ports}
       </p>
+      {flooring && floor && (
+        <p className={styles.group}>
+          <ItemIcon id={flooring.itemId} size={28} />
+          <span>
+            {formatInteger(flooring.count)}× {floor.name}
+            <small>
+              podłoże pod całą fabryką
+              {floor.stackSize ? `, ${formatInteger(Math.ceil(flooring.count / floor.stackSize))} ${plural(Math.ceil(flooring.count / floor.stackSize), 'stos', 'stosy', 'stosów')}` : ''}
+            </small>
+          </span>
+        </p>
+      )}
       {warnings.map((warning) => (
         <p key={warning} className={styles.warning}>
           <TriangleAlert size={16} aria-hidden />
@@ -154,7 +169,9 @@ interface ExportDialogProps {
 
 /** Turns the drawn factory into a blueprint to paste into the game. */
 export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportDialogProps) {
-  const { plan, name } = useProjectStore();
+  const index = useGameIndex();
+  const { plan: saved, name, updatePlan } = useProjectStore();
+  const plan = { ...saved, flooringId: flooringOf(saved, index)?.id };
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
   /** Follows the drawing until the player chooses. */
@@ -238,6 +255,18 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
           setCopied(undefined);
         }}
       />
+      {flooringsFor(plan, index).length > 0 && (
+        <section className={styles.style}>
+          <h3>Podłoże pod fabryką</h3>
+          <FlooringPicker
+            plan={plan}
+            onChange={(flooringId) => {
+              updatePlan({ flooringId });
+              setCopied(undefined);
+            }}
+          />
+        </section>
+      )}
       {exporting.isFetching && (
         <p className={styles.waiting} role="status">
           <LoaderCircle size={22} aria-hidden />
@@ -255,6 +284,15 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
             siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Piece w grze nie mają
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
+          {exported.copies > 1 && (
+            <p className={styles.steps}>
+              <strong>
+                Wklej ten blueprint {exported.copies} {plural(exported.copies, 'raz', 'razy', 'razy')}, jeden obok drugiego.
+              </strong>{' '}
+              Cała fabryka nie zmieści się w jednym, więc podzieliłem ją na {exported.copies} {plural(exported.copies, 'taką samą część', 'takie same części', 'takich samych części')}. Liczby
+              niżej dotyczą jednej z nich.
+            </p>
+          )}
           {layout.nodes.some(isLab) && part !== 'SMELTING' && (
             <p className={styles.steps}>
               Pod fabryką stoją laboratoria. Pakiety jadą do nich wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie

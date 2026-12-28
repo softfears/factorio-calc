@@ -77,6 +77,9 @@ public final class PlanValidator {
         if (plan.planetId() != null && planet.isEmpty()) {
             violations.add(new Violation("planetId", "Nieznana planeta: " + plan.planetId()));
         }
+        if (plan.flooringId() != null && dataset.findFlooring(plan.flooringId()).isEmpty()) {
+            violations.add(new Violation("flooringId", "Nieznane podłoże: " + plan.flooringId()));
+        }
         PowerSettings power = plan.power();
         if (power == null) {
             return;

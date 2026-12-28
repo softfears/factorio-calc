@@ -84,11 +84,6 @@ final class LaboratoryField {
         return new CompactBuilder.Result(site, channel.ports(), Stream.concat(factory.stations().stream(), stations.stream()).toList(), factory.scarce());
     }
 
-    /** Packs of which more arrive than the belts can bring. */
-    List<PackLine> overloaded(Function<String, Double> perSecond) {
-        return lines.stream().filter(l -> Stream.of(l.west(), l.east()).anyMatch(p -> p != null && perSecond.apply(p) > l.capacity() * 1.0001)).toList();
-    }
-
     // --- arrangement -----------------------------------------------------------------------------
 
     /** About as wide as high, and not wider than the factory unless it has to be. */

@@ -51,6 +51,11 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines) {
         return dataset.content().items().stream().map(i -> i.id()).filter(wanted::contains).toList();
     }
 
+    /** Those of one of several equal factories. */
+    Laboratories part(int parts) {
+        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines);
+    }
+
     boolean isEmpty() {
         return tasks.isEmpty();
     }

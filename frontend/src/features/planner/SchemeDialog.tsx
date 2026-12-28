@@ -8,14 +8,17 @@ import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { planBeltId } from '../../utils/belts';
+import { flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { technologiesFor, withResearch } from '../../utils/research';
 import { sciencePacksFor } from '../../utils/sciencePacks';
+import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { PackPicker } from './PackPicker';
+import { SpmPicker } from './SpmPicker';
 import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
 import { starterGoals, toTargets } from './starterGoals';
@@ -81,7 +84,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const chosen: ProductionPlan = { ...draft, targets };
   const lacksTechnology = wantsLabs && !technology;
   const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0 && !lacksTechnology;
-  const missing = lacksTechnology && targets.length > 0 ? 'Wybierz technologię dla laboratoriów, aby narysować fabrykę.' : 'Wybierz, co ma powstawać, i wpisz ile na minutę, aby narysować fabrykę.';
+  const missing = lacksTechnology && targets.length > 0 ? 'Wybierz technologię dla laboratoriów, aby narysować fabrykę.' : goalId === PACKS ? 'Wybierz pakiety i SPM, aby narysować fabrykę.' : 'Wybierz, co ma powstawać, i wpisz ile na minutę, aby narysować fabrykę.';
   const hint = goalId === ONLY_POWER ? 'Wpisz moc elektrowni, aby ją narysować.' : missing;
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
@@ -115,13 +118,16 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
         <Field label="Co ma powstawać">
           <Select label="Co ma powstawać" value={goalId} options={options} onChange={setGoalId} />
         </Field>
-        {(goalId === PACKS || goal) && (
+        {goal && (
           <Field label="Ile każdego produktu na minutę">
             <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} placeholder="Wpisz ilość" onChange={setPerMinute} onClear={() => setPerMinute(undefined)} />
           </Field>
         )}
         {goalId === PACKS ? (
-          <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
+          <>
+            <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
+            <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} />
+          </>
         ) : (
           <div className={styles.goalItems}>
             {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
@@ -166,6 +172,13 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           <h3 className={styles.dialogPart}>Przepalanie rudy</h3>
           <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
+          {flooringsFor(draft, index).length > 0 && (
+            <>
+              <h3 className={styles.dialogPart}>Podłoże pod fabryką</h3>
+              <FlooringPicker plan={draft} onChange={(flooringId) => setDraft((current) => ({ ...current, flooringId }))} />
+              <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
+            </>
+          )}
         </>
       )}
       <h3 className={styles.dialogPart}>Skąd prąd</h3>

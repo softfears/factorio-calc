@@ -74,4 +74,6 @@ export interface ProductionPlan {
   power?: PowerSettings;
   /** `INCLUDED` when missing. Does not change any amounts. */
   smelting?: Smelting;
+  /** What covers the ground under the exported factory; bare when missing. */
+  flooringId?: string;
 }

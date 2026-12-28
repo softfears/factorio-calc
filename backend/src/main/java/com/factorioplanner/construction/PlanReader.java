@@ -43,7 +43,7 @@ final class PlanReader {
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
     final List<ItemNet> nets = new ArrayList<>();
     /** They stand below the factory, so for the machines their packs leave the blueprint. */
-    final Laboratories laboratories;
+    private final Laboratories laboratories;
 
     PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part) {
         this.dataset = dataset;
@@ -57,6 +57,10 @@ final class PlanReader {
         readTasks(new ProcessFactory(dataset, plan), id -> part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING));
         readNets();
         this.laboratories = readLaboratories(plan, part);
+    }
+
+    BuildTask task() {
+        return new BuildTask(tasks, nets, laboratories, omissions, 1);
     }
 
     private Laboratories readLaboratories(ProductionPlan plan, FactoryPart part) {
