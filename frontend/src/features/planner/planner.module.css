@@ -788,3 +788,39 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.confirm {
+  position: relative;
+}
+
+.missing {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: none;
+  gap: 4px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 60px));
+  padding: 10px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+.confirm:hover .missing,
+.confirm:focus-within .missing {
+  display: grid;
+}
+
+.missing > span {
+  display: list-item;
+  margin-left: 18px;
+  list-style: disc;
+}
+
+/* Room above a part that the main button scrolls to. */
+[id^='scheme-'] {
+  scroll-margin-top: 24px;
+}

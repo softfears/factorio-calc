@@ -56,7 +56,8 @@ function Choice({ name, text, isChosen, onChoose, isDisabled, children }: { name
 }
 
 interface LabPickerProps {
-  isOn: boolean;
+  /** Undefined until the user chooses. */
+  isOn: boolean | undefined;
   onToggle: (isOn: boolean) => void;
   /** Technologies that the chosen packs are enough for, the most useful first. */
   technologies: Recipe[];
@@ -80,13 +81,13 @@ export function LabPicker({ isOn, onToggle, technologies, packs, technology, onC
         <Choice
           name="Bez laboratoriów"
           text="Pakiety wychodzą z fabryki osobnymi taśmami. Sam decydujesz, gdzie je poprowadzić."
-          isChosen={!isOn || !canResearch} onChoose={() => onToggle(false)}>
+          isChosen={isOn === false || !canResearch} onChoose={() => onToggle(false)}>
           <Sketch hasLabs={false} />
         </Choice>
         <Choice
           name="Z laboratoriami"
           text="Pakiety łączą się na wspólnych taśmach, po dwa rodzaje na każdej, i jadą prosto do laboratoriów, które badają kolejne technologie."
-          isChosen={isOn && canResearch} isDisabled={!canResearch} onChoose={() => onToggle(true)}>
+          isChosen={isOn === true && canResearch} isDisabled={!canResearch} onChoose={() => onToggle(true)}>
           <Sketch hasLabs />
         </Choice>
       </div>

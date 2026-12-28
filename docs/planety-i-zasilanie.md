@@ -30,6 +30,14 @@ kosmicznego, który powstaje tylko na platformie.
 - Kilka elektrowni na jednym schemacie dzieli się poborem proporcjonalnie do mocy, dla której je narysowano. Fabryka
   dodana bez elektrowni korzysta z istniejącej, którą powiększy „Optymalizuj”.
 
+### Brakujące wybory
+
+W obu oknach nic nie jest zaznaczone z góry, także układ, laboratoria, taśmy, przepalanie, podłoże i prąd. „Bez podłoża” albo
+„Bez laboratoriów” to też wybór, który trzeba kliknąć. Dopóki czegoś brakuje, główny przycisk jest przygaszony: po najechaniu
+wypisuje niezaznaczone rzeczy (`missingChoices`), a kliknięty przewija okno do pierwszej z nich. Liczą się tylko pytania
+widoczne w oknie. Zaznaczone zostają ustawienia zapisane już w projekcie, na przykład taśmy poprzedniej fabryki. Strona main busa i miejsce
+laboratoriów mają wartość domyślną, więc nie trafiają na listę.
+
 ### Roztrzaskana Planeta
 
 Na Shattered Planet w grze nie da się lądować ani budować. Zakładka opisuje więc platformę kosmiczną w drodze do niej:
