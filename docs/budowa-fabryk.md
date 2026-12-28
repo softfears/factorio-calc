@@ -154,6 +154,8 @@ Ograniczenia:
 - Najwyżej osiem rodzajów pakietów. Przy większej liczbie laboratoria trafiają na listę maszyn do postawienia ręcznie.
 - Jeden pas przewozi około 425 sztuk pakietu na minutę na żółtej taśmie i 855 na czerwonej. Powyżej okno ostrzega.
 - Technologię wybiera się w grze, bo blueprint jej nie zapisuje.
+- W main busie z sześcioma pakietami, z których badanie nie używa wojskowego, pakiet użytkowy dochodził w grze do 89% celu,
+  bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
 - Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
 
 ### Czego nie ma w blueprincie
@@ -180,3 +182,7 @@ jest częścią testów w repozytorium, bo wymaga gry.
 
 Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
 po 60/min osiągnęły cel. W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+
+Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
+nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
+co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut dla sześciu. W grze nie sprawdzono biolabu ani wersji 1.1.
