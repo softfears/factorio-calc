@@ -16,6 +16,7 @@ import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.construction.PlacedEntity;
 import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
+import com.factorioplanner.construction.PlacedEntity.StockChest;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
@@ -51,9 +52,15 @@ public final class BlueprintExporter {
      * @param laboratories where they stand, counted like the ports; {@code null} without them
      * @param defence  what surrounds the factory; {@code null} when nothing does
      * @param robots    roboports and what to put into them, counted like the ports; {@code null} without them
+     * @param stocks    chests with finished products, counted like the ports
      */
     public record ExportedBlueprint(String text, BlueprintBook book, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
-                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories, BuiltDefence defence, RobotService robots) {
+                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories, BuiltDefence defence, RobotService robots,
+                                    List<Stock> stocks) {
+    }
+
+    /** @param count how many of the item the chest takes */
+    public record Stock(String itemId, int count, int x, int y) {
     }
 
     /**
@@ -96,21 +103,32 @@ public final class BlueprintExporter {
                 ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),
                 factory.block() == null ? null : factory.block().moved(-left, -top),
                 factory.defence() == null ? null : factory.defence().moved(-left, -top),
-                factory.robots() == null ? null : factory.robots().moved(-left, -top));
+                factory.robots() == null ? null : factory.robots().moved(-left, -top),
+                stocks(factory).stream().map(s -> new Stock(s.itemId(), s.count(), s.x() - left, s.y() - top)).toList());
+    }
+
+    /** From north to south and from west to east. */
+    private static List<Stock> stocks(ConstructedFactory factory) {
+        return factory.entities().stream().filter(e -> e.details() instanceof StockChest)
+                .map(e -> new Stock(((StockChest) e.details()).itemId(), ((StockChest) e.details()).count(), e.left(), e.top()))
+                .sorted(Comparator.comparingInt(Stock::y).thenComparingInt(Stock::x)).toList();
     }
 
     /** What leaves the factory; when all of it stays in laboratories, these. */
     private static List<String> icons(GameDataset dataset, ConstructedFactory factory) {
         return Stream.concat(factory.entities().stream().filter(e -> e.details() instanceof LaboratoryWork).map(PlacedEntity::name),
-                factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId)).distinct().toList();
+                Stream.concat(stocks(factory).stream().map(Stock::itemId), factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId))).distinct().toList();
     }
 
     private static String description(GameDataset dataset, ConstructedFactory factory) {
-        return Stream.of(true, false).flatMap(isInput -> Stream.of(Edge.values()).map(edge -> factory.ports().stream()
+        List<Stock> stocks = stocks(factory);
+        String chests = stocks.isEmpty() ? "" : "Skrzynie na gotowe części: "
+                + stocks.stream().map(s -> dataset.item(s.itemId()).name()).distinct().collect(Collectors.joining(", ")) + ".";
+        return Stream.concat(Stream.of(true, false).flatMap(isInput -> Stream.of(Edge.values()).map(edge -> factory.ports().stream()
                         .filter(p -> p.isInput() == isInput && p.edge() == edge)
                         .sorted(Comparator.comparingInt(isSideways(edge) ? Port::y : Port::x)).map(p -> dataset.item(p.itemId()).name())
                         .collect(Collectors.collectingAndThen(Collectors.joining(", "), names -> names.isEmpty() ? names
-                                : (isInput ? "Wejścia " : "Wyjścia ") + edgeName(edge) + ": " + names + "."))))
+                                : (isInput ? "Wejścia " : "Wyjścia ") + edgeName(edge) + ": " + names + ".")))), Stream.of(chests))
                 .filter(line -> !line.isEmpty()).collect(Collectors.joining("\n"));
     }
 

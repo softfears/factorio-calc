@@ -74,6 +74,15 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record OfferChest(Integer slots) implements Details {
     }
 
+    /**
+     * A chest in which finished products wait for the player.
+     *
+     * @param count how many of the item fit in it
+     * @param slots places that may be filled
+     */
+    public record StockChest(String itemId, int count, int slots) implements Details {
+    }
+
     /** The inserter works only while the robots' network has fewer of the item. */
     public record StockLimit(String itemId, int count) implements Details {
     }
@@ -112,7 +121,7 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     PlacedEntity turned() {
         // The game does not turn these.
         boolean isRigid = details instanceof PoleKind || details instanceof Sign || details instanceof LaboratoryWork || details instanceof BeaconWork
-                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest;
+                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest || details instanceof StockChest;
         return new PlacedEntity(name, top, -left - width, height, width, isRigid ? direction : direction.turned(Direction.LEFT_TURN), details);
     }
 

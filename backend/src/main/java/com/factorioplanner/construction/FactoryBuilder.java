@@ -221,7 +221,12 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, Pole pole, LaboratoryField.Attached attached,
                                              List<String> known, ProductionPlan plan) {
-        CompactBuilder.Result result = attached.factory();
+        CompactBuilder.Result bare = attached.factory();
+        List<String> warnings = new BuildWarnings(dataset, bare.stations(), task.nets(), bare.scarce()).list(analysis);
+        warnings.addAll(known);
+        InserterChooser inserters = new InserterChooser(dataset, new LogisticsCalculator(dataset, plan.logistics()));
+        CompactBuilder.Result result = new CompactBuilder.Result(bare.site(),
+                new StockChests(dataset, bare.site(), pole, inserters).build(bare.ports(), plan.targets(), warnings), bare.stations(), bare.scarce());
         RobotSupplies supplies = null;
         if (plan.robots() == RobotNetwork.WORKSHOP) {
             // What has to be in stock depends on the defence and the roboports, so those are tried out first.
@@ -229,8 +234,6 @@ public final class FactoryBuilder {
             List<String> offers = new ItemOffers(dataset, result.site(), pole).build(result.ports());
             supplies = new Workshop(dataset, result.site(), pole, plan.planetId(), offers).build(parts, result.ports());
         }
-        List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis);
-        warnings.addAll(known);
         Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
                 List.copyOf(task.omissions()), List.copyOf(warnings), task.copies(), attached.block(), around.defence(), around.robots());

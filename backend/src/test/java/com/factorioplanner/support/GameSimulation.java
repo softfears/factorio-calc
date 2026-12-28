@@ -100,7 +100,7 @@ public final class GameSimulation {
         final int[] inputTurn = new int[2];
     }
 
-    /** Chests with products are limited to one stack. */
+    /** Of one stack. The bars of chests count stacks. */
     private static final int CHEST_ROOM = 100;
 
     private static final class Works {
@@ -124,9 +124,12 @@ public final class GameSimulation {
         final Set<Point> tiles = new HashSet<>();
     }
 
-    /** From which robots would take. */
+    private final Map<Thing, Chest> chests = new HashMap<>();
+
+    /** From which robots or the player would take. */
     private static final class Chest {
         int items;
+        int room;
     }
 
     private static final class Arm {
@@ -376,7 +379,7 @@ public final class GameSimulation {
             arm.from = worksOf.get(things.get(pickup));
             arm.toBelt = lanes.get(drop);
             arm.to = worksOf.get(things.get(drop));
-            arm.toChest = isOffering(things.get(drop)) ? new Chest() : null;
+            arm.toChest = chest(things.get(drop));
             require((arm.fromBelt != null) != (arm.from != null) && Stream.of(arm.toBelt, arm.to, arm.toChest).filter(Objects::nonNull).count() == 1,
                     "inserter at " + at + " has nothing to work with");
             if (arm.toBelt != null) {
@@ -396,6 +399,23 @@ public final class GameSimulation {
 
     private static boolean isOffering(Thing thing) {
         return thing != null && thing.name.contains("passive-provider");
+    }
+
+    /** The one for robots, or an ordinary one for the player with room for the stacks that the blueprint allows. */
+    private Chest chest(Thing thing) {
+        if (thing == null || !isOffering(thing) && !thing.name.equals("iron-chest")) {
+            return null;
+        }
+        return chests.computeIfAbsent(thing, t -> {
+            Chest chest = new Chest();
+            chest.room = isOffering(t) ? CHEST_ROOM : t.json.path("bar").asInt() * CHEST_ROOM;
+            return chest;
+        });
+    }
+
+    /** Items in the ordinary chest at this tile. */
+    public int stored(int x, int y) {
+        return chests.get(things.get(new Point(x, y))).items;
     }
 
     /**
@@ -996,7 +1016,7 @@ public final class GameSimulation {
             return true;
         }
         if (arm.toChest != null) {
-            return arm.toChest.items < CHEST_ROOM && ++arm.toChest.items > 0;
+            return arm.toChest.items < arm.toChest.room && ++arm.toChest.items > 0;
         }
         String[] lane = arm.toBelt.slots[arm.dropLane];
         for (int i = 1; i < SLOTS; i++) {

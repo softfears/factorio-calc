@@ -60,6 +60,12 @@ public final class Plans {
         return this;
     }
 
+    /** The product ends in a chest that takes this many. */
+    public Plans stocked(String item, double perMinute, int stock) {
+        targets.add(new ProductionTarget(item, perMinute, RateUnit.PER_MINUTE, stock));
+        return this;
+    }
+
     public Plans perSecond(String item, double amount) {
         targets.add(new ProductionTarget(item, amount, RateUnit.PER_SECOND));
         return this;
