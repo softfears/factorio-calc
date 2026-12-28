@@ -263,7 +263,7 @@ final class LaboratoryField {
         }
         for (int i = 0; i < column.count(); i++) {
             PlacedEntity laboratory = new PlacedEntity(task.machine().id(), column.left(), bodies + offset(task, i), task.width(), task.height(),
-                    Direction.NORTH, new PlacedEntity.MachineWork(null, task.process().performance().setup()));
+                    Direction.NORTH, new PlacedEntity.LaboratoryWork(task.process().performance().setup()));
             site.add(laboratory);
             consumers.add(laboratory);
         }

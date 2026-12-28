@@ -8,6 +8,7 @@ import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
@@ -44,7 +45,7 @@ public final class BlueprintExporter {
                              FactoryStyle style) {
         ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part, style);
         String text = writer.write(factory, dataset.content().gameVersion(), name, description(dataset, factory),
-                factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId).distinct().toList());
+                icons(dataset, factory));
         List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());
         int left = written.stream().mapToInt(e -> e.left()).min().orElse(0);
         int top = written.stream().mapToInt(e -> e.top()).min().orElse(0);
@@ -53,9 +54,15 @@ public final class BlueprintExporter {
                 factory.omissions(), factory.warnings());
     }
 
+    /** What leaves the factory; when all of it stays in laboratories, these. */
+    private static List<String> icons(GameDataset dataset, ConstructedFactory factory) {
+        return Stream.concat(factory.entities().stream().filter(e -> e.details() instanceof LaboratoryWork).map(PlacedEntity::name),
+                factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId)).distinct().toList();
+    }
+
     private static String description(GameDataset dataset, ConstructedFactory factory) {
         return Stream.of(true, false).map(isInput -> (isInput ? "Wejścia u góry, od lewej: " : "Wyjścia u dołu, od lewej: ")
                 + factory.ports().stream().filter(p -> p.isInput() == isInput).map(p -> dataset.item(p.itemId()).name())
-                .collect(Collectors.joining(", ")) + ".").collect(Collectors.joining("\n"));
+                .collect(Collectors.joining(", ")) + ".").filter(line -> !line.endsWith(": .")).collect(Collectors.joining("\n"));
     }
 }

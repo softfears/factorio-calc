@@ -24,6 +24,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record MachineWork(String recipeId, MachineSetup setup) implements Details {
     }
 
+    /** The technology is chosen in the game. */
+    public record LaboratoryWork(MachineSetup setup) implements Details {
+    }
+
     public record UndergroundEnd(boolean isEntrance) implements Details {
     }
 
