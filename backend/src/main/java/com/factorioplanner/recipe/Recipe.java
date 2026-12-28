@@ -16,6 +16,7 @@ import java.util.Set;
  * @param fixedDuration       crafting speed does not shorten it (rocket launch animation)
  * @param powerWatts          overrides the power draw of the machine while this recipe runs
  * @param neighbourBonusFrom  reactor whose neighbours add energy to this recipe, or {@code null}
+ * @param research            what the technology takes and gives, for recipes of laboratories; otherwise {@code null}
  */
 public record Recipe(
         String id,
@@ -33,7 +34,8 @@ public record Recipe(
         boolean depletingYield,
         boolean fixedDuration,
         Double powerWatts,
-        String neighbourBonusFrom) {
+        String neighbourBonusFrom,
+        Research research) {
 
     public Recipe {
         categories = categories == null ? List.of() : List.copyOf(categories);

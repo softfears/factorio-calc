@@ -13,6 +13,7 @@ import java.util.Set;
  * @param size               width and height in tiles
  * @param fluidInputs        pipe connections for ingredients, in the order in which recipes fill them
  * @param fluidOutputs       pipe connections for products
+ * @param ingredientShare    part of the ingredients that is really used up, e.g. 0.5 of a biolab
  * @param surfaces           planets on which it can stand; empty means everywhere
  */
 public record Machine(
@@ -26,6 +27,7 @@ public record Machine(
         Set<Effect> allowedEffects,
         boolean acceptsBeacons,
         double baseProductivity,
+        Double ingredientShare,
         Integer maximumIngredients,
         List<Integer> size,
         List<FluidPort> fluidInputs,
@@ -37,6 +39,7 @@ public record Machine(
     public Machine {
         categories = categories == null ? List.of() : List.copyOf(categories);
         allowedEffects = allowedEffects == null ? Set.of() : Set.copyOf(allowedEffects);
+        ingredientShare = ingredientShare == null ? 1.0 : ingredientShare;
         size = size == null ? List.of(3, 3) : List.copyOf(size);
         fluidInputs = fluidInputs == null ? List.of() : List.copyOf(fluidInputs);
         fluidOutputs = fluidOutputs == null ? List.of() : List.copyOf(fluidOutputs);

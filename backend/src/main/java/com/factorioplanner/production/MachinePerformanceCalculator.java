@@ -1,10 +1,12 @@
 package com.factorioplanner.production;
 
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.gamedata.LabResearch;
 import com.factorioplanner.gamedata.ProductivityResearch;
 import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Effect;
 import com.factorioplanner.machine.Machine;
+import com.factorioplanner.machine.MachineKind;
 import com.factorioplanner.machine.Module;
 import com.factorioplanner.machine.Quality;
 import com.factorioplanner.recipe.Recipe;
@@ -32,7 +34,7 @@ public final class MachinePerformanceCalculator {
         double speedBonus = effect(Effect.SPEED, setup);
         double speedMultiplier = recipe.fixedDuration() ? 1 : Math.max(MINIMUM_MULTIPLIER, 1 + speedBonus);
         double qualityMultiplier = machine.qualityAffectsSpeed() && !recipe.fixedDuration() ? quality.multiplier() : 1;
-        double speed = recipe.fixedDuration() ? 1 : machine.speed() * qualityMultiplier * speedMultiplier;
+        double speed = recipe.fixedDuration() ? 1 : machine.speed() * qualityMultiplier * speedMultiplier * researchSpeed(machine, researchLevels);
 
         double consumption = Math.max(MINIMUM_MULTIPLIER, 1 + effect(Effect.CONSUMPTION, setup));
         double activeWatts = recipe.powerWatts() != null
@@ -66,9 +68,17 @@ public final class MachinePerformanceCalculator {
             bonus += level * research.recipes().getOrDefault(recipe.id(), 0.0);
             if (recipe.kind() == RecipeKind.MINING) {
                 bonus += level * research.miningPerLevel();
+            } else if (recipe.kind() == RecipeKind.RESEARCH) {
+                bonus += level * research.researchPerLevel();
             }
         }
         return bonus;
+    }
+
+    /** Multiplies the effect of modules instead of adding to it, as measured in the game. */
+    private double researchSpeed(Machine machine, Map<String, Integer> levels) {
+        LabResearch research = dataset.content().labResearch();
+        return machine.kind() == MachineKind.LABORATORY ? 1 + research.speedBonus(levels.getOrDefault(research.id(), 0)) : 1;
     }
 
     private double effect(Effect effect, MachineSetup setup) {
