@@ -7,6 +7,7 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.Inserter;
 import com.factorioplanner.logistics.InserterCapacityLevel;
 import com.factorioplanner.logistics.Pipeline;
+import com.factorioplanner.logistics.Roboport;
 import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.machine.Module;
@@ -19,7 +20,11 @@ import com.factorioplanner.recipe.Recipe;
 
 import java.util.List;
 
-/** The dataset file as it is written on disk and sent to the client. */
+/**
+ * The dataset file as it is written on disk and sent to the client.
+ *
+ * @param roboport {@code null} when the dataset describes none; factories then have no robots
+ */
 public record DatasetContent(
         String id,
         String name,
@@ -37,6 +42,7 @@ public record DatasetContent(
         int maximumBeltStackSize,
         List<ElectricPole> electricPoles,
         List<Flooring> floorings,
+        Roboport roboport,
         List<Defence> defences,
         Pipeline pipeline,
         List<Quality> qualities,

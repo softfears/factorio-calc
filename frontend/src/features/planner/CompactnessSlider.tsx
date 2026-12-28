@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Field } from '../../components/fields';
-import type { BusCompactness } from '../../types/plan';
-import { busCompactnessOf } from '../../utils/bus';
+import type { Compactness } from '../../types/plan';
+import { compactnessOf } from '../../utils/bus';
 import styles from './planner.module.css';
 
 /** From left to right. */
-const LEVELS: { value: BusCompactness; name: string; hint: string }[] = [
+const LEVELS: { value: Compactness; name: string; hint: string }[] = [
   {
     value: 'LOOSE',
     name: 'Luźny',
@@ -28,14 +28,14 @@ const LEVELS: { value: BusCompactness; name: string; hint: string }[] = [
   },
 ];
 
-interface BusCompactnessSliderProps {
-  compactness: BusCompactness | undefined;
-  onChange: (compactness: BusCompactness) => void;
+interface CompactnessSliderProps {
+  compactness: Compactness | undefined;
+  onChange: (compactness: Compactness) => void;
 }
 
 /** How tightly production blocks are packed around the main bus. */
-export function BusCompactnessSlider({ compactness, onChange }: BusCompactnessSliderProps) {
-  const chosen = LEVELS.findIndex(({ value }) => value === busCompactnessOf(compactness));
+export function CompactnessSlider({ compactness, onChange }: CompactnessSliderProps) {
+  const chosen = LEVELS.findIndex(({ value }) => value === compactnessOf(compactness));
   /** While the slider is being dragged. A new factory is laid out only when it is let go. */
   const [dragged, setDragged] = useState<number>();
   const shown = dragged ?? chosen;

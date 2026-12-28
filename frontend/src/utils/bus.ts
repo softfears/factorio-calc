@@ -1,6 +1,6 @@
 import type { FactoryStyle } from '../types/blueprint';
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
-import type { BusCompactness, BusSide, ProductionPlan } from '../types/plan';
+import type { Compactness, BusSide, ProductionPlan } from '../types/plan';
 import { factoriesOf } from './factories';
 
 /** Geometry of a main bus on the canvas. */
@@ -18,12 +18,12 @@ export const styleOf = (layout: FactoryLayout): FactoryStyle => (layout.nodes.so
 
 export const busSideOf = (side: BusSide | undefined): BusSide => side ?? 'BOTH';
 
-export const busCompactnessOf = (compactness: BusCompactness | undefined): BusCompactness => compactness ?? 'TIGHT';
+export const compactnessOf = (compactness: Compactness | undefined): Compactness => compactness ?? 'TIGHT';
 
 /** These choices only decide where blocks stand, so changing them must not start new calculations. */
 export const withoutBusChoices = (plan: ProductionPlan): ProductionPlan => ({
   ...plan,
-  logistics: { ...plan.logistics, busSide: undefined, busCompactness: undefined },
+  logistics: { ...plan.logistics, busSide: undefined, compactness: undefined },
 });
 
 /** One stripe for every belt, up to a readable limit. */

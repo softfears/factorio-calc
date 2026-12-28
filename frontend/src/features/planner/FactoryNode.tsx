@@ -14,6 +14,7 @@ import { changeNode } from '../../utils/layoutEdit';
 import { countEdit, isBuilt, setBuilt, setLocked, streamEdit } from '../../utils/nodeEdits';
 import { hasFooter, type FactoryFlowNode, type FactoryNodeData } from './flowTypes';
 import { InlineNumber } from './InlineNumber';
+import { ModuleIcon } from '../equipment/ModuleIcon';
 import styles from './planner.module.css';
 import tools from './tools.module.css';
 
@@ -95,7 +96,15 @@ function Footer({ data }: { data: FactoryNodeData }) {
   const LockIcon = isLocked ? Lock : LockOpen;
   return (
     <div className={cx(tools.footer, styles.detail)}>
-      <span>{node.type === 'MACHINES' && state ? formatPower(state.averageElectricWatts) : ''}</span>
+      <span className={tools.powerAndModules}>
+        {node.type === 'MACHINES' && state ? formatPower(state.averageElectricWatts) : ''}
+        {state?.setup?.modules?.map(({ moduleId, count }) => (
+          <span key={moduleId}>
+            <ModuleIcon id={moduleId} size={16} />
+            {count}
+          </span>
+        ))}
+      </span>
       {node.type === 'MACHINES' && (
         <button
           type="button"

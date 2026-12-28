@@ -12,7 +12,7 @@ import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
-import com.factorioplanner.production.BusCompactness;
+import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
@@ -72,11 +72,11 @@ class MainBusExportTest {
                 .perMinute("chemical-science-pack", 30).logistics(on(side, null)).build();
     }
 
-    private static ProductionPlan threePacks(BusCompactness compactness) {
+    private static ProductionPlan threePacks(Compactness compactness) {
         return threePacks(null, compactness);
     }
 
-    private static ProductionPlan threePacks(BusSide side, BusCompactness compactness) {
+    private static ProductionPlan threePacks(BusSide side, Compactness compactness) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
                 .logistics(new LogisticsSettings(null, null, null, null, side, compactness)).build();
     }
@@ -96,8 +96,8 @@ class MainBusExportTest {
     }
 
     @ParameterizedTest
-    @EnumSource(BusCompactness.class)
-    void everyCompactnessWorks(BusCompactness compactness) {
+    @EnumSource(Compactness.class)
+    void everyCompactnessWorks(Compactness compactness) {
         ProductionPlan plan = threePacks(compactness);
         ExportedBlueprint exported = export(VANILLA_2, plan);
 
@@ -220,15 +220,15 @@ class MainBusExportTest {
     /** With all areas beside the bus. In a tight factory they also stand one behind another, which shortens a one-sided bus as well. */
     @Test
     void areasOnBothSidesMakeTheBusMuchShorter() {
-        int oneSided = export(VANILLA_2, threePacks(BusSide.RIGHT, BusCompactness.NORMAL)).content().height();
+        int oneSided = export(VANILLA_2, threePacks(BusSide.RIGHT, Compactness.NORMAL)).content().height();
 
-        assertThat(export(VANILLA_2, threePacks(BusSide.BOTH, BusCompactness.NORMAL)).content().height()).isLessThan(oneSided * 2 / 3);
+        assertThat(export(VANILLA_2, threePacks(BusSide.BOTH, Compactness.NORMAL)).content().height()).isLessThan(oneSided * 2 / 3);
     }
 
     @Test
     void everyStepOfCompactnessTakesLessRoom() {
         // With some room around, which matters more for a long narrow factory.
-        List<Integer> rooms = Stream.of(BusCompactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> (c.width() + 30) * (c.height() + 30)).toList();
+        List<Integer> rooms = Stream.of(Compactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> (c.width() + 30) * (c.height() + 30)).toList();
 
         assertThat(rooms).isSortedAccordingTo(Comparator.reverseOrder());
         assertThat(rooms.getLast()).isLessThan(rooms.getFirst());

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { historyKey } from '../../utils/history';
 
 const isTyping = (target: EventTarget | null) =>
   (target instanceof HTMLElement && target.closest('input, textarea, select, dialog') !== null) ||
@@ -21,8 +22,8 @@ export function usePlannerShortcuts(shortcuts: Shortcuts): void {
       const key = event.key.toLowerCase();
       const { undo, redo, selectAll, complete } = latest.current;
       if (!(event.ctrlKey || event.metaKey)) return key === 'a' && !event.altKey && !event.repeat ? complete : undefined;
-      if (key === 'y' || (key === 'z' && event.shiftKey)) return redo;
-      if (key === 'z') return undo;
+      const step = historyKey(event);
+      if (step) return step === 'undo' ? undo : redo;
       return key === 'a' ? selectAll : undefined;
     };
     const onKeyDown = (event: KeyboardEvent) => {

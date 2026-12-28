@@ -1,6 +1,6 @@
 package com.factorioplanner.construction;
 
-import com.factorioplanner.production.BusCompactness;
+import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.BusSide;
 
 import java.util.Arrays;
@@ -28,7 +28,7 @@ final class BusDesigner {
     private final Pole pole;
     private final int pipeReach;
     private final BusSide side;
-    private final BusCompactness compactness;
+    private final Compactness compactness;
     private final BusModulePlanner planner;
     private final List<ItemNet> nets;
     private final List<PackLine> packLines;
@@ -39,7 +39,7 @@ final class BusDesigner {
      * @param packs     science packs, in the order in which they stand at the end of the bus
      */
     BusDesigner(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, List<PackLine> packLines, List<String> packs, Pole pole, int pipeReach,
-                BusSide side, BusCompactness compactness) {
+                BusSide side, Compactness compactness) {
         this.compactness = compactness;
         this.designer = designer;
         this.nets = nets;
@@ -63,7 +63,7 @@ final class BusDesigner {
                     BusSchedule schedule = new BusSchedule(modules, shared, packs, side, depth);
                     return IntStream.range(0, ATTEMPTS).mapToObj(schedule::bands);
                 }).toList().parallelStream()
-                .map(bands -> new BusBuilder(shared, nets, packLines, compactness == BusCompactness.LOOSE, pole, pipeReach).build(bands))
+                .map(bands -> new BusBuilder(shared, nets, packLines, compactness == Compactness.LOOSE, pole, pipeReach).build(bands))
                 .filter(Objects::nonNull).min(Comparator.comparingLong(BusDesigner::room)).orElse(null);
     }
 

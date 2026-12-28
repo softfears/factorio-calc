@@ -1,7 +1,7 @@
 import type { LayoutArrangement } from '../../types/layout';
 
 /** Parts of the dialog, by the ids of their elements. */
-export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-labs' | 'scheme-belts' | 'scheme-smelting' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
+export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
 
 export interface MissingChoice {
   label: string;
@@ -15,9 +15,15 @@ export interface SchemeAnswers {
   perMinute: number | undefined;
   hasPowerPlantSize: boolean;
   arrangement: LayoutArrangement | undefined;
+  /** False on a space platform. */
+  canUseRobots: boolean;
+  hasRobotChoice: boolean;
   hasLabs: boolean | undefined;
   hasBelt: boolean;
   hasSmelting: boolean;
+  isModulesDecided: boolean;
+  /** Modules were chosen, but not how good they are. */
+  lacksModuleTier: boolean;
   /** False on a space platform, where nothing covers the ground. */
   canPave: boolean;
   isFlooringDecided: boolean;
@@ -37,9 +43,12 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [goal === 'PACKS' && answers.perMinute === undefined, 'Ile nauki na minutę (SPM)', 'scheme-goal'],
     [goal === 'PRODUCTS' && answers.perMinute === undefined, 'Ile każdego produktu na minutę', 'scheme-goal'],
     [answers.arrangement === undefined, 'Jak ułożyć: zwarta fabryka czy main bus', 'scheme-style'],
+    [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
     [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką czy osobno', 'scheme-smelting'],
+    [makesProducts && !answers.isModulesDecided, 'Moduły w maszynach: jakie czy bez', 'scheme-modules'],
+    [makesProducts && answers.lacksModuleTier, 'Poziom modułów', 'scheme-modules'],
     [makesProducts && answers.canPave && !answers.isFlooringDecided, 'Podłoże: które czy bez', 'scheme-flooring'],
     [makesProducts && answers.canDefend && !answers.isDefenceDecided, 'Obrona wokół fabryki: jaka czy bez', 'scheme-defence'],
     [!answers.isPowerDecided, 'Skąd prąd: elektrownia czy bez', 'scheme-power'],

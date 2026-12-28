@@ -40,6 +40,7 @@ import java.util.stream.Stream;
  */
 public final class GameSimulation {
 
+    private static final double MOST_WAITING = 4;
     private static final int[] DX = {0, 1, 0, -1};
     private static final int[] DY = {-1, 0, 1, 0};
     private static final int LEFT = 0;
@@ -99,6 +100,9 @@ public final class GameSimulation {
         final int[] inputTurn = new int[2];
     }
 
+    /** Chests with products are limited to one stack. */
+    private static final int CHEST_ROOM = 100;
+
     private static final class Works {
         Thing thing;
         Machine machine;
@@ -120,7 +124,13 @@ public final class GameSimulation {
         final Set<Point> tiles = new HashSet<>();
     }
 
+    /** From which robots would take. */
+    private static final class Chest {
+        int items;
+    }
+
     private static final class Arm {
+        Chest toChest;
         BeltTile fromBelt;
         BeltTile toBelt;
         Works from;
@@ -148,6 +158,9 @@ public final class GameSimulation {
     private final Map<Point, Pipes> pipes = new HashMap<>();
     private final Set<Pipes> networks = new HashSet<>();
     private final Map<String, Double> delivered = new HashMap<>();
+    private final Map<String, Double> usedPerSecond = new HashMap<>();
+    /** Items that the users outside would take at this moment. */
+    private final Map<String, Double> wanted = new HashMap<>();
     private boolean isCounting;
     /** Turrets with a chest of their own. */
     private final Set<Thing> supplied = new HashSet<>();
@@ -182,6 +195,7 @@ public final class GameSimulation {
         thing.name = json.path("name").asText();
         thing.direction = json.path("direction").asInt() / directionsPerTurn;
         List<Integer> size = dataset.findMachine(thing.name).map(Machine::size)
+                .or(() -> thing.name.equals("roboport") ? Optional.of(List.of(4, 4)) : Optional.empty())
                 .or(() -> dataset.findDefence(thing.name).map(Defence::size))
                 .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size())))
                 .or(() -> findBeacon(thing.name).map(Beacon::size)).orElse(List.of(1, 1));
@@ -362,7 +376,8 @@ public final class GameSimulation {
             arm.from = worksOf.get(things.get(pickup));
             arm.toBelt = lanes.get(drop);
             arm.to = worksOf.get(things.get(drop));
-            require((arm.fromBelt != null) != (arm.from != null) && (arm.toBelt != null) != (arm.to != null),
+            arm.toChest = isOffering(things.get(drop)) ? new Chest() : null;
+            require((arm.fromBelt != null) != (arm.from != null) && Stream.of(arm.toBelt, arm.to, arm.toChest).filter(Objects::nonNull).count() == 1,
                     "inserter at " + at + " has nothing to work with");
             if (arm.toBelt != null) {
                 require((arm.toBelt.direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
@@ -379,9 +394,21 @@ public final class GameSimulation {
 
     // --- defence ---------------------------------------------------------------------------------
 
-    /** @return whether the inserter carries ammunition from a chest or to a turret, which takes no part in the production */
+    private static boolean isOffering(Thing thing) {
+        return thing != null && thing.name.contains("passive-provider");
+    }
+
+    /**
+     * No robots fly here, so chests with orders stay empty.
+     *
+     * @return whether the inserter carries ammunition or the orders of a workshop, which take no part in the production
+     */
     private boolean readSupply(Thing from, Thing to, BeltTile fromBelt, BeltTile toBelt) {
-        boolean isChest = from != null && from.name.equals("steel-chest");
+        boolean isOrdering = from != null && from.name.contains("requester");
+        if (isOrdering && worksOf.containsKey(to)) {
+            return true;
+        }
+        boolean isChest = from != null && (isOrdering || from.name.equals("steel-chest"));
         if (to != null && dataset.findDefence(to.name).isPresent()) {
             require(isChest || fromBelt != null, "turret at " + to.left + "," + to.top + " gets ammunition from nothing");
             if (isChest) {
@@ -647,6 +674,11 @@ public final class GameSimulation {
         }
     }
 
+    /** From now on users outside take no more of the item than this, and the rest waits on the belts. */
+    public void limitUse(String item, double perSecond) {
+        usedPerSecond.put(item, perSecond);
+    }
+
     /** Puts items into every machine that uses them, as a player does to start a closed loop. */
     public void start(String item, int amount) {
         works.stream().filter(w -> w.process != null && w.process.consumption().containsKey(item))
@@ -715,7 +747,12 @@ public final class GameSimulation {
         return crafts;
     }
 
+    private boolean isWanted(String item) {
+        return !usedPerSecond.containsKey(item) || wanted.getOrDefault(item, 0.0) >= 1;
+    }
+
     private void step() {
+        usedPerSecond.forEach((item, rate) -> wanted.merge(item, rate / STEPS_PER_SECOND, (had, more) -> Math.min(had + more, MOST_WAITING)));
         for (BeltTile lane : order) {
             lane.progress += lane.tilesPerTick * TICKS_PER_STEP * SLOTS;
             if (lane.progress >= 1 - 1e-9) {
@@ -744,6 +781,10 @@ public final class GameSimulation {
             String[] slots = lane.slots[side];
             if (slots[SLOTS - 1] != null) {
                 if (lane.isDrain) {
+                    if (!isWanted(slots[SLOTS - 1])) {
+                        continue;
+                    }
+                    wanted.merge(slots[SLOTS - 1], -1.0, Double::sum);
                     count(slots[SLOTS - 1], 1);
                     lane.arrived += isCounting ? 1 : 0;
                     slots[SLOTS - 1] = null;
@@ -886,7 +927,7 @@ public final class GameSimulation {
                 arm.held = item;
                 arm.count++;
             }
-            if (arm.count == arm.hand || arm.count > 0 && (arm.from != null || !accepts(arm.to, arm.held))) {
+            if (arm.count == arm.hand || arm.count > 0 && (arm.from != null || arm.to != null && !accepts(arm.to, arm.held))) {
                 arm.isLoaded = true;
                 arm.wait += arm.halfTurnSteps - 1;
             }
@@ -924,10 +965,12 @@ public final class GameSimulation {
     private String takeFromBelt(Arm arm) {
         for (String[] lane : arm.fromBelt.slots) {
             for (int i = SLOTS - 1; i >= 0; i--) {
-                if (lane[i] != null && (arm.held == null || arm.held.equals(lane[i])) && accepts(arm.to, lane[i])) {
+                if (lane[i] != null && (arm.held == null || arm.held.equals(lane[i])) && (arm.to == null || accepts(arm.to, lane[i]))) {
                     String item = lane[i];
                     lane[i] = null;
-                    arm.to.stock.merge(item + "/coming", 1.0, Double::sum);
+                    if (arm.to != null) {
+                        arm.to.stock.merge(item + "/coming", 1.0, Double::sum);
+                    }
                     return item;
                 }
             }
@@ -951,6 +994,9 @@ public final class GameSimulation {
             arm.to.stock.merge(arm.held + "/coming", -1.0, Double::sum);
             arm.to.stock.merge(arm.held, 1.0, Double::sum);
             return true;
+        }
+        if (arm.toChest != null) {
+            return arm.toChest.items < CHEST_ROOM && ++arm.toChest.items > 0;
         }
         String[] lane = arm.toBelt.slots[arm.dropLane];
         for (int i = 1; i < SLOTS; i++) {

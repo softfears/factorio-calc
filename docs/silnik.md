@@ -45,6 +45,26 @@ Piec i jego moduły wybiera się raz, dla wszystkich pieców. Z danych gry 2.1.2
 - Wybór dla wszystkich pieców usuwa wyposażenie ustawione w kalkulatorze osobno dla receptur wytapiania. Piece, które
   już stoją na schemacie, zachowują swoje przy dodawaniu kolejnej fabryki.
 
+### Moduły dobierane przez program
+
+`modules` w planie mówi, po co mają być moduły, i jakie gracz już ma (poziom 1–3). `ModulePlanner` wypełnia nimi gniazda przed
+obliczeniami, dla każdej receptury osobno. Moduły ustawione przez gracza dla rodzaju maszyny albo receptury zostają, także
+wybór „bez modułów”.
+
+| Cel | Co dostają maszyny |
+| --- | --- |
+| `AUTO` | produktywność w celach fabryki i w pakietach dla jej laboratoriów, bo oszczędność działa tam na cały łańcuch; wydajność w koparkach i szybach; reszta jak `FEWER_MACHINES` |
+| `FEWER_MACHINES` | mieszanka prędkości i wydajności: najpierw najmniej maszyn, potem najmniej prądu, potem najmniej modułów |
+| `LESS_POWER` | tylko wydajność i nie więcej, niż potrzeba do najniższego zużycia w grze (20%) |
+| `FEWER_RESOURCES` | produktywność wszędzie, gdzie gra na nią pozwala; reszta jak `FEWER_MACHINES` |
+
+- Produktywność zmienia zapotrzebowanie na wszystko wcześniej, więc jest ustalana pierwsza, a liczba maszyn dopiero po niej.
+- Produktywność spowalnia. Gdyby maszyna miała spaść poniżej 40% szybkości, część gniazd dostaje moduły prędkości.
+- Jedna maszyna, która i tak ma zapas czasu, dostaje wydajność, bo prędkość niczego by tam nie skróciła.
+- Schemat zapisuje moduły w swoich elementach. Kolejna fabryka z innym wyborem nie zmienia więc tych, które już stoją.
+- Program nie dobiera jakości modułów, beaconów (poza schematami laboratoriów) ani szybszych maszyn i nie liczy, kiedy koszt
+  modułów się zwróci.
+
 ### Laboratoria
 
 Jednostka badań technologii to przedmiot typu `RESEARCH`, a laboratorium robi ją z pakietów nauki. Cel `research:<technologia>`

@@ -6,10 +6,13 @@ import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
 import com.factorioplanner.logistics.Belt;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** The grid on which the factory is laid out. Two buildings can never share a tile. */
 final class BuildingSite {
@@ -20,6 +23,13 @@ final class BuildingSite {
 
     private final Map<Tile, PlacedEntity> taken = new HashMap<>();
     private final List<PlacedEntity> entities = new ArrayList<>();
+    private final Set<Tile> reserved = new HashSet<>();
+
+    BuildingSite copy() {
+        BuildingSite copy = new BuildingSite();
+        entities.forEach(copy::add);
+        return copy;
+    }
 
     void add(PlacedEntity entity) {
         for (Tile tile : entity.tiles()) {
@@ -36,7 +46,16 @@ final class BuildingSite {
     }
 
     boolean isFree(Tile tile) {
-        return !taken.containsKey(tile);
+        return !taken.containsKey(tile) && !reserved.contains(tile);
+    }
+
+    /** Tiles that have to stay empty for now, although nothing stands there. */
+    void reserve(Collection<Tile> tiles) {
+        reserved.addAll(tiles);
+    }
+
+    void releaseReserved() {
+        reserved.clear();
     }
 
     Optional<PlacedEntity> at(Tile tile) {

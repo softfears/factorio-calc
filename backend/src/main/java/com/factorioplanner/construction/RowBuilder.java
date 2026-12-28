@@ -49,7 +49,7 @@ final class RowBuilder {
         boolean choosesItself = machine.categories().contains("smelting");
         site.add(new PlacedEntity(machine.id(), left, row.top(), task.width(), task.height(),
                 Direction.NORTH.turned(design.quarterTurns()),
-                new MachineWork(choosesItself ? null : task.process().recipe().id(), task.process().performance().setup())));
+                new MachineWork(task.process().recipe().id(), choosesItself, task.process().performance().setup())));
         for (RowInserter inserter : design.inserters()) {
             // The game's direction of an inserter points to where it picks up.
             Direction pickup = inserter.isOutput() ? inserter.side().outwards.opposite() : inserter.side().outwards;

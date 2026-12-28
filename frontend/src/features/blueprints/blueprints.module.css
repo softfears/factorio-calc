@@ -213,9 +213,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+.preview section > h4 {
+  margin: 12px 0 4px;
+}
+
+.supplies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 14px;
+}
+
+.supplies:not(:last-child) {
+  margin-bottom: 10px;
+}
+
+p + .supplies {
+  margin-top: 8px;
+}
+
+.supplies li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.supplies small {
+  display: block;
+  color: var(--text-muted);
+}
+
 .noDrawing,
 .hint {
   color: var(--text-muted);
+}
+
+.moves {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .group {

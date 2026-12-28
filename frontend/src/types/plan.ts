@@ -34,7 +34,7 @@ export interface MachineSetup {
 export type BusSide = 'LEFT' | 'RIGHT' | 'BOTH';
 
 /** How tightly production blocks are packed around the main bus. */
-export type BusCompactness = 'LOOSE' | 'NORMAL' | 'TIGHT' | 'TIGHTEST';
+export type Compactness = 'LOOSE' | 'NORMAL' | 'TIGHT' | 'TIGHTEST';
 
 export interface LogisticsSettings {
   beltId?: string;
@@ -44,7 +44,7 @@ export interface LogisticsSettings {
   /** `BOTH` when missing. Does not change any amounts. */
   busSide?: BusSide;
   /** `TIGHT` when missing. Does not change any amounts. */
-  busCompactness?: BusCompactness;
+  compactness?: Compactness;
 }
 
 /** The factory's own power plant. */
@@ -87,6 +87,18 @@ export interface DefenceSettings {
   margin?: number;
 }
 
+/** Flying robots of an exported factory. Each choice does what the ones before it do. */
+export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT' | 'WORKSHOP';
+
+/** What the modules chosen by the program are for. */
+export type ModuleGoal = 'AUTO' | 'FEWER_MACHINES' | 'LESS_POWER' | 'FEWER_RESOURCES';
+
+export interface ModuleStrategy {
+  goal: ModuleGoal;
+  /** The best modules that the player has, the first ones when missing. */
+  tier?: number;
+}
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -116,4 +128,8 @@ export interface ProductionPlan {
   laboratoryScheme?: LaboratoryScheme;
   /** Nothing is built around the exported factory when missing. */
   defence?: DefenceSettings;
+  /** `NONE` when missing. */
+  robots?: RobotNetwork;
+  /** Fills the slots about which the player has not decided; they stay empty when missing. */
+  modules?: ModuleStrategy;
 }

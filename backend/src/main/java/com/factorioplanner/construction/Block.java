@@ -167,7 +167,7 @@ final class Block {
         if (machine.energy().fuelCategories().isEmpty()) {
             electricMachines.add(machine.id());
         }
-        MachineWork work = new MachineWork(choosesItself ? null : task.process().recipe().id(), task.process().performance().setup());
+        MachineWork work = new MachineWork(task.process().recipe().id(), choosesItself, task.process().performance().setup());
         for (Shelf.Stand stand : shelf.stands()) {
             entities.add(new PlacedEntity(machine.id(), stand.column(), shelf.top(), task.width(), task.height(),
                     Direction.NORTH.turned(shelf.quarterTurns()), work));

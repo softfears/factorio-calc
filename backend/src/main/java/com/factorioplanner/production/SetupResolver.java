@@ -41,6 +41,18 @@ public final class SetupResolver {
                 recipe.kind() == RecipeKind.RESEARCH && machine.acceptsBeacons() && plan.laboratoryScheme().hasBeacons() ? arranged(beacons, machine) : beacons);
     }
 
+    /** Whether the player has decided about the modules of this step, also when the decision is to have none. */
+    public boolean hasChosenModules(Recipe recipe) {
+        MachineSetup own = plan.recipeSetups().getOrDefault(recipe.id(), MachineSetup.EMPTY);
+        return own.modules() != null
+                || plan.machineSetups().getOrDefault(resolve(recipe).machineId(), MachineSetup.EMPTY).modules() != null;
+    }
+
+    /** Whether the machine that makes the recipe and the recipe itself allow the module. */
+    public boolean accepts(Recipe recipe, String moduleId) {
+        return rules.fitsMachine(new ModuleSelection(moduleId, null, 1), dataset.machine(resolve(recipe).machineId()), recipe);
+    }
+
     /** The arrangement of the laboratories decides how many beacons reach them, the player only what is inside. */
     private List<BeaconSelection> arranged(List<BeaconSelection> chosen, Machine laboratory) {
         List<Beacon> kinds = dataset.content().beacons();

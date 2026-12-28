@@ -67,7 +67,7 @@ describe('main bus', () => {
   });
 
   it('calculates the same for every side and compactness', () => {
-    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const, busCompactness: 'LOOSE' as const } };
+    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const, compactness: 'LOOSE' as const } };
     expect(withoutBusChoices(plan).logistics).toEqual({ beltId: 'fast-transport-belt' });
   });
 

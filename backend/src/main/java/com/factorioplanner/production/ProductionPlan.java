@@ -34,6 +34,8 @@ import java.util.Set;
  * @param laboratoryPlace      where the laboratories of an exported factory stand
  * @param laboratoryScheme     how they are arranged; some arrangements add beacons, which also speeds them up in the calculation
  * @param defence              what protects an exported factory; {@code null} for nothing
+ * @param robots               flying robots in an exported factory
+ * @param modules              modules that the program chooses where the player has set none; {@code null} leaves those slots empty
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -55,7 +57,9 @@ public record ProductionPlan(
         String flooringId,
         @Valid LaboratoryPlace laboratoryPlace,
         LaboratoryScheme laboratoryScheme,
-        @Valid DefenceSettings defence) {
+        @Valid DefenceSettings defence,
+        RobotNetwork robots,
+        @Valid ModuleStrategy modules) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -73,12 +77,20 @@ public record ProductionPlan(
         smelting = smelting == null ? Smelting.INCLUDED : smelting;
         laboratoryPlace = laboratoryPlace == null ? LaboratoryPlace.DEFAULT : laboratoryPlace;
         laboratoryScheme = laboratoryScheme == null ? LaboratoryScheme.DIRECT : laboratoryScheme;
+        robots = robots == null ? RobotNetwork.NONE : robots;
     }
 
     /** The same settings for other goals. Electricity is made only if it is one of them. */
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
+    }
+
+    /** The same plan with other equipment of single production steps. */
+    public ProductionPlan withRecipeSetups(Map<String, MachineSetup> setups) {
+        return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
+                machineSetups, setups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
     }
 }
