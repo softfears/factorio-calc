@@ -28,6 +28,10 @@ public record Area(int x, int y, int width, int height) {
         return y + height;
     }
 
+    boolean contains(Tile tile) {
+        return tile.x() >= x && tile.x() < right() && tile.y() >= y && tile.y() < bottom();
+    }
+
     Stream<Tile> tiles() {
         return IntStream.range(y, bottom()).boxed().flatMap(row -> IntStream.range(x, right()).mapToObj(column -> new Tile(column, row)));
     }
@@ -43,6 +47,11 @@ public record Area(int x, int y, int width, int height) {
 
     Area moved(int byX, int byY) {
         return at(x + byX, y + byY);
+    }
+
+    /** See {@link Direction#LEFT_TURN}. */
+    Area turned() {
+        return new Area(y, -x - width, height, width);
     }
 
     Area mirrored() {

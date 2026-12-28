@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Stream;
 
 /**
  * Decides on which edge of the main bus each area stands and in which order they are built. The next one goes to the
@@ -19,9 +20,8 @@ final class BusSchedule {
 
     /**
      * @param modules from the bus outwards
-     * @param isLast  whether it belongs to the block of science packs below everything else
      */
-    record Band(List<BusModule> modules, boolean isEast, boolean isLast) {
+    record Band(List<BusModule> modules, boolean isEast) {
     }
 
     /** A taller area behind a lower one leaves free space at the bus. */
@@ -29,12 +29,8 @@ final class BusSchedule {
     /** How much the order may differ from the best guess. */
     private static final double VARIATION = 0.6;
 
-    /** Areas for packs that stand one behind another. */
-    private static final int PACKS_IN_BAND = 3;
-
     private final List<BusModule> modules;
-    /** Areas that make science packs, in their fixed order. */
-    private final List<BusModule> packs;
+    private final Collection<ItemNet> shared;
     private final BusSide side;
     private final int depth;
     private final Map<BusModule, List<BusModule>> users = new HashMap<>();
@@ -44,10 +40,10 @@ final class BusSchedule {
     /**
      * @param modules suppliers before the areas that need them
      * @param shared  what travels on the bus
-     * @param packOrder science packs in the order in which they stand
      * @param depth   columns beside the bus that a band may take, unless a single area needs more
      */
-    BusSchedule(List<BusModule> modules, Collection<ItemNet> shared, List<String> packOrder, BusSide side, int depth) {
+    BusSchedule(List<BusModule> modules, Collection<ItemNet> shared, BusSide side, int depth) {
+        this.shared = shared;
         this.side = side;
         this.depth = depth;
         for (int i = 0; i < modules.size(); i++) {
@@ -60,9 +56,7 @@ final class BusSchedule {
         for (BusModule module : modules.reversed()) {
             chain.put(module, rows(module) + users.get(module).stream().mapToInt(chain::get).max().orElse(0));
         }
-        this.packs = modules.stream().filter(m -> m.rank(packOrder) >= 0 && users.get(m).isEmpty())
-                .sorted(Comparator.comparingInt(m -> m.rank(packOrder))).toList();
-        this.modules = modules.stream().filter(m -> !packs.contains(m)).toList();
+        this.modules = modules;
     }
 
     /** @param attempt 0 for the best guess, other numbers for arrangements that are not far from it */
@@ -73,13 +67,17 @@ final class BusSchedule {
         Map<BusModule, Integer> earliest = new HashMap<>();
         Map<BusModule, Integer> openSuppliers = new HashMap<>(suppliers);
         int[] ends = new int[2];
+        // Every other time areas that need the same item look for places on the same edge.
+        boolean keepsSides = attempt % 2 == 1;
+        Map<ItemNet, Integer> edgeOf = new HashMap<>();
         List<BusModule> left = new ArrayList<>(modules);
         List<Band> bands = new ArrayList<>();
         while (!left.isEmpty()) {
             int edge = side == BusSide.RIGHT || side == BusSide.BOTH && ends[1] <= ends[0] ? 1 : 0;
             int free = ends[edge];
             List<BusModule> ready = left.stream().filter(m -> openSuppliers.getOrDefault(m, 0) == 0)
-                    .sorted(Comparator.comparingInt((BusModule m) -> Math.max(free, earliest.getOrDefault(m, 0))).thenComparing(m -> -urgency.get(m))).toList();
+                    .sorted(Comparator.comparingInt((BusModule m) -> Math.max(free, earliest.getOrDefault(m, 0)))
+                            .thenComparing(m -> keepsSides && turnsBelts(m, edge, edgeOf)).thenComparing(m -> -urgency.get(m))).toList();
             BusModule first = ready.getFirst();
             int start = Math.max(free, earliest.getOrDefault(first, 0));
             List<BusModule> band = new ArrayList<>(List.of(first));
@@ -91,7 +89,8 @@ final class BusSchedule {
                 }
             }
             left.removeAll(band);
-            bands.add(new Band(band, edge == 1, false));
+            band.stream().flatMap(this::ingredients).forEach(n -> edgeOf.put(n, edge));
+            bands.add(new Band(band, edge == 1));
             int end = start + band.stream().mapToInt(BusModule::height).max().orElse(0) + band.stream().mapToInt(m -> m.result.ports().size()).sum();
             ends[edge] = end;
             for (BusModule module : band) {
@@ -101,19 +100,16 @@ final class BusSchedule {
                 }
             }
         }
-        bands.addAll(packBands());
         return bands;
     }
 
-    /** One block below everything else, the same in every arrangement. */
-    private List<Band> packBands() {
-        List<Band> bands = new ArrayList<>();
-        int inBand = side == BusSide.BOTH ? Math.clamp(Math.ceilDiv(packs.size(), 2), 1, PACKS_IN_BAND) : PACKS_IN_BAND;
-        for (int i = 0; i < packs.size(); i += inBand) {
-            boolean isEast = side == BusSide.RIGHT || side == BusSide.BOTH && bands.size() % 2 == 1;
-            bands.add(new Band(packs.subList(i, Math.min(packs.size(), i + inBand)), isEast, true));
-        }
-        return bands;
+    private Stream<ItemNet> ingredients(BusModule module) {
+        return shared.stream().filter(n -> n.belt != null && module.uses(n));
+    }
+
+    /** Whether some belts would have to be filled on the other edge from now on. That takes a row for each of them. */
+    private boolean turnsBelts(BusModule module, int edge, Map<ItemNet, Integer> edgeOf) {
+        return ingredients(module).anyMatch(n -> edgeOf.getOrDefault(n, edge) != edge);
     }
 
     /** Rows for the machines, and about one for every belt that leads to them or back. */

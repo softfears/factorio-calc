@@ -26,11 +26,7 @@ final class BusModulePlanner {
     final List<ItemNet> nets = new ArrayList<>();
     private final Set<ItemNet> shared = new LinkedHashSet<>();
 
-    /** Item ids of science packs. */
-    private final Collection<String> packs;
-
-    BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets, Collection<String> packs) {
-        this.packs = packs;
+    BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets) {
         tasks.forEach(t -> this.tasks.put(t.nodeId(), t));
         for (ItemNet net : nets) {
             ItemNet copy = copy(net);
@@ -134,6 +130,7 @@ final class BusModulePlanner {
         copy.belt = net.belt;
         copy.isSupplied = net.isSupplied;
         copy.isDelivered = net.isDelivered;
+        copy.beltsAtEnd = net.beltsAtEnd;
         return copy;
     }
 
@@ -147,13 +144,7 @@ final class BusModulePlanner {
 
     private boolean belongsOnBus(ItemNet net) {
         return net.isOnBus || net.isSupplied || net.isDelivered || net.consumers.size() > 1
-                || net.consumers.stream().anyMatch(this::isPackMaker)
                 || net.producers.stream().anyMatch(this::isFurnace) && !net.consumers.stream().allMatch(this::isFurnace);
-    }
-
-    /** Machines for packs stand together at the end of the bus, without those that make their ingredients. */
-    private boolean isPackMaker(String nodeId) {
-        return tasks.get(nodeId).outputs().keySet().stream().anyMatch(packs::contains);
     }
 
     private boolean isFurnace(String nodeId) {

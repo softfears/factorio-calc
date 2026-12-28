@@ -21,6 +21,8 @@ final class ItemNet {
     double delivery;
     boolean isSupplied;
     boolean isDelivered;
+    /** Belts of a main bus that have to be left at its end; 0 for as many as the delivery needs. */
+    int beltsAtEnd;
     /** The plan draws it as part of a main bus. */
     boolean isOnBus;
     List<Track> tracks = new ArrayList<>();
@@ -43,6 +45,7 @@ final class ItemNet {
         this.delivery = other.delivery;
         this.isSupplied = other.isSupplied;
         this.isDelivered = other.isDelivered;
+        this.beltsAtEnd = other.beltsAtEnd;
     }
 
     /** The same net in one of several equal parts of the factory. */

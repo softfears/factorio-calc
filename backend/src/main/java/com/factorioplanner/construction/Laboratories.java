@@ -22,16 +22,18 @@ import java.util.stream.Stream;
  * @param lines belts for the packs, from the lowest tier
  * @param place where they stand
  * @param scheme how they are arranged
+ * @param isTurned whether the finished factory is turned, see {@link ConstructedFactory#turned}. The place counts from then.
  */
-record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place, LaboratoryScheme scheme) {
+record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place, LaboratoryScheme scheme, boolean isTurned) {
 
     /** An inserter and a long-handed one on both sides of a laboratory reach four belts. */
     static final int MOST_PACKS = 8;
 
-    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT);
+    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT, false);
 
     /** Every pack that leaves the machines goes to the laboratories, so that the player can also research something else. */
-    static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned, LaboratoryPlace place, LaboratoryScheme scheme) {
+    static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned, LaboratoryPlace place,
+                               LaboratoryScheme scheme, boolean isTurned) {
         if (tasks.isEmpty()) {
             return NONE;
         }
@@ -44,7 +46,7 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
                     .max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(planned);
             lines.add(new PackLine(west, east, belt));
         }
-        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place, scheme);
+        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place, scheme, isTurned);
     }
 
     static List<String> packs(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets) {
@@ -55,13 +57,34 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
         return dataset.content().items().stream().map(i -> i.id()).filter(wanted::contains).toList();
     }
 
+    /**
+     * Where they stand before the factory is turned.
+     *
+     * @param factory everything else
+     * @param width   what the laboratories take before the turn
+     */
+    LaboratoryPlace place(Area factory, int width) {
+        if (!isTurned) {
+            return place;
+        }
+        if (place.hasOwnPlace()) {
+            return new LaboratoryPlace(place.side(), factory.width() - place.y() - width, place.x());
+        }
+        return new LaboratoryPlace(switch (place.side()) {
+            case LEFT -> LaboratoryPlace.Side.TOP;
+            case TOP -> LaboratoryPlace.Side.RIGHT;
+            case RIGHT -> LaboratoryPlace.Side.BOTTOM;
+            case BOTTOM -> LaboratoryPlace.Side.LEFT;
+        }, null, null);
+    }
+
     /** Those of one of several equal factories. */
     Laboratories part(int parts) {
-        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place, scheme);
+        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place, scheme, isTurned);
     }
 
     Laboratories mirrored() {
-        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place, scheme);
+        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place, scheme, isTurned);
     }
 
     boolean isEmpty() {

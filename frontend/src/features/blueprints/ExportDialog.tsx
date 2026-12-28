@@ -12,9 +12,9 @@ import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
-import type { BusSide, ProductionPlan } from '../../types/plan';
+import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
-import { busSideOf, styleOf } from '../../utils/bus';
+import { busDirectionOf, busSideOf, needsPacks, styleOf, turnBus } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
@@ -27,6 +27,8 @@ import { DefenceSummary } from '../defence/DefenceSummary';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { CompactnessSlider } from '../planner/CompactnessSlider';
+import { PackBlockPicker } from '../planner/PackBlockPicker';
+import { BusDirectionPicker } from '../planner/BusDirectionPicker';
 import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
@@ -204,13 +206,12 @@ const PARTS: Record<FactoryPart, { label: string; hint: string; suffix: string }
 };
 const PART_OPTIONS = (['ALL', 'WITHOUT_SMELTING', 'SMELTING'] as const).map((value) => ({ value, label: PARTS[value].label }));
 
-const BUS_HINTS: Record<BusSide, string> = {
-  BOTH: 'na obie strony',
-  LEFT: 'w lewo',
-  RIGHT: 'w prawo',
+const BUS_HINTS: Record<BusDirection, Record<BusSide, string>> = {
+  VERTICAL: { BOTH: 'na obie strony', LEFT: 'w lewo', RIGHT: 'w prawo' },
+  HORIZONTAL: { BOTH: 'na obie strony', LEFT: 'w dół', RIGHT: 'w górę' },
 };
-const busHint = (side: BusSide) =>
-  `Z góry na dół biegną równoległe taśmy, w grupach z przerwami. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[side]}, do bloków produkcji.`;
+const busHint = (side: BusSide, direction: BusDirection) =>
+  `${direction === 'HORIZONTAL' ? 'Od lewej do prawej' : 'Z góry na dół'} biegną równoległe taśmy, w grupach z przerwami. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[direction][side]}, do bloków produkcji.`;
 
 const STYLES: Record<FactoryStyle, { ports: string; wait: string }> = {
   COMPACT: {
@@ -242,7 +243,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
   const index = useGameIndex();
   const { plan: saved, name, updatePlan } = useProjectStore();
   const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index), robots: robotsOf(saved, index) };
-  const { busSide } = plan.logistics;
+  const { busSide, busDirection } = plan.logistics;
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
   /** Follows the drawing until the player chooses. */
@@ -303,6 +304,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
         <StylePicker
           brief
           busSide={busSide}
+          busDirection={busDirection}
           style={style}
           onChange={(chosen) => {
             setChosenStyle(chosen);
@@ -311,17 +313,28 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
         />
         <p className={styles.hint}>
           {style === 'MAIN_BUS'
-            ? busHint(busSideOf(busSide))
+            ? busHint(busSideOf(busSide), busDirectionOf(busDirection))
             : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
         </p>
         {style === 'MAIN_BUS' && (
-          <BusSidePicker
-            side={busSide}
-            onChange={(chosen) => {
-              updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
-              setCopied(undefined);
-            }}
-          />
+          <>
+            <BusDirectionPicker
+              direction={busDirection}
+              onChange={(chosen) => {
+                const { logistics, laboratoryPlace } = turnBus(plan, chosen);
+                updatePlan({ logistics, laboratoryPlace });
+                setCopied(undefined);
+              }}
+            />
+            <BusSidePicker
+              side={busSide}
+              direction={busDirection}
+              onChange={(chosen) => {
+                updatePlan({ logistics: { ...plan.logistics, busSide: chosen } });
+                setCopied(undefined);
+              }}
+            />
+          </>
         )}
         <CompactnessSlider
           style={style}
@@ -331,6 +344,16 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             setCopied(undefined);
           }}
         />
+        {style === 'MAIN_BUS' && plan.targets.some(({ itemId }) => needsPacks(itemId)) && (
+          <PackBlockPicker
+            style={plan.logistics.packBlockStyle}
+            direction={busDirection}
+            onChange={(packBlockStyle) => {
+              updatePlan({ logistics: { ...plan.logistics, packBlockStyle } });
+              setCopied(undefined);
+            }}
+          />
+        )}
       </section>
       {hasRobots(plan, index) && (
         <section className={styles.style}>

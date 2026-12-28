@@ -77,23 +77,16 @@ final class CompactBuilder {
     }
 
     /**
-     * @param scarce    items that the machines make less of than they use
-     * @param packLines belts that already carry packs for laboratories
+     * @param scarce items that the machines make less of than they use
      */
-    record Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce,
-                  List<PackLine.End> packLines) {
-
-        Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
-            this(site, ports, stations, scarce, List.of());
-        }
+    record Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
 
         /** The same factory with west and east exchanged. The game cannot build all of it that way, so it has to be turned back. */
         Result mirrored() {
             BuildingSite turned = new BuildingSite();
             site.entities().forEach(e -> turned.add(e.flipped(true, false)));
             site.rooms().forEach(r -> turned.rooms().add(r.mirrored()));
-            return new Result(turned, ports.stream().map(ConstructedFactory.Port::mirrored).toList(), stations, scarce,
-                    packLines.stream().map(PackLine.End::mirrored).toList());
+            return new Result(turned, ports.stream().map(ConstructedFactory.Port::mirrored).toList(), stations, scarce);
         }
     }
 
@@ -286,7 +279,7 @@ final class CompactBuilder {
                 scarce(arrangement.lines()))) : Optional.empty();
     }
 
-    private static Set<ItemNet> scarce(List<BeltLine> lines) {
+    static Set<ItemNet> scarce(List<BeltLine> lines) {
         return lines.stream().filter(l -> !l.net.isSupplied).collect(Collectors.groupingBy(l -> l.net.whole)).entrySet().stream()
                 .filter(e -> BeltLinePlanner.shortage(e.getValue()) > ACCEPTED_SHORTAGE * e.getValue().stream().mapToDouble(l -> l.demand).sum())
                 .map(Map.Entry::getKey).collect(Collectors.toSet());

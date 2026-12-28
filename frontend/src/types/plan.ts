@@ -33,8 +33,14 @@ export interface MachineSetup {
 /** Where production blocks stand, seen on the game's map with the main bus running down. */
 export type BusSide = 'LEFT' | 'RIGHT' | 'BOTH';
 
+/** Which way the main bus runs on the map: from top to bottom or from left to right. */
+export type BusDirection = 'VERTICAL' | 'HORIZONTAL';
+
 /** How tightly production blocks are packed around the main bus. */
 export type Compactness = 'LOOSE' | 'NORMAL' | 'TIGHT' | 'TIGHTEST';
+
+/** How the machines for science packs stand below the main bus. */
+export type PackBlockStyle = 'PUZZLE' | 'STACK' | 'GRID' | 'LINE';
 
 export interface LogisticsSettings {
   beltId?: string;
@@ -43,8 +49,11 @@ export interface LogisticsSettings {
   inserterCapacityLevel?: number;
   /** `BOTH` when missing. Does not change any amounts. */
   busSide?: BusSide;
+  busDirection?: BusDirection;
   /** `TIGHT` when missing. Does not change any amounts. */
   compactness?: Compactness;
+  /** `PUZZLE` when missing. Does not change any amounts. */
+  packBlockStyle?: PackBlockStyle;
 }
 
 /** The factory's own power plant. */

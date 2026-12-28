@@ -3,6 +3,7 @@ package com.factorioplanner.blueprint;
 import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
@@ -13,8 +14,10 @@ import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.Compactness;
+import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.PackBlockStyle;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Product;
@@ -56,6 +59,8 @@ class MainBusExportTest {
 
     private static final int GAP = 2;
     private static final int SOUTH = 8;
+    /** Rows above the machines for packs in which belts already spread to them. */
+    private static final int PACK_BELTS = 10;
 
     private final BlueprintExporter exporter = ExportedGames.exporter();
 
@@ -78,11 +83,11 @@ class MainBusExportTest {
 
     private static ProductionPlan threePacks(BusSide side, Compactness compactness) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
-                .logistics(new LogisticsSettings(null, null, null, null, side, compactness)).build();
+                .logistics(new LogisticsSettings(null, null, null, null, side, compactness, null, null)).build();
     }
 
     private static LogisticsSettings on(BusSide side, String beltId) {
-        return new LogisticsSettings(beltId, null, null, null, side, null);
+        return new LogisticsSettings(beltId, null, null, null, side, null, null, null);
     }
 
     // --- production ------------------------------------------------------------------------------
@@ -206,6 +211,20 @@ class MainBusExportTest {
         assertThat(export(VANILLA_2, plan).text()).isEqualTo(export(VANILLA_2, plan).text());
     }
 
+    /** Every area, pipe and splitter also has to work after the turn, and the bus runs from left to right. */
+    @Test
+    void horizontalBusWorks() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+        BlueprintContent upright = export(VANILLA_2, threePacks(VANILLA_2, BusSide.BOTH)).content();
+
+        assertThat(List.of(exported.content().width(), exported.content().height())).containsExactly(upright.height(), upright.width());
+        assertThat(exported.ports()).filteredOn(Port::isInput).extracting(Port::edge).containsOnly(Edge.WEST);
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::edge).containsOnly(Edge.EAST);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
     // --- shape -----------------------------------------------------------------------------------
 
     @ParameterizedTest
@@ -231,20 +250,30 @@ class MainBusExportTest {
         List<Integer> rooms = Stream.of(Compactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> (c.width() + 30) * (c.height() + 30)).toList();
 
         assertThat(rooms).isSortedAccordingTo(Comparator.reverseOrder());
-        assertThat(rooms.getLast()).isLessThan(rooms.getFirst());
+        assertThat(rooms.getLast()).isLessThan(rooms.getFirst() * 7 / 10);
     }
 
-    /** The block of packs looks the same in every factory: below everything else, and all of it begins in one row. */
+    /** All packs are made below everything else, in one block without empty strips in it. */
     @ParameterizedTest
-    @EnumSource(BusSide.class)
-    void machinesForPacksStandTogetherAtTheEnd(BusSide side) {
-        List<JsonNode> machines = entities(export(VANILLA_2, threePacks(VANILLA_2, side))).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
-        List<JsonNode> packs = machines.stream().filter(e -> e.path("recipe").asText().endsWith("-science-pack")).toList();
+    @EnumSource(PackBlockStyle.class)
+    void machinesForPacksStandTogetherAtTheEnd(PackBlockStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, style, null)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+        List<JsonNode> machines = entities(exported).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
+        List<JsonNode> packs = machines.stream().filter(MainBusExportTest::makesPacks).toList();
         double firstRow = packs.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
+        double lastRow = packs.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
+        Set<Double> rows = packs.stream().map(MainBusExportTest::y).collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(machines).filteredOn(e -> !packs.contains(e)).allSatisfy(e -> assertThat(y(e) + 1).isLessThan(firstRow - 1));
-        assertThat(packs.stream().collect(Collectors.groupingBy(e -> e.path("recipe").asText(), Collectors.minBy(Comparator.comparingDouble(MainBusExportTest::y)))).values())
-                .hasSize(3).allSatisfy(e -> assertThat(y(e.orElseThrow())).isEqualTo(firstRow));
+        double previous = firstRow;
+        for (double row : rows) {
+            assertThat(row - previous).as("rows of machines " + rows).isLessThanOrEqualTo(14);
+            previous = row;
+        }
+        assertThat(exported.content().height() - (lastRow - entities(exported).mapToDouble(MainBusExportTest::y).min().orElseThrow())).as("rows below the packs").isLessThan(14);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
     }
 
     /** Building the simulation checks collisions, underground belts, pipes and power. */
@@ -295,24 +324,33 @@ class MainBusExportTest {
         List<JsonNode> machines = entities.stream().filter(e -> name(e).contains("assembling-machine") || name(e).contains("furnace")
                 || name(e).equals("chemical-plant") || name(e).equals("oil-refinery")).toList();
         double corner = entities.stream().mapToDouble(MainBusExportTest::x).min().orElseThrow();
-        double someColumn = exported.ports().getFirst().x() + corner;
+        // The machines for packs stand right below the bus.
+        double end = machines.stream().filter(MainBusExportTest::makesPacks).mapToDouble(MainBusExportTest::y).min().orElse(Double.POSITIVE_INFINITY);
+        machines = machines.stream().filter(e -> !makesPacks(e)).toList();
+        double someColumn = exported.ports().stream().filter(Port::isInput).findFirst().orElseThrow().x() + corner;
         double west = machines.stream().filter(e -> x(e) < someColumn).mapToDouble(e -> e.at("/position/x").asDouble() + reach(e)).max().orElse(Double.NEGATIVE_INFINITY);
         double east = machines.stream().filter(e -> x(e) > someColumn).mapToDouble(e -> e.at("/position/x").asDouble() - reach(e)).min().orElse(Double.POSITIVE_INFINITY);
         BusSide side = plan.logistics().busSide();
         assertThat(Double.isFinite(west)).as("machines west of the bus").isEqualTo(side != BusSide.RIGHT);
         assertThat(Double.isFinite(east)).as("machines east of the bus").isEqualTo(side != BusSide.LEFT);
-        List<JsonNode> belts = entities.stream().filter(MainBusExportTest::isBelt).filter(e -> x(e) >= west && x(e) < east).toList();
+        List<JsonNode> belts = entities.stream().filter(MainBusExportTest::isBelt).filter(e -> x(e) >= west && x(e) < east && y(e) < end - PACK_BELTS).toList();
         List<JsonNode> signs = entities.stream().filter(e -> name(e).equals("display-panel")).toList();
         double left = entities.stream().mapToDouble(MainBusExportTest::x).min().orElseThrow();
         double top = entities.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
-        double bottom = entities.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
+        // A sign may stand in front of a belt.
+        List<JsonNode> buildings = entities.stream().filter(e -> !signs.contains(e)).toList();
+        double firstRow = buildings.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
+        double lastRow = buildings.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
 
         assertThat(signs).isNotEmpty();
         List<Port> solids = exported.ports().stream().filter(p -> belts.stream().anyMatch(b -> isAt(b, p.x() + left, p.y() + top))).toList();
-        assertThat(solids).anyMatch(Port::isInput).anyMatch(p -> !p.isInput());
+        assertThat(solids).anyMatch(Port::isInput);
         assertThat(exported.ports()).allSatisfy(p -> {
-            assertThat(p.x() + left).as("column of " + p.itemId()).isStrictlyBetween(west, east - 1);
-            assertThat(p.y() + top).as("row of " + p.itemId()).isEqualTo(p.isInput() ? top : bottom);
+            // Without free columns the bus may be bent, so that machines further down stand below its edge.
+            if ((p.isInput() || Double.isInfinite(end)) && plan.logistics().compactness() != Compactness.TIGHTEST) {
+                assertThat(p.x() + left).as("column of " + p.itemId()).isStrictlyBetween(west, east - 1);
+            }
+            assertThat(p.y() + top).as("row of " + p.itemId()).isEqualTo(p.isInput() ? firstRow : lastRow);
         });
         // Belts that go south stand in groups with room for branches between them. Single tiles there lead from one group to the next.
         Set<List<Double>> south = belts.stream().filter(b -> b.path("direction").asInt() == SOUTH).map(b -> List.of(x(b), y(b))).collect(Collectors.toSet());
@@ -327,6 +365,10 @@ class MainBusExportTest {
             assertThat(column - previous).as("columns " + starts).satisfiesAnyOf(d -> assertThat(d).isEqualTo(1), d -> assertThat(d).isGreaterThan(GAP));
             previous = column;
         }
+    }
+
+    private static boolean makesPacks(JsonNode machine) {
+        return machine.path("recipe").asText().endsWith("-science-pack");
     }
 
     /** Sizes of groups of neighbouring columns. */

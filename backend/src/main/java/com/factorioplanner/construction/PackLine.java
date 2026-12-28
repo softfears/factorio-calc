@@ -2,8 +2,6 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.logistics.Belt;
 
-import java.util.Set;
-
 /**
  * A belt that takes one or two kinds of science packs to the laboratories. Each kind has a lane of its own, because on a
  * common lane a kind that nobody uses would stop the other one.
@@ -25,18 +23,5 @@ record PackLine(String west, String east, Belt belt) {
 
     boolean carries(String item) {
         return item.equals(west) || item.equals(east);
-    }
-
-    /**
-     * A line that the main bus has already filled.
-     *
-     * @param y       last tile of it
-     * @param present packs that are on it
-     */
-    record End(PackLine line, int x, int y, Set<String> present) {
-
-        End mirrored() {
-            return new End(line.mirrored(), -1 - x, y, present);
-        }
     }
 }

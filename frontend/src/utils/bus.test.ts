@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutNode } from '../types/layout';
 import type { BusSide } from '../types/plan';
 import { autoLayout } from './autoLayout';
-import { branchPath, branchTracks, isBus, laneHeight, laneLengths, styleOf, withoutBusChoices } from './bus';
+import { branchPath, branchTracks, isBus, laneHeight, laneLengths, styleOf, turnBus, withoutBusChoices } from './bus';
 import { connect, insertFragment } from './layoutEdit';
 import { emptyPlan } from './plan';
 
@@ -66,8 +66,8 @@ describe('main bus', () => {
     expect(sides()).toEqual(sides('BOTH'));
   });
 
-  it('calculates the same for every side and compactness', () => {
-    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const, compactness: 'LOOSE' as const } };
+  it('calculates the same for every place of the blocks', () => {
+    const plan = { ...emptyPlan('space-age'), logistics: { beltId: 'fast-transport-belt', busSide: 'LEFT' as const, busDirection: 'HORIZONTAL' as const, compactness: 'LOOSE' as const, packBlockStyle: 'GRID' as const } };
     expect(withoutBusChoices(plan).logistics).toEqual({ beltId: 'fast-transport-belt' });
   });
 
@@ -133,5 +133,21 @@ describe('inserting a blueprint', () => {
     const { layout, ids } = insertFragment(sample(), fragment, { x: 0, y: 0 }, { joinBus: true, sizeOf: () => SIZE });
     expect(ids).toHaveLength(1);
     expect(layout.edges.at(-1)).toMatchObject({ source: 'bus/iron', target: ids[0], itemId: 'iron' });
+  });
+});
+
+describe('turnBus', () => {
+  const upright = emptyPlan('space-age');
+
+  it('keeps laboratories at the end of the bus', () => {
+    const turned = turnBus(upright, 'HORIZONTAL');
+    expect(turned.logistics.busDirection).toBe('HORIZONTAL');
+    expect(turned.laboratoryPlace).toEqual({ side: 'RIGHT' });
+    expect(turnBus(turned, 'VERTICAL').laboratoryPlace).toEqual({ side: 'BOTTOM' });
+  });
+
+  it('leaves them where the player has put them', () => {
+    expect(turnBus({ ...upright, laboratoryPlace: { side: 'TOP' } }, 'HORIZONTAL').laboratoryPlace).toEqual({ side: 'TOP' });
+    expect(turnBus({ ...upright, laboratoryPlace: { x: 5, y: 7 } }, 'HORIZONTAL').laboratoryPlace).toEqual({ x: 5, y: 7 });
   });
 });

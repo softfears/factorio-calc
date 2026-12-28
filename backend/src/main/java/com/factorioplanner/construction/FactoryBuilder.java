@@ -15,6 +15,7 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.ElectricPole;
 import com.factorioplanner.production.DefenceSettings;
+import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.recipe.Ingredient;
@@ -27,8 +28,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -41,6 +44,8 @@ public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 60_000;
+    /** Tiles in front of a belt or pipe in which no other one has its sign. */
+    private static final int KEPT_FREE = 3;
     /** About as many machines as fit in a blueprint of that size; with a main bus there are many more belts. */
     private static final int MOST_MACHINES = 4_500;
     private static final int MOST_MACHINES_ON_BUS = 1_700;
@@ -67,7 +72,8 @@ public final class FactoryBuilder {
     public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
                                     FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
+        boolean isTurned = style == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part, isTurned);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();
         }
@@ -89,7 +95,7 @@ public final class FactoryBuilder {
             ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style, plan);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
-                return factory;
+                return isTurned ? factory.turned() : factory;
             }
             if (whole.machines() <= copies) {
                 throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
@@ -104,12 +110,16 @@ public final class FactoryBuilder {
             return finish(dataset, task, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()), plan);
         }
         if (style == FactoryStyle.MAIN_BUS) {
-            CompactBuilder.Result bus = new BusDesigner(designer, task.tasks().values(), task.nets(), task.laboratories().lines(), packs(dataset), pole,
-                    dataset.content().pipeline().undergroundDistance(), plan.logistics().busSide(), plan.logistics().compactness()).build();
+            CompactBuilder.Result bus = new BusDesigner(designer, task.tasks().values(), task.nets(), packs(dataset), pole,
+                    dataset.content().pipeline().undergroundDistance(), plan.logistics(), factory -> FactoryPress.press(dataset, factory)).build();
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }
-            return finish(dataset, task, analysis, designer, pole, bus, plan);
+            LaboratoryField.Attached pressed = FactoryPress.press(dataset, new LaboratoryField.Attached(bus, null), pole, plan);
+            LaboratoryField.Attached attached = attached(dataset, task, designer, pole, pressed.factory());
+            // Where the player has put the laboratories, they stay.
+            boolean isMovable = attached.block() != null && !task.laboratories().place().hasOwnPlace();
+            return finish(dataset, task, analysis, pole, isMovable ? FactoryPress.press(dataset, attached, pole, plan) : attached, plan);
         }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, plan.logistics().compactness(),
@@ -141,8 +151,11 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                              CompactBuilder.Result factory, ProductionPlan plan) {
-        LaboratoryField.Attached attached = task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null)
-                : withLaboratories(dataset, task, designer, pole, factory);
+        return finish(dataset, task, analysis, pole, attached(dataset, task, designer, pole, factory), plan);
+    }
+
+    private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, Pole pole, LaboratoryField.Attached attached,
+                                             ProductionPlan plan) {
         CompactBuilder.Result result = attached.factory();
         RobotSupplies supplies = null;
         if (plan.robots() == RobotNetwork.WORKSHOP) {
@@ -181,6 +194,10 @@ public final class FactoryBuilder {
         return dataset.content().items().stream().map(Item::id).filter(used::contains).toList();
     }
 
+    private static LaboratoryField.Attached attached(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole, CompactBuilder.Result factory) {
+        return task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null) : withLaboratories(dataset, task, designer, pole, factory);
+    }
+
     private static LaboratoryField.Attached withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,
                                                              CompactBuilder.Result factory) {
         LaboratoryField.Attached result = LaboratoryField.attach(dataset, factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
@@ -193,13 +210,16 @@ public final class FactoryBuilder {
     }
 
     private static void addSigns(GameDataset dataset, BuildingSite site, List<Port> ports) {
+        Set<Tile> waysOut = ports.stream().flatMap(p -> IntStream.rangeClosed(1, KEPT_FREE).mapToObj(p::ahead)).collect(Collectors.toSet());
         for (Port port : ports) {
-            // Beside the belt, never where the player continues it.
-            Tile end = new Tile(port.x(), port.y());
-            boolean isSideways = site.at(end).filter(e -> e.direction() == Direction.EAST || e.direction() == Direction.WEST).isPresent();
-            Stream.of(1, -1).map(side -> isSideways ? new Tile(end.x(), end.y() - side) : new Tile(end.x() + side, end.y())).filter(site::isFree).findFirst().ifPresent(tile ->
-                    site.add(PlacedEntity.SIGN, tile, Direction.NORTH, new PlacedEntity.Sign(port.itemId(),
-                            dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście")));
+            Optional<Tile> beside = IntStream.rangeClosed(0, 1).boxed().flatMap(steps -> Stream.of(1, -1).map(side -> port.beside(steps, side)))
+                    .filter(t -> site.isFree(t) && !waysOut.contains(t)).findFirst();
+            // Among belts with the same item the outer ones have a sign. Any other end without one would be overlooked, so its sign stands in front of it.
+            if (beside.isEmpty() && ports.stream().anyMatch(p -> p.itemId().equals(port.itemId()) && p.isBeside(port))) {
+                continue;
+            }
+            beside.or(() -> Optional.of(port.ahead(1)).filter(site::isFree)).ifPresent(tile -> site.add(PlacedEntity.SIGN, tile, Direction.NORTH,
+                    new PlacedEntity.Sign(port.itemId(), dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście")));
         }
     }
 

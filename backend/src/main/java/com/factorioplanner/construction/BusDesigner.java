@@ -2,15 +2,22 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.BusSide;
+import com.factorioplanner.production.LogisticsSettings;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** Designs the areas of a factory with a main bus, arranges them along it in several ways and keeps the smallest factory. */
 final class BusDesigner {
@@ -19,40 +26,119 @@ final class BusDesigner {
     private static final int MARGIN = 30;
     /** Arrangements for each depth. */
     private static final int ATTEMPTS = 8;
+    /** With areas next to the bus only, which usually turns out the smallest once free space is gone. */
+    private static final int MOST_ATTEMPTS = 24;
     /** Tiles that a row of machines may take even in a small area. */
     private static final int AREA_ROW = 12;
-    /** Longer rows for packs, so that each kind usually gets two of them and the areas look alike. */
-    private static final int PACK_ROW = 30;
 
     private final RowDesigner designer;
     private final Pole pole;
     private final int pipeReach;
     private final BusSide side;
     private final Compactness compactness;
+    /** {@code null} without packs. */
+    private final PackBlock packBlock;
+    /** {@code null} when nothing but packs is made. */
     private final BusModulePlanner planner;
     private final List<ItemNet> nets;
-    private final List<PackLine> packLines;
-    private final List<String> packs;
+    private final UnaryOperator<CompactBuilder.Result> press;
 
     /**
-     * @param packLines pairs of packs that share a belt to the laboratories
-     * @param packs     science packs, in the order in which they stand at the end of the bus
+     * @param packs science packs, in the order in which they stand at the end of the bus
+     * @param press takes free space out of a factory
      */
-    BusDesigner(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, List<PackLine> packLines, List<String> packs, Pole pole, int pipeReach,
-                BusSide side, Compactness compactness) {
-        this.compactness = compactness;
+    BusDesigner(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, List<String> packs, Pole pole, int pipeReach, LogisticsSettings choices,
+                UnaryOperator<CompactBuilder.Result> press) {
+        this.press = press;
+        this.compactness = choices.compactness();
         this.designer = designer;
         this.nets = nets;
-        this.packLines = packLines;
-        this.packs = packs;
         this.pole = pole;
         this.pipeReach = pipeReach;
-        this.side = side;
-        this.planner = new BusModulePlanner(tasks, nets, packs);
+        this.side = choices.busSide();
+        List<RowTask> packMakers = tasks.stream().filter(t -> PackBlock.belongs(t, nets, packs)).toList();
+        List<RowTask> others = tasks.stream().filter(t -> !packMakers.contains(t)).toList();
+        this.packBlock = packMakers.isEmpty() ? null : new PackBlock(designer, packMakers, others.isEmpty() ? nets : atEndOfBus(packMakers), packs, pole, pipeReach,
+                choices.packBlockStyle(), compactness);
+        this.planner = others.isEmpty() ? null : new BusModulePlanner(others, packBlock == null ? nets : alongBus(packMakers));
     }
+
+    // --- streams on both sides of the end of the bus ---------------------------------------------
+
+    private static double needed(ItemNet net, List<RowTask> packMakers) {
+        return packMakers.stream().filter(t -> net.consumers.contains(t.nodeId())).mapToDouble(t -> PlanReader.rate(t, net.item, false)).sum();
+    }
+
+    /** What packs are made of leaves the bus at its end, as if it were a product. */
+    private List<ItemNet> alongBus(List<RowTask> packMakers) {
+        Set<String> makers = packMakers.stream().map(RowTask::nodeId).collect(Collectors.toSet());
+        Map<String, Integer> belts = packBlock.beltsNeeded();
+        List<ItemNet> along = new ArrayList<>();
+        for (ItemNet net : nets) {
+            if (net.producers.stream().anyMatch(makers::contains)) {
+                continue;
+            }
+            ItemNet left = net.copy();
+            if (left.consumers.removeAll(makers)) {
+                left.delivery += needed(net, packMakers);
+                left.isDelivered = true;
+            }
+            left.beltsAtEnd = left.isDelivered ? belts.getOrDefault(net.item, 0) : 0;
+            along.add(left);
+        }
+        return along;
+    }
+
+    /** What comes out of the bus: ingredients of packs, and products that only pass the block. */
+    private List<ItemNet> atEndOfBus(List<RowTask> packMakers) {
+        List<ItemNet> end = new ArrayList<>();
+        for (ItemNet net : nets) {
+            double needed = needed(net, packMakers);
+            boolean isMade = packMakers.stream().anyMatch(t -> net.producers.contains(t.nodeId()));
+            if (needed == 0 && !net.isDelivered) {
+                continue;
+            }
+            ItemNet local = net.copy();
+            Set<String> makers = packMakers.stream().map(RowTask::nodeId).collect(Collectors.toSet());
+            local.consumers.retainAll(makers);
+            local.isSupplied = !isMade;
+            local.supply = isMade ? 0 : needed + net.delivery;
+            end.add(local);
+        }
+        return end;
+    }
+
+    // --- layout ----------------------------------------------------------------------------------
 
     /** @return {@code null} when some area cannot be connected */
     CompactBuilder.Result build() {
+        if (planner == null) {
+            return packBlock.build(List.of(), side);
+        }
+        CompactBuilder.Result bus = bus();
+        if (bus == null || packBlock == null) {
+            return bus;
+        }
+        CompactBuilder.Result block = packBlock.build(bus.ports().stream().filter(p -> !p.isInput()).toList(), side);
+        return block == null ? null : join(bus, block);
+    }
+
+    /** Sets the block for packs down right below the last belts of the bus. */
+    private CompactBuilder.Result join(CompactBuilder.Result bus, CompactBuilder.Result block) {
+        BuildingSite site = bus.site();
+        int below = site.entities().stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
+        block.site().entities().forEach(e -> site.add(e.moved(0, below)));
+        List<ConstructedFactory.Port> ports = new ArrayList<>(bus.ports().stream().filter(ConstructedFactory.Port::isInput).toList());
+        block.ports().stream().filter(p -> !p.isInput())
+                .forEach(p -> ports.add(new ConstructedFactory.Port(p.itemId(), false, p.perSecond(), p.x(), p.y() + below, p.edge())));
+        List<BuildWarnings.Station> stations = Stream.concat(bus.stations().stream(), block.stations().stream()).toList();
+        Set<ItemNet> scarce = new HashSet<>(bus.scarce());
+        block.scarce().forEach(n -> nets.stream().filter(w -> w.item.equals(n.item)).forEach(scarce::add));
+        return new PowerGrid(site, pole).connect() ? new CompactBuilder.Result(site, ports, stations, scarce) : null;
+    }
+
+    /** @return the bus with its areas, {@code null} when some of them cannot be connected */
+    private CompactBuilder.Result bus() {
         List<BusModule> modules = connectedModules();
         if (modules == null) {
             return null;
@@ -60,19 +146,19 @@ final class BusDesigner {
         List<ItemNet> shared = planner.nets.stream().filter(planner::isShared).toList();
         return Arrays.stream(depths()).boxed()
                 .flatMap(depth -> {
-                    BusSchedule schedule = new BusSchedule(modules, shared, packs, side, depth);
-                    return IntStream.range(0, ATTEMPTS).mapToObj(schedule::bands);
+                    BusSchedule schedule = new BusSchedule(modules, shared, side, depth);
+                    return IntStream.range(0, compactness == Compactness.TIGHTEST && depth == 0 ? MOST_ATTEMPTS : ATTEMPTS).mapToObj(schedule::bands);
                 }).toList().parallelStream()
-                .map(bands -> new BusBuilder(shared, nets, packLines, compactness == Compactness.LOOSE, pole, pipeReach).build(bands))
-                .filter(Objects::nonNull).min(Comparator.comparingLong(BusDesigner::room)).orElse(null);
+                .map(bands -> new BusBuilder(shared, nets, compactness == Compactness.LOOSE, compactness == Compactness.TIGHTEST, pole, pipeReach).build(bands))
+                .filter(Objects::nonNull).map(r -> Map.entry(r, room(compactness == Compactness.TIGHTEST ? press.apply(r) : r)))
+                .min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
     }
 
     /** Columns beside the bus that areas may take one behind another. Every level also tries what the one before it does. */
     private int[] depths() {
         return switch (compactness) {
             case LOOSE, NORMAL -> new int[]{0};
-            case TIGHT -> new int[]{0, 50, 60, 70};
-            case TIGHTEST -> new int[]{0, 50, 60, 70, 80, 90, 100};
+            case TIGHT, TIGHTEST -> new int[]{0, 50, 60, 70};
         };
     }
 
@@ -90,7 +176,7 @@ final class BusDesigner {
         for (int failures = 0; failures < FAILURES_ACCEPTED; failures++) {
             List<BusModule> modules = planner.modules();
             modules.stream().filter(m -> !known.containsKey(m.key())).toList().parallelStream().forEach(m -> m.result =
-                    new CompactBuilder(designer, m.tasks, m.nets, pole, pipeReach, m.rank(packs) >= 0 ? PACK_ROW : AREA_ROW).build());
+                    new CompactBuilder(designer, m.tasks, m.nets, pole, pipeReach, AREA_ROW).build());
             modules.forEach(m -> {
                 if (m.result != null) {
                     known.put(m.key(), m.result);

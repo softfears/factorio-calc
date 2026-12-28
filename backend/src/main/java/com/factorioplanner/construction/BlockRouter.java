@@ -146,8 +146,16 @@ final class BlockRouter {
     /** Searches left before giving up. */
     private int searches;
     private final Set<Job> waiting = new LinkedHashSet<>();
+    /** Columns in which belts and pipes have to enter, by {@link BeltLine} or {@link ItemNet}. Without one any column will do. */
+    private final Map<Object, Integer> entrances;
 
     BlockRouter(RoutingGrid grid, List<Block> blocks, Tile offset, List<BeltLine> lines, List<ItemNet> fluids, int pipeReach, int searchesPerEnd) {
+        this(grid, blocks, offset, lines, fluids, pipeReach, searchesPerEnd, Map.of());
+    }
+
+    BlockRouter(RoutingGrid grid, List<Block> blocks, Tile offset, List<BeltLine> lines, List<ItemNet> fluids, int pipeReach, int searchesPerEnd,
+                Map<Object, Integer> entrances) {
+        this.entrances = entrances;
         this.searchesPerEnd = searchesPerEnd;
         this.grid = grid;
         this.finder = new PathFinder(grid);
@@ -495,7 +503,7 @@ final class BlockRouter {
         if (!line.sources.isEmpty()) {
             starts = List.of(start(line.sources.stream().max(Comparator.comparingInt((Pin s) -> distance(s, line.users))).orElseThrow()));
         } else if (line.isSupplied) {
-            starts = edgeStarts();
+            starts = edgeStarts(line);
         } else if (i > 0) {
             starts = leavingLeftover(job, job.main(i - 1).section);
         } else {
@@ -519,7 +527,7 @@ final class BlockRouter {
             line.sources.stream().filter(s -> laid.stream().noneMatch(l -> s.equals(l.source))).forEach(s -> starts.add(start(s)));
             if (starts.isEmpty()) {
                 if (line.isSupplied && laid.stream().noneMatch(l -> l.isSupply)) {
-                    starts.addAll(edgeStarts());
+                    starts.addAll(edgeStarts(line));
                 } else if (i > 0 && laid.stream().noneMatch(l -> l.start != null && l.start.section() == job.main(i - 1).section)) {
                     starts.addAll(leavingLeftover(job, job.main(i - 1).section));
                 } else {
@@ -648,7 +656,10 @@ final class BlockRouter {
         return new Start(at(source.lane().end().next(direction)), direction, 0, source);
     }
 
-    private List<Start> edgeStarts() {
+    private List<Start> edgeStarts(Object entering) {
+        if (entrances.containsKey(entering)) {
+            return List.of(new Start(entrances.get(entering), Direction.SOUTH, 0, null));
+        }
         List<Start> starts = new ArrayList<>();
         for (int x = 0; x < grid.width; x++) {
             starts.add(new Start(x, Direction.SOUTH, 0, null));
@@ -853,7 +864,7 @@ final class BlockRouter {
                 }
             }
             searches--;
-            Path path = finder.find(number, true, pipeReach, isInput ? edgeStarts() : pipeStarts(joined), goals);
+            Path path = finder.find(number, true, pipeReach, isInput ? edgeStarts(net) : pipeStarts(joined), goals);
             if (path == null || !isClear(route, path)) {
                 return false;
             }

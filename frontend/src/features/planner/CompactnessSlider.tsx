@@ -11,7 +11,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, st
     value: 'LOOSE',
     name: 'Luźny',
     hints: {
-      MAIN_BUS: 'Każdy blok stoi przy samym busie i ma na nim własną taśmę. Najwięcej miejsca na późniejsze zmiany.',
+      MAIN_BUS: 'Każdy blok stoi przy samym busie, ma na nim własną taśmę i wolne pasy wokół siebie. Najwięcej miejsca na późniejsze zmiany.',
       COMPACT: 'Między maszynami jest miejsce, żeby przejść i coś potem dostawić.',
     },
   },
@@ -19,7 +19,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, st
     value: 'NORMAL',
     name: 'Zwykły',
     hints: {
-      MAIN_BUS: 'Bloki, które robią to samo, dzielą taśmy busa, więc jest ich mniej i są pełniejsze.',
+      MAIN_BUS: 'Bloki, które robią to samo, dzielą taśmy busa i stoją bliżej siebie. Około jednej czwartej mniejszy niż luźny.',
       COMPACT: 'Mniejsze przerwy. Program bierze pierwsze dobre ułożenie, więc jest gotowe najszybciej.',
     },
   },
@@ -27,7 +27,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, st
     value: 'TIGHT',
     name: 'Ciasny',
     hints: {
-      MAIN_BUS: 'Małe bloki stoją też jeden za drugim, więc bus jest krótszy i ma mniej pustych miejsc.',
+      MAIN_BUS: 'Małe bloki stoją też jeden za drugim, a puste pasy między blokami znikają. Około 40% mniejszy niż luźny.',
       COMPACT: 'Program ściska fabrykę, aż nie da się już zabrać żadnego rzędu ani kolumny pól.',
     },
   },
@@ -35,7 +35,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, st
     value: 'TIGHTEST',
     name: 'Najciaśniejszy',
     hints: {
-      MAIN_BUS: 'Najkrótszy bus z blokami w kilku rzędach po bokach. Układanie trwa dłużej, a dostawić coś potem jest najtrudniej.',
+      MAIN_BUS: 'Fabryka ściśnięta także na szerokość, najmniejsza z wielu prób. Prawie o połowę mniejsza niż luźna, ale układa się dłużej i trudno coś potem dostawić.',
       COMPACT: 'Program ściska jak przy „Ciasny”, ale próbuje dłużej. Układanie trwa kilka razy dłużej, a fabryka wychodzi zwykle tylko trochę mniejsza.',
     },
   },

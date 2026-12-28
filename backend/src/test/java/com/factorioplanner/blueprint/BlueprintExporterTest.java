@@ -118,7 +118,7 @@ class BlueprintExporterTest {
 
     private static ProductionPlan science(Compactness compactness) {
         return plan(SPACE_AGE).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
-                .logistics(new LogisticsSettings(null, null, null, null, null, compactness)).build();
+                .logistics(new LogisticsSettings(null, null, null, null, null, compactness, null, null)).build();
     }
 
     @ParameterizedTest

@@ -34,11 +34,6 @@ final class BusModule {
         return local(net).isSupplied;
     }
 
-    /** @return position of the first product that is on the list, or -1 */
-    int rank(List<String> items) {
-        return tasks.stream().flatMap(t -> t.outputs().keySet().stream()).mapToInt(items::indexOf).filter(i -> i >= 0).min().orElse(-1);
-    }
-
     boolean touches(ItemNet net) {
         return tasks.stream().anyMatch(t -> net.producers.contains(t.nodeId()) || net.consumers.contains(t.nodeId()));
     }
@@ -79,11 +74,6 @@ final class BusModule {
     int firstRow() {
         return result.ports().stream().filter(Port::isInput).mapToInt(Port::y).min()
                 .orElseGet(() -> result.site().entities().stream().mapToInt(PlacedEntity::top).min().orElseThrow());
-    }
-
-    /** Rows between the inputs and the first machine. */
-    int entrance() {
-        return result.site().entities().stream().filter(e -> e.details() instanceof PlacedEntity.MachineWork).mapToInt(PlacedEntity::top).min().orElse(firstRow()) - firstRow();
     }
 
     int height() {
