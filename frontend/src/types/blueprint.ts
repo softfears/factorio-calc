@@ -86,4 +86,6 @@ export interface ExportedBlueprint {
   ports: BlueprintPort[];
   omissions: OmittedMachines[];
   warnings: string[];
+  /** Items under the whole factory; missing when the ground stays bare. */
+  flooring?: { itemId: string; count: number };
 }

@@ -8,8 +8,10 @@ import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { planBeltId } from '../../utils/belts';
+import { flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { sciencePacksFor } from '../../utils/sciencePacks';
+import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
@@ -144,6 +146,13 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           <h3 className={styles.dialogPart}>Przepalanie rudy</h3>
           <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
+          {flooringsFor(draft, index).length > 0 && (
+            <>
+              <h3 className={styles.dialogPart}>Podłoże pod fabryką</h3>
+              <FlooringPicker plan={draft} onChange={(flooringId) => setDraft((current) => ({ ...current, flooringId }))} />
+              <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
+            </>
+          )}
         </>
       )}
       <h3 className={styles.dialogPart}>Skąd prąd</h3>

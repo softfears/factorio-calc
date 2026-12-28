@@ -144,6 +144,20 @@ Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
 
 To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
 
+### Podłoże
+
+Pod fabryką można położyć cegły, beton albo ulepszony beton (betony także w pasy), po których postać chodzi szybciej o
+30, 40 albo 50%. Lista i prędkości pochodzą z danych gry. Wybór jest w oknie dodawania fabryki i w oknie eksportu,
+zapisuje się w planie (`flooringId`), a na początku nic nie jest wybrane. Na platformie kosmicznej wyboru nie ma, bo
+nikt po niej nie chodzi.
+
+`BlueprintExporter` pokrywa cały prostokąt między skrajnymi budynkami, więc blueprint nie zajmuje więcej miejsca, a
+przejścia między blokami też są utwardzone. Okno eksportu podaje, ile sztuk potrzeba: jedną na pole. Nie ma ich w
+kosztorysie planera, bo powierzchnia jest znana dopiero po ułożeniu fabryki.
+
+Na serwerze Factorio 2.1.28 (Space Age) i 1.1.110 wklejono małą fabrykę na każdym z pięciu podłoży, a w 2.1.28 także
+main bus sześciu pakietów z 236 913 polami ulepszonego betonu. Gra przyjęła każde pole i każdy budynek.
+
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.

@@ -512,6 +512,13 @@
   { "id": "substation", "name": "Substation", "size": 2, "wireReach": 18, "supplyDistance": 9, "icon": { "x": 198, "y": 264 } },
   { "id": "big-electric-pole", "name": "Big electric pole", "size": 2, "wireReach": 30, "supplyDistance": 2, "icon": { "x": 132, "y": 264 } }
  ],
+ "floorings": [
+  { "id": "stone-brick", "name": "Stone brick", "tile": "stone-path", "walkingSpeed": 1.3, "icon": { "x": 462, "y": 396 } },
+  { "id": "concrete", "name": "Concrete", "tile": "concrete", "walkingSpeed": 1.4, "icon": { "x": 0, "y": 462 } },
+  { "id": "hazard-concrete", "name": "Hazard concrete", "tile": "hazard-concrete-left", "walkingSpeed": 1.4, "icon": { "x": 66, "y": 462 } },
+  { "id": "refined-concrete", "name": "Refined concrete", "tile": "refined-concrete", "walkingSpeed": 1.5, "icon": { "x": 132, "y": 462 } },
+  { "id": "refined-hazard-concrete", "name": "Refined hazard concrete", "tile": "refined-hazard-concrete-left", "walkingSpeed": 1.5, "icon": { "x": 198, "y": 462 } }
+ ],
  "pipeline": {
   "perSecond": 1000,
   "description": "Bezpieczna wartość planistyczna dla dłuższego odcinka rur między pompami; w wersji 1.1 przepływ maleje z długością rurociągu.",

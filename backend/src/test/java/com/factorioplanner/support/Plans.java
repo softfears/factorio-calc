@@ -34,6 +34,7 @@ public final class Plans {
     private String planetId;
     private PowerSettings power;
     private Smelting smelting;
+    private String flooringId;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -118,8 +119,13 @@ public final class Plans {
         return this;
     }
 
+    public Plans withFlooring(String itemId) {
+        flooringId = itemId;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power, smelting);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId);
     }
 }
