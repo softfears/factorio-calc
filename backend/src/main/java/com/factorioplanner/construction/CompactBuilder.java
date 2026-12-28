@@ -49,7 +49,7 @@ final class CompactBuilder {
         static final Effort SMALL = new Effort(new int[][]{{2, 1}, {3, 2}, {4, 2}, {4, 3}, {5, 4}, {7, 6}}, 16, 60_000, 4, 6, 8, 12);
         static final Effort LARGE = new Effort(new int[][]{{5, 4}, {7, 6}, {9, 8}, {12, 10}}, 4, 6_000_000, 10, 3, 4, 4);
         /** Tighter gaps never work out for so many belts, and finding that out takes long. */
-        static final Effort HUGE = new Effort(new int[][]{{7, 6}, {9, 8}, {12, 10}, {15, 13}}, 3, 4_000_000, 10, 3, 4, 4);
+        static final Effort HUGE = new Effort(new int[][]{{7, 6}, {9, 8}, {12, 10}, {15, 13}}, 4, 4_000_000, 10, 3, 4, 4);
     }
 
     /** @param scarce items that the machines make less of than they use */

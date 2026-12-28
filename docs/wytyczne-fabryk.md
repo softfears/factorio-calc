@@ -43,6 +43,8 @@ tego, jak budują gracze, i po próbach w Factorio 2.1.28. Cel: jak najmniej pó
 
 - Nie rób jednej sieci z wielu równoległych taśm tego samego przedmiotu. Daj każdej grupie odbiorców własne piece i własną
   taśmę. Taśmy, które nic sobie nie przekazują, dużo łatwiej poprowadzić.
+- Zaokrąglaj liczbę maszyn w górę osobno dla każdej taśmy. Jeden brakujący piec zabiera żelazo ostatniej maszynie na taśmie,
+  a z nią całemu pakietowi.
 - Od około 100 bloków buduj kilka mniejszych, takich samych fabryk obok siebie.
 
 ## 6. Prąd
@@ -76,7 +78,7 @@ Pola całego prostokąta fabryki ze średnimi słupami, z hutą w środku. „Lu
 | Czerwona i zielona nauka, 60/min każda | 5412 | 1525 | 3,5 | tylko w symulacji |
 | Czerwona, zielona i niebieska nauka, 30/min każda | 19 425 | 3172 | 6,1 | wcześniejszy układ: 0,60, 0,50 i 0,49 / 0,50 |
 | Zielone układy 2/s | 1976 | 756 | 2,6 | 2,00 / 2 |
-| Zielone układy 20/s | 22 016 | 4774 | 4,6 | wcześniejszy układ: 19,9 / 20 |
+| Zielone układy 20/s | 22 016 | 5152 | 4,3 | wcześniejszy układ: 19,9 / 20 |
 | Procesory (Processing unit), 20/min | 18 368 | 2842 | 6,5 | wcześniejszy układ: 0,32 / 0,33 |
 | Kovarex | 5439 | 1015 | 5,4 | 0,087 / 0,083 |
 
