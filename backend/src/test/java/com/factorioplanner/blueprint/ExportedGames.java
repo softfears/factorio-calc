@@ -1,5 +1,6 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintContent.DrawnEntity;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.ConstructedFactory.Port;
@@ -64,6 +65,14 @@ final class ExportedGames {
             }
         }
         return game;
+    }
+
+    /** Width and height without the panels, which stand on free land in front of the factory. */
+    static List<Integer> size(ExportedBlueprint exported) {
+        List<DrawnEntity> buildings = exported.content().drawing().stream().filter(e -> !e.name().equals("display-panel")).toList();
+        double width = buildings.stream().mapToDouble(e -> e.x() + e.width()).max().orElseThrow() - buildings.stream().mapToDouble(DrawnEntity::x).min().orElseThrow();
+        double height = buildings.stream().mapToDouble(e -> e.y() + e.height()).max().orElseThrow() - buildings.stream().mapToDouble(DrawnEntity::y).min().orElseThrow();
+        return List.of((int) Math.round(width), (int) Math.round(height));
     }
 
     /** Every end has its own panel in front of it, with a free tile between them for the player's belt. */

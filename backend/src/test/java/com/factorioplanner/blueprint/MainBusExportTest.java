@@ -217,9 +217,9 @@ class MainBusExportTest {
         ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
                 .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan);
-        BlueprintContent upright = export(VANILLA_2, threePacks(VANILLA_2, BusSide.BOTH)).content();
+        List<Integer> upright = ExportedGames.size(export(VANILLA_2, threePacks(VANILLA_2, BusSide.BOTH)));
 
-        assertThat(List.of(exported.content().width(), exported.content().height())).containsExactly(upright.height(), upright.width());
+        assertThat(ExportedGames.size(exported)).isEqualTo(upright.reversed());
         assertThat(exported.ports()).filteredOn(Port::isInput).extracting(Port::edge).containsOnly(Edge.WEST);
         assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::edge).containsOnly(Edge.EAST);
         assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
