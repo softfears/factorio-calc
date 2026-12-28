@@ -59,13 +59,10 @@ final class BusColumns {
         List<List<Group>> blocks = new ArrayList<>();
         List<Stretch> stretches = new ArrayList<>();
         List<BusItem> belts = items.stream().filter(i -> !i.isFluid())
-                .sorted(Comparator.comparing((BusItem i) -> i.packs != null).thenComparingInt(i -> -i.columns.length).thenComparingInt(i -> i.firstModule)).toList();
+                .sorted(Comparator.comparingInt((BusItem i) -> -i.columns.length).thenComparingInt(i -> i.firstModule)).toList();
         for (BusItem item : belts) {
             int count = item.columns.length;
-            if (item.packs != null) {
-                // Packs turn beside their belt, so nothing may stand there.
-                add(blocks, stretches, item, List.of(new Group(1)));
-            } else if (count > GROUP) {
+            if (count > GROUP) {
                 add(blocks, stretches, item, IntStream.range(0, Math.ceilDiv(count, GROUP)).mapToObj(i -> new Group(GROUP)).toList());
             } else {
                 Group group = blocks.stream().flatMap(List::stream).filter(g -> g.columns.size() > 1 && g.room(item, count) >= 0).findFirst().orElse(null);

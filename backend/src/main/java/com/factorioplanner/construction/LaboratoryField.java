@@ -44,7 +44,7 @@ final class LaboratoryField {
     static Attached attach(GameDataset dataset, CompactBuilder.Result factory, Function<String, Belt> beltOf, Laboratories laboratories,
                            InserterChooser inserters, Pole pole, int pipeReach) {
         for (int room = 0; room <= LaboratoryLayout.mostRoom(laboratories); room++) {
-            CompactBuilder.Result copy = new CompactBuilder.Result(factory.site().copy(), factory.ports(), factory.stations(), factory.scarce(), factory.packLines());
+            CompactBuilder.Result copy = new CompactBuilder.Result(factory.site().copy(), factory.ports(), factory.stations(), factory.scarce());
             Attached attached = attach(dataset, copy, beltOf, laboratories, inserters, pole, pipeReach, room);
             if (attached != null) {
                 return attached;

@@ -60,17 +60,6 @@ final class BusLane {
         marks.put(row, Mark.SPLITTER);
     }
 
-    /** Lets the belt begin farther north, as {@code piece} does. */
-    void startWith(BusLane piece) {
-        start = piece.start;
-        marks.putAll(piece.marks);
-    }
-
-    /** Another belt puts items on it from the side here. */
-    void enter(int row) {
-        marks.put(row, Mark.PLAIN);
-    }
-
     void end(int row, Direction leaving) {
         this.end = row;
         this.leaving = leaving;

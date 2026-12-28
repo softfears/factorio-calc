@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
  *
  * @param busSide        matters only for a factory with a main bus; {@code null} means both sides
  * @param compactness    matters only for a factory with a main bus; {@code null} means {@link Compactness#TIGHT}
+ * @param packBlockStyle matters only for science packs at a main bus; {@code null} means {@link PackBlockStyle#PUZZLE}
  */
 public record LogisticsSettings(
         String beltId,
@@ -15,14 +16,16 @@ public record LogisticsSettings(
         String inserterId,
         @Min(0) @Max(100) Integer inserterCapacityLevel,
         BusSide busSide,
-        Compactness compactness) {
+        Compactness compactness,
+        PackBlockStyle packBlockStyle) {
 
-    public static final LogisticsSettings DEFAULT = new LogisticsSettings(null, null, null, null, null, null);
+    public static final LogisticsSettings DEFAULT = new LogisticsSettings(null, null, null, null, null, null, null);
 
     public LogisticsSettings {
         beltStackSize = beltStackSize == null ? 1 : beltStackSize;
         inserterCapacityLevel = inserterCapacityLevel == null ? 0 : inserterCapacityLevel;
         busSide = busSide == null ? BusSide.BOTH : busSide;
         compactness = compactness == null ? Compactness.TIGHT : compactness;
+        packBlockStyle = packBlockStyle == null ? PackBlockStyle.PUZZLE : packBlockStyle;
     }
 }

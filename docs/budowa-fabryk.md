@@ -131,8 +131,8 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
 4. Odgałęzienie to rozdzielacz na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą pod ziemię. Za odgałęzieniem
    rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
 5. Wyrób obszaru wraca na main bus i rozdziela się na swoje taśmy w balanserach (niżej).
-6. Maszyny wszystkich pakietów naukowych stoją w jednym bloku na samym dole, pod wszystkimi innymi: w kolejności z gry, do trzech
-   obok siebie po każdej stronie, z pierwszym rzędem maszyn na tej samej wysokości. Składniki pakietów zawsze idą busem.
+6. Maszyny wszystkich pakietów naukowych stoją w jednym bloku na samym dole, tuż pod końcem busa (`PackBlock`, niżej).
+   Składniki pakietów zawsze idą busem.
 7. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
 
 Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
@@ -140,6 +140,25 @@ po obu, co jest ustawieniem domyślnym. Przy obu stronach `BusSchedule` stawia k
 najwyżej, ale zawsze pod obszarami, z których bierze. Odgałęzienie wychodzi z taśmy najbliższej danej stronie, a gdy
 następne idzie w drugą stronę, rozdzielacze dosuwają materiał z powrotem. Rysunek w planerze stosuje ten sam wybór: main
 bus biegnie na nim w prawo, więc to, co w grze stoi po prawej, jest na nim powyżej.
+
+#### Blok pakietów naukowych
+
+Bus traktuje składniki pakietów jak wyroby, które wychodzą na jego końcu. Blok pakietów zaczyna się dokładnie w tych kolumnach,
+więc taśmy wchodzą do niego bez objazdów, a pakiety o wspólnym składniku biorą go z jednej taśmy. Układ bloku wybiera gracz
+(`logistics.packBlockStyle`), a propozycje pochodzą z tego, co budują gracze:
+
+| Styl | Układ |
+|---|---|
+| Ciasna układanka (`PUZZLE`, domyślny) | pakiety dopasowane jeden do drugiego tak, żeby całość była jak najmniejsza |
+| Jeden pod drugim (`STACK`) | pakiety jeden pod drugim, w kolejności z gry |
+| Równe kolumny (`GRID`) | równe kolumny, po dwa lub trzy pakiety obok siebie |
+| Jeden rząd (`LINE`) | wszystkie pakiety obok siebie w jednym rzędzie |
+
+Wzorem były zestawy z forum gry: [wspólne taśmy składników](https://forums.factorio.com/viewtopic.php?p=52412),
+[wejścia z jednej strony, wyjścia z drugiej](https://forums.factorio.com/viewtopic.php?p=477932) i
+[wszystkie pakiety w jednym bloku](https://forums.factorio.com/viewtopic.php?p=84266). Każdy styl zaczyna od najmniejszych odstępów i
+powiększa je dopiero wtedy, gdy nie da się poprowadzić taśm. Sześć pakietów po 60/min zajmuje w układance około 60 × 35 pól. Gdy
+stały w osobnych obszarach po bokach busa, było to około 185 × 50.
 
 #### Kompaktowość
 
@@ -150,24 +169,26 @@ tak samo: mniej, ale pełniejszych taśm, grupy szerokie na zasięg taśmy podzi
 
 | Stopień | Co zmienia |
 |---|---|
-| Luźny | każdy wyrób obszaru ma na busie własną taśmę, a taśmy różnych przedmiotów własne grupy |
+| Luźny | każdy wyrób obszaru ma na busie własną taśmę, a między obszarami zostaje 8 wolnych rzędów |
 | Zwykły | obszary o tym samym wyrobie dzielą taśmy, grupy są pełne |
-| Ciasny | małe obszary stoją też jeden za drugim, w pasie do 70 pól od busa |
-| Najciaśniejszy | tak samo, w pasie do 100 pól |
+| Ciasny | małe obszary stoją też jeden za drugim, a na koniec znikają puste rzędy |
+| Najciaśniejszy | znikają też puste kolumny, a planer wybiera najmniejszy z kilku razy większej liczby układów |
 
-Sześć pakietów Nauvis po 60/min na szybkich taśmach, po obu stronach:
+Sześć pakietów Nauvis po 60/min na szybkich taśmach, po obu stronach, bez laboratoriów:
 
-| Stopień | Szerokość × długość w polach | Budynki |
+| Stopień | Szerokość × długość w polach | Powierzchnia |
 |---|---|---|
-| Luźny | 206 × 861 | 36 700 |
-| Zwykły | 193 × 870 | 35 200 |
-| Ciasny | 197 × 750 | 33 900 |
-| Najciaśniejszy | 241 × 605 | 32 100 |
+| Luźny | 169 × 1002 | 100% |
+| Zwykły | 159 × 852 | 80% |
+| Ciasny | 159 × 676 | 63% |
+| Najciaśniejszy | 149 × 628 | 55% |
 
-Na żółtych taśmach ciasny bus ma 246 × 891 pól i 53 000 budynków. To dalej
-dużo więcej niż w zwartej fabryce. Układanie trwa od 20 sekund do minuty.
+Układanie trwa od 10 sekund do minuty. Zwarta fabryka dalej jest dużo mniejsza.
 
-W małej fabryce obszary czekają jeden na drugiego, więc stopnie niewiele się różnią.
+Puste miejsce usuwa `FactoryPress`, gdy fabryka jest już gotowa. Szuka szwów: linii od brzegu do brzegu, które biegną przez wolne
+pola i proste taśmy i mogą skręcać. Wszystko za szwem przesuwa się o jedno pole. Szew nie może zerwać żadnego połączenia ani
+stworzyć nowego: taśmy, rury, podajniki, taśmy podziemne i zasięg słupów muszą zostać takie same. Laboratoria przesuwają się jako
+całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie dało się doprowadzić prądu, zostaje układ sprzed niego.
 
 #### Skąd bierze się równy podział
 
@@ -218,10 +239,9 @@ Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabry
   rodzaje na taśmie wymagałyby mieszania ich na jednym pasie, a wtedy pakiet, którego bieżące badanie nie używa, zatrzymuje pozostałe.
   W Factorio 2.1.28 z czerwonymi i zielonymi na jednym pasie badania stawały na stałe, gdy zielone ruszyły 5 minut później albo
   było ich o 5% mniej: czerwone zapełniały pas. Na osobnych pasach obie próby dały 100%.
-- W **main busie** wspólna taśma biegnie już wzdłuż magistrali (`PackColumn`), a obszar każdego pakietu dokłada go na jego
-  pas. W **zwartej fabryce** każda wspólna taśma biegnie tuż pod maszynami i zbiera swoje pakiety ze wszystkich
-  modułów fabryki, a taśmy do niższych wspólnych taśm przechodzą pod spodem (`PackChannel`). Sześć pakietów to więc trzy długie
-  taśmy, a nie po jednej z każdego wyjścia. Laboratoria stoją tam, gdzie wspólne taśmy skręcają.
+- W obu układach każda wspólna taśma biegnie tuż pod maszynami i zbiera swoje pakiety ze wszystkich modułów fabryki, a taśmy do
+  niższych wspólnych taśm przechodzą pod spodem (`PackChannel`). Sześć pakietów to więc trzy długie taśmy, a nie po jednej z
+  każdego wyjścia. Laboratoria stoją tam, gdzie wspólne taśmy skręcają.
 - Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
   przejazd pod taśmą i zakręt po drugiej stronie.
 - W większości schematów laboratoria stoją między wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą
@@ -473,7 +493,11 @@ Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze paki
 po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono próbę na szybkich taśmach: sześć pakietów
 po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry).
 
-Obecny układ (wspólny blok pakietów, nowe priorytety i liczba hut) sprawdzono z laboratoriami przy ustawieniu „Ciasny”.
+Obecny układ (blok pakietów pod busem, usuwanie pustych miejsc) sprawdzono w 2.1.28 z laboratoriami, na sześciu pakietach po
+60/min i szybkich taśmach: „Najciaśniejszy” z układanką i „Ciasny” z równymi kolumnami. Oba wkleiły się całe, miały prąd wszędzie i od 110.
+minuty robiły 99–105% celu.
+
+Poprzedni układ (pakiety po bokach busa) sprawdzono z laboratoriami przy ustawieniu „Ciasny”.
 Sześć pakietów po 60/min na żółtych taśmach osiągnęło pełne tempo badań w 90. minucie i trzymało je dalej. Połowa fabryki na
 100 SPM na szybkich taśmach doszła do niego około 70. minuty, a układy zaawansowane i pakiety chemiczne pracowały wtedy bez
 przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. minucie, a potem spadała nawet do 9%.

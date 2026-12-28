@@ -9,22 +9,22 @@ const LEVELS: { value: Compactness; name: string; hint: string }[] = [
   {
     value: 'LOOSE',
     name: 'Luźny',
-    hint: 'Każdy blok stoi przy samym busie i ma na nim własną taśmę. Najwięcej miejsca na późniejsze zmiany.',
+    hint: 'Każdy blok stoi przy samym busie, ma na nim własną taśmę i wolne pasy wokół siebie. Najwięcej miejsca na późniejsze zmiany.',
   },
   {
     value: 'NORMAL',
     name: 'Zwykły',
-    hint: 'Bloki, które robią to samo, dzielą taśmy busa, więc jest ich mniej i są pełniejsze.',
+    hint: 'Bloki, które robią to samo, dzielą taśmy busa i stoją bliżej siebie. Około jednej czwartej mniejszy niż luźny.',
   },
   {
     value: 'TIGHT',
     name: 'Ciasny',
-    hint: 'Małe bloki stoją też jeden za drugim, więc bus jest krótszy i ma mniej pustych miejsc.',
+    hint: 'Małe bloki stoją też jeden za drugim, a puste pasy między blokami znikają. Około 40% mniejszy niż luźny.',
   },
   {
     value: 'TIGHTEST',
     name: 'Najciaśniejszy',
-    hint: 'Najkrótszy bus z blokami w kilku rzędach po bokach. Układanie trwa dłużej, a dostawić coś potem jest najtrudniej.',
+    hint: 'Fabryka ściśnięta także na szerokość, najmniejsza z wielu prób. Prawie o połowę mniejsza niż luźna, ale układa się dłużej i trudno coś potem dostawić.',
   },
 ];
 

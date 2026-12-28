@@ -36,6 +36,9 @@ export type BusSide = 'LEFT' | 'RIGHT' | 'BOTH';
 /** How tightly production blocks are packed around the main bus. */
 export type Compactness = 'LOOSE' | 'NORMAL' | 'TIGHT' | 'TIGHTEST';
 
+/** How the machines for science packs stand below the main bus. */
+export type PackBlockStyle = 'PUZZLE' | 'STACK' | 'GRID' | 'LINE';
+
 export interface LogisticsSettings {
   beltId?: string;
   beltStackSize?: number;
@@ -45,6 +48,8 @@ export interface LogisticsSettings {
   busSide?: BusSide;
   /** `TIGHT` when missing. Does not change any amounts. */
   compactness?: Compactness;
+  /** `PUZZLE` when missing. Does not change any amounts. */
+  packBlockStyle?: PackBlockStyle;
 }
 
 /** The factory's own power plant. */

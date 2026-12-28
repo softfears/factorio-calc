@@ -1,6 +1,6 @@
 import type { FactoryStyle } from '../types/blueprint';
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
-import type { Compactness, BusSide, ProductionPlan } from '../types/plan';
+import type { BusSide, Compactness, PackBlockStyle, ProductionPlan } from '../types/plan';
 import { factoriesOf } from './factories';
 
 /** Geometry of a main bus on the canvas. */
@@ -20,10 +20,15 @@ export const busSideOf = (side: BusSide | undefined): BusSide => side ?? 'BOTH';
 
 export const compactnessOf = (compactness: Compactness | undefined): Compactness => compactness ?? 'TIGHT';
 
+export const packBlockStyleOf = (style: PackBlockStyle | undefined): PackBlockStyle => style ?? 'PUZZLE';
+
+/** Whether an item is a science pack, or research that needs some. */
+export const needsPacks = (itemId: string): boolean => /-science-pack$|^research:|^laboratories:/.test(itemId);
+
 /** These choices only decide where blocks stand, so changing them must not start new calculations. */
 export const withoutBusChoices = (plan: ProductionPlan): ProductionPlan => ({
   ...plan,
-  logistics: { ...plan.logistics, busSide: undefined, compactness: undefined },
+  logistics: { ...plan.logistics, busSide: undefined, compactness: undefined, packBlockStyle: undefined },
 });
 
 /** One stripe for every belt, up to a readable limit. */

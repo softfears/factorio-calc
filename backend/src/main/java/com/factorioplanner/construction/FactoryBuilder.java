@@ -104,12 +104,16 @@ public final class FactoryBuilder {
             return finish(dataset, task, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()), plan);
         }
         if (style == FactoryStyle.MAIN_BUS) {
-            CompactBuilder.Result bus = new BusDesigner(designer, task.tasks().values(), task.nets(), task.laboratories().lines(), packs(dataset), pole,
-                    dataset.content().pipeline().undergroundDistance(), plan.logistics().busSide(), plan.logistics().compactness()).build();
+            CompactBuilder.Result bus = new BusDesigner(designer, task.tasks().values(), task.nets(), packs(dataset), pole,
+                    dataset.content().pipeline().undergroundDistance(), plan.logistics(), factory -> FactoryPress.press(dataset, factory)).build();
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }
-            return finish(dataset, task, analysis, designer, pole, bus, plan);
+            LaboratoryField.Attached pressed = FactoryPress.press(dataset, new LaboratoryField.Attached(bus, null), pole, plan);
+            LaboratoryField.Attached attached = attached(dataset, task, designer, pole, pressed.factory());
+            // Where the player has put the laboratories, they stay.
+            boolean isMovable = attached.block() != null && !task.laboratories().place().hasOwnPlace();
+            return finish(dataset, task, analysis, pole, isMovable ? FactoryPress.press(dataset, attached, pole, plan) : attached, plan);
         }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance()).build();
@@ -124,8 +128,11 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                              CompactBuilder.Result factory, ProductionPlan plan) {
-        LaboratoryField.Attached attached = task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null)
-                : withLaboratories(dataset, task, designer, pole, factory);
+        return finish(dataset, task, analysis, pole, attached(dataset, task, designer, pole, factory), plan);
+    }
+
+    private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, Pole pole, LaboratoryField.Attached attached,
+                                             ProductionPlan plan) {
         CompactBuilder.Result result = attached.factory();
         RobotSupplies supplies = null;
         if (plan.robots() == RobotNetwork.WORKSHOP) {
@@ -162,6 +169,10 @@ public final class FactoryBuilder {
         Set<String> used = dataset.content().recipes().stream().filter(r -> r.kind() == RecipeKind.RESEARCH).flatMap(r -> r.ingredients().stream())
                 .map(Ingredient::item).collect(Collectors.toSet());
         return dataset.content().items().stream().map(Item::id).filter(used::contains).toList();
+    }
+
+    private static LaboratoryField.Attached attached(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole, CompactBuilder.Result factory) {
+        return task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null) : withLaboratories(dataset, task, designer, pole, factory);
     }
 
     private static LaboratoryField.Attached withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,

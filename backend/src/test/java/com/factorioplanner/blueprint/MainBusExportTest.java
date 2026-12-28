@@ -15,6 +15,7 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.PackBlockStyle;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Product;
@@ -78,11 +79,11 @@ class MainBusExportTest {
 
     private static ProductionPlan threePacks(BusSide side, Compactness compactness) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
-                .logistics(new LogisticsSettings(null, null, null, null, side, compactness)).build();
+                .logistics(new LogisticsSettings(null, null, null, null, side, compactness, null)).build();
     }
 
     private static LogisticsSettings on(BusSide side, String beltId) {
-        return new LogisticsSettings(beltId, null, null, null, side, null);
+        return new LogisticsSettings(beltId, null, null, null, side, null, null);
     }
 
     // --- production ------------------------------------------------------------------------------
@@ -231,20 +232,30 @@ class MainBusExportTest {
         List<Integer> rooms = Stream.of(Compactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> (c.width() + 30) * (c.height() + 30)).toList();
 
         assertThat(rooms).isSortedAccordingTo(Comparator.reverseOrder());
-        assertThat(rooms.getLast()).isLessThan(rooms.getFirst());
+        assertThat(rooms.getLast()).isLessThan(rooms.getFirst() * 7 / 10);
     }
 
-    /** The block of packs looks the same in every factory: below everything else, and all of it begins in one row. */
+    /** All packs are made below everything else, in one block without empty strips in it. */
     @ParameterizedTest
-    @EnumSource(BusSide.class)
-    void machinesForPacksStandTogetherAtTheEnd(BusSide side) {
-        List<JsonNode> machines = entities(export(VANILLA_2, threePacks(VANILLA_2, side))).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
+    @EnumSource(PackBlockStyle.class)
+    void machinesForPacksStandTogetherAtTheEnd(PackBlockStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, style)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+        List<JsonNode> machines = entities(exported).filter(e -> e.has("recipe") || name(e).endsWith("-furnace")).toList();
         List<JsonNode> packs = machines.stream().filter(e -> e.path("recipe").asText().endsWith("-science-pack")).toList();
         double firstRow = packs.stream().mapToDouble(MainBusExportTest::y).min().orElseThrow();
+        double lastRow = packs.stream().mapToDouble(MainBusExportTest::y).max().orElseThrow();
+        Set<Double> rows = packs.stream().map(MainBusExportTest::y).collect(Collectors.toCollection(TreeSet::new));
 
         assertThat(machines).filteredOn(e -> !packs.contains(e)).allSatisfy(e -> assertThat(y(e) + 1).isLessThan(firstRow - 1));
-        assertThat(packs.stream().collect(Collectors.groupingBy(e -> e.path("recipe").asText(), Collectors.minBy(Comparator.comparingDouble(MainBusExportTest::y)))).values())
-                .hasSize(3).allSatisfy(e -> assertThat(y(e.orElseThrow())).isEqualTo(firstRow));
+        double previous = firstRow;
+        for (double row : rows) {
+            assertThat(row - previous).as("rows of machines " + rows).isLessThanOrEqualTo(14);
+            previous = row;
+        }
+        assertThat(exported.content().height() - (lastRow - entities(exported).mapToDouble(MainBusExportTest::y).min().orElseThrow())).as("rows below the packs").isLessThan(14);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
     }
 
     /** Building the simulation checks collisions, underground belts, pipes and power. */

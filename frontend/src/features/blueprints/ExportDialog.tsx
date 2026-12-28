@@ -14,7 +14,7 @@ import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle,
 import type { FactoryLayout } from '../../types/layout';
 import type { BusSide, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
-import { busSideOf, styleOf } from '../../utils/bus';
+import { busSideOf, needsPacks, styleOf } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
@@ -27,6 +27,7 @@ import { DefenceSummary } from '../defence/DefenceSummary';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { CompactnessSlider } from '../planner/CompactnessSlider';
+import { PackBlockPicker } from '../planner/PackBlockPicker';
 import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
@@ -318,6 +319,15 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
                 setCopied(undefined);
               }}
             />
+            {plan.targets.some(({ itemId }) => needsPacks(itemId)) && (
+              <PackBlockPicker
+                style={plan.logistics.packBlockStyle}
+                onChange={(packBlockStyle) => {
+                  updatePlan({ logistics: { ...plan.logistics, packBlockStyle } });
+                  setCopied(undefined);
+                }}
+              />
+            )}
           </>
         )}
       </section>

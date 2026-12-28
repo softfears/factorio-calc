@@ -12,6 +12,7 @@ import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
+import { needsPacks } from '../../utils/bus';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { DefencePicker } from '../defence/DefencePicker';
 import { ModulePicker } from '../equipment/ModulePicker';
@@ -22,6 +23,7 @@ import { LabPicker } from '../research/LabPicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { CompactnessSlider } from './CompactnessSlider';
+import { PackBlockPicker } from './PackBlockPicker';
 import { BusSidePicker } from './BusSidePicker';
 import { ConfirmChoices } from './ConfirmChoices';
 import { missingChoices } from './missingChoices';
@@ -193,6 +195,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
             compactness={draft.logistics.compactness}
             onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
           />
+          {(goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId))) && (
+            <PackBlockPicker
+              style={draft.logistics.packBlockStyle}
+              onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
+            />
+          )}
         </>
       )}
       {goalId !== ONLY_POWER && hasRobots(draft, index) && (

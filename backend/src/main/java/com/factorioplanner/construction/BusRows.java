@@ -125,32 +125,6 @@ final class BusRows {
         return true;
     }
 
-    /**
-     * Lets a belt of the bus begin in an earlier row, if there is room for it.
-     *
-     * @return whether the belt now reaches the row
-     */
-    boolean startEarlier(BusLane lane, int row) {
-        if (row >= lane.start) {
-            return true;
-        }
-        int x = lane.x;
-        int last = lane.start - 1;
-        BusLane piece = new BusLane(lane.belt, x, row);
-        piece.end = last;
-        if (IntStream.rangeClosed(row, last).anyMatch(r -> lane(x, r) != null || closed.contains(new Tile(x, r)))) {
-            return false;
-        }
-        for (int taken : occupied(x, row).headSet(lane.start)) {
-            if (!piece.canHide(taken, taken)) {
-                return false;
-            }
-            piece.hide(taken, taken);
-        }
-        lane.startWith(piece);
-        return true;
-    }
-
     /** Rows from the given one on in which something stands in a column. */
     private SortedSet<Integer> occupied(int x, int firstRow) {
         SortedSet<Integer> rows = new TreeSet<>();

@@ -26,6 +26,10 @@ public record Area(int x, int y, int width, int height) {
         return y + height;
     }
 
+    boolean contains(Tile tile) {
+        return tile.x() >= x && tile.x() < right() && tile.y() >= y && tile.y() < bottom();
+    }
+
     Area at(int newX, int newY) {
         return new Area(newX, newY, width, height);
     }

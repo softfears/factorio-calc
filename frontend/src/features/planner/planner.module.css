@@ -193,6 +193,21 @@
   margin: 0;
 }
 
+.packBlock {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Four cards: two rows of two instead of three and one. */
+.packBlock [role='group'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+
+.packBlock > p {
+  margin: 0;
+}
+
 .compactness {
   width: min(460px, 100%);
 }
