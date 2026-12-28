@@ -68,8 +68,8 @@ final class PlanReader {
         tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
     }
 
-    /** Around a fast machine there may not be enough room for inserters to keep it busy. Then more machines share the work. */
-    void addMachinesForInserters(RowDesigner designer) {
+    /** Inserters and belts cannot always keep up with a fast machine. Then more machines share the work. */
+    void addMachines(RowDesigner designer) {
         tasks.replaceAll((id, task) -> {
             double share = designer.largestShare(task);
             int machines = (int) Math.ceil(task.machines() * task.utilization() / share - 1e-6);

@@ -396,8 +396,8 @@ celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszy
 W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo dopóki długie
 taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
 
-Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą. Wtedy
-`PlanReader.addMachinesForInserters` rozkłada tę samą pracę na więcej maszyn. Gdy jedna maszyna bierze więcej niż jeden pas
+Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
+niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn. Gdy jedna maszyna bierze więcej niż jeden pas
 taśmy, `BeltLinePlanner` daje jej całą taśmę.
 
 ### Gdzie stoją laboratoria

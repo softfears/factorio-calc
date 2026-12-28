@@ -16,9 +16,12 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 
+import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
 import static com.factorioplanner.blueprint.ExportedGames.game;
 import static com.factorioplanner.support.Datasets.SPACE_AGE;
 import static com.factorioplanner.support.Datasets.VANILLA_1;
@@ -63,6 +66,17 @@ class ConnectionsTest {
                 PackBlockStyle.PUZZLE, BusDirection.HORIZONTAL)).modules(ModuleGoal.FEWER_MACHINES, 2).robots(RobotNetwork.WORKSHOP);
         assertConnected(SPACE_AGE, assembledBy(plan, "assembling-machine-2").machine("smelting", "steel-furnace").perMinute("assembling-machine-3", 3).build(), FactoryStyle.MAIN_BUS,
                 new PoleChoice("substation", null));
+    }
+
+    /** A single machine would need three belts of cables. Slower ones that share the work can be served. */
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void machinesTooFastForTheirBeltsAreDivided(FactoryStyle style) {
+        Plans plan = plan(SPACE_AGE).logistics(settings("transport-belt", Compactness.NORMAL, PackBlockStyle.PUZZLE, BusDirection.VERTICAL));
+        ProductionPlan circuits = assembledBy(plan, "assembling-machine-3").modules(ModuleGoal.FEWER_MACHINES, 3).perMinute("electronic-circuit", 300).build();
+        ExportedBlueprint exported = assertConnected(SPACE_AGE, circuits, style);
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("nie nadążą"));
+        assertWorks(circuits, game(SPACE_AGE, circuits, exported), 900);
     }
 
     /** The large machine for quantum processors has a pipe right beside it, which others must not touch. */

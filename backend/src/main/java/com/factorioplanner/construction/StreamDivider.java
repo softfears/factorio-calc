@@ -194,8 +194,8 @@ final class StreamDivider {
     }
 
     /** @return machines for each share, together sometimes a few more than planned because each share needs whole ones */
-    private static int[] machines(RowTask task, ItemNet net, List<Share> shares) {
-        double each = task.fullRate(net.item, true);
+    private int[] machines(RowTask task, ItemNet net, List<Share> shares) {
+        double each = task.fullRate(net.item, true) * designer.largestShare(task);
         int[] machines = shares.stream().mapToInt(s -> Math.max(1, (int) Math.ceil(s.demand * (net.isDelivered ? 1 : 1 + RowTask.SPARE) / each - ROUNDING_ERROR))).toArray();
         int left = task.machines();
         for (int count : machines) {

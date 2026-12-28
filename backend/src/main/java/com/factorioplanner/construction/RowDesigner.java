@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -72,9 +73,15 @@ final class RowDesigner {
                 .sorted(Comparator.comparingDouble(BlockDesign::tilesPerMachine).thenComparingInt(d -> d.lines().size())).toList();
     }
 
-    /** @return part of its full speed at which inserters can keep a machine busy at best */
+    /** @return part of its full speed at which inserters and belts can keep a machine busy at best */
     double largestShare(RowTask task) {
         return compactDesigns(task).stream().mapToDouble(BlockDesign::share).max().orElseThrow();
+    }
+
+    /** The same for belts that serve nothing but one machine in every row. */
+    private static double beltShare(RowTask task, List<BlockDesign.Line> lines) {
+        return lines.stream().flatMapToDouble(l -> l.items().stream()
+                .mapToDouble(i -> l.itemLimit() * TrackPlanner.USABLE_SHARE / (task.fullRate(i, l.isOutput()) * l.served()))).reduce(1, Math::min);
     }
 
     private static int sidewaysPipes(BlockDesign design) {
@@ -103,7 +110,7 @@ final class RowDesigner {
                 List.of(b.side() == RowSide.BOTTOM ? 1 : 0), 1)).toList();
         return new BlockDesign(task, design.quarterTurns(), List.of(new BlockDesign.Row(shift, arms)), lines, pipes.stream()
                 .map(p -> new BlockDesign.Pipe(p.fluid(), shift + p.startRow(), shift + p.exitRow(), shift + p.trunkRow())).toList(),
-                design.inserterShare());
+                Math.min(design.inserterShare(), beltShare(task, lines)));
     }
 
     /** Places: first and second belt between the rows, near and far belt on the outer sides. */
@@ -158,7 +165,7 @@ final class RowDesigner {
         upper.addAll(arms(task, RowSide.BOTTOM, upperInner, upperChoice.get(), upperTop));
         List<BlockDesign.Arm> lower = new ArrayList<>(arms(task, RowSide.TOP, lowerInner, lowerChoice.get(), lowerTop));
         lower.addAll(arms(task, RowSide.BOTTOM, outer, outerChoice.get(), lowerTop));
-        double share = Math.min(outerChoice.get().share(), Math.min(upperChoice.get().share(), lowerChoice.get().share()));
+        double share = DoubleStream.of(outerChoice.get().share(), upperChoice.get().share(), lowerChoice.get().share(), beltShare(task, lines)).min().orElseThrow();
         return Optional.of(new BlockDesign(task, 0, List.of(new BlockDesign.Row(upperTop, upper), new BlockDesign.Row(lowerTop, lower)), lines,
                 List.of(), share));
     }
