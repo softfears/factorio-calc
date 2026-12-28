@@ -183,8 +183,12 @@ Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabry
 
 - **Dwa rodzaje pakietów na jednej taśmie**, każdy na swoim pasie, od najniższego tieru. Sześć pakietów to trzy taśmy. Trzy
   rodzaje na taśmie wymagałyby mieszania ich na jednym pasie, a wtedy pakiet, którego bieżące badanie nie używa, zatrzymuje pozostałe.
+  W Factorio 2.1.28 z czerwonymi i zielonymi na jednym pasie badania stawały na stałe, gdy zielone ruszyły 5 minut później albo
+  było ich o 5% mniej: czerwone zapełniały pas. Na osobnych pasach obie próby dały 100%.
 - W **main busie** wspólna taśma biegnie już wzdłuż magistrali (`PackColumn`), a obszar każdego pakietu dokłada go na jego
-  pas. W **zwartej fabryce** pakiety spotykają się w wąskim pasie pod maszynami (`PackChannel`).
+  pas. W **zwartej fabryce** każda wspólna taśma biegnie tuż pod maszynami i zbiera swoje pakiety ze wszystkich
+  modułów fabryki, a taśmy do niższych wspólnych taśm przechodzą pod spodem (`PackChannel`). Sześć pakietów to więc trzy długie
+  taśmy, a nie po jednej z każdego wyjścia. Laboratoria stoją tam, gdzie wspólne taśmy skręcają.
 - Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
   przejazd pod taśmą i zakręt po drugiej stronie.
 - W większości schematów laboratoria stoją między wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą
@@ -266,7 +270,8 @@ W oknie eksportu Ctrl+Z i Ctrl+Y (albo przyciski pod podglądem) cofają i ponaw
   do niego z bliższej strony.
 - `PackRoute` prowadzi wspólne taśmy jedną wiązką dookoła fabryki. Kolejność taśm w wiązce się nie zmienia, więc nigdy się nie krzyżują.
 - Laboratoria z lewej to lustrzane odbicie układu z prawej: pakiety zbierają się wtedy po drugiej stronie.
-- Gdy laboratoria stoją u góry, wejścia fabryki skręcają i zaczynają się przy lewej krawędzi, bo z góry nie dałoby się do nich dojść.
+- Gdy laboratoria stoją u góry, wejścia fabryki biegną prosto w górę obok nich, a laboratoria stoją przy prawej krawędzi. Jeśli
+  się obok nie mieszczą albo byłoby to dłuższe, wejścia skręcają i zaczynają się przy lewej krawędzi.
 - Blok nie stanie na fabryce. Upuszczony na niej trafia obok, na najbliższą stronę, z przejściem na taśmy i słupy. Najdalej stoi
   200 pól od fabryki.
 - Przy bardzo dużej fabryce podgląd nie jest rysowany, więc zostaje wybór strony.
