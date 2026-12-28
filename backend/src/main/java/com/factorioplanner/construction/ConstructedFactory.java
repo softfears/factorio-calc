@@ -50,9 +50,21 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
 
         /** Where the player continues it. Three tiles wide, so that the sign beside the belt also has room. */
         Stream<Tile> wayOut(int length) {
+            return IntStream.rangeClosed(0, length).boxed().flatMap(i -> IntStream.rangeClosed(-1, 1).mapToObj(side -> beside(i, side)));
+        }
+
+        Tile ahead(int steps) {
+            return beside(steps, 0);
+        }
+
+        /** @param steps outwards from the end */
+        Tile beside(int steps, int side) {
             Direction direction = Direction.values()[edge.ordinal()];
-            return IntStream.rangeClosed(0, length).boxed().flatMap(i -> IntStream.rangeClosed(-1, 1)
-                    .mapToObj(side -> new Tile(x + direction.dx * i + direction.dy * side, y + direction.dy * i + direction.dx * side)));
+            return new Tile(x + direction.dx * steps + direction.dy * side, y + direction.dy * steps + direction.dx * side);
+        }
+
+        boolean isBeside(Port other) {
+            return isInput == other.isInput && edge == other.edge && Math.abs(x - other.x) + Math.abs(y - other.y) == 1;
         }
 
         Port mirrored() {
