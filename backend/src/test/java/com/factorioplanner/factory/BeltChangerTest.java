@@ -70,7 +70,7 @@ class BeltChangerTest {
 
     @Test
     void beltsThatAlreadyHaveTheTierKeepTheirNumber() {
-        ProductionPlan plan = plan(SPACE_AGE).logistics(new LogisticsSettings(BLUE, null, null, null)).build();
+        ProductionPlan plan = plan(SPACE_AGE).logistics(new LogisticsSettings(BLUE, null, null, null, null)).build();
 
         assertThat(changer.change(SPACE_AGE, plan, smelter(null, 3, 10), BLUE)).isEqualTo(smelter(BLUE, 3, 10));
     }

@@ -166,7 +166,7 @@ class MainBusExportTest {
     void allPacksOfTheFirstPlanetFit() {
         ProductionPlan plan = Stream.of("automation", "logistic", "military", "chemical", "production", "utility")
                 .reduce(plan(VANILLA_2), (p, pack) -> p.perMinute(pack + "-science-pack", 60), (a, b) -> a)
-                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null)).build();
+                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null, null)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan);
         game(VANILLA_2, plan, exported);
 
