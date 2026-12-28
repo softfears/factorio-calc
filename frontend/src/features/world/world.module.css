@@ -1,0 +1,337 @@
+.muted {
+  color: var(--text-muted);
+}
+
+.drop {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 32px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.drop h1 {
+  font-size: 24px;
+}
+
+.drop p {
+  max-width: 68ch;
+}
+
+.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.drop code,
+.instructions code {
+  padding: 1px 5px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.world {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.world a {
+  font-weight: 600;
+}
+
+.world .failed {
+  color: var(--critical);
+}
+
+.instructions {
+  display: grid;
+  gap: 6px;
+  max-width: 80ch;
+  padding-left: 20px;
+  list-style: decimal;
+}
+
+.explanation,
+.notice {
+  color: var(--text-secondary);
+}
+
+.explanation summary,
+.notice summary {
+  cursor: pointer;
+}
+
+.explanation > :not(summary),
+.notice > :not(summary) {
+  max-width: 80ch;
+  margin-top: 10px;
+}
+
+.notice {
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+
+.reportHead {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.reportHead a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.reportHead h1 {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+
+.score {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 32px;
+}
+
+.total {
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.total span {
+  color: var(--text-muted);
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.total + p {
+  margin-top: 8px;
+  font-size: 17px;
+}
+
+.marks {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.marks li {
+  display: grid;
+  grid-template-columns: 76px minmax(60px, 160px) 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.marks strong {
+  text-align: right;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 28px;
+}
+
+/* Undoes the shift that borderless buttons need. */
+.columns ~ section .sectionButton {
+  margin-right: 0;
+}
+
+/* Stays in sight while the list of findings scrolls. */
+.mapSection {
+  position: sticky;
+  top: 0;
+}
+
+.fix {
+  color: var(--text);
+}
+
+.steps {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+}
+
+.steps li,
+.recipe,
+.chips li,
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.recipe {
+  color: var(--text-secondary);
+}
+
+.issueBody .chips,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.mapPart {
+  display: grid;
+  gap: 8px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-left: -8px;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+}
+
+.legendItem:hover {
+  background: var(--raised);
+}
+
+.legendItem[aria-pressed='false'] {
+  opacity: 0.45;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.map {
+  position: relative;
+  height: min(62vh, 640px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #101113;
+}
+
+.map canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map canvas:active {
+  cursor: grabbing;
+}
+
+.mapTools {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.tooltip {
+  position: absolute;
+  display: grid;
+  max-width: 240px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.tables {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.tables > * {
+  max-width: 100%;
+}
+
+.tables > :not(:first-child):not(.search) {
+  width: 100%;
+}
+
+.search {
+  width: 280px;
+}
+
+.timeBar {
+  display: flex;
+  gap: 2px;
+  width: 160px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.timeBar span {
+  flex: 1 1 0;
+}
+
+.power {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 70ch;
+}
+
+@media (max-width: 1100px) {
+  .columns,
+  .score {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .score {
+    gap: 20px;
+  }
+
+  .mapSection {
+    position: static;
+  }
+
+  .marks li {
+    grid-template-columns: 76px minmax(60px, 1fr) 32px;
+    gap: 2px 12px;
+  }
+
+  .marks li > :last-child {
+    grid-column: 1 / -1;
+  }
+}

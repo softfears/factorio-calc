@@ -12,6 +12,7 @@ import { MachinesPage } from './pages/MachinesPage';
 import { PlannerPage } from './pages/PlannerPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { WorldPage } from './pages/WorldPage';
 import { useProjectStore } from './stores/projectStore';
 import { startingPlanet } from './utils/plan';
 
@@ -19,6 +20,7 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   dashboard: DashboardPage,
   calculator: CalculatorPage,
   planner: PlannerPage,
+  world: WorldPage,
   resources: ResourcesPage,
   machines: MachinesPage,
   guide: GuidePage,
