@@ -4,6 +4,7 @@ import com.factorioplanner.construction.InserterChooser.Choice;
 import com.factorioplanner.production.BeaconPattern;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +16,9 @@ import java.util.stream.IntStream;
  * <p>Between a laboratory and its ring there is room for one belt on each side. The first two lines wind up and down through
  * the columns, the other two to and fro through the rows. At the corners of the ring one of them passes below the other in
  * such a way that the slowest underground belt reaches across the beacons.
+ *
+ * <p>With belts on all four sides nothing larger than one tile fits in. For a large pole one of them dives once more beside
+ * the laboratory, and the inserter there takes from the underground belt where it comes up or goes down.
  */
 final class LaboratoryRing extends LaboratoryLayout {
 
@@ -22,6 +26,10 @@ final class LaboratoryRing extends LaboratoryLayout {
     private static final int TURN = 5;
     /** Rows above the first laboratory's ring that the lines need to enter. */
     private static final int ENTRY = 8;
+
+    /** Hidden tiles of a belt that makes room for a pole, counted from the corner where the other belt passes. */
+    private static final int HIDDEN = BeaconPattern.RING_MARGIN + 1;
+    private static final int HIDDEN_LENGTH = 2;
 
     private record Cell(RowTask task, int column, int row) {
     }
@@ -32,11 +40,15 @@ final class LaboratoryRing extends LaboratoryLayout {
     private final int inside;
     private final int pitch;
     private final int left;
+    private final int room;
+    /** Belts that make room for poles, by their place in the order. */
+    private final Set<Integer> diving = new HashSet<>();
     private final Set<Tile> placed = new HashSet<>();
 
-    LaboratoryRing(Laboratories laboratories, InserterChooser inserters, Pole pole, Beacons beacons, int width) {
+    LaboratoryRing(Laboratories laboratories, InserterChooser inserters, Pole pole, Beacons beacons, int width, int room) {
         super(laboratories, inserters, pole, beacons);
         this.tasks = laboratories.tasks();
+        this.room = room;
         this.pitch = beacons.pattern().pitch();
         this.inside = pitch - beacons.size();
         this.left = lines() > BeaconPattern.BUNDLE ? TURN + 2 : beacons.size();
@@ -86,9 +98,13 @@ final class LaboratoryRing extends LaboratoryLayout {
             }
         }
         cells.forEach(this::addBeacons);
+        // Those with the least to carry, as there is room for fewer inserters.
+        IntStream.range(0, order.size()).boxed().sorted(Comparator.comparingDouble(i -> tasks.stream().mapToDouble(t -> rate(t, order.get(i))).max().orElse(0)))
+                .limit(room).forEach(diving::add);
         for (int i = 0; i < order.size(); i++) {
             boolean isUpright = i < BeaconPattern.BUNDLE;
-            layBelt(order.get(i).belt(), isUpright ? upright(i) : level(i), isUpright ? this::isTakenBelow : this::isTakenBeside);
+            boolean isDiving = diving.contains(i);
+            layBelt(order.get(i).belt(), isUpright ? upright(i) : level(i), isUpright ? t -> isTakenBelow(t, isDiving) : t -> isTakenBeside(t, isDiving));
         }
         for (Cell cell : cells) {
             addLaboratory(cell.task(), x(cell.column()) + BeaconPattern.RING_MARGIN, y(cell.row()) + BeaconPattern.RING_MARGIN);
@@ -97,7 +113,7 @@ final class LaboratoryRing extends LaboratoryLayout {
             }
         }
         for (RowTask task : tasks) {
-            double share = order.stream().mapToDouble(l -> choice(task, l).share()).min().orElse(1);
+            double share = IntStream.range(0, order.size()).mapToDouble(i -> choice(task, order.get(i), i).share()).min().orElse(1);
             stations.add(new BuildWarnings.Station(task, share, true));
         }
     }
@@ -139,9 +155,14 @@ final class LaboratoryRing extends LaboratoryLayout {
         return (isFirst == line < BeaconPattern.BUNDLE) != (turn % 2 == 1);
     }
 
-    /** At the last tile beside the laboratory, before the belt would run into the next one. */
-    private int endOf(int cell, boolean isForward) {
-        return isForward ? cell + inside - 1 - BeaconPattern.RING_MARGIN : cell + BeaconPattern.RING_MARGIN;
+    /**
+     * At the last tile beside the laboratory, before the belt would run into the next one.
+     * One that makes room for a pole may need a tile more to come up, and has it where the next one passes below.
+     */
+    private int endOf(int line, int turn, int cell, boolean isForward) {
+        boolean isLevel = line >= BeaconPattern.BUNDLE;
+        int margin = diving.contains(line) && isForward == startsAtCorner(isFar(line, turn), isLevel) ? 1 : BeaconPattern.RING_MARGIN;
+        return isForward ? cell + inside - 1 - margin : cell + margin;
     }
 
     private List<Tile> upright(int line) {
@@ -155,7 +176,7 @@ final class LaboratoryRing extends LaboratoryLayout {
             int bottom = y(rows - 1) + inside - 1 + TURN + (isFar(line, column) == isDown ? 0 : 1);
             if (column + 1 == columns) {
                 corners.add(new Tile(x, isDown ? top : bottom));
-                corners.add(new Tile(x, isDown ? endOf(y(rows - 1), true) : endOf(y(0), false)));
+                corners.add(new Tile(x, isDown ? endOf(line, column, y(rows - 1), true) : endOf(line, column, y(0), false)));
             } else {
                 corners.add(new Tile(x, isDown ? top : bottom));
                 corners.add(new Tile(x, isDown ? bottom : top));
@@ -177,43 +198,55 @@ final class LaboratoryRing extends LaboratoryLayout {
                 corners.add(new Tile(west, entry));
             }
             corners.add(new Tile(isEast ? west : east, y));
-            corners.add(new Tile(row + 1 == rows ? isEast ? endOf(x(columns - 1), true) : endOf(x(0), false) : isEast ? east : west, y));
+            corners.add(new Tile(row + 1 == rows ? isEast ? endOf(line, row, x(columns - 1), true) : endOf(line, row, x(0), false) : isEast ? east : west, y));
         }
         return corners;
     }
 
     /** For belts along the columns: beacons and one corner of the ring, a different one on both sides. */
-    private boolean isTakenBelow(Tile tile) {
-        return isTaken(tile.y() - y(0), rows, tile.x() - x(0), false);
+    private boolean isTakenBelow(Tile tile, boolean isDiving) {
+        return isTaken(tile.y() - y(0), rows, tile.x() - x(0), false, isDiving);
     }
 
-    private boolean isTakenBeside(Tile tile) {
+    private boolean isTakenBeside(Tile tile, boolean isDiving) {
         // Seen across the diagonal the corners are the other two.
-        return isTaken(tile.x() - x(0), columns, tile.y() - y(0), true);
+        return isTaken(tile.x() - x(0), columns, tile.y() - y(0), true, isDiving);
     }
 
-    private boolean isTaken(int along, int count, int across, boolean isLevel) {
+    private boolean isTaken(int along, int count, int across, boolean isLevel, boolean isDiving) {
         if (along < -beacons.size() || along >= count * pitch || Math.floorMod(across, pitch) >= inside) {
             return false;
         }
         int tile = Math.floorMod(along, pitch);
         boolean isFarSide = Math.floorMod(across, pitch) == inside - 1;
-        return tile >= inside || along >= 0 && tile == (isFarSide == isLevel ? 0 : inside - 1);
+        int fromCorner = startsAtCorner(isFarSide, isLevel) ? tile : inside - 1 - tile;
+        return tile >= inside || along >= 0 && (fromCorner == 0 || isDiving && isHidden(fromCorner));
+    }
+
+    /** Whether the corner where a belt passes below another one is the northern or western one. */
+    private static boolean startsAtCorner(boolean isFar, boolean isLevel) {
+        return isFar == isLevel;
+    }
+
+    private static boolean isHidden(int fromCorner) {
+        return fromCorner >= HIDDEN && fromCorner < HIDDEN + HIDDEN_LENGTH;
     }
 
     // --- inserters -------------------------------------------------------------------------------
 
-    private Choice choice(RowTask task, PackLine line) {
-        return inserters.choose(Math.max(rate(task, line), 1e-6), 0, task.height(), false);
+    private Choice choice(RowTask task, PackLine line, int number) {
+        return inserters.choose(Math.max(rate(task, line), 1e-6), 0, task.height() - (diving.contains(number) ? HIDDEN_LENGTH : 0), false);
     }
 
     private void addArms(Cell cell, PackLine line, int number) {
         boolean isUpright = number < BeaconPattern.BUNDLE;
         boolean isFar = isFar(number, isUpright ? cell.column() : cell.row());
         int across = isFar ? inside - 2 : 1;
-        Choice choice = choice(cell.task(), line);
-        for (int arm : IntStream.range(0, choice.nearCount()).toArray()) {
-            int along = BeaconPattern.RING_MARGIN + arm;
+        Choice choice = choice(cell.task(), line, number);
+        boolean isCornerFirst = startsAtCorner(isFar, !isUpright);
+        IntStream beside = IntStream.range(BeaconPattern.RING_MARGIN, inside - BeaconPattern.RING_MARGIN)
+                .filter(t -> !diving.contains(number) || !isHidden(isCornerFirst ? t : inside - 1 - t));
+        for (int along : beside.limit(choice.nearCount()).toArray()) {
             Tile tile = isUpright ? new Tile(x(cell.column()) + across, y(cell.row()) + along) : new Tile(x(cell.column()) + along, y(cell.row()) + across);
             Direction from = isUpright ? isFar ? Direction.EAST : Direction.WEST : isFar ? Direction.SOUTH : Direction.NORTH;
             addConsumer(PlacedEntity.small(choice.near().id(), tile, from, PlacedEntity.PLAIN));

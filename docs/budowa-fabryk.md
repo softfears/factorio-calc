@@ -239,8 +239,11 @@ Wymiary samego bloku przy cyklu 60 s, bez premii i ze średnimi słupami. W każ
   tego samego miejsca. Zmiana schematu albo modułów w oknie eksportu dopasowuje na schemacie liczbę laboratoriów i nic więcej.
 - W Factorio 1.1 długi podajnik nie ma filtra, więc rzędy beaconów mają przerwy i do laboratorium sięga ich 3 albo 6.
 - Biolab ma 5×5 pól, więc sięga do niego 5, 10 albo 16 beaconów.
-- W pierścieniach taśma idzie wężykiem przez wszystkie laboratoria i chowa się pod beaconami. Przy czterech taśmach nie ma tam miejsca
-  na duże słupy ani stacje.
+- W pierścieniach taśma idzie wężykiem przez wszystkie laboratoria i chowa się pod beaconami. Przy czterech taśmach
+  podstacja nie ma tam miejsca, więc jedna z taśm chowa się jeszcze raz obok laboratorium, a podajnik bierze pakiety z końca
+  taśmy podziemnej (`LaboratoryRing`, `room`). Blok ma przez to te same wymiary.
+- Każdy schemat działa z małymi i średnimi słupami oraz z podstacjami. Gdy prosta droga między słupami jest zabudowana,
+  `PowerGrid` szuka najkrótszej drogi dookoła. Dużego słupa nie ma na liście, bo w grze zasila tylko pole wokół siebie.
 - Laboratoria w schemacie z beaconami muszą być jednego rodzaju i mieć te same beacony.
 - Układu z robotami i skrzyniami nie ma, bo program łączy wszystko taśmami.
 
