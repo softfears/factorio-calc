@@ -45,11 +45,12 @@ function CentreSketch() {
   );
 }
 
-const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[] = [
+const CHOICES: { id: Smelting; name: string; text: string; start: string; sketch: ReactNode }[] = [
   {
     id: 'INCLUDED',
     name: 'Razem z fabryką',
     text: 'Doprowadzasz rudę. Piece stoją na początku, a ich płyty rozchodzą się na pakiety i resztę. Wszystko jest w jednym blueprincie.',
+    start: 'Piece zaczynają od pustych taśm, więc płyty dojdą do dalszych maszyn dopiero po chwili. Podłącz całą rudę od razu.',
     sketch: (
       <Sketch>
         <rect x="8" y="2" width="188" height="72" {...frame} />
@@ -60,12 +61,14 @@ const CHOICES: { id: Smelting; name: string; text: string; sketch: ReactNode }[]
     id: 'CENTRE_LEFT',
     name: 'Centrum obok fabryki',
     text: 'Doprowadzasz rudę. Wszystkie piece stoją razem po jednej stronie fabryki i nie wydłużają jej. Gotowe płyty wchodzą do niej taśmami. Centrum skopiujesz razem z fabryką albo jako osobny blueprint.',
+    start: 'Najpierw zapełniają się taśmy między centrum a fabryką, a dopiero potem płyty docierają do maszyn. Podłącz całą rudę od razu.',
     sketch: <CentreSketch />,
   },
   {
     id: 'SEPARATE',
     name: 'Osobno',
     text: 'Fabryka dostaje gotowe płyty. Pieców nie ma na schemacie, a ich osobny blueprint jest w „Przenieś do gry”. Ich rodzaj zmienisz w Ustawieniach, a moduły w zakładce Maszyny.',
+    start: 'Uruchom piece wcześniej niż fabrykę. Gdy taśmy z płytami będą pełne, fabryka od początku dostanie tyle, ile potrzebuje.',
     sketch: (
       <Sketch>
         <rect x="8" y="14" width="46" height="48" {...frame} />
@@ -86,6 +89,7 @@ interface SmeltingPickerProps {
 /** Whether the furnaces are designed into the factory or stand on their own. */
 export function SmeltingPicker({ smelting, direction = 'VERTICAL', onChange }: SmeltingPickerProps) {
   const centre = smelting && isCentre(smelting) ? smelting : undefined;
+  const start = CHOICES.find(({ id }) => id === smelting || (centre !== undefined && isCentre(id)))?.start;
   return (
     <>
     <div className={styles.schemes} role="group" aria-label="Przepalanie rudy">
@@ -103,6 +107,11 @@ export function SmeltingPicker({ smelting, direction = 'VERTICAL', onChange }: S
           <Segmented label="Gdzie ma stać centrum przepalania" value={centre} options={CENTRE_SIDES[direction]} onChange={onChange} />
         </Field>
       </div>
+    )}
+    {start && (
+      <p className={styles.startNote}>
+        <b>Rozruch:</b> {start}
+      </p>
     )}
     </>
   );
