@@ -56,7 +56,13 @@ final class PlanReader {
         Set<String> smelting = part == FactoryPart.ALL ? Set.of() : new SmeltingPart(dataset).nodesOf(layout.nodes(), edges);
         readTasks(new ProcessFactory(dataset, plan), id -> part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING));
         readNets();
+        addSpareMachines();
         this.laboratories = readLaboratories(plan, part);
+    }
+
+    /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
+    private void addSpareMachines() {
+        tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
     }
 
     BuildTask task() {

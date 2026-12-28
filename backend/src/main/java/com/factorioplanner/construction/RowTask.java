@@ -24,6 +24,12 @@ import java.util.Map;
 record RowTask(String nodeId, Process process, int machines, double utilization, Map<String, Double> inputs,
                Map<String, Double> outputs, List<Fluid> fluids, Map<String, Belt> belts) {
 
+    /**
+     * Machines beyond the planned work. Without them those that are busy all the time never catch up with what the belts
+     * and the other machines keep in stock, and for hours the factory makes a tenth less than planned.
+     */
+    static final double SPARE = 0.05;
+
     /** Part of a rocket: the silo keeps it inside, no inserter can take it out. */
     private static final String KEPT_IN_SILO = "rocket-part";
 
@@ -95,6 +101,12 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
     RowTask share(int parts) {
         int count = Math.ceilDiv(machines, parts);
         return part(nodeId, count, utilization * machines / (parts * count));
+    }
+
+    /** The same work with {@link #SPARE} machines, unless rounding up has already left some. */
+    RowTask withSpare() {
+        int count = Math.max(machines, (int) Math.ceil(machines * utilization * (1 + SPARE) - 1e-6));
+        return part(nodeId, count, utilization * machines / count);
     }
 
     Machine machine() {

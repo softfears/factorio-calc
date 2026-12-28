@@ -159,6 +159,14 @@ Ograniczenia:
   bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
 - Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
 
+### Zapas maszyn
+
+Blueprint ma o 5% maszyn więcej, niż wymaga plan (`RowTask.SPARE`), chyba że zaokrąglenie w górę już dało taki zapas. Dotyczy to też
+części, na które `StreamDivider` dzieli duże strumienie. Gotowe produkty i pakiety zapasu nie mają, bo ich nadmiar
+zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas nie nadążały z zapełnianiem taśm i
+magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
+celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
+
 ### Gdzie stoją laboratoria
 
 Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
@@ -226,6 +234,6 @@ po 60/min osiągnęły cel. W grze nie sprawdzono main busa z Kovarexem, taśmam
 Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
 nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
 co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut dla sześciu. W grze nie sprawdzono biolabu ani wersji 1.1.
-Zwarta fabryka z sześcioma pakietami dochodzi na razie do około 90% celu, bo brakuje pakietów użytkowych. Jedna z części fabryki
+Zwarta fabryka z sześcioma pakietami osiąga cel po około 80 minutach gry przy 60 SPM i po 140 przy 10 SPM. Jedna z części fabryki
 na 1000 SPM dała 98% (zwarta) i 100% (main bus). Trzy pakiety w obu układach i same laboratoria sprawdzono z laboratoriami po
 każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad lewy górny róg: wszędzie 100% planu.
