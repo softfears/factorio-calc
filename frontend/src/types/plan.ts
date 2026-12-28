@@ -82,6 +82,9 @@ export interface DefenceSettings {
   margin?: number;
 }
 
+/** Flying robots of an exported factory. Those for `TRANSPORT` also repair. */
+export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT';
+
 /** What the modules chosen by the program are for. */
 export type ModuleGoal = 'AUTO' | 'FEWER_MACHINES' | 'LESS_POWER' | 'FEWER_RESOURCES';
 
@@ -120,6 +123,8 @@ export interface ProductionPlan {
   laboratoryScheme?: LaboratoryScheme;
   /** Nothing is built around the exported factory when missing. */
   defence?: DefenceSettings;
+  /** `NONE` when missing. */
+  robots?: RobotNetwork;
   /** Fills the slots about which the player has not decided; they stay empty when missing. */
   modules?: ModuleStrategy;
 }

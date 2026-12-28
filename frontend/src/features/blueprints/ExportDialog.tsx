@@ -3,7 +3,7 @@ import { Check, Copy, Download, LoaderCircle, TriangleAlert } from 'lucide-react
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
-import { Field, Segmented, Select } from '../../components/fields';
+import { Checkbox, Field, Segmented, Select } from '../../components/fields';
 import { ItemIcon, MachineIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
@@ -20,6 +20,7 @@ import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { isLab } from '../../utils/research';
+import { hasRobots, robotsOf } from '../../utils/robots';
 import { ErrorBanner } from '../calculation/Messages';
 import { DefencePicker } from '../defence/DefencePicker';
 import { DefenceSummary } from '../defence/DefenceSummary';
@@ -29,6 +30,8 @@ import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
 import { LabSchemePicker } from '../research/LabSchemePicker';
+import { RobotPicker } from '../robots/RobotPicker';
+import { RobotSupplies } from '../robots/RobotSupplies';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
 
@@ -83,13 +86,19 @@ interface SummaryProps {
 
 function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings, flooring, laboratories, defence } = exported;
+  const { content, ports, omissions, warnings, flooring, laboratories, defence, robots } = exported;
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
+  const [showsReach, setShowsReach] = useState(true);
   return (
     <div className={styles.preview}>
-      <BlueprintDrawing key={style} content={content} recipes={NO_RECIPES} ports={ports} ground={floor?.icon} {...{ largest, laboratories, onMoveLaboratories }} />
+      <BlueprintDrawing key={style} content={content} recipes={NO_RECIPES} ports={ports} ground={floor?.icon} roboports={showsReach ? robots?.roboports : undefined} {...{ largest, laboratories, onMoveLaboratories }} />
+      {robots && content.drawing.length > 0 && (
+        <Checkbox checked={showsReach} onChange={setShowsReach}>
+          Pokaż zasięg robotów
+        </Checkbox>
+      )}
       {laboratories && content.drawing.length > 0 && (
         <p className={styles.hint}>Zaznaczony blok laboratoriów możesz przeciągnąć w inne miejsce. Taśmy ułożą się od nowa, a na fabryce blok nie stanie.</p>
       )}
@@ -115,6 +124,7 @@ function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
           {warning}
         </p>
       ))}
+      {robots && <RobotSupplies robots={robots} deliversAmmo={defence?.ammo.some(({ order }) => order > 0) ?? false} />}
       <div className={styles.columns}>
         <Ports title={hasSidePorts ? 'Doprowadź' : 'Doprowadź, od lewej'} ports={ports} isInput />
         <Ports title={hasSidePorts ? 'Odbierz' : 'Odbierz, od lewej'} ports={ports} isInput={false} />
@@ -201,7 +211,7 @@ interface ExportDialogProps {
 export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaboratories, onClose }: ExportDialogProps) {
   const index = useGameIndex();
   const { plan: saved, name, updatePlan } = useProjectStore();
-  const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index) };
+  const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index), robots: robotsOf(saved, index) };
   const { busSide } = plan.logistics;
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
@@ -282,6 +292,19 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
           />
         )}
       </section>
+      {hasRobots(plan, index) && (
+        <section className={styles.style}>
+          <h3>Sieć logistyczna</h3>
+          <RobotPicker
+            brief
+            network={plan.robots}
+            onChange={(robots) => {
+              updatePlan({ robots });
+              setCopied(undefined);
+            }}
+          />
+        </section>
+      )}
       <div className={styles.part}>
         <Segmented
           label="Co ma być w blueprincie"

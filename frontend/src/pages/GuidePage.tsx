@@ -1,6 +1,6 @@
 import { Section } from '../components/Section';
 import table from '../components/table.module.css';
-import { BUS_STEPS, LAYOUTS, PLANETS, PRACTICES, ratiosFor, SOURCES, type SourceId } from '../features/guide/guideContent';
+import { BUS_STEPS, LAYOUTS, PLANETS, PRACTICES, ratiosFor, ROBOTS, SOURCES, type SourceId } from '../features/guide/guideContent';
 import styles from '../features/guide/guide.module.css';
 import { useGameIndex } from '../hooks/useGameData';
 import { routeHref } from '../hooks/useRoute';
@@ -71,6 +71,18 @@ export function GuidePage() {
             Narysuj main bus dla swojej fabryki
           </a>
           <Sources ids={['bus', 'lanes']} />
+        </Section>
+
+        <Section title="Sieć logistyczna i roboty">
+          <ol className={styles.steps}>
+            {ROBOTS.map(({ title, text }) => (
+              <li key={title}>
+                <b>{title}</b>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+          <Sources ids={['roboport', 'logistics', 'construction']} />
         </Section>
 
         <Section title="Zasady na każdą fabrykę">

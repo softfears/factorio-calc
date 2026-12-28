@@ -7,6 +7,8 @@ const COMPLETE: SchemeAnswers = {
   perMinute: 60,
   hasPowerPlantSize: false,
   arrangement: 'MAIN_BUS',
+  canUseRobots: true,
+  hasRobotChoice: true,
   hasLabs: false,
   hasBelt: true,
   hasSmelting: true,
@@ -31,8 +33,8 @@ describe('missingChoices', () => {
   });
 
   it('lists everything in the order of the dialog', () => {
-    const nothing = { perMinute: undefined, arrangement: undefined, hasLabs: undefined, hasBelt: false, hasSmelting: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false, isPowerDecided: false };
-    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-modules', 'scheme-flooring', 'scheme-defence', 'scheme-power']);
+    const nothing = { perMinute: undefined, arrangement: undefined, hasRobotChoice: false, hasLabs: undefined, hasBelt: false, hasSmelting: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false, isPowerDecided: false };
+    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-robots', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-modules', 'scheme-flooring', 'scheme-defence', 'scheme-power']);
   });
 
   it('asks for nothing more with laboratories', () => {
@@ -43,8 +45,9 @@ describe('missingChoices', () => {
     expect(partsOf({ hasLabs: undefined, hasPacks: false })).toEqual(['scheme-goal']);
     expect(partsOf({ hasLabs: undefined, goal: 'CALCULATOR', perMinute: undefined })).toEqual([]);
     expect(partsOf({ canPave: false, isFlooringDecided: false })).toEqual([]);
+    expect(partsOf({ canUseRobots: false, hasRobotChoice: false })).toEqual([]);
+    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, hasRobotChoice: false, isModulesDecided: false, isFlooringDecided: false, isDefenceDecided: false })).toEqual([]);
     expect(partsOf({ canDefend: false, isDefenceDecided: false })).toEqual([]);
-    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, isFlooringDecided: false, isDefenceDecided: false })).toEqual([]);
   });
 
   it('asks how good the chosen modules are', () => {

@@ -3,7 +3,7 @@ import { alongEdge } from './blueprintPorts';
 
 /** What the preview of a blueprint shows, apart from the painting itself. */
 
-export type EntityKind = 'machine' | 'belt' | 'underground' | 'splitter' | 'inserter' | 'pipe' | 'beacon' | 'turret' | 'wall' | 'mine' | 'other';
+export type EntityKind = 'machine' | 'belt' | 'underground' | 'splitter' | 'inserter' | 'pipe' | 'beacon' | 'turret' | 'wall' | 'mine' | 'roboport' | 'store' | 'other';
 
 export function entityKind(name: string, isMachine: boolean): EntityKind {
   if (isMachine) return 'machine';
@@ -12,6 +12,8 @@ export function entityKind(name: string, isMachine: boolean): EntityKind {
   if (name.endsWith('transport-belt')) return 'belt';
   if (name.includes('inserter')) return 'inserter';
   if (name.startsWith('pipe') || name === 'pump') return 'pipe';
+  if (name === 'roboport') return 'roboport';
+  if (name === 'storage-chest' || name === 'logistic-chest-storage') return 'store';
   if (name.endsWith('turret')) return 'turret';
   if (name === 'stone-wall' || name === 'gate') return 'wall';
   if (name === 'land-mine') return 'mine';

@@ -88,7 +88,7 @@ public final class WorldPlan {
         String planetId = dataset.content().planets().size() < 2 ? null
                 : dataset.content().planets().stream().filter(p -> ground.equals(p.surface())).map(Planet::id).findFirst().orElse(null);
         return new ProductionPlan(dataset.id(), List.of(), null, null, null, null, null, null, null, true, research(dataset, census), null,
-                logistics(dataset, census), planetId, null, null, null, null, null, null, null);
+                logistics(dataset, census), planetId, null, null, null, null, null, null, null, null);
     }
 
     private static Map<String, Integer> research(GameDataset dataset, WorldCensus census) {

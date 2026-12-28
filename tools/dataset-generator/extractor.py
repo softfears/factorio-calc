@@ -101,6 +101,7 @@ class DatasetExtractor:
             "maximumBeltStackSize": self.maximum_belt_stack(),
             "electricPoles": self.electric_poles(),
             "floorings": self.floorings(),
+            "roboport": self.roboport(),
             "defences": self.defences(),
             "pipeline": {**self.definition["pipelineThroughput"], "undergroundDistance": self._underground_pipe_distance()},
             "qualities": self.qualities(),
@@ -526,6 +527,14 @@ class DatasetExtractor:
                              "icon": self.icons.get(name)})
         return sorted(rows, key=lambda f: (f["walkingSpeed"], f["id"]))
 
+    def roboport(self) -> dict:
+        p = self.raw["roboport"]["roboport"]
+        store = next(n for n, c in self.raw["logistic-container"].items() if c["logistic_mode"] == "storage")
+        return {"id": p["name"], "size": self._size(p)[0], "logisticDistance": clean(p["logistics_radius"]),
+                "constructionDistance": clean(p["construction_radius"]), "idleWatts": clean(quantity(p["energy_usage"])),
+                "maximumWatts": clean(quantity(p["energy_source"]["input_flow_limit"])),
+                "robotCapacity": p["robot_slots_count"] * self.item_prototypes["construction-robot"]["stack_size"],
+                "storeId": store}
     def defences(self) -> list[dict]:
         """Turrets, mines and walls that the player can build, in the order of the game's lists."""
         rows = []

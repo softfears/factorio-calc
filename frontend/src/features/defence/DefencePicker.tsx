@@ -7,6 +7,7 @@ import type { DefenceSettings, DefenceStrength, ProductionPlan } from '../../typ
 import { cx } from '../../utils/classNames';
 import { DEFAULT_MARGIN, defenceOf, defencesFor, hasDemolishers, LARGEST_MARGIN, SMALLEST_MARGIN } from '../../utils/defences';
 import { formatNumber } from '../../utils/format';
+import { robotsOf } from '../../utils/robots';
 import styles from '../logistics/BeltPicker.module.css';
 import own from './DefencePicker.module.css';
 
@@ -14,11 +15,11 @@ import own from './DefencePicker.module.css';
 const TEXTS: Record<string, string> = {
   'stone-wall': 'mur na dwa pola, z bramą na każdym boku',
   'land-mine': 'miny przed murem, wybuchają raz',
-  'gun-turret': 'działko na magazynki z taśmy',
+  'gun-turret': 'działko na magazynki',
   'laser-turret': 'laser, potrzebuje tylko prądu',
   'flamethrower-turret': 'miotacz ognia na ropę z rury',
   'artillery-turret': 'artyleria, strzela bardzo daleko',
-  'rocket-turret': 'wyrzutnia rakiet z taśmy',
+  'rocket-turret': 'wyrzutnia rakiet',
   'tesla-turret': 'razi prądem kilku wrogów naraz',
   'railgun-turret': 'przebija wszystko na wprost, stoi w murze',
 };
@@ -110,6 +111,13 @@ export function DefencePicker({ plan, isUndecided = false, onChange }: DefencePi
             />
           </Field>
         </div>
+      )}
+      {turrets.some(({ ammoId }) => ammoId) && (
+        <p className={own.note}>
+          {robotsOf(plan, index) === 'TRANSPORT'
+            ? 'Amunicję rozwiozą roboty: każda wieżyczka ma swoją skrzynię (requester chest), która sama ją zamawia. Potrzebna jest do tego technologia Logistic system.'
+            : 'Amunicja dojedzie taśmą dookoła fabryki, a najdroższą włożysz sam do skrzyń przy wieżyczkach. Aby rozwoziły ją roboty, wybierz sieć logistyczną z transportem.'}
+        </p>
       )}
       {needsCompany && <p className={own.note}>Sama ta broń przepuszcza część wrogów. Dołóż działka, lasery albo rakiety.</p>}
       {hasDemolishers(plan, index) && <p className={own.note}>Demolishera żaden mur nie zatrzyma. Najpewniej jest budować poza jego terytorium.</p>}

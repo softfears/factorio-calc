@@ -1555,6 +1555,16 @@
   { "id": "refined-concrete", "name": "Refined concrete", "tile": "refined-concrete", "walkingSpeed": 1.5, "icon": { "x": 528, "y": 132 } },
   { "id": "refined-hazard-concrete", "name": "Refined hazard concrete", "tile": "refined-hazard-concrete-left", "walkingSpeed": 1.5, "icon": { "x": 528, "y": 198 } }
  ],
+ "roboport": {
+  "id": "roboport",
+  "size": 4,
+  "logisticDistance": 25,
+  "constructionDistance": 55,
+  "idleWatts": 50000,
+  "maximumWatts": 5000000,
+  "robotCapacity": 350,
+  "storeId": "storage-chest"
+ },
  "defences": [
   { "id": "stone-wall", "name": "Wall", "kind": "WALL", "size": [ 1, 1 ], "icon": { "x": 198, "y": 1056 } },
   { "id": "land-mine", "name": "Land mine", "kind": "MINE", "size": [ 1, 1 ], "range": 2.5, "icon": { "x": 396, "y": 1056 } },

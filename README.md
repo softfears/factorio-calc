@@ -57,6 +57,7 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    rzeczywisty przepływ przez narysowane maszyny i linie. Rodzaj taśm wybiera się przy dodawaniu fabryki i zmienia
    jednym kliknięciem w gotowej. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
    daje blueprint z maszynami, taśmami, podajnikami, rurami, wybranymi słupami i podłożem (cegły albo beton), po którym chodzi się szybciej.
+   Na życzenie dokłada roboporty, z których roboty naprawiają i odbudowują całą fabrykę.
    Dookoła może postawić obronę: mur z bramami, miny i wybrane wieżyczki z amunicją, paliwem i prądem.
    Gniazda na moduły może wypełnić sama: najlepiej dla każdej maszyny, pod mniej maszyn, mniej prądu albo mniej surowców.
 4. **Ocena świata**: wgraj zapis gry, a program otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy na

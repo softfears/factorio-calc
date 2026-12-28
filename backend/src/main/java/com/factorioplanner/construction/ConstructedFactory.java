@@ -13,9 +13,13 @@ import java.util.Map;
  * @param copies    how many such factories the plan needs
  * @param block     where the laboratories stand; {@code null} without them
  * @param defence   what protects it; {@code null} when nothing does
+ * @param robots    the network of robots; {@code null} without it
  */
 public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, List<Port> ports, List<Omission> omissions,
-                                 List<String> warnings, int copies, LaboratoryBlock block, BuiltDefence defence) {
+                                 List<String> warnings, int copies, LaboratoryBlock block, BuiltDefence defence, RobotService robots) {
+
+    public static final String CONSTRUCTION_ROBOT = "construction-robot";
+    public static final String LOGISTIC_ROBOT = "logistic-robot";
 
     public record Wire(int from, int to) {
     }
@@ -63,6 +67,29 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
     }
 
     /**
+     * Robots that repair and rebuild the factory.
+     *
+     * @param roboports          tiles that they take
+     * @param store              chests for spare parts, as tiles
+     * @param constructionRobots robots to put into the roboports, from where they spread by themselves
+     * @param spareParts         what the store needs to replace destroyed buildings
+     * @param constructionShare  part of the factory's area in which robots repair and build
+     * @param logisticShare      part of the area in which they carry items
+     */
+    public record RobotService(List<Area> roboports, List<Area> store, int constructionRobots, int logisticRobots, List<SparePart> spareParts,
+                               double constructionShare, double logisticShare) {
+
+        public RobotService moved(int byX, int byY) {
+            return new RobotService(roboports.stream().map(a -> a.moved(byX, byY)).toList(), store.stream().map(a -> a.moved(byX, byY)).toList(),
+                    constructionRobots, logisticRobots, spareParts, constructionShare, logisticShare);
+        }
+    }
+
+    /** @param qualityId {@code null} for the normal one */
+    public record SparePart(String itemId, String qualityId, int count) {
+    }
+
+    /**
      * @param factory   what the defence surrounds
      * @param items     how many of every building it takes
      * @param idleWatts electric power while there are no enemies
@@ -80,8 +107,9 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
      * @param itemId the simplest one that fits
      * @param chests how many chests take it
      * @param onBelt how much of it lies on the belt before every turret gets some; zero when each turret has its own chest
+     * @param order  how much robots keep in every chest; zero when the player fills them
      */
-    public record AmmoSupply(String itemId, int chests, int onBelt) {
+    public record AmmoSupply(String itemId, int chests, int onBelt, int order) {
     }
 
     public record Omission(String nodeId, String machineId, String recipeId, int count, Reason reason) {

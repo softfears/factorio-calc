@@ -308,6 +308,47 @@ kosztorysie planera, bo powierzchnia jest znana dopiero po ułożeniu fabryki.
 Na serwerze Factorio 2.1.28 (Space Age) i 1.1.110 wklejono małą fabrykę na każdym z pięciu podłoży, a w 2.1.28 także
 main bus sześciu pakietów z 236 913 polami ulepszonego betonu. Gra przyjęła każde pole i każdy budynek.
 
+### Sieć logistyczna
+
+Roboport ma dwa kwadraty zasięgu: w większym (110 × 110 pól) roboty budowlane naprawiają, odbudowują i stawiają
+blueprinty, a w mniejszym (50 × 50) roboty logistyczne noszą przedmioty między skrzyniami. Roboporty, których mniejsze
+kwadraty się stykają, tworzą jedną sieć i dzielą się robotami oraz zawartością skrzyń. Gdy technologia robotów
+budowlanych jest zbadana, zniszczony budynek zostawia ducha, a robot przynosi nowy ze skrzyni sieci. Uszkodzony naprawia
+zestawem naprawczym, też z tej skrzyni.
+
+Wybór jest pod stroną main busa w oknie dodawania fabryki i w oknie eksportu, zapisuje się w planie (`robots`), a na
+początku nic nie jest zaznaczone. Na platformie kosmicznej go nie ma, bo roboporty tam nie działają.
+
+| Wybór | Co obejmuje całą fabrykę |
+| --- | --- |
+| Bez robotów (`NONE`) | nic |
+| Naprawa i budowa (`REPAIR`) | zasięg budowy |
+| Naprawa, budowa i transport (`TRANSPORT`) | zasięg budowy i, na ile starcza wolnych miejsc, zasięg transportu |
+
+`RoboportPlacer` działa na gotowym układzie, więc maszyny i taśmy nie zmieniają miejsc:
+
+1. Szuka wolnych kwadratów 4 × 4 w fabryce i tuż przy jej brzegu.
+2. Kładzie na fabrykę równą kratę i przy każdym jej punkcie bierze najbliższe wolne miejsce.
+3. Dokłada roboporty tam, gdzie czegoś brakuje, i łączy je w jedną sieć. Sąsiednie zasięgi nachodzą na siebie co
+   najmniej o 2 pola, żeby sieć nie zależała od styku na jedno pole.
+4. Usuwa te, bez których zasięg się nie zmienia. Zostają co najmniej dwa, bo jedynego nie miałby kto odbudować.
+
+Gdy fabryka ma obronę, roboporty stoją wewnątrz pierścienia, przejścia od bram zostają wolne, a zasięg budowy obejmuje także
+mur, miny i wieżyczki. Przy transporcie `RoboportPlacer` dokłada roboporty, aż dosięgną każdej skrzyni z zamówieniem. Gdy
+któraś zostanie poza zasięgiem, okno eksportu to powie.
+
+`RobotStation` podłącza roboporty do słupów i stawia co najmniej cztery skrzynie magazynowe (storage chest) tam, gdzie sięgają dwa
+roboporty. Gdy jeden zginie, drugi nadal wydaje części. Okno eksportu wymienia, co włożyć: po 10 robotów
+każdego rodzaju na roboport, zestawy naprawcze, około 2% budynków każdego rodzaju i pierwszą amunicję. W Factorio 2.x roboporty z
+blueprintu zamawiają swoją część robotów, więc wszystkie można włożyć do jednego. W 1.1 trzeba je rozłożyć.
+
+Ograniczenia:
+
+- Fabryka nie dorabia części zapasowych ani robotów. Gdy magazyn się opróżni, duchy czekają.
+- W zwartej fabryce brakuje wolnych miejsc, więc transport obejmuje w niej 84–88% powierzchni, a przy main busie 98–99%.
+  Zasięg budowy był pełny w każdej sprawdzonej fabryce.
+- Prądu roboportów (50 kW każdy, do 5 MW podczas ładowania) nie ma w bilansie planera, bo ich liczba jest znana dopiero
+  po ułożeniu. Podaje go okno eksportu.
 ### Obrona
 
 Dookoła fabryki można postawić mur, miny i wszystkie wieżyczki, które są w danych gry. Wybór jest w oknie dodawania
@@ -324,6 +365,9 @@ pola do fabryki (domyślnie 6, od 3 do 100).
 - **Amunicja.** Magazynki i rakiety jadą taśmą dookoła, po jednym rodzaju na pas, ze skrzyń oznaczonych tabliczką. Jest to
   najwolniejsza taśma, bo i tak stoi pełna. Pociski artylerii i railguna mają skrzynię przy każdej wieżyczce, bo
   zapełnienie nimi taśmy kosztowałoby więcej niż sama obrona. Można włożyć lepszą amunicję tego samego rodzaju.
+- **Amunicja z robotów.** Przy sieci logistycznej z transportem nie ma taśmy z amunicją. Każda wieżyczka ma skrzynię
+  zamawiającą (requester chest), która prosi roboty o swój rodzaj: od 5 do 20 sztuk. Gracz wkłada całą amunicję
+  do skrzyń „Magazyn części”. Skrzynia wymaga technologii Logistic system.
 - **Miotacze ognia** dostają ropę rurą, z pompą co 200 pól.
 - **Prąd.** Obrona ma własne słupy połączone z siecią fabryki. Okno podaje pobór w spoczynku. Moc w planie go nie obejmuje,
   bo obrona powstaje dopiero przy układaniu na siatce.
@@ -385,3 +429,14 @@ zapełniły. Wcześniej tempo wynosiło 97%.
 Wszystkie sześć schematów sprawdzono w 2.1.28 z pakietami podawanymi z zewnątrz: dwa po 90/min, sześć po 60/min i siedem po
 60/min przy cyklu 30 s. Po 25 minutach gry każdy dawał co najmniej 100% planu, a z beaconami do 107%, bo liczba laboratoriów jest
 zaokrąglana w górę. Schematy z beaconami w 1.1 i z Biolabem sprawdzono tylko w symulacji.
+
+Sieć logistyczną sprawdzono w 2.1.28 na dwóch pakietach w obu układach, main busie trzech pakietów i zwartej fabryce
+sześciu pakietów, a w 1.1.110 na main busie dwóch pakietów. Wszystkie budynki stały, roboporty miały prąd i tworzyły jedną sieć, a poza
+zasięgiem budowy nie było niczego. Po zniszczeniu 15 budynków z jednym roboportem i uszkodzeniu kolejnych 15 roboty naprawiły i
+odbudowały wszystko w 2 minuty gry (w 1.1 w 4).
+
+Z obroną ze wszystkich rodzajów broni i transportem sprawdzono zwartą fabrykę dwóch pakietów (2.1.28 i 1.1.110) i main bus trzech
+pakietów z odstępem 3 pól (2.1.28). Roboty uzbroiły w 2 minuty każdą wieżyczkę (29 i 97) i odbudowały zniszczone mury, miny,
+wieżyczkę i roboport. Atak 80 wrogów na małą
+fabrykę z amunicją wyłącznie od robotów odparły pełna obrona, same działka i same rakiety. Magazyn ma dwa razy więcej amunicji,
+niż zamawiają skrzynie, bo pierwszą porcję wieżyczki zabierają do środka.

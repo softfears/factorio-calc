@@ -108,12 +108,13 @@ const ADDITIONS: { value: Addition; label: string }[] = [
 ];
 
 /** What the dialog decides besides goals and power. */
-const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, machineChoices, machineSetups, recipeSetups, modules, researchLevels, logistics }: ProductionPlan) => ({
+const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, machineChoices, machineSetups, recipeSetups, modules, researchLevels, logistics }: ProductionPlan) => ({
   smelting,
   flooringId,
   laboratoryPlace,
   laboratoryScheme,
   defence,
+  robots,
   machineChoices,
   machineSetups,
   recipeSetups,
