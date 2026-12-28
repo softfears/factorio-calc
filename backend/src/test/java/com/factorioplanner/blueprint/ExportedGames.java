@@ -53,7 +53,10 @@ final class ExportedGames {
         GameSimulation game = new GameSimulation(dataset, plan, json(exported));
         int left = game.left();
         int top = game.top();
-        assertHasSigns(exported, left, top);
+        // Display panels came with 2.0.
+        if (!dataset.content().gameVersion().startsWith("1.")) {
+            assertHasSigns(exported, left, top);
+        }
         for (Port port : exported.ports()) {
             if (port.isInput()) {
                 game.supply(port.itemId(), port.x() + left, port.y() + top);
