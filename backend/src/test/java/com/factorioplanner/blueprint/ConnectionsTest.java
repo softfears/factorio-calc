@@ -86,6 +86,15 @@ class ConnectionsTest {
                 .perMinute("quantum-processor", 10).build(), FactoryStyle.COMPACT);
     }
 
+    /** A substation may stand above the entrance of an area, where branches to others beside it run. */
+    @Test
+    void branchesOfTheBusPassPolesOfTheAreas() {
+        Plans plan = plan(VANILLA_2).logistics(new LogisticsSettings("transport-belt", null, null, null, BusSide.BOTH, Compactness.LOOSE,
+                PackBlockStyle.FACTORIES, BusDirection.VERTICAL));
+        assertConnected(VANILLA_2, packs(assembledBy(plan, "assembling-machine-2"), List.of("automation", "chemical", "utility"), 110).build(),
+                FactoryStyle.MAIN_BUS, new PoleChoice("substation", null));
+    }
+
     /** Pressing the factory keeps the place for laboratories, which is larger than what stands on it. */
     @Test
     void laboratoriesWithSubstationsFitBelowAMainBus() {
