@@ -14,6 +14,8 @@ import com.factorioplanner.factory.LayoutOptimizer;
 import com.factorioplanner.factory.NodeType;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.item.Item;
+import com.factorioplanner.production.BeaconSelection;
+import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
@@ -148,6 +150,19 @@ class ResearchTest {
         for (String pack : List.of("automation-science-pack", "logistic-science-pack")) {
             assertThat(item(result, pack).produced() * 60).isCloseTo(sciencePerMinute, within(EPS));
         }
+    }
+
+    /** The arrangement decides how many beacons reach a laboratory, whatever the equipment says. The modules are the player's. */
+    @ParameterizedTest
+    @CsvSource({"DIRECT, lab, 0, 100", "PAIRS, lab, 0, 100", "SHARED_BEACONS, lab, 4, 25", "BEACON_ROWS, lab, 8, 20", "BEACON_RING, lab, 12, 17", "BEACON_RING, biolab, 16, 15"})
+    void beaconsFollowFromTheArrangement(LaboratoryScheme scheme, String laboratory, int beacons, int laboratories) {
+        String work = RED_AND_GREEN.formatted(60);
+        List<BeaconSelection> chosen = scheme.hasBeacons() ? List.of(new BeaconSelection("beacon", null, 1, 1, List.of(new ModuleSelection("speed-module-3", null, 2)))) : List.of();
+        CalculationResult result = calculate(SPACE_AGE, plan(SPACE_AGE).on("nauvis").perMinute(work, 100).machine("research", laboratory)
+                .machineSetup(laboratory, new MachineSetup(null, null, null, chosen)).laboratories(scheme));
+
+        assertThat(step(result, work).setup().beacons().stream().mapToInt(BeaconSelection::count).sum()).isEqualTo(beacons);
+        assertThat(step(result, work).machinesBuilt()).isEqualTo(laboratories);
     }
 
     /** Their bonuses give more research, but the factory still makes as many packs as the player asked for. */

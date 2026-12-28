@@ -1,6 +1,7 @@
 package com.factorioplanner.construction;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * A factory laid out on the game's grid.
@@ -11,9 +12,10 @@ import java.util.List;
  * @param warnings  what works differently than planned, for the player
  * @param copies    how many such factories the plan needs
  * @param block     where the laboratories stand; {@code null} without them
+ * @param defence   what protects it; {@code null} when nothing does
  */
 public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, List<Port> ports, List<Omission> omissions,
-                                 List<String> warnings, int copies, LaboratoryBlock block) {
+                                 List<String> warnings, int copies, LaboratoryBlock block, BuiltDefence defence) {
 
     public record Wire(int from, int to) {
     }
@@ -58,6 +60,28 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
         public LaboratoryBlock moved(int byX, int byY) {
             return new LaboratoryBlock(laboratories.moved(byX, byY), factory.moved(byX, byY));
         }
+    }
+
+    /**
+     * @param factory   what the defence surrounds
+     * @param items     how many of every building it takes
+     * @param idleWatts electric power while there are no enemies
+     */
+    public record BuiltDefence(Area factory, Map<String, Integer> items, List<AmmoSupply> ammo, double idleWatts) {
+
+        public BuiltDefence moved(int byX, int byY) {
+            return new BuiltDefence(factory.moved(byX, byY), items, ammo, idleWatts);
+        }
+    }
+
+    /**
+     * Where the player puts the ammunition.
+     *
+     * @param itemId the simplest one that fits
+     * @param chests how many chests take it
+     * @param onBelt how much of it lies on the belt before every turret gets some; zero when each turret has its own chest
+     */
+    public record AmmoSupply(String itemId, int chests, int onBelt) {
     }
 
     public record Omission(String nodeId, String machineId, String recipeId, int count, Reason reason) {

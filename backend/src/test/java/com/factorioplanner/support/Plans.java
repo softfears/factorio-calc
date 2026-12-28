@@ -1,7 +1,9 @@
 package com.factorioplanner.support;
 
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.LaboratoryPlace;
+import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.PowerSettings;
@@ -36,7 +38,9 @@ public final class Plans {
     private PowerSettings power;
     private Smelting smelting;
     private String flooringId;
+    private DefenceSettings defence;
     private LaboratoryPlace laboratoryPlace;
+    private LaboratoryScheme laboratoryScheme;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -131,8 +135,18 @@ public final class Plans {
         return this;
     }
 
+    public Plans laboratories(LaboratoryScheme scheme) {
+        laboratoryScheme = scheme;
+        return this;
+    }
+
+    public Plans defendedBy(DefenceSettings settings) {
+        defence = settings;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence);
     }
 }

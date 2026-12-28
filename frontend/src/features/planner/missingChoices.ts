@@ -1,7 +1,7 @@
 import type { LayoutArrangement } from '../../types/layout';
 
 /** Parts of the dialog, by the ids of their elements. */
-export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-labs' | 'scheme-belts' | 'scheme-smelting' | 'scheme-flooring' | 'scheme-power';
+export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-labs' | 'scheme-belts' | 'scheme-smelting' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
 
 export interface MissingChoice {
   label: string;
@@ -21,6 +21,9 @@ export interface SchemeAnswers {
   /** False on a space platform, where nothing covers the ground. */
   canPave: boolean;
   isFlooringDecided: boolean;
+  /** False where nothing attacks. */
+  canDefend: boolean;
+  isDefenceDecided: boolean;
   isPowerDecided: boolean;
 }
 
@@ -38,6 +41,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
     [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką czy osobno', 'scheme-smelting'],
     [makesProducts && answers.canPave && !answers.isFlooringDecided, 'Podłoże: które czy bez', 'scheme-flooring'],
+    [makesProducts && answers.canDefend && !answers.isDefenceDecided, 'Obrona wokół fabryki: jaka czy bez', 'scheme-defence'],
     [!answers.isPowerDecided, 'Skąd prąd: elektrownia czy bez', 'scheme-power'],
     [goal === 'POWER' && !answers.hasPowerPlantSize, 'Moc elektrowni', 'scheme-power'],
   ];

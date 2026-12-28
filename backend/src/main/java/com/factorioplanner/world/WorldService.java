@@ -1,0 +1,196 @@
+package com.factorioplanner.world;
+
+import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.common.NotFoundException;
+import com.factorioplanner.gamedata.DatasetRegistry;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.world.WorldPlan.PlannedWorld;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Reads uploaded worlds one after another in the background and keeps the results. */
+@Service
+class WorldService {
+
+    private static final Logger log = LoggerFactory.getLogger(WorldService.class);
+    private static final int LONGEST_NAME = 200;
+
+    enum Stage {
+        WAITING, DOWNLOADING_GAME, OPENING, WATCHING, DONE, FAILED
+    }
+
+    /**
+     * @param progress part of the current stage, from 0 to 1; {@code null} when it is not known
+     * @param problem  why it failed
+     */
+    record WorldStatus(UUID id, String name, Instant createdAt, Stage stage, Double progress, String problem) {
+
+        WorldStatus at(Stage next, Double part) {
+            return new WorldStatus(id, name, createdAt, next, part, null);
+        }
+
+        WorldStatus failed(String reason) {
+            return new WorldStatus(id, name, createdAt, Stage.FAILED, null, reason);
+        }
+    }
+
+    /** What is needed to draw the map; the rest is in the review. */
+    record WorldMap(List<WorldCensus.NamedEntity> names, List<double[]> drawing, List<MapMachine> machines) {
+    }
+
+    /** @param state the largest part of its time: working, blocked, starved, noPower or idle */
+    record MapMachine(int surface, String name, String recipeId, double x, double y, int width, int height, String state, double working) {
+    }
+
+    private final GameLibrary library;
+    private final GameRunner runner;
+    private final WorldRepository repository;
+    private final DatasetRegistry datasets;
+    private final WorldAssessor assessor;
+    private final WorldPlan planner;
+    private final Clock clock;
+    private final ExecutorService queue = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("worlds").daemon().unstarted(r));
+    /** Worlds that are not in the database: waiting, being read or failed. */
+    private final Map<UUID, WorldStatus> open = new ConcurrentHashMap<>();
+
+    WorldService(GameLibrary library, GameRunner runner, WorldRepository repository, DatasetRegistry datasets, WorldAssessor assessor,
+                 WorldPlan planner, Clock clock) {
+        this.library = library;
+        this.runner = runner;
+        this.repository = repository;
+        this.datasets = datasets;
+        this.assessor = assessor;
+        this.planner = planner;
+        this.clock = clock;
+    }
+
+    @PreDestroy
+    void stop() {
+        queue.shutdownNow();
+    }
+
+    /** Takes a save, or a file written by the export mod, which needs no game to be read. */
+    WorldStatus add(String fileName, InputStream content) throws IOException {
+        String name = nameOf(fileName);
+        WorldStatus status = new WorldStatus(UUID.randomUUID(), name, clock.instant(), Stage.WAITING, null, null);
+        if (fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".json")) {
+            keep(status, CensusFile.read(content), List.of());
+            return status.at(Stage.DONE, null);
+        }
+        Path save = Files.createTempFile("factorio-save-", ".zip");
+        try {
+            Files.copy(content, save, StandardCopyOption.REPLACE_EXISTING);
+            SaveFile header = SaveFile.read(save);
+            open.put(status.id(), status);
+            queue.execute(() -> read(status, header, save));
+        } catch (IOException | RuntimeException e) {
+            open.remove(status.id());
+            Files.deleteIfExists(save);
+            throw e;
+        }
+        return status;
+    }
+
+    private static String nameOf(String fileName) {
+        String name = fileName.replaceFirst("^.*[/\\\\]", "").replaceFirst("(?i)\\.(zip|json)$", "").strip();
+        return name.isEmpty() ? "Świat bez nazwy" : name.substring(0, Math.min(LONGEST_NAME, name.length()));
+    }
+
+    private void read(WorldStatus status, SaveFile header, Path save) {
+        try {
+            Path game = library.find(header.version(), () -> show(status.at(Stage.DOWNLOADING_GAME, null)));
+            show(status.at(Stage.OPENING, null));
+            WorldCensus census = runner.run(game, header, save, part -> show(status.at(Stage.WATCHING, part)));
+            keep(status, census, header.otherMods());
+            open.remove(status.id());
+        } catch (InvalidRequestException e) {
+            show(status.failed(e.getMessage()));
+        } catch (IOException e) {
+            log.warn("Could not read a world", e);
+            show(status.failed("Nie udało się pobrać albo uruchomić Factorio. Sprawdź połączenie z internetem i miejsce na dysku, a potem spróbuj ponownie."));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException e) {
+            log.error("Could not read a world", e);
+            show(status.failed("Wystąpił nieoczekiwany błąd przy odczycie świata. Szczegóły są w logach backendu."));
+        } finally {
+            try {
+                Files.deleteIfExists(save);
+            } catch (IOException e) {
+                log.warn("Could not delete {}", save, e);
+            }
+        }
+    }
+
+    /** A world removed by the user in the meantime stays removed. */
+    private void show(WorldStatus status) {
+        open.computeIfPresent(status.id(), (id, old) -> status);
+    }
+
+    private void keep(WorldStatus status, WorldCensus census, List<String> missingMods) {
+        repository.save(new WorldEntry(status.id(), status.name(), String.join("\n", missingMods), CensusFile.pack(census), status.createdAt()));
+    }
+
+    List<WorldStatus> list() {
+        List<WorldStatus> all = new ArrayList<>(open.values());
+        repository.titles().stream().filter(t -> !open.containsKey(t.id()))
+                .forEach(t -> all.add(new WorldStatus(t.id(), t.name(), t.createdAt(), Stage.DONE, null, null)));
+        all.sort((a, b) -> b.createdAt().compareTo(a.createdAt()));
+        return all;
+    }
+
+    WorldReview review(UUID id) {
+        WorldEntry entry = entry(id);
+        WorldCensus census = CensusFile.unpack(entry.census);
+        return assessor.assess(dataset(census), census, entry.missingMods.lines().toList());
+    }
+
+    WorldMap map(UUID id) {
+        WorldCensus census = CensusFile.unpack(entry(id).census);
+        return new WorldMap(census.names(), census.drawing(), census.machines().stream().map(m -> {
+            MachineTime time = MachineTime.of(m);
+            return new MapMachine(m.surface(), m.name(), m.recipe(), m.x(), m.y(), m.width(), m.height(), time.mostly(), time.working());
+        }).toList());
+    }
+
+    /** @param withLayout {@code false} for the settings alone, to plan something new for this world */
+    PlannedWorld plan(UUID id, int surface, boolean withLayout) {
+        WorldCensus census = CensusFile.unpack(entry(id).census);
+        if (surface < 0 || surface >= census.surfaces().size()) {
+            throw new NotFoundException("W tym świecie nie ma takiego miejsca.");
+        }
+        return withLayout ? planner.draw(dataset(census), census, surface) : planner.settings(dataset(census), census, surface);
+    }
+
+    @Transactional
+    void delete(UUID id) {
+        open.remove(id);
+        repository.remove(id);
+    }
+
+    private WorldEntry entry(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new NotFoundException("Nie ma już tego świata. Wgraj go jeszcze raz."));
+    }
+
+    private GameDataset dataset(WorldCensus census) {
+        return datasets.get(WorldAssessor.datasetFor(census));
+    }
+}

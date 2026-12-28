@@ -35,6 +35,8 @@ W IntelliJ otwórz główny folder repozytorium, zaimportuj `backend/pom.xml` ja
 | `DB_USER`, `DB_PASSWORD` | `planner`, `planner` | konto w bazie |
 | `SERVER_PORT` | `8080` | port API |
 | `DATASETS_DIR` | brak | folder z modami i własnymi zestawami danych |
+| `FACTORIO_DIRECTORY` | `~/.factory-planner/factorio` | folder na serwery gry pobrane do odczytu światów |
+| `FACTORIO_EXECUTABLE` | brak | własna gra zamiast pobranej, np. `C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio.exe` |
 | `CORS_ALLOWED_ORIGINS` | brak | adresy frontendu, gdy nie działa przez proxy |
 
 Frontend w trybie deweloperskim przekazuje `/api` pod adres z `BACKEND_URL` (domyślnie `http://localhost:8080`).
@@ -51,14 +53,18 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    wybranego rodzaju (para, słońce, reaktory nuklearne, pioruny, fuzja i inne), wkleić lub upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można
    wpisywać i blokować. Przycisk „Dodaj” za każdym razem pyta, które pakiety nauki ma robić nowa fabryka i czy przepalanie rudy ma być jej częścią, czy osobnym blueprintem, i stawia ją pod
    poprzednimi. „Optymalizuj” dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało, „Uzupełnij składniki” dobudowuje
-   produkcję aż do surowców. Przy pakietach nauki można od razu dodać laboratoria: pakiety jadą do nich po dwa rodzaje na taśmie. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
+   produkcję aż do surowców. Przy pakietach nauki można od razu dodać laboratoria: pakiety jadą do nich po dwa rodzaje na taśmie, a blok ma jeden z sześciu schematów, także z beaconami. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
    rzeczywisty przepływ przez narysowane maszyny i linie. Rodzaj taśm wybiera się przy dodawaniu fabryki i zmienia
    jednym kliknięciem w gotowej. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
    daje blueprint z maszynami, taśmami, podajnikami, rurami, wybranymi słupami i podłożem (cegły albo beton), po którym chodzi się szybciej.
-4. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
-5. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
-6. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.
-7. **Ustawienia**: wersja gry, jednostki, domyślne maszyny, paliwo, logistyka, badania i receptury.
+   Dookoła może postawić obronę: mur z bramami, miny i wybrane wieżyczki z amunicją, paliwem i prądem.
+4. **Ocena świata**: wgraj zapis gry, a program otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy na
+   każdą maszynę i oceni fabrykę. Pokaże przyczyny przestojów od najważniejszej, co i ile dobudować, mapę ze stanem maszyn
+   i przeniesie fabrykę albo jej rozbudowę do planera.
+5. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
+6. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
+7. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.
+8. **Ustawienia**: wersja gry, jednostki, domyślne maszyny, paliwo, logistyka, badania i receptury.
 
 Projekty zapisują się w bazie razem ze schematem i ustawieniami. Można je duplikować, usuwać, eksportować do JSON i
 importować.
@@ -93,6 +99,7 @@ npm run typecheck && npm run lint && npm test
 - [Main bus i blueprinty](docs/budowa-fabryk.md)
 - [Wytyczne planowania fabryk](docs/wytyczne-fabryk.md)
 - [Planety i zasilanie](docs/planety-i-zasilanie.md)
+- [Ocena świata z gry](docs/ocena-swiata.md)
 - [Dane gry i mody](docs/dane-gry.md)
 - API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`
 

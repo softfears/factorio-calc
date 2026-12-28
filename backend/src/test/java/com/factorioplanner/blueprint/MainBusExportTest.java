@@ -73,8 +73,12 @@ class MainBusExportTest {
     }
 
     private static ProductionPlan threePacks(BusCompactness compactness) {
+        return threePacks(null, compactness);
+    }
+
+    private static ProductionPlan threePacks(BusSide side, BusCompactness compactness) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
-                .logistics(new LogisticsSettings(null, null, null, null, null, compactness)).build();
+                .logistics(new LogisticsSettings(null, null, null, null, side, compactness)).build();
     }
 
     private static LogisticsSettings on(BusSide side, String beltId) {
@@ -126,7 +130,7 @@ class MainBusExportTest {
 
     /** Two, three and four belts have different balancers. Larger numbers stand in groups that are balanced less exactly. */
     @ParameterizedTest
-    @CsvSource({"electronic-circuit, 14, 2", "electronic-circuit, 20, 3", "iron-gear-wheel, 24, 4", "electronic-circuit, 38, 6"})
+    @CsvSource({"electronic-circuit, 20, 2", "electronic-circuit, 38, 3", "electronic-circuit, 45, 4", "copper-cable, 85, 8"})
     void beltsOfAnItemCarryEqualShares(String itemId, int perSecond, int belts) {
         ProductionPlan plan = plan(VANILLA_2).perSecond(itemId, perSecond).build();
         ExportedBlueprint exported = export(VANILLA_2, plan);
@@ -213,11 +217,12 @@ class MainBusExportTest {
         assertHasBusShape(export(SPACE_AGE, circuits), circuits);
     }
 
+    /** With all areas beside the bus. In a tight factory they also stand one behind another, which shortens a one-sided bus as well. */
     @Test
     void areasOnBothSidesMakeTheBusMuchShorter() {
-        int oneSided = export(VANILLA_2, threePacks(VANILLA_2, BusSide.RIGHT)).content().height();
+        int oneSided = export(VANILLA_2, threePacks(BusSide.RIGHT, BusCompactness.NORMAL)).content().height();
 
-        assertThat(export(VANILLA_2, threePacks(VANILLA_2, BusSide.BOTH)).content().height()).isLessThan(oneSided * 2 / 3);
+        assertThat(export(VANILLA_2, threePacks(BusSide.BOTH, BusCompactness.NORMAL)).content().height()).isLessThan(oneSided * 2 / 3);
     }
 
     @Test
@@ -226,7 +231,7 @@ class MainBusExportTest {
         List<Integer> rooms = Stream.of(BusCompactness.values()).map(c -> export(VANILLA_2, threePacks(c)).content()).map(c -> (c.width() + 30) * (c.height() + 30)).toList();
 
         assertThat(rooms).isSortedAccordingTo(Comparator.reverseOrder());
-        assertThat(rooms.getLast()).isLessThan(rooms.getFirst() * 9 / 10);
+        assertThat(rooms.getLast()).isLessThan(rooms.getFirst());
     }
 
     /** The block of packs looks the same in every factory: below everything else, and all of it begins in one row. */

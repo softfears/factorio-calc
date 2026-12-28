@@ -56,6 +56,7 @@ final class InserterChooser {
         return longHanded;
     }
 
+    /** Whether every inserter can hold a filter. */
     boolean canFilterFar() {
         return withFilter == null;
     }

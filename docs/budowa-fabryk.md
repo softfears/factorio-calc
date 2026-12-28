@@ -123,15 +123,17 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
 1. `BusModulePlanner` dzieli maszyny na obszary: jeden na wyrób, a receptury w obiegu zamkniętym razem. Piece stoją
    pierwsze, dalej każdy obszar po tych, z których bierze. Wnętrze obszaru układa `CompactBuilder`. Obszar, którego nie da
    się podłączyć, dzieli się na mniejsze.
-2. `BusColumns` przydziela kolumny. Taśmy biegną w grupach najwyżej po cztery, z dwoma wolnymi polami między grupami, bo
-   tyle potrzebuje rozdzielacz i taśma podziemna. Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć
-   inna. Płyny mają osobne grupy.
-3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą
-   pod ziemię. Za odgałęzieniem rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
-4. Odbiorcy często opróżniają tylko jedną stronę taśmy. Dlatego obszar, który bierze ponad pół taśmy, dostaje dwa
-   odgałęzienia, a każde zapełnia inną stronę jego taśmy. Bez tego pakiet użytkowy miał w grze dwie trzecie celu.
+2. `BusSchedule` wybiera kolejność i stronę obszarów, a `BusDesigner` buduje kilka takich układów naraz i zostawia ten, który
+   zajmuje najmniej miejsca.
+3. `BusColumns` przydziela kolumny. Taśmy biegną w grupach z dwoma wolnymi polami między nimi, bo tyle potrzebuje
+   rozdzielacz i taśma podziemna. Grupa ma najwyżej tyle taśm, ile przechodzi pod ziemią (cztery na żółtych, sześć na
+   szybszych). Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć inna. Płyny mają osobne grupy.
+4. Odgałęzienie to rozdzielacz na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą pod ziemię. Za odgałęzieniem
+   rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
 5. Wyrób obszaru wraca na main bus i rozdziela się na swoje taśmy w balanserach (niżej).
-6. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
+6. Maszyny wszystkich pakietów naukowych stoją w jednym bloku na samym dole, pod wszystkimi innymi: w kolejności z gry, do trzech
+   obok siebie po każdej stronie, z pierwszym rzędem maszyn na tej samej wysokości. Składniki pakietów zawsze idą busem.
+7. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
 
 Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
 po obu, co jest ustawieniem domyślnym. Przy obu stronach `BusSchedule` stawia każdy następny obszar tam, gdzie może stać
@@ -139,14 +141,47 @@ najwyżej, ale zawsze pod obszarami, z których bierze. Odgałęzienie wychodzi 
 następne idzie w drugą stronę, rozdzielacze dosuwają materiał z powrotem. Rysunek w planerze stosuje ten sam wybór: main
 bus biegnie na nim w prawo, więc to, co w grze stoi po prawej, jest na nim powyżej.
 
-Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
+#### Kompaktowość
 
-| Taśmy | Po jednej stronie | Po obu stronach |
+Suwak „Kompaktowość main busa” (`logistics.busCompactness`) ma cztery stopnie. Domyślny jest „Ciasny”. Gracze zagęszczają bus
+tak samo: mniej, ale pełniejszych taśm, grupy szerokie na zasięg taśmy podziemnej i produkcja po obu stronach
+([Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus),
+[wątek 1](https://forums.factorio.com/viewtopic.php?p=305527), [wątek 2](https://forums.factorio.com/viewtopic.php?p=351599)).
+
+| Stopień | Co zmienia |
+|---|---|
+| Luźny | każdy wyrób obszaru ma na busie własną taśmę, a taśmy różnych przedmiotów własne grupy |
+| Zwykły | obszary o tym samym wyrobie dzielą taśmy, grupy są pełne |
+| Ciasny | małe obszary stoją też jeden za drugim, w pasie do 70 pól od busa |
+| Najciaśniejszy | tak samo, w pasie do 100 pól |
+
+Sześć pakietów Nauvis po 60/min na szybkich taśmach, po obu stronach:
+
+| Stopień | Szerokość × długość w polach | Budynki |
 |---|---|---|
-| szybkie | 142 × 1204, 41 000 budynków | 190 × 680, 29 000 budynków |
-| żółte | 137 × 1542, 56 000 budynków | 181 × 915, 40 000 budynków |
+| Luźny | 203 × 848 | 34 800 |
+| Zwykły | 187 × 808 | 30 600 |
+| Ciasny | 191 × 722 | 30 600 |
+| Najciaśniejszy | 234 × 573 | 29 400 |
 
-To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
+Po jednej stronie ciasny bus ma 134 × 1217 pól. Na żółtych taśmach po obu stronach ma 212 × 910 i 46 000 budynków. To dalej
+dużo więcej niż w zwartej fabryce. Układanie trwa od 20 sekund do minuty.
+
+W małej fabryce obszary czekają jeden na drugiego, więc stopnie niewiele się różnią.
+
+#### Skąd bierze się równy podział
+
+- **Priorytet.** Odgałęzienie zwykle go nie ma. Z priorytetem pierwsze obszary zapełniałyby najpierw wszystkie swoje maszyny i
+  taśmy, a ostatnie nie dostawały nic przez ponad godzinę gry: tak brakowało układów zaawansowanych w pakietach
+  chemicznych. Bez niego odgałęzienie dostaje od razu pół taśmy, a więcej, gdy inni mają dość. Priorytet zostaje tylko tam,
+  gdzie obszar stale potrzebuje ponad pół taśmy.
+- **Obie strony taśmy.** Maszyny często opróżniają tylko jedną stronę. Dlatego obszar, który bierze od 0,35 do 0,75 taśmy,
+  ma dwa odgałęzienia, które spotykają się czołowo, a mniejszy bierze z boku. Oba sposoby opróżniają obie strony busa
+  jednakowo. Wyrób, z którego ktoś jeszcze bierze, obszar oddaje na obie strony.
+- **Wspólna taśma.** Kilka wyrobów razem zapełnia taśmę do 85%, bo ostatni znajduje na niej tylko luki. Przy planowanych
+  100% trzecia część hut w środku busa stała, a na dole brakowało żelaza.
+- **Huty i ruda.** Piece i taśmy z rudą są policzone na wszystkie postawione maszyny, razem z zapasem. Dopóki taśmy się
+  zapełniają, każda maszyna pracuje bez przerwy i bierze więcej, niż wynika z planu.
 
 #### Balansery
 
@@ -162,20 +197,15 @@ się z samych rozdzielaczy i stoi:
 | 2 | jeden rozdzielacz | dokładny |
 | 4 | 6 rozdzielaczy w 8 rzędach (sieć Beneša) | dokładny, a z każdych dwóch wejść pełne dwa wyjścia |
 | 3 | 6 rzędów rozdzielaczy na zmianę z lewej i z prawej | różnica maleje poniżej 1/50 |
-| więcej | każda grupa osobno, potem dwukrotna wymiana między sąsiednimi grupami | prawie równy, do 15% różnicy |
+| więcej | każda grupa osobno, potem jedna wymiana między sąsiednimi grupami i jeszcze raz każda grupa | prawie równy, do 15% różnicy |
 
-Przed odgałęzieniami zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
+Między taśmami przed odgałęzieniem zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
 potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus) i
 [Balancer mechanics](https://wiki.factorio.com/Balancer_mechanics) na wiki gry.
 
-Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyła jedna taśma.
-Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem. Wyrób liczy się przy tym na pół taśmy, bo
-podajniki odkładają go tylko na jedną jej stronę.
-
-**Ograniczenie.** Przy bardzo dużej produkcji jednego przedmiotu na wolnych taśmach fabryka daje mniej, niż wynika z
-planu. Tam, gdzie dwie taśmy wchodzą w trzecią z boków, przechodzi około 0,8 taśmy, a piece potrzebują prawie całej.
-Układy elektroniczne 45/s na żółtych taśmach dają 89–94% celu zależnie od strony (symulacja). Do 38/s cel jest osiągany.
-Pomagają szybsze taśmy albo dwa mniejsze plany.
+Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyło trzy czwarte taśmy.
+Tyle przechodzi tam, gdzie dwie taśmy wchodzą w trzecią z boków.
+Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem.
 
 ### Laboratoria
 
@@ -187,8 +217,8 @@ Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabry
   pas. W **zwartej fabryce** pakiety spotykają się w wąskim pasie pod maszynami (`PackChannel`).
 - Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
   przejazd pod taśmą i zakręt po drugiej stronie.
-- Laboratorium stoi między dwiema wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą długi. Bez
-  trzeciej taśmy wystarcza jedna wiązka na dwie kolumny laboratoriów.
+- W większości schematów laboratoria stoją między wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą
+  długi. Bez trzeciej taśmy wystarcza jedna wiązka na dwie kolumny.
 - Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w badanej technologii. Dzięki temu w grze
   można zmienić badanie bez przebudowy. Pakiety, których fabryka nie robi, mają wejścia z boku, tuż pod maszynami.
 - Inne wyroby, na przykład nadmiar z rafinerii, wychodzą wtedy z boku zamiast u dołu.
@@ -203,27 +233,46 @@ Ograniczenia:
   bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
 - Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
 
-#### Czy to rozłożenie jest optymalne
+#### Schematy laboratoriów
 
-Blok jest ułożony tak, żeby taśmy na pewno zaopatrzyły każde laboratorium, a nie tak, żeby zajął najmniej miejsca. `LaboratoryField`
-sprawdza każdą wysokość kolumn i bierze układ najbliższy kwadratu, który nie wystaje poza szerokość fabryki. Wymiary z eksportu
-przy cyklu 60 s, bez premii, dla samych laboratoriów (bez fabryki, która ogranicza ich szerokość):
+Gracz wybiera schemat przy tworzeniu fabryki albo w oknie eksportu (`laboratoryScheme` w planie). Wzorem były bazy graczy:
+[testy łańcuchów](https://forums.factorio.com/viewtopic.php?p=265346), [laboratoria bez robotów](https://forums.factorio.com/viewtopic.php?p=589402)
+i [siedem pakietów na taśmach](https://forums.factorio.com/viewtopic.php?p=429638).
 
-| SPM | laboratoria | 2 pakiety (1 taśma) | 6 pakietów (3 taśmy) |
+| Schemat | Jak działa | Beacony na laboratorium |
+|---|---|---|
+| Każde przy taśmie (`DIRECT`, domyślny) | każde bierze wszystkie pakiety prosto z taśm | – |
+| Pary między taśmami (`PAIRS`) | dwa obok siebie podają sobie to, co wzięły ze swojej strony | – |
+| Łańcuchy po cztery (`CHAINS`) | to samo przez cztery laboratoria | – |
+| Wspólne beacony (`SHARED_BEACONS`) | pary, rząd beaconów co dwa rzędy laboratoriów | 4 |
+| Rzędy beaconów (`BEACON_ROWS`) | pary, rząd beaconów nad i pod każdym rzędem | 8 |
+| Pierścienie beaconów (`BEACON_RING`) | pojedyncze laboratorium z taśmą z każdej strony, sąsiedzi dzielą beacony | 12 |
+
+Wymiary samego bloku przy cyklu 60 s, bez premii i ze średnimi słupami. W każdym beaconie są dwa Speed module 3:
+
+| Schemat | 60 SPM, 6 pakietów | 300 SPM, 2 pakiety | 300 SPM, 6 pakietów |
 |---|---|---|---|
-| 10 | 10 | 10×18 | 16×24 |
-| 60 | 60 | 19×48 | 29×54 |
-| 100 | 100 | 28×54 | 35×69 |
-| 300 | 300 | 46×93 | 61×111 |
+| Każde przy taśmie | 60 lab., 35×45 | 300 lab., 64×69 | 300 lab., 81×84 |
+| Pary | 60 lab., 34×39 | 300 lab., 61×69 | 300 lab., 66×84 |
+| Łańcuchy | 60 lab., 40×33 | 300 lab., 67×60 | 300 lab., 58×84 |
+| Wspólne beacony | 15 lab. i 30 beaconów, 31×34 | 75 i 100, 55×61 | 75 i 100, 55×67 |
+| Rzędy beaconów | 12 lab. i 40 beaconów, 31×36 | 58 i 150, 55×70 | 58 i 150, 55×76 |
+| Pierścienie | 10 lab. i 72 beacony, 50×41 | 49 i 288, 73×81 | 49 i 288, 80×81 |
 
-- **Liczba laboratoriów** jest najmniejsza możliwa dla wybranego cyklu.
-- **Taśmy**: mniej się nie da, dopóki na pasie jedzie jeden rodzaj pakietu.
-- **Podajniki**: jeden na taśmę, bo każde laboratorium bierze pakiety prosto z taśmy.
-- **Miejsce**: przy jednej lub dwóch taśmach laboratoria zajmują około 60% pola, przy trzech i czterech około 37%, bo na każdą
-  kolumnę szerokości 3 przypadają 4 kratki taśm i podajników. Gdyby laboratoria podawały sobie pakiety w parach (podajnik z
-  laboratorium do laboratorium), kolumna zajmowałaby średnio 5,5 kratki zamiast 7, czyli blok byłby o około 20% mniejszy. Dalsze w parze
-  dostają jednak pakiety na końcu i pierwsze stają, gdy jakiegoś brakuje. Tego układu nie ma w programie.
-- **Beacony**: program ich tu nie stawia. Moduły szybkości w laboratoriach i badanie Lab research speed zmniejszają liczbę laboratoriów.
+- Najmniej miejsca zajmują wspólne beacony. Pierścienie dają najszybsze laboratoria, ale biorą najwięcej miejsca i prądu.
+- Każdy układ sprawdza wszystkie wysokości i bierze najbliższą kwadratu, która nie wystaje poza szerokość fabryki (`LaboratoryRows`, `LaboratoryRing`).
+- Przy trzech i czterech taśmach każdy koniec łańcucha dostaje inne pakiety. Podajniki między laboratoriami mają wtedy filtry,
+  a niepełny łańcuch jest uzupełniany, bo inaczej części laboratoriów brakowałoby pakietów. Bez filtrów dwa przeciwne podajniki
+  przenosiłyby w kółko ten sam pakiet.
+- Dłuższych łańcuchów nie ma: według testów graczy przy 10 laboratoriach tracą około 5%, a przy 20 już 14%.
+- Liczba beaconów wynika ze schematu (`BeaconPattern`), a gracz wybiera tylko moduły w nich. Kalkulator i blueprint biorą ją z
+  tego samego miejsca. Zmiana schematu albo modułów w oknie eksportu dopasowuje na schemacie liczbę laboratoriów i nic więcej.
+- W Factorio 1.1 długi podajnik nie ma filtra, więc rzędy beaconów mają przerwy i do laboratorium sięga ich 3 albo 6.
+- Biolab ma 5×5 pól, więc sięga do niego 5, 10 albo 16 beaconów.
+- W pierścieniach taśma idzie wężykiem przez wszystkie laboratoria i chowa się pod beaconami. Przy czterech taśmach nie ma tam miejsca
+  na duże słupy ani stacje.
+- Laboratoria w schemacie z beaconami muszą być jednego rodzaju i mieć te same beacony.
+- Układu z robotami i skrzyniami nie ma, bo program łączy wszystko taśmami.
 
 ### Zapas maszyn
 
@@ -232,6 +281,9 @@ części, na które `StreamDivider` dzieli duże strumienie. Gotowe produkty i p
 zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas nie nadążały z zapełnianiem taśm i
 magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
 celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
+
+Piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo przy rozruchu każda maszyna
+pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
 
 ### Gdzie stoją laboratoria
 
@@ -289,12 +341,46 @@ kosztorysie planera, bo powierzchnia jest znana dopiero po ułożeniu fabryki.
 Na serwerze Factorio 2.1.28 (Space Age) i 1.1.110 wklejono małą fabrykę na każdym z pięciu podłoży, a w 2.1.28 także
 main bus sześciu pakietów z 236 913 polami ulepszonego betonu. Gra przyjęła każde pole i każdy budynek.
 
+### Obrona
+
+Dookoła fabryki można postawić mur, miny i wszystkie wieżyczki, które są w danych gry. Wybór jest w oknie dodawania
+fabryki i w oknie eksportu, zapisuje się w planie (`defence`: `buildingIds`, `strength`, `margin`), a na początku nic nie
+jest wybrane. Jest tylko na planetach z wrogami: Nauvis, Gleba i Vulcanus. Na Vulcanusie okno uprzedza, że demolishera
+mur nie zatrzyma.
+
+`DefenceRing` obrysowuje gotową fabrykę razem z laboratoriami, więc nie zależy od układu w środku. Każdy bok to te same
+rzędy, licząc od zewnątrz: miny, mur na dwa pola, wieżyczki, podajniki i słupy, taśma z amunicją, rura z paliwem i wolne
+pola do fabryki (domyślnie 6, od 3 do 100).
+
+- **Gęstość** to liczba wieżyczek danego rodzaju, które sięgają w to samo miejsce: rzadko 2, średnio 3, gęsto 5.
+  Odstęp wynika z zasięgu, więc działek jest więcej niż artylerii. Miny stoją co 4, 3 albo 2 pola.
+- **Amunicja.** Magazynki i rakiety jadą taśmą dookoła, po jednym rodzaju na pas, ze skrzyń oznaczonych tabliczką. Jest to
+  najwolniejsza taśma, bo i tak stoi pełna. Pociski artylerii i railguna mają skrzynię przy każdej wieżyczce, bo
+  zapełnienie nimi taśmy kosztowałoby więcej niż sama obrona. Można włożyć lepszą amunicję tego samego rodzaju.
+- **Miotacze ognia** dostają ropę rurą, z pompą co 200 pól.
+- **Prąd.** Obrona ma własne słupy połączone z siecią fabryki. Okno podaje pobór w spoczynku. Moc w planie go nie obejmuje,
+  bo obrona powstaje dopiero przy układaniu na siatce.
+- **Wyjścia.** Każdy bok ma bramę szeroką na 4 pola. Taśmy i rury fabryki przechodzą prosto pod obroną.
+- **Railgun** strzela przez wszystko i niszczy własny mur, dlatego stoi w murze, a przed nim nie ma min.
+- Podłoże leży tylko pod fabryką. Każda z kilku części bardzo dużej fabryki ma własny pierścień.
+
+Obrona nie chroni kopalni, pomp ani elektrowni, bo nie ma ich w blueprincie. Budynki obrony liczą się do limitu 60 000.
+
+W Factorio 2.1.28 wklejono małą fabrykę z każdym rodzajem broni osobno i ze wszystkimi naraz, a po rozruchu wypuszczono na
+nią 80 dużych i średnich biterów i spitterów (na same działka małe bitery). Każda wieżyczka dostała amunicję, paliwo albo
+prąd, a postać wyszła każdą bramą. Wszystko naraz, działka, lasery, rakiety i Tesla zabiły wszystkich. **Same miotacze
+ognia** przepuściły 7–10 wrogów, a **same railguny** przegrały, więc okno radzi dołożyć do nich inną broń. Main bus sześciu
+pakietów po 60/min z pełną obroną (49 849 budynków) wkleił się cały i odparł atak bez straty w murze. W 1.1.110 mała
+fabryka z działkami, laserami, miotaczami i pełną obroną działa tak samo. Artyleria dostaje pociski, ale nie sprawdzono, jak
+strzela. Nie sprawdzono też wrogów z Gleby i Vulcanusa ani ataków behemotów. Zużycie ropy przez miotacz (3/s) policzono z
+danych gry, a nie zmierzono.
+
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
 - Recyklerów i silosów rakiet.
 - Receptur z tak wieloma składnikami, że taśmy nie dosięgną maszyny (Spidertron).
-- Beaconów. Okno ostrzega, które maszyny będą przez to wolniejsze.
+- Beaconów przy maszynach innych niż laboratoria. Okno ostrzega, które będą przez to wolniejsze.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
@@ -329,3 +415,6 @@ każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad 
 Laboratoria policzone dla cyklu 60 s sprawdzono z technologiami o takim cyklu: dwa pakiety po 60/min w obu układach i cztery po
 30/min w zwartej fabryce dały 100%. Przy czterech pakietach ostatnie laboratorium ruszyło dopiero po prawie 4 godzinach gry, gdy taśmy się
 zapełniły. Wcześniej tempo wynosiło 97%.
+Wszystkie sześć schematów sprawdzono w 2.1.28 z pakietami podawanymi z zewnątrz: dwa po 90/min, sześć po 60/min i siedem po
+60/min przy cyklu 30 s. Po 25 minutach gry każdy dawał co najmniej 100% planu, a z beaconami do 107%, bo liczba laboratoriów jest
+zaokrąglana w górę. Schematy z beaconami w 1.1 i z Biolabem sprawdzono tylko w symulacji.

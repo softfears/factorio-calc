@@ -19,12 +19,13 @@ interface EquipmentProps {
   title: string;
   note: string;
   category: string;
+  hidesBeacons?: boolean;
   plan: ProductionPlan;
   onChange: (plan: ProductionPlan) => void;
 }
 
 /** One machine and one set of modules for every recipe of the category. */
-export function Equipment({ title, note, category, plan, onChange }: EquipmentProps) {
+export function Equipment({ title, note, category, hidesBeacons, plan, onChange }: EquipmentProps) {
   const index = useGameIndex();
   const chosen = chosenMachine(plan, index, category);
   const replaced = recipesWithOwnSetup(plan, index, category);
@@ -56,6 +57,7 @@ export function Equipment({ title, note, category, plan, onChange }: EquipmentPr
         machine={chosen}
         own={setup}
         effective={setup}
+        hidesBeacons={hidesBeacons}
         onChange={(next) => onChange(equipAll(plan, index, category, chosen.id, next))}
       />
       {replaced.length > 0 && (

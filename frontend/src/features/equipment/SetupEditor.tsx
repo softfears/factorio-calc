@@ -20,17 +20,19 @@ interface SetupEditorProps {
   own: MachineSetup;
   /** What applies after filling in the inherited parts. */
   effective: MachineSetup;
+  /** When something else decides about them. */
+  hidesBeacons?: boolean;
   onChange: (setup: MachineSetup | undefined) => void;
 }
 
-export function SetupEditor({ machine, recipe, own, effective, onChange }: SetupEditorProps) {
+export function SetupEditor({ machine, recipe, own, effective, hidesBeacons = false, onChange }: SetupEditorProps) {
   const index = useGameIndex();
   const { dataset } = index;
   const change = (part: MachineSetup) => onChange(compactSetup({ ...own, ...part }));
   const slots = machine.moduleSlots ?? 0;
   const beacons = effective.beacons ?? [];
   const beaconModel = dataset.beacons[0];
-  const beaconsApply = machine.acceptsBeacons && beaconModel && (!recipe || (recipe.allowedEffects ?? []).length > 0);
+  const beaconsApply = !hidesBeacons && machine.acceptsBeacons && beaconModel && (!recipe || (recipe.allowedEffects ?? []).length > 0);
   const changeBeacon = (position: number, beacon: BeaconSelection | undefined) =>
     change({ beacons: beacons.flatMap((entry, i) => (i !== position ? [entry] : beacon ? [beacon] : [])) });
 

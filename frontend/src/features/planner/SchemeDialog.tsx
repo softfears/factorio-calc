@@ -6,11 +6,13 @@ import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
-import type { PowerSettings, ProductionPlan } from '../../types/plan';
+import type { DefenceSettings, PowerSettings, ProductionPlan } from '../../types/plan';
+import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
 import { sciencePacksFor } from '../../utils/sciencePacks';
+import { DefencePicker } from '../defence/DefencePicker';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
@@ -66,6 +68,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const [hasLabs, setHasLabs] = useState<boolean>();
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
+  const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
   const [isPowerDecided, setIsPowerDecided] = useState(plan.power !== undefined);
   /** Nothing means the longest one, with which laboratories keep up with every technology. */
   const [chosenCycle, setChosenCycle] = useState<number>();
@@ -88,6 +91,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...draft, targets };
   const floorings = flooringsFor(draft, index);
+  const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
     goal: goalId === PACKS ? 'PACKS' : goalId === CALCULATOR ? 'CALCULATOR' : goalId === ONLY_POWER ? 'POWER' : 'PRODUCTS',
     hasPacks: wanted.length > 0,
@@ -99,6 +103,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     hasSmelting: draft.smelting !== undefined,
     canPave: floorings.length > 0,
     isFlooringDecided,
+    canDefend,
+    isDefenceDecided,
     isPowerDecided,
   });
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
@@ -111,6 +117,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const chooseFlooring = (flooringId: string | undefined) => {
     setDraft((current) => ({ ...current, flooringId }));
     setIsFlooringDecided(true);
+  };
+  const chooseDefence = (defence: DefenceSettings | undefined) => {
+    setDraft((current) => ({ ...current, defence }));
+    setIsDefenceDecided(true);
   };
   const draw = () => {
     if (!arrangement) return;
@@ -203,6 +213,13 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
               <h3 id="scheme-flooring" className={styles.dialogPart}>Podłoże pod fabryką</h3>
               <FlooringPicker plan={draft} isUndecided={!isFlooringDecided} onChange={chooseFlooring} />
               <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
+            </>
+          )}
+          {canDefend && (
+            <>
+              <h3 id="scheme-defence" className={styles.dialogPart}>Obrona wokół fabryki</h3>
+              <DefencePicker plan={draft} isUndecided={!isDefenceDecided} onChange={chooseDefence} />
+              <p className={styles.note}>Trafi do blueprintu dookoła całej fabryki. Możesz zaznaczyć kilka rodzajów. Taśmy i rury fabryki przejdą pod spodem.</p>
             </>
           )}
         </>

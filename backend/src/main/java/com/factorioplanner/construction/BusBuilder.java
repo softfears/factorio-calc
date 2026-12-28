@@ -38,6 +38,8 @@ final class BusBuilder {
     static final double JUNCTION_SHARE = 0.75;
     /** What surely fits on one side of a belt. */
     private static final double SIDE_SHARE = 0.35;
+    /** What several outputs together get onto one belt. The last of them only finds gaps between the items of the others. */
+    private static final double SHARED_BELT = 0.85;
     /** Where two branches become one belt. */
     private static final int MEETING_POSITION = 1;
     /** Free columns between two areas of a band. */
@@ -150,7 +152,7 @@ final class BusBuilder {
             if (item.isFluid()) {
                 item.columns = new int[1];
             } else {
-                item.suppliedLanes = net.isSupplied ? Math.max(1, (int) Math.ceil(net.supply / item.usableBelt() - 1e-3)) : 0;
+                item.suppliedLanes = net.isSupplied ? Math.max(1, (int) Math.ceil(net.supply * (1 + RowTask.SPARE) / item.usableBelt() - 1e-3)) : 0;
                 item.tapsLeft += (int) modules.stream().filter(m -> m.touches(net) && m.uses(net)).flatMap(m -> m.ports(true).stream())
                         .filter(p -> p.itemId().equals(net.item) && isDouble(p, item)).count();
                 item.isEvenedOut = item.tapsLeft > 0 || net.delivery > item.usableBelt() / 2;
@@ -174,7 +176,7 @@ final class BusBuilder {
                 }
                 // Only what is on both sides of a belt can share it.
                 double load = !isLoose && item.isEvenedOut && port.perSecond() <= belt * JUNCTION_SHARE ? port.perSecond() : belt;
-                int lane = IntStream.range(0, loads.size()).filter(i -> loads.get(i) + load <= belt).findFirst().orElse(loads.size());
+                int lane = IntStream.range(0, loads.size()).filter(i -> loads.get(i) + load <= belt * SHARED_BELT).findFirst().orElse(loads.size());
                 if (lane == loads.size()) {
                     loads.add(load);
                 } else {

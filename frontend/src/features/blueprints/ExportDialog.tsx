@@ -12,20 +12,24 @@ import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
-import type { BusSide, LaboratoryPlace } from '../../types/plan';
+import type { BusSide, LaboratoryPlace, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
 import { busSideOf, styleOf } from '../../utils/bus';
+import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { isLab } from '../../utils/research';
 import { ErrorBanner } from '../calculation/Messages';
+import { DefencePicker } from '../defence/DefencePicker';
+import { DefenceSummary } from '../defence/DefenceSummary';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { BusCompactnessSlider } from '../planner/BusCompactnessSlider';
 import { BusSidePicker } from '../planner/BusSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
+import { LabSchemePicker } from '../research/LabSchemePicker';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
 
@@ -80,7 +84,7 @@ interface SummaryProps {
 
 function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings, flooring, laboratories } = exported;
+  const { content, ports, omissions, warnings, flooring, laboratories, defence } = exported;
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
@@ -105,6 +109,7 @@ function Summary({ exported, style, onMoveLaboratories }: SummaryProps) {
           </span>
         </p>
       )}
+      {defence && <DefenceSummary defence={defence} />}
       {warnings.map((warning) => (
         <p key={warning} className={styles.warning}>
           <TriangleAlert size={16} aria-hidden />
@@ -188,14 +193,16 @@ interface ExportDialogProps {
   layout: FactoryLayout;
   isBusy: boolean;
   onChangeBelts: (beltId: string) => void;
+  /** The plan with another scheme of the laboratories or other modules in their beacons. */
+  onArrangeLaboratories: (plan: ProductionPlan) => void;
   onClose: () => void;
 }
 
 /** Turns the drawn factory into a blueprint to paste into the game. */
-export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportDialogProps) {
+export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaboratories, onClose }: ExportDialogProps) {
   const index = useGameIndex();
   const { plan: saved, name, updatePlan } = useProjectStore();
-  const plan = { ...saved, flooringId: flooringOf(saved, index)?.id };
+  const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index) };
   const { busSide } = plan.logistics;
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
@@ -313,10 +320,22 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
         }}
       />
       {hasLabs && (
-        <section className={styles.style}>
-          <h3>Gdzie mają stać laboratoria</h3>
-          <LabPlacePicker place={plan.laboratoryPlace} onChange={placeLabs} />
-        </section>
+        <>
+          <section className={styles.style}>
+            <h3>Jak ułożyć laboratoria</h3>
+            <LabSchemePicker
+              plan={plan}
+              onChange={(chosen) => {
+                onArrangeLaboratories(chosen);
+                setCopied(undefined);
+              }}
+            />
+          </section>
+          <section className={styles.style}>
+            <h3>Gdzie mają stać laboratoria</h3>
+            <LabPlacePicker place={plan.laboratoryPlace} onChange={placeLabs} />
+          </section>
+        </>
       )}
       {flooringsFor(plan, index).length > 0 && (
         <section className={styles.style}>
@@ -325,6 +344,18 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
             plan={plan}
             onChange={(flooringId) => {
               updatePlan({ flooringId });
+              setCopied(undefined);
+            }}
+          />
+        </section>
+      )}
+      {defencesFor(plan, index).length > 0 && (
+        <section className={styles.style}>
+          <h3>Obrona wokół fabryki</h3>
+          <DefencePicker
+            plan={plan}
+            onChange={(defence) => {
+              updatePlan({ defence });
               setCopied(undefined);
             }}
           />

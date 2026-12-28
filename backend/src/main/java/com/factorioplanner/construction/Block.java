@@ -176,7 +176,7 @@ final class Block {
                 // The game's direction of an inserter points to where it picks up.
                 Direction pickup = inserter.isOutput() ? inserter.side().outwards.opposite() : inserter.side().outwards;
                 entities.add(PlacedEntity.small(inserter.inserter().id(), new Tile(stand.column() + inserter.offset(), arm.row()), pickup,
-                        inserter.filterId() == null ? PlacedEntity.PLAIN : new InserterFilter(inserter.filterId())));
+                        inserter.filterId() == null ? PlacedEntity.PLAIN : new InserterFilter(List.of(inserter.filterId()))));
             }
             if (!task.fluids().isEmpty()) {
                 addConnections(shelf, stand.column());

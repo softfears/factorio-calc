@@ -10,10 +10,14 @@ import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LaboratoryPlace.Side;
+import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.support.GameSimulation;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -23,6 +27,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -35,12 +40,15 @@ import static com.factorioplanner.support.Datasets.VANILLA_1;
 import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Factories whose packs go to laboratories, played by {@link GameSimulation}. */
 class LaboratoryExportTest {
 
     private static final String[] SIX_PACKS = Stream.of("automation", "logistic", "military", "chemical", "production", "utility")
             .map(p -> p + "-science-pack").toArray(String[]::new);
+
+    private static final BeaconSelection SPEEDING_BEACON = new BeaconSelection("beacon", null, 1, 1, List.of(new ModuleSelection("speed-module-3", null, 2)));
 
     private static ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryStyle style, String poleId, FactoryPart part) {
         LayoutArrangement arrangement = style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN;
@@ -93,6 +101,68 @@ class LaboratoryExportTest {
         assertThat(exported.content().machines()).filteredOn(m -> m.machineId().equals("lab")).singleElement()
                 .satisfies(m -> assertThat(m.count()).isBetween(60, 63));
         assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
+    }
+
+    /** Every arrangement with few and many belts, in one row and in several, on all sides of the factory. */
+    @ParameterizedTest
+    @CsvSource({
+            "PAIRS, automation+logistic, 20, BOTTOM", "PAIRS, automation+logistic+military, 23, LEFT", "PAIRS, automation+logistic+military+chemical+production, 24, RIGHT",
+            "CHAINS, automation, 30, TOP", "CHAINS, automation+logistic+military+chemical+production, 24, BOTTOM",
+            "SHARED_BEACONS, automation+logistic, 90, LEFT", "SHARED_BEACONS, automation+logistic+military+chemical+production, 40, BOTTOM",
+            "BEACON_ROWS, automation, 60, BOTTOM", "BEACON_ROWS, automation+logistic+military+chemical+production, 40, RIGHT",
+            "BEACON_RING, automation+logistic, 90, TOP", "BEACON_RING, automation+logistic+military, 45, LEFT",
+            "BEACON_RING, automation+logistic+military+chemical+production, 40, BOTTOM",
+            "BEACON_RING, automation+logistic+military+chemical+production+utility+space, 30, RIGHT",
+    })
+    void playersChooseHowLaboratoriesAreArranged(LaboratoryScheme scheme, String packs, double perMinute, Side side) {
+        ProductionPlan plan = arranged(VANILLA_2, scheme, packs, perMinute, side);
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT);
+        GameSimulation game = game(VANILLA_2, plan, exported);
+
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("Beacon"));
+        assertThat(entities(exported, "beacon")).isEqualTo(scheme.hasBeacons());
+        assertWorks(plan, game, 4800);
+    }
+
+    /** The old game has other filters and beacons; the biolab is larger, and large poles need more room. */
+    @ParameterizedTest
+    @CsvSource({
+            "PAIRS, small-electric-pole", "PAIRS, substation", "CHAINS, medium-electric-pole", "CHAINS, big-electric-pole", "SHARED_BEACONS, small-electric-pole",
+            "SHARED_BEACONS, substation", "BEACON_ROWS, big-electric-pole", "BEACON_ROWS, medium-electric-pole", "BEACON_RING, small-electric-pole", "BEACON_RING, medium-electric-pole",
+    })
+    void everyArrangementWorksInEveryGame(LaboratoryScheme scheme, String poleId) {
+        String packs = "automation+logistic+chemical+production+utility";
+        for (GameDataset dataset : new GameDataset[]{VANILLA_1, SPACE_AGE}) {
+            ProductionPlan plan = arranged(dataset, scheme, packs, 40, Side.BOTTOM);
+            assertWorks(plan, game(dataset, plan, export(dataset, plan, FactoryStyle.COMPACT, poleId, FactoryPart.ALL)), 4800);
+        }
+        ProductionPlan plan = arranged(SPACE_AGE, scheme, packs, 90, Side.LEFT, "biolab");
+        ExportedBlueprint exported = export(SPACE_AGE, plan, FactoryStyle.COMPACT, poleId, FactoryPart.ALL);
+        assertThat(entities(exported, "biolab")).isTrue();
+        assertWorks(plan, game(SPACE_AGE, plan, exported), 4800);
+    }
+
+    @Test
+    void ringsWithFourBeltsHaveNoRoomForSubstations() {
+        ProductionPlan plan = arranged(SPACE_AGE, LaboratoryScheme.BEACON_RING, "automation+logistic+military+chemical+production+utility+space", 600, Side.BOTTOM);
+
+        assertThatThrownBy(() -> export(SPACE_AGE, plan, FactoryStyle.COMPACT, "substation", FactoryPart.ALL)).hasMessageContaining("małe i średnie słupy");
+    }
+
+    private static boolean entities(ExportedBlueprint exported, String name) {
+        return json(exported).path("entities").findValuesAsText("name").contains(name);
+    }
+
+    /** Packs from outside, so that only the laboratories have to work. */
+    private static ProductionPlan arranged(GameDataset dataset, LaboratoryScheme scheme, String packs, double perMinute, Side side) {
+        return arranged(dataset, scheme, packs, perMinute, side, "lab");
+    }
+
+    private static ProductionPlan arranged(GameDataset dataset, LaboratoryScheme scheme, String packs, double perMinute, Side side, String laboratory) {
+        return plan(dataset).machine("research", laboratory).perMinute("laboratories:60:" + packs, perMinute)
+                .imported(Stream.of(packs.split("\\+")).map(p -> p + "-science-pack").toArray(String[]::new))
+                .machineSetup(laboratory, new MachineSetup(null, null, List.of(), scheme.hasBeacons() ? List.of(SPEEDING_BEACON) : List.of()))
+                .laboratories(new LaboratoryPlace(side, null, null)).laboratories(scheme).build();
     }
 
     /** The other packs wait on their lanes and do not stop those that are used. */

@@ -32,7 +32,7 @@ kosmicznego, który powstaje tylko na platformie.
 
 ### Brakujące wybory
 
-W obu oknach nic nie jest zaznaczone z góry, także układ, laboratoria, taśmy, przepalanie, podłoże i prąd. „Bez podłoża” albo
+W obu oknach nic nie jest zaznaczone z góry, także układ, laboratoria, taśmy, przepalanie, podłoże, obrona i prąd. „Bez podłoża” albo
 „Bez laboratoriów” to też wybór, który trzeba kliknąć. Dopóki czegoś brakuje, główny przycisk jest przygaszony: po najechaniu
 wypisuje niezaznaczone rzeczy (`missingChoices`), a kliknięty przewija okno do pierwszej z nich. Liczą się tylko pytania
 widoczne w oknie. Zaznaczone zostają ustawienia zapisane już w projekcie, na przykład taśmy poprzedniej fabryki. Strona main busa oraz miejsce

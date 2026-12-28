@@ -54,7 +54,7 @@ final class RowBuilder {
             // The game's direction of an inserter points to where it picks up.
             Direction pickup = inserter.isOutput() ? inserter.side().outwards.opposite() : inserter.side().outwards;
             site.add(inserter.inserter().id(), new Tile(left + inserter.offset(), row.top() + inserter.side().row(1, task.height())), pickup,
-                    inserter.filterId() == null ? PlacedEntity.PLAIN : new InserterFilter(inserter.filterId()));
+                    inserter.filterId() == null ? PlacedEntity.PLAIN : new InserterFilter(List.of(inserter.filterId())));
         }
         if (design.isWide()) {
             for (RowSide side : RowSide.values()) {

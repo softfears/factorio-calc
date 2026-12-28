@@ -8,8 +8,10 @@ import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.ElectricPole;
+import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Ingredient;
@@ -77,7 +79,7 @@ public final class FactoryBuilder {
         Pole pole = pole(dataset, poles);
         int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(whole.machines(), style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
-            ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style, plan.logistics());
+            ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style, plan.logistics(), plan.defence());
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
                 return factory;
@@ -90,9 +92,9 @@ public final class FactoryBuilder {
     }
 
     private static ConstructedFactory build(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
-                                            FactoryStyle style, LogisticsSettings logistics) {
+                                            FactoryStyle style, LogisticsSettings logistics, DefenceSettings defence) {
         if (task.tasks().isEmpty()) {
-            return finish(dataset, task, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()));
+            return finish(dataset, task, analysis, designer, pole, defence, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()));
         }
         if (style == FactoryStyle.MAIN_BUS) {
             CompactBuilder.Result bus = new BusDesigner(designer, task.tasks().values(), task.nets(), task.laboratories().lines(), packs(dataset), pole,
@@ -100,28 +102,32 @@ public final class FactoryBuilder {
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }
-            return finish(dataset, task, analysis, designer, pole, bus);
+            return finish(dataset, task, analysis, designer, pole, defence, bus);
         }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance()).build();
         if (compact != null) {
-            return finish(dataset, task, analysis, designer, pole, compact);
+            return finish(dataset, task, analysis, designer, pole, defence, compact);
         }
         if (poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE)) {
             throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
         }
-        return buildRows(dataset, task, analysis, designer, pole);
+        return buildRows(dataset, task, analysis, designer, pole, defence);
     }
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
-                                             CompactBuilder.Result factory) {
+                                             DefenceSettings defence, CompactBuilder.Result factory) {
         LaboratoryField.Attached attached = task.laboratories().isEmpty() ? new LaboratoryField.Attached(factory, null)
                 : withLaboratories(dataset, task, designer, pole, factory);
         CompactBuilder.Result result = attached.factory();
-        List<Port> ports = result.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
+        List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis);
+        DefenceRing.Result defended = defence == null || defence.buildingIds().isEmpty() ? new DefenceRing.Result(result.ports(), null, List.of())
+                : new DefenceRing(dataset, defence, result.site(), pole).build(result.ports());
+        warnings.addAll(defended.warnings());
+        List<Port> ports = defended.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
         addSigns(dataset, result.site(), ports);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), ports,
-                List.copyOf(task.omissions()), new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).list(analysis), task.copies(), attached.block());
+                List.copyOf(task.omissions()), warnings, task.copies(), attached.block(), defended.defence());
     }
 
     /** Everything that technologies need, in the order of the game. */
@@ -133,10 +139,13 @@ public final class FactoryBuilder {
 
     private static LaboratoryField.Attached withLaboratories(GameDataset dataset, BuildTask task, RowDesigner designer, Pole pole,
                                                              CompactBuilder.Result factory) {
-        LaboratoryField.Attached result = LaboratoryField.attach(factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
+        LaboratoryField.Attached result = LaboratoryField.attach(dataset, factory, item -> task.nets().stream().filter(n -> n.item.equals(item)).map(n -> n.belt)
                 .filter(Objects::nonNull).max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(null),
                 task.laboratories(), designer.inserters(), pole, dataset.content().pipeline().undergroundDistance());
         if (result == null) {
+            if (task.laboratories().scheme() == LaboratoryScheme.BEACON_RING) {
+                throw invalid("W pierścieniach beaconów jest miejsce tylko na małe i średnie słupy. Wybierz średnie słupy albo inny schemat laboratoriów.");
+            }
             throw invalid("Wybrane słupy nie dosięgną wszystkich laboratoriów i ich podajników. Wybierz średnie słupy albo stacje.");
         }
         return result;
@@ -154,7 +163,8 @@ public final class FactoryBuilder {
     }
 
     /** The roomy layout, in which every belt is sure to find its place. */
-    private static ConstructedFactory buildRows(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole) {
+    private static ConstructedFactory buildRows(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
+                                                DefenceSettings defence) {
         List<MachineRow> rows = new RowPlanner(task.tasks(), task.nets()).rows(designer);
         List<ItemNet> solids = task.nets().stream().filter(n -> n.belt != null).toList();
         TrackPlanner tracks = new TrackPlanner(rows, designer);
@@ -181,7 +191,7 @@ public final class FactoryBuilder {
 
         List<Port> ports = new ArrayList<>(belts.ports());
         ports.addAll(pipes.ports());
-        return finish(dataset, task, analysis, designer, pole,
+        return finish(dataset, task, analysis, designer, pole, defence,
                 new CompactBuilder.Result(site, ports, BuildWarnings.stations(rows), BuildWarnings.scarce(task.nets())));
     }
 
@@ -240,7 +250,7 @@ public final class FactoryBuilder {
         }
     }
 
-    private static InvalidRequestException invalid(String message) {
+    static InvalidRequestException invalid(String message) {
         return new InvalidRequestException(message, List.of());
     }
 }

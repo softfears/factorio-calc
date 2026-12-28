@@ -18,8 +18,15 @@ final class BuildWarnings {
 
     private static final double NEARLY = 0.999;
 
-    /** @param share part of their full speed that machines standing together can reach */
-    record Station(RowTask task, double share) {
+    /**
+     * @param share      part of their full speed that machines standing together can reach
+     * @param hasBeacons whether their beacons are in the blueprint
+     */
+    record Station(RowTask task, double share, boolean hasBeacons) {
+
+        Station(RowTask task, double share) {
+            this(task, share, false);
+        }
 
         double plannedShare() {
             return Math.min(1, share / task.utilization());
@@ -57,7 +64,8 @@ final class BuildWarnings {
                 stations.stream().filter(s -> s.plannedShare() < NEARLY).map(s -> name(s) + " (" + MessageNumbers.percent(s.plannedShare()) + ")"));
         add("Maszyny wytwarzają mniej, niż potrzebują odbiorcy", items(scarce::contains));
         add("Obieg zamknięty. Na start wrzuć trochę tych przedmiotów na taśmę lub do maszyn", items(n -> n.belt != null && !n.isSupplied && isLoop(n)));
-        add("Beaconów nie ma w blueprincie, więc te maszyny będą wolniejsze niż w planie", names(t -> !t.process().performance().setup().beacons().isEmpty()));
+        add("Beaconów nie ma w blueprincie, więc te maszyny będą wolniejsze niż w planie", stations.stream().filter(s -> !s.hasBeacons()
+                && !s.task().process().performance().setup().beacons().isEmpty()).map(BuildWarnings::name));
         add("Lepsza jakość trafi na tę samą taśmę co zwykła. Oddziel ją rozdzielaczem z filtrem",
                 names(t -> t.process().performance().qualityChance() > 0));
         add("Te przedmioty się psują, a blueprint nie usuwa zepsutych z taśm. Dodaj ich odbiór",

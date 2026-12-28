@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -21,6 +22,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -237,5 +239,29 @@ class PlannerApiIT {
     void documentsItself() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/v1/projects/{id}/export']").exists());
+    }
+
+    @Test
+    void reviewsAWorldFromTheExportMod() throws Exception {
+        String census = """
+                {"format": 1, "gameVersion": "2.1.28", "mods": {"base": "2.1.28"}, "seconds": 600, "playedSeconds": 3600, "samples": 10,
+                 "surfaces": [{"name": "nauvis", "planet": "nauvis"}], "names": {}, "drawing": {},
+                 "recipes": {"iron-gear-wheel": {"seconds": 0.5, "ingredients": [{"name": "iron-plate", "amount": 2}], "products": [{"name": "iron-gear-wheel", "amount": 1}]}},
+                 "machines": [{"surface": 0, "name": "assembling-machine-1", "type": "assembling-machine", "recipe": "iron-gear-wheel", "speed": 0.5,
+                   "width": 3, "height": 3, "status": {"item_ingredient_shortage": 10}, "missing": {"iron-plate": 10}}]}""";
+        JsonNode world = read(mvc.perform(multipart("/api/v1/worlds").file(new MockMultipartFile("file", "Mój świat.json", null, census.getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.stage").value("DONE")).andExpect(jsonPath("$.name").value("Mój świat")));
+        String path = "/api/v1/worlds/" + world.get("id").asText();
+
+        mvc.perform(get("/api/v1/worlds")).andExpect(jsonPath("$[*].id", hasItem(world.get("id").asText())));
+        mvc.perform(get(path + "/review")).andExpect(status().isOk()).andExpect(jsonPath("$.datasetId").value("vanilla-2.1"))
+                .andExpect(jsonPath("$.surfaces[0].findings[0].kind").value("NOT_PRODUCED"));
+        mvc.perform(get(path + "/map")).andExpect(jsonPath("$.machines[0].state").value("starved"));
+        mvc.perform(get(path + "/plan?surface=0")).andExpect(jsonPath("$.layout.nodes[*].recipeId", hasItem("iron-gear-wheel")));
+        mvc.perform(get(path + "/plan?surface=1")).andExpect(status().isNotFound());
+        mvc.perform(delete(path)).andExpect(status().isNoContent());
+        mvc.perform(get(path + "/review")).andExpect(status().isNotFound());
+        mvc.perform(multipart("/api/v1/worlds").file(new MockMultipartFile("file", "photo.zip", null, new byte[]{1, 2, 3})))
+                .andExpect(status().isUnprocessableEntity());
     }
 }

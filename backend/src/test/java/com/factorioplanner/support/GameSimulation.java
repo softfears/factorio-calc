@@ -2,11 +2,14 @@ package com.factorioplanner.support;
 
 import com.factorioplanner.calculation.Process;
 import com.factorioplanner.calculation.ProcessFactory;
+import com.factorioplanner.defence.Defence;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.machine.FluidPort;
+import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.power.ElectricPole;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
@@ -123,7 +126,8 @@ public final class GameSimulation {
         Works from;
         Works to;
         int dropLane;
-        String filter;
+        /** Empty when it moves everything. */
+        final Set<String> filter = new HashSet<>();
         double halfTurnSteps;
         double wait;
         String held;
@@ -145,6 +149,12 @@ public final class GameSimulation {
     private final Set<Pipes> networks = new HashSet<>();
     private final Map<String, Double> delivered = new HashMap<>();
     private boolean isCounting;
+    /** Turrets with a chest of their own. */
+    private final Set<Thing> supplied = new HashSet<>();
+    private final Map<Thing, BeltTile> fedFrom = new HashMap<>();
+    /** Belt tiles on which ammunition is put. */
+    private final Set<BeltTile> loaded = new HashSet<>();
+    private final Set<Pipes> fuelled = new HashSet<>();
 
     public GameSimulation(GameDataset dataset, ProductionPlan plan, JsonNode blueprint) {
         this.dataset = dataset;
@@ -159,7 +169,9 @@ public final class GameSimulation {
         all.forEach(this::readMachine);
         all.forEach(this::readInserter);
         connectPipes(all);
+        checkBeacons(all);
         checkPower(all, blueprint);
+        checkDefence(all);
     }
 
     // --- reading ---------------------------------------------------------------------------------
@@ -170,7 +182,9 @@ public final class GameSimulation {
         thing.name = json.path("name").asText();
         thing.direction = json.path("direction").asInt() / directionsPerTurn;
         List<Integer> size = dataset.findMachine(thing.name).map(Machine::size)
-                .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size()))).orElse(List.of(1, 1));
+                .or(() -> dataset.findDefence(thing.name).map(Defence::size))
+                .or(() -> findPole(thing.name).map(p -> List.of(p.size(), p.size())))
+                .or(() -> findBeacon(thing.name).map(Beacon::size)).orElse(List.of(1, 1));
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);
         }
@@ -302,14 +316,7 @@ public final class GameSimulation {
             Works w = new Works();
             w.thing = thing;
             w.machine = machine;
-            List<ModuleSelection> modules = new ArrayList<>();
-            JsonNode items = thing.json.path("items");
-            if (items.isArray()) {
-                items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), quality(i.path("id")), i.path("items").path("in_inventory").size())));
-            } else {
-                items.properties().forEach(e -> modules.add(new ModuleSelection(e.getKey(), null, e.getValue().asInt())));
-            }
-            w.setup = new MachineSetup(machine.id(), quality(thing.json), modules, List.of());
+            w.setup = new MachineSetup(machine.id(), quality(thing.json), modules(thing), plan.laboratoryScheme().hasBeacons() ? null : List.of());
             if (thing.json.hasNonNull("recipe")) {
                 setRecipe(w, dataset.recipe(thing.json.path("recipe").asText()));
             }
@@ -319,6 +326,17 @@ public final class GameSimulation {
             works.add(w);
             worksOf.put(thing, w);
         });
+    }
+
+    private static List<ModuleSelection> modules(Thing thing) {
+        List<ModuleSelection> modules = new ArrayList<>();
+        JsonNode items = thing.json.path("items");
+        if (items.isArray()) {
+            items.forEach(i -> modules.add(new ModuleSelection(i.path("id").path("name").asText(), quality(i.path("id")), i.path("items").path("in_inventory").size())));
+        } else {
+            items.properties().forEach(e -> modules.add(new ModuleSelection(e.getKey(), null, e.getValue().asInt())));
+        }
+        return modules;
     }
 
     private void setRecipe(Works w, Recipe recipe) {
@@ -337,6 +355,9 @@ public final class GameSimulation {
                 pickup = pickup.next(thing.direction);
                 drop = drop.next(dropDirection);
             }
+            if (readSupply(things.get(pickup), things.get(drop), lanes.get(pickup), lanes.get(drop))) {
+                return;
+            }
             arm.fromBelt = lanes.get(pickup);
             arm.from = worksOf.get(things.get(pickup));
             arm.toBelt = lanes.get(drop);
@@ -347,13 +368,66 @@ public final class GameSimulation {
                 require((arm.toBelt.direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
                 arm.dropLane = dropDirection == (arm.toBelt.direction + 1) % 4 ? RIGHT : LEFT;
             }
-            JsonNode filter = thing.json.path("filters").path(0).path("name");
-            arm.filter = filter.isMissingNode() ? null : filter.asText();
-            require(!inserter.id().contains("filter") || arm.filter != null, "filter inserter without a filter does nothing");
+            thing.json.path("filters").forEach(f -> arm.filter.add(f.path("name").asText()));
+            require(!inserter.id().contains("filter") || !arm.filter.isEmpty(), "filter inserter without a filter does nothing");
             var level = dataset.content().inserterCapacityLevels().get(plan.logistics().inserterCapacityLevel());
             arm.hand = (inserter.bulk() ? level.bulkHand() : level.hand()) + inserter.stackSizeBonus();
             arm.halfTurnSteps = inserter.cycleTicks() / 2.0 / TICKS_PER_STEP;
             arms.add(arm);
+        });
+    }
+
+    // --- defence ---------------------------------------------------------------------------------
+
+    /** @return whether the inserter carries ammunition from a chest or to a turret, which takes no part in the production */
+    private boolean readSupply(Thing from, Thing to, BeltTile fromBelt, BeltTile toBelt) {
+        boolean isChest = from != null && from.name.equals("steel-chest");
+        if (to != null && dataset.findDefence(to.name).isPresent()) {
+            require(isChest || fromBelt != null, "turret at " + to.left + "," + to.top + " gets ammunition from nothing");
+            if (isChest) {
+                supplied.add(to);
+            } else {
+                fedFrom.put(to, fromBelt);
+            }
+            return true;
+        }
+        if (isChest) {
+            require(toBelt != null, "chest at " + from.left + "," + from.top + " feeds nothing");
+            loaded.add(toBelt);
+        }
+        return isChest;
+    }
+
+    /** Every turret has to get its ammunition or fuel. */
+    private void checkDefence(List<Thing> all) {
+        Set<BeltTile> reached = new HashSet<>();
+        for (BeltTile start : loaded) {
+            for (BeltTile at = start; at != null && reached.add(at); at = at.next) {
+                require(!at.isExit && !at.isEntrance, "ammunition goes underground at " + at.at);
+            }
+        }
+        for (Thing thing : all) {
+            Defence defence = dataset.findDefence(thing.name).orElse(null);
+            if (defence == null) {
+                continue;
+            }
+            if (defence.ammoId() != null) {
+                require(supplied.contains(thing) || reached.contains(fedFrom.get(thing)), "no ammunition for " + thing.name + " at " + thing.left + "," + thing.top);
+            }
+            if (defence.fluidId() != null) {
+                // Openings are on both sides of the row that is farthest from the enemy.
+                int facing = thing.direction;
+                Point left = facing % 2 == 0 ? new Point(thing.left - 1, facing == 0 ? thing.top + thing.height - 1 : thing.top)
+                        : new Point(facing == 1 ? thing.left : thing.left + thing.width - 1, thing.top - 1);
+                Point right = facing % 2 == 0 ? new Point(thing.left + thing.width, left.y) : new Point(left.x, thing.top + thing.height);
+                fuelled.add(Stream.of(left, right).filter(p -> opens(p, facing % 2 == 0 ? p == left ? 1 : 3 : p == left ? 2 : 0)).map(pipes::get)
+                        .findFirst().orElseThrow(() -> new AssertionError("no fuel for the turret at " + thing.left + "," + thing.top)));
+            }
+        }
+        require(fuelled.size() <= 1, "turrets get fuel from different pipes");
+        fuelled.forEach(p -> {
+            require(p.fluid == null, "the fuel of turrets mixes with " + p.fluid);
+            p.fluid = dataset.content().defences().stream().map(Defence::fluidId).filter(Objects::nonNull).findFirst().orElseThrow();
         });
     }
 
@@ -468,6 +542,29 @@ public final class GameSimulation {
         }
     }
 
+    private Optional<Beacon> findBeacon(String name) {
+        return dataset.content().beacons().stream().filter(b -> b.id().equals(name)).findFirst();
+    }
+
+    /** The plan counts on beacons around the laboratories, so exactly these have to stand there. */
+    private void checkBeacons(List<Thing> all) {
+        if (!plan.laboratoryScheme().hasBeacons()) {
+            return;
+        }
+        for (Works w : works) {
+            if (!isLaboratory(w)) {
+                continue;
+            }
+            List<Thing> near = all.stream().filter(t -> findBeacon(t.name).filter(b -> t.left - b.supplyDistance() < w.thing.left + w.thing.width
+                    && t.left + t.width + b.supplyDistance() > w.thing.left && t.top - b.supplyDistance() < w.thing.top + w.thing.height
+                    && t.top + t.height + b.supplyDistance() > w.thing.top).isPresent()).toList();
+            for (BeaconSelection planned : w.process.performance().setup().beacons()) {
+                require(near.size() == planned.count(), near.size() + " beacons instead of " + planned.count() + " at " + w.thing.left + "," + w.thing.top);
+                near.forEach(t -> require(modules(t).equals(planned.modules()), "beacon with " + modules(t) + " instead of " + planned.modules()));
+            }
+        }
+    }
+
     private Optional<ElectricPole> findPole(String name) {
         return dataset.content().electricPoles().stream().filter(p -> p.id().equals(name)).findFirst();
     }
@@ -500,7 +597,8 @@ public final class GameSimulation {
         }
         require(new HashSet<>(network.values()).size() == 1, "poles are not one network");
         for (Thing thing : all) {
-            boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent()
+            boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent() || findBeacon(thing.name).isPresent()
+                    || dataset.findDefence(thing.name).filter(Defence::electric).isPresent()
                     || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
             double reach = kind.supplyDistance() + level;
             double middle = kind.size() / 2.0;
@@ -561,7 +659,8 @@ public final class GameSimulation {
     private void checkDeadEnds() {
         Map<BeltTile, List<BeltTile>> sources = new HashMap<>();
         lanes.values().stream().filter(l -> l.next != null).forEach(l -> sources.computeIfAbsent(l.next, n -> new ArrayList<>()).add(l));
-        Set<BeltTile> emptied = new HashSet<>();
+        // A belt with ammunition is full most of the time, so its last turret may stand before its end.
+        Set<BeltTile> emptied = new HashSet<>(fedFrom.values());
         arms.stream().filter(a -> a.fromBelt != null).forEach(a -> emptied.add(a.fromBelt));
         for (BeltTile end : lanes.values()) {
             // One half of a splitter often leads nowhere on purpose.
@@ -803,9 +902,10 @@ public final class GameSimulation {
         }
     }
 
+    /** From a laboratory an inserter takes the packs that wait there. */
     private String takeProduct(Arm arm) {
-        for (Map.Entry<String, Double> product : arm.from.products.entrySet()) {
-            if (product.getValue() >= 1 - 1e-9 && (arm.filter == null || arm.filter.equals(product.getKey()))
+        for (Map.Entry<String, Double> product : (isLaboratory(arm.from) && isLaboratory(arm.to) ? arm.from.stock : arm.from.products).entrySet()) {
+            if (product.getValue() >= 1 - 1e-9 && (arm.filter.isEmpty() || arm.filter.contains(product.getKey()))
                     && (arm.held == null || arm.held.equals(product.getKey())) && (arm.to == null || accepts(arm.to, product.getKey()))) {
                 product.setValue(product.getValue() - 1);
                 if (arm.to != null) {
@@ -815,6 +915,10 @@ public final class GameSimulation {
             }
         }
         return null;
+    }
+
+    private static boolean isLaboratory(Works w) {
+        return w != null && w.process != null && w.process.recipe().kind() == RecipeKind.RESEARCH;
     }
 
     private String takeFromBelt(Arm arm) {
