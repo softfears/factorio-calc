@@ -65,6 +65,13 @@ class ConnectionsTest {
                 new PoleChoice("substation", null));
     }
 
+    /** The large machine for quantum processors has a pipe right beside it, which others must not touch. */
+    @Test
+    void pipesKeepTheirDistanceToThoseBesideMachines() {
+        assertConnected(SPACE_AGE, plan(SPACE_AGE).logistics(new LogisticsSettings(null, null, null, null, null, Compactness.NORMAL, null, null))
+                .perMinute("quantum-processor", 10).build(), FactoryStyle.COMPACT);
+    }
+
     /** Pressing the factory keeps the place for laboratories, which is larger than what stands on it. */
     @Test
     void laboratoriesWithSubstationsFitBelowAMainBus() {

@@ -131,6 +131,12 @@ final class RoutingGrid {
             for (Tile tile : entity.tiles()) {
                 owner[at(block, tile, offset)] = BLOCK;
             }
+            // Others must not join the pipe right beside a machine.
+            if (entity.name().equals(BuildingSite.PIPE)) {
+                int tile = at(block, new Tile(entity.left(), entity.top()), offset);
+                pipeOwner[tile] = BLOCK;
+                pipeOpenings[tile] = ALL_SIDES;
+            }
         }
         for (Block.Lane lane : block.lanes) {
             for (Tile tile = lane.start(); ; tile = tile.next(lane.direction())) {

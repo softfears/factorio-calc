@@ -571,7 +571,7 @@ public final class GameSimulation {
             Point outside = inside.next(side);
             require(opens(outside, (side + 2) % 4), w.process.recipe().id() + ": no pipe for " + fluids.get(i) + " at " + outside);
             Pipes network = pipes.get(outside);
-            require(network.fluid == null || network.fluid.equals(fluids.get(i)), "pipe mixes " + network.fluid + " with " + fluids.get(i));
+            require(network.fluid == null || network.fluid.equals(fluids.get(i)), "pipe mixes " + network.fluid + " with " + fluids.get(i) + " at " + outside);
             network.fluid = fluids.get(i);
             connected.put(fluids.get(i), network);
         }
