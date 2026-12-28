@@ -27,9 +27,7 @@ import java.util.stream.Stream;
 public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
-    private static final int LARGEST_FACTORY = 20_000;
-    /** Most of a bus is plain belt, which the game pastes quickly. */
-    private static final int LARGEST_BUS_FACTORY = 60_000;
+    private static final int LARGEST_FACTORY = 60_000;
     private static final int EDGE = 4;
     private static final String ROOMY_LAYOUT_POLE = "medium-electric-pole";
 
@@ -74,14 +72,13 @@ public final class FactoryBuilder {
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }
-            if (bus.site().entities().size() > LARGEST_BUS_FACTORY) {
-                throw invalid("Ta fabryka z main busem ma ponad " + LARGEST_BUS_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części albo wybierz szybsze taśmy.");
-            }
+            checkSize(bus.site());
             return finish(dataset, reader, analysis, pole, bus);
         }
         CompactBuilder.Result compact = new CompactBuilder(designer, reader.tasks.values(), reader.nets, pole,
                 dataset.content().pipeline().undergroundDistance()).build();
-        if (compact != null && compact.site().entities().size() <= LARGEST_FACTORY) {
+        if (compact != null) {
+            checkSize(compact.site());
             return finish(dataset, reader, analysis, pole, compact);
         }
         if (poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE)) {
@@ -95,6 +92,12 @@ public final class FactoryBuilder {
         addSigns(dataset, result.site(), ports);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), ports,
                 List.copyOf(reader.omissions), new BuildWarnings(dataset, result.stations(), reader.nets, result.scarce()).list(analysis));
+    }
+
+    private static void checkSize(BuildingSite site) {
+        if (site.entities().size() > LARGEST_FACTORY) {
+            throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
+        }
     }
 
     private static void addSigns(GameDataset dataset, BuildingSite site, List<Port> ports) {
@@ -130,9 +133,7 @@ public final class FactoryBuilder {
         pipes.build();
         PowerGrid power = new PowerGrid(site, pole);
         power.connectRows(rows);
-        if (site.entities().size() > LARGEST_FACTORY) {
-            throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
-        }
+        checkSize(site);
 
         List<Port> ports = new ArrayList<>(belts.ports());
         ports.addAll(pipes.ports());

@@ -26,6 +26,8 @@ final class BusBuilder {
     private static final int LARGEST_DELAY = 400;
     /** Columns beside the bus in which the two sides of a belt are evened out. */
     private static final int BALANCER_WIDTH = 6;
+    /** Where two branches become one belt. */
+    private static final int MEETING_COLUMN = 1;
     /** The output of a splitter that is nearer to the areas. */
     private static final String EASTERN_OUTPUT = "left";
 
@@ -122,6 +124,7 @@ final class BusBuilder {
                 int inputs = (int) module.ports(true).stream().filter(p -> p.itemId().equals(net.item) && module.uses(net)).count();
                 int outputs = (int) module.ports(false).stream().filter(p -> p.itemId().equals(net.item) && module.makes(net)).count();
                 item.tapsLeft += inputs;
+                item.uses += inputs + outputs;
                 item.joinsLeft += outputs;
                 if (inputs + outputs > 0) {
                     item.firstModule = Math.min(item.firstModule, i);
@@ -129,7 +132,6 @@ final class BusBuilder {
                 }
                 largestTap = Math.max(largestTap, module.local(net).supply);
             }
-            item.uses = item.tapsLeft + item.joinsLeft;
             if (item.uses == 0) {
                 continue;
             }
@@ -138,6 +140,8 @@ final class BusBuilder {
             } else {
                 item.suppliedLanes = net.isSupplied ? Math.max(1, (int) Math.ceil(net.supply / item.usableBelt() - 1e-3)) : 0;
                 item.columns = new int[item.suppliedLanes + item.joinsLeft];
+                item.tapsLeft += modules.stream().filter(m -> m.touches(net) && m.uses(net) && isDouble(m, item))
+                        .mapToInt(m -> (int) m.ports(true).stream().filter(p -> p.itemId().equals(net.item)).count()).sum();
                 item.isEvenedOut = item.columns.length > 1 && item.tapsLeft > 0 && (net.isDelivered || largestTap > item.usableBelt() / 2);
             }
             items.put(net, item);
@@ -155,15 +159,21 @@ final class BusBuilder {
         List<Port> outputs = module.ports(false);
         int west = module.result.site().entities().stream().mapToInt(PlacedEntity::left).min().orElseThrow();
         int shift = 1 - west;
-        for (Port port : outputs) {
-            BusItem item = item(module, port);
-            shift = Math.max(shift, (item.isEvenedOut ? BALANCER_WIDTH : 1) - port.x());
+        for (Port port : module.result.ports()) {
+            shift = Math.max(shift, (item(module, port).isEvenedOut ? BALANCER_WIDTH : 1) - port.x());
         }
         int row = firstRow;
         int[] entries = new int[inputs.size()];
         for (int i = inputs.size() - 1; i >= 0; i--) {
-            entries[i] = tap(item(module, inputs.get(i)), inputs.get(i).x() + shift, row);
-            row = entries[i] + 1;
+            BusItem item = item(module, inputs.get(i));
+            int column = inputs.get(i).x() + shift;
+            if (isDouble(module, item)) {
+                entries[i] = tapTwice(item, column, row);
+                row = entries[i] + 2;
+            } else {
+                entries[i] = tap(item, column, row);
+                row = entries[i] + 1;
+            }
         }
         // A single tile between two corners would connect neighbouring pipes.
         int top = row;
@@ -203,7 +213,32 @@ final class BusBuilder {
         return false;
     }
 
+    /** Whether a branch may need more than one side of a belt can carry. */
+    private static boolean isDouble(BusModule module, BusItem item) {
+        return !item.isFluid() && item.columns.length > 1 && module.local(item.net).supply > item.usableBelt() / 2;
+    }
+
     // --- branches --------------------------------------------------------------------------------
+
+    /**
+     * Two branches that enter one belt from both sides, each on its own lane. Machines often empty one side of all belts
+     * of an item. A single branch would then carry only half a belt, although the other side stands full on the bus.
+     *
+     * @return row in which the common belt reaches the column
+     */
+    private int tapTwice(BusItem item, int column, int firstRow) {
+        Belt belt = item.net.belt;
+        int first = tap(item, MEETING_COLUMN, firstRow);
+        int second = tap(item, MEETING_COLUMN, first + 2);
+        for (int row = first; row < second - 1; row++) {
+            site.beltTile(belt, new Tile(MEETING_COLUMN, row), Direction.SOUTH);
+        }
+        site.beltTile(belt, new Tile(MEETING_COLUMN, second), Direction.NORTH);
+        for (int x = MEETING_COLUMN; x < column; x++) {
+            site.beltTile(belt, new Tile(x, second - 1), Direction.EAST);
+        }
+        return second - 1;
+    }
 
     /** Leads a branch from the bus to a column in the first row that has room for it. @return that row */
     private int tap(BusItem item, int column, int firstRow) {
@@ -356,7 +391,10 @@ final class BusBuilder {
             }
             site.beltTile(belt, new Tile(column, row), Direction.WEST);
             if (item.isEvenedOut) {
-                evenOut(belt, column, row);
+                for (int x = column - 1; x > 4; x--) {
+                    site.beltTile(belt, new Tile(x, row), Direction.WEST);
+                }
+                evenOut(belt, row);
             }
             rows.build(way, belt);
             item.lanes.add(rows.start(belt, lane, busRow));
@@ -369,10 +407,7 @@ final class BusBuilder {
     }
 
     /** Divides a belt that moves west and lets both halves enter it again from the sides, each on its own lane. */
-    private void evenOut(Belt belt, int column, int row) {
-        for (int x = column - 1; x > 4; x--) {
-            site.beltTile(belt, new Tile(x, row), Direction.WEST);
-        }
+    private void evenOut(Belt belt, int row) {
         site.splitter(belt, new Tile(4, row), new Tile(4, row + 1), Direction.WEST, null);
         site.belt(belt, new Tile(3, row), new Tile(2, row));
         site.beltTile(belt, new Tile(1, row), Direction.SOUTH);
@@ -434,6 +469,6 @@ final class BusBuilder {
         }
         rows.build();
         return pumps.stream().allMatch(this::power) && new PowerGrid(site, pole).connect()
-                ? new CompactBuilder.Result(site, ports, Collections.unmodifiableList(stations), scarce, site.area()) : null;
+                ? new CompactBuilder.Result(site, ports, Collections.unmodifiableList(stations), scarce) : null;
     }
 }

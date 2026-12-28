@@ -100,6 +100,14 @@ class MainBusExportTest {
         assertWorks(plan, game(SPACE_AGE, plan, exported), 1200);
     }
 
+    /** Steel furnaces empty one side of the iron belts. The machines for circuits then need two branches to get enough. */
+    @Test
+    void largeAreaGetsEnoughFromHalfEmptyBelts() {
+        ProductionPlan plan = plan(VANILLA_2).perSecond("steel-plate", 3).perSecond("electronic-circuit", 24).build();
+
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan)), 2700);
+    }
+
     @Test
     void oldGameGetsItsOwnFormat() {
         ProductionPlan plan = plan(VANILLA_1).perMinute("advanced-circuit", 30).build();

@@ -102,7 +102,7 @@ final class BusModulePlanner {
             for (int open = parts; open > 0; open--) {
                 int machines = Math.ceilDiv(left, open);
                 String name = task.nodeId() + "#" + open;
-                tasks.put(name, new RowTask(name, task.process(), machines, task.utilization(), task.inputs(), task.outputs(), task.fluids(), task.belts()));
+                tasks.put(name, task.part(name, machines, task.utilization()));
                 names.add(name);
                 left -= machines;
             }
@@ -179,13 +179,19 @@ final class BusModulePlanner {
     private Map<String, Set<String>> suppliers(Map<String, String> area) {
         Map<String, Set<String>> suppliers = new HashMap<>();
         for (ItemNet net : nets) {
-            for (String consumer : net.consumers) {
-                for (String producer : net.producers) {
-                    if (!area.get(consumer).equals(area.get(producer))) {
-                        suppliers.computeIfAbsent(area.get(consumer), k -> new LinkedHashSet<>()).add(area.get(producer));
-                    }
+            // An area that makes enough of an item for itself does not depend on others that make it.
+            Map<String, Double> surplus = new LinkedHashMap<>();
+            net.producers.forEach(p -> surplus.merge(area.get(p), PlanReader.rate(tasks.get(p), net.item, true) * BALANCED, Double::sum));
+            net.consumers.forEach(c -> surplus.merge(area.get(c), -PlanReader.rate(tasks.get(c), net.item, false), Double::sum));
+            surplus.forEach((consumer, missing) -> {
+                if (missing < 0) {
+                    surplus.forEach((producer, spare) -> {
+                        if (spare > 0) {
+                            suppliers.computeIfAbsent(consumer, k -> new LinkedHashSet<>()).add(producer);
+                        }
+                    });
                 }
-            }
+            });
         }
         return suppliers;
     }

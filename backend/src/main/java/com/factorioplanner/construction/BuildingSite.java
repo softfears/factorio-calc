@@ -42,15 +42,6 @@ final class BuildingSite {
         return entities;
     }
 
-    /** Tiles of the smallest rectangle around everything. */
-    long area() {
-        int left = entities.stream().mapToInt(PlacedEntity::left).min().orElse(0);
-        int top = entities.stream().mapToInt(PlacedEntity::top).min().orElse(0);
-        int right = entities.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0);
-        int bottom = entities.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
-        return (long) (right - left) * (bottom - top);
-    }
-
     /** A belt through the given corners, both ends included. The last tile keeps the direction of the last section. */
     void belt(Belt belt, Tile... corners) {
         for (int i = 0; i + 1 < corners.length; i++) {

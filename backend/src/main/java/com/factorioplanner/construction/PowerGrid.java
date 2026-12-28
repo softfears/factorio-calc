@@ -4,10 +4,9 @@ import com.factorioplanner.construction.ConstructedFactory.Wire;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
-import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -49,9 +48,9 @@ final class PowerGrid {
     boolean connect() {
         while (true) {
             List<PlacedEntity> poles = site.entities().stream().filter(e -> e.name().equals(pole.id())).toList();
-            Set<PlacedEntity> joined = Collections.newSetFromMap(new IdentityHashMap<>());
-            Deque<PlacedEntity> open = new ArrayDeque<>(List.of(poles.getFirst()));
-            joined.add(poles.getFirst());
+            // Keeps its order, so that the same factory always gets the same poles.
+            Set<PlacedEntity> joined = new LinkedHashSet<>(List.of(poles.getFirst()));
+            Deque<PlacedEntity> open = new ArrayDeque<>(joined);
             while (!open.isEmpty()) {
                 PlacedEntity from = open.poll();
                 poles.stream().filter(p -> distance(from, p) <= pole.wireReach() && joined.add(p)).forEach(open::add);

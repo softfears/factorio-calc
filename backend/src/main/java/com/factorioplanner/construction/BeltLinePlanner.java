@@ -172,16 +172,17 @@ final class BeltLinePlanner {
         }
     }
 
+    /** Belts whose own items are not enough take what the ones before them leave. */
     private void linkOverflow() {
-        int needing = 0;
-        for (int i = 1; i <= lastUsed(); i++) {
+        double missing = 0;
+        for (int i = lines.size() - 1; i > 0; i--) {
             BeltLine line = lines.get(i);
-            if (line.supply < line.demand * (1 + TOLERANCE) || line.isDelivered && !line.isSupplied) {
-                needing = i;
+            missing = Math.max(0, line.demand + missing - line.supply);
+            if (missing > line.demand * TOLERANCE + TOLERANCE || line.isDelivered && !line.isSupplied) {
+                lines.get(i - 1).overflow = line;
+            } else {
+                missing = 0;
             }
-        }
-        for (int i = 0; i < needing; i++) {
-            lines.get(i).overflow = lines.get(i + 1);
         }
     }
 }
