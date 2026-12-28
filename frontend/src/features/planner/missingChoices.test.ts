@@ -12,6 +12,8 @@ const COMPLETE: SchemeAnswers = {
   hasSmelting: true,
   canPave: true,
   isFlooringDecided: true,
+  canDefend: true,
+  isDefenceDecided: true,
   isPowerDecided: true,
 };
 const partsOf = (changes: Partial<SchemeAnswers>) => missingChoices({ ...COMPLETE, ...changes }).map(({ part }) => part);
@@ -27,8 +29,8 @@ describe('missingChoices', () => {
   });
 
   it('lists everything in the order of the dialog', () => {
-    const nothing = { perMinute: undefined, arrangement: undefined, hasLabs: undefined, hasBelt: false, hasSmelting: false, isFlooringDecided: false, isPowerDecided: false };
-    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-flooring', 'scheme-power']);
+    const nothing = { perMinute: undefined, arrangement: undefined, hasLabs: undefined, hasBelt: false, hasSmelting: false, isFlooringDecided: false, isDefenceDecided: false, isPowerDecided: false };
+    expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-flooring', 'scheme-defence', 'scheme-power']);
   });
 
   it('asks for nothing more with laboratories', () => {
@@ -39,7 +41,8 @@ describe('missingChoices', () => {
     expect(partsOf({ hasLabs: undefined, hasPacks: false })).toEqual(['scheme-goal']);
     expect(partsOf({ hasLabs: undefined, goal: 'CALCULATOR', perMinute: undefined })).toEqual([]);
     expect(partsOf({ canPave: false, isFlooringDecided: false })).toEqual([]);
-    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, isFlooringDecided: false })).toEqual([]);
+    expect(partsOf({ canDefend: false, isDefenceDecided: false })).toEqual([]);
+    expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, isFlooringDecided: false, isDefenceDecided: false })).toEqual([]);
   });
 
   it('asks for the size of a power plant that stands alone', () => {

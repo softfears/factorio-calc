@@ -71,6 +71,17 @@ export interface LaboratoryPlace {
 /** How the laboratories of an exported factory are arranged; the last three add beacons. */
 export type LaboratoryScheme = 'DIRECT' | 'PAIRS' | 'CHAINS' | 'SHARED_BEACONS' | 'BEACON_ROWS' | 'BEACON_RING';
 
+export type DefenceStrength = 'LIGHT' | 'NORMAL' | 'HEAVY';
+
+/** Turrets, mines and walls around an exported factory. */
+export interface DefenceSettings {
+  buildingIds: string[];
+  /** How close together they stand; `NORMAL` when missing. */
+  strength?: DefenceStrength;
+  /** Free tiles between the factory and the defence. */
+  margin?: number;
+}
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -98,4 +109,6 @@ export interface ProductionPlan {
   laboratoryPlace?: LaboratoryPlace;
   /** `DIRECT` when missing. */
   laboratoryScheme?: LaboratoryScheme;
+  /** Nothing is built around the exported factory when missing. */
+  defence?: DefenceSettings;
 }

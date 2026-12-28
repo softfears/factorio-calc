@@ -97,6 +97,7 @@ export const dataset: GameDataset = {
   pipeline: { perSecond: 1200, description: '', source: '' },
   electricPoles: [],
   floorings: [],
+  defences: [],
   qualities: [{ id: 'normal', name: 'Normal', level: 0, multiplier: 1, color: '#fff' }],
   productivityResearch: [],
   powerSources: [

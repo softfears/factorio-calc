@@ -1,7 +1,9 @@
 package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintWriter.Ground;
+import com.factorioplanner.construction.Area;
 import com.factorioplanner.construction.ConstructedFactory;
+import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
 import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.LaboratoryBlock;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
@@ -44,9 +46,10 @@ public final class BlueprintExporter {
      * @param copies    how many times to paste it: a very large factory is several equal ones
      * @param flooring  ground under the whole factory; {@code null} when it stays bare
      * @param laboratories where they stand, counted like the ports; {@code null} without them
+     * @param defence  what surrounds the factory; {@code null} when nothing does
      */
     public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
-                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories) {
+                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories, BuiltDefence defence) {
     }
 
     /** @param count items needed, one for every tile */
@@ -59,18 +62,19 @@ public final class BlueprintExporter {
         List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());
         int left = written.stream().mapToInt(e -> e.left()).min().orElse(0);
         int top = written.stream().mapToInt(e -> e.top()).min().orElse(0);
-        int right = written.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0);
-        int bottom = written.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
-        // It ends at the outermost buildings, so the blueprint takes no more room than without it.
+        // It ends at the outermost buildings, so the blueprint takes no more room than without it. A defence stands on bare ground.
+        Area paved = factory.defence() == null ? new Area(left, top, written.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0) - left,
+                written.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0) - top) : factory.defence().factory();
         Ground ground = dataset.findFlooring(plan.flooringId())
-                .map(f -> new Ground(f.tile(), left, top, right - left, bottom - top)).orElse(null);
+                .map(f -> new Ground(f.tile(), paved.x(), paved.y(), paved.width(), paved.height())).orElse(null);
         String text = writer.write(factory, ground, dataset.content().gameVersion(), name, description(dataset, factory),
                 icons(dataset, factory));
         return new ExportedBlueprint(text, importer.read(dataset, decoder.decode(text)).getFirst(),
                 factory.ports().stream().map(p -> p.moved(-left, -top)).toList(),
                 factory.omissions(), factory.warnings(), factory.copies(),
                 ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),
-                factory.block() == null ? null : factory.block().moved(-left, -top));
+                factory.block() == null ? null : factory.block().moved(-left, -top),
+                factory.defence() == null ? null : factory.defence().moved(-left, -top));
     }
 
     /** What leaves the factory; when all of it stays in laboratories, these. */
