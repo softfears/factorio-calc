@@ -4,7 +4,7 @@ import type { GameDataset } from '../types/gameData';
 import type { FactoryLayout } from '../types/layout';
 import { GameIndex } from './gameIndex';
 import { emptyPlan } from './plan';
-import { sciencePacksFor, targetsCovering, usualPacks } from './sciencePacks';
+import { sciencePacksFor, targetsCovering } from './sciencePacks';
 
 /** The real data, because what can be made where follows from it alone. The API fills in empty lists. */
 function real(id: string): GameIndex {
@@ -31,13 +31,6 @@ describe('science packs', () => {
 
   it('counts the pack of a rocket launch in games without platforms', () => {
     for (const id of ['vanilla-2.1', 'vanilla-1.1']) expect(names(undefined, real(id))).toEqual([...FIRST_SIX, 'Kosmiczny']);
-  });
-
-  it('suggests what the planet is known for', () => {
-    const usual = (planetId: string) => usualPacks(sciencePacksFor({ ...emptyPlan('test'), planetId }, index));
-    expect(usual('nauvis')).toEqual(['automation-science-pack', 'logistic-science-pack']);
-    expect(usual('gleba')).toEqual(['agricultural-science-pack']);
-    expect(usual('shattered-planet')).toEqual(['promethium-science-pack']);
   });
 });
 

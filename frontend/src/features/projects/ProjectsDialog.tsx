@@ -1,9 +1,10 @@
-import { Copy, Download, FolderOpen, Plus, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, FolderOpen, History, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button, IconButton } from '../../components/Button';
 import { ConfirmDialog, Dialog } from '../../components/Dialog';
 import { useDatasets } from '../../hooks/useGameData';
 import { useProjectActions, useProjectList } from '../../hooks/useProjects';
+import { listDrafts, removeDraft, type Draft } from '../../stores/projectStorage';
 import { useProjectStore } from '../../stores/projectStore';
 import type { ProjectSummary } from '../../types/project';
 import { formatDate, plural } from '../../utils/format';
@@ -17,9 +18,10 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
   const list = useProjectList(true);
   const datasets = useDatasets().data ?? [];
   const actions = useProjectActions();
-  const { projectId, dirty, startNew } = useProjectStore();
+  const { projectId, dirty, startNew, resume } = useProjectStore();
   const datasetId = useProjectStore((state) => state.plan.datasetId);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [drafts, setDrafts] = useState(listDrafts);
   const [pending, setPending] = useState<Pending>();
 
   const leaveCurrent = (run: () => void) => {
@@ -31,6 +33,10 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
       danger: true,
       run,
     });
+  };
+  const describeDraft = ({ startedAt, state }: Draft) => {
+    const count = [state, ...state.otherFactories].reduce((sum, { plan }) => sum + plan.targets.length, 0);
+    return `${count} ${plural(count, 'produkt', 'produkty', 'produktów')}, ${formatDate(startedAt)}`;
   };
   const describe = (project: ProjectSummary) => {
     const game = datasets.find((dataset) => dataset.id === project.datasetId)?.name ?? project.datasetId;
@@ -116,6 +122,49 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
+      {drafts.length > 0 && (
+        <section>
+          <h3 className={styles.drafts}>Niezapisana praca z tej przeglądarki</h3>
+          <ul className={styles.list}>
+            {drafts.map((draft) => (
+              <li key={draft.id} className={styles.project}>
+                <button
+                  type="button"
+                  className={styles.open}
+                  onClick={() =>
+                    leaveCurrent(() => {
+                      resume(draft);
+                      onClose();
+                    })
+                  }
+                >
+                  <History size={18} aria-hidden />
+                  <span>
+                    <span className={styles.name}>{draft.state.name}</span>
+                    <span className={styles.note}>{describeDraft(draft)}</span>
+                  </span>
+                </button>
+                <IconButton
+                  icon={Trash2}
+                  label={`Usuń niezapisaną pracę „${draft.state.name}”`}
+                  onClick={() =>
+                    setPending({
+                      title: `Usunąć niezapisaną pracę „${draft.state.name}”?`,
+                      text: 'Tej pracy nie ma na serwerze, więc po usunięciu nie da się jej odzyskać.',
+                      label: 'Usuń',
+                      danger: true,
+                      run: () => {
+                        removeDraft(draft.id);
+                        setDrafts(listDrafts());
+                      },
+                    })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {pending && (
         <ConfirmDialog
           title={pending.title}

@@ -40,12 +40,6 @@ export function sciencePacksFor(plan: ProductionPlan, index: GameIndex): Science
   });
 }
 
-/** The most advanced pack that needs this planet; elsewhere the first two packs of the game. */
-export function usualPacks(packs: SciencePack[]): string[] {
-  const local = packs.filter(({ isLocal }) => isLocal).at(-1);
-  return (local ? [local] : packs.slice(0, 2)).map(({ itemId }) => itemId);
-}
-
 /** Raises the targets of the plan to what the drawing is meant to deliver, for the given items only. */
 export function targetsCovering(targets: ProductionTarget[], layout: FactoryLayout, itemIds: string[]): ProductionTarget[] {
   const drawn = (itemId: string) =>

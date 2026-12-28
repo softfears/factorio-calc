@@ -14,6 +14,7 @@ interface NumberFieldProps {
   max?: number;
   integer?: boolean;
   placeholder?: string;
+  autoFocus?: boolean;
   className?: string;
 }
 
@@ -27,6 +28,7 @@ export function NumberField({
   max = 1e9,
   integer = false,
   placeholder,
+  autoFocus,
   className,
 }: NumberFieldProps) {
   const [draft, setDraft] = useState<string>();
@@ -45,6 +47,8 @@ export function NumberField({
       aria-invalid={invalid}
       title={invalid ? `Dozwolone wartości: od ${min} do ${max}${integer ? ', bez ułamków' : ''}` : undefined}
       placeholder={placeholder}
+      autoFocus={autoFocus}
+      data-autofocus={autoFocus || undefined}
       value={shown}
       onChange={(event) => {
         const text = event.target.value;
@@ -78,6 +82,7 @@ export function SearchField({ value, onChange, placeholder, autoFocus, className
         placeholder={placeholder}
         aria-label={placeholder}
         autoFocus={autoFocus}
+        data-autofocus={autoFocus || undefined}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>
