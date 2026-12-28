@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * Builds a main bus: parallel belts from north to south, and beside them, on one edge or on both, areas of machines that
@@ -29,6 +30,9 @@ final class BusBuilder {
     private static final int LARGEST_DELAY = 400;
     /** Columns beside the bus in which the two sides of a belt are evened out. */
     private static final int BALANCER_WIDTH = 6;
+    /** Leaves less than a fiftieth of the difference between three belts. */
+    private static final int ROWS_FOR_THREE = 6;
+    private static final int ROUNDS_BETWEEN_GROUPS = 2;
     /** Where two branches become one belt. */
     private static final int MEETING_POSITION = 1;
 
@@ -77,6 +81,7 @@ final class BusBuilder {
                 }
             }
         }
+        items.values().stream().filter(i -> !i.isFluid() && i.joinsLeft == 0).forEach(i -> balance(i, 1));
         int westernmost = items.values().stream().flatMapToInt(i -> Arrays.stream(i.columns)).min().orElse(0);
         BusEdge west = new BusEdge(false, westernmost - BusColumns.GAP - 1);
         BusEdge east = new BusEdge(true, 0);
@@ -212,6 +217,7 @@ final class BusBuilder {
         }
         for (BusItem item : items.values()) {
             if (!item.isFluid() && module.makes(item.net) && item.joinsLeft == 0 && item.tapsLeft > 0) {
+                balance(item, item.readyRow);
                 gather(item, edge, item.readyRow);
             }
         }
@@ -379,6 +385,128 @@ final class BusBuilder {
         rows.close(near.x - edge.step(), row + 3);
     }
 
+    // --- balancers -------------------------------------------------------------------------------
+
+    /**
+     * Mixes the belts of an item, so that each of them brings and carries the same share. Without it the belt nearest to
+     * the areas would run all the time while the farthest one stands. Groups are mixed one by one and then through their
+     * nearest belts, which leaves a small difference between groups.
+     */
+    private void balance(BusItem item, int firstRow) {
+        List<List<BusLane>> groups = new ArrayList<>();
+        for (BusLane lane : item.lanes) {
+            if (groups.isEmpty() || groups.getLast().getLast().x + 1 != lane.x) {
+                groups.add(new ArrayList<>());
+            }
+            groups.getLast().add(lane);
+        }
+        int row = balanceGroups(item.net.belt, groups, firstRow);
+        for (int round = 0; groups.size() > 1 && round < ROUNDS_BETWEEN_GROUPS; round++) {
+            int below = row;
+            for (int i = 0; i + 1 < groups.size(); i++) {
+                below = exchange(item.net.belt, groups.get(i).getLast(), groups.get(i + 1).getFirst(), below);
+            }
+            row = balanceGroups(item.net.belt, groups, below);
+        }
+        if (item.lanes.size() > 1) {
+            item.readyRow = Math.max(item.readyRow, used(row));
+        }
+    }
+
+    private int balanceGroups(Belt belt, List<List<BusLane>> groups, int firstRow) {
+        return groups.stream().filter(g -> g.size() > 1).mapToInt(g -> balanceGroup(belt, g, firstRow)).max().orElse(firstRow);
+    }
+
+    /** Mixes the belts on both sides of the free columns between two groups. @return first row below */
+    private int exchange(Belt belt, BusLane west, BusLane east, int firstRow) {
+        int row = firstRow;
+        while (!isOrdinary(List.of(west, east), row, 3) || !rows.canClear(west.x + 1, row, row + 2) || !rows.canClear(east.x - 1, row, row + 2)) {
+            row++;
+        }
+        rows.clear(west.x + 1, row, row + 2);
+        rows.clear(east.x - 1, row, row + 2);
+        for (int i = 0; i < 3; i++) {
+            west.split(row + i);
+            east.split(row + i);
+        }
+        site.beltTile(belt, new Tile(west.x, row), Direction.EAST);
+        site.beltTile(belt, new Tile(west.x + 1, row), Direction.SOUTH);
+        site.beltTile(belt, new Tile(east.x, row), Direction.WEST);
+        site.beltTile(belt, new Tile(east.x - 1, row), Direction.SOUTH);
+        mix(belt, west.x + 1, row + 1);
+        site.beltTile(belt, new Tile(west.x + 1, row + 2), Direction.WEST);
+        site.beltTile(belt, new Tile(west.x, row + 2), Direction.SOUTH);
+        site.beltTile(belt, new Tile(east.x - 1, row + 2), Direction.EAST);
+        site.beltTile(belt, new Tile(east.x, row + 2), Direction.SOUTH);
+        return row + 3;
+    }
+
+    /** @return first row below the balancer */
+    private int balanceGroup(Belt belt, List<BusLane> lanes, int firstRow) {
+        int height = switch (lanes.size()) {
+            case 2 -> 1;
+            case 3 -> ROWS_FOR_THREE;
+            default -> 8;
+        };
+        int row = firstRow;
+        while (!isOrdinary(lanes, row, height)) {
+            row++;
+        }
+        for (BusLane lane : lanes) {
+            for (int i = 0; i < height; i++) {
+                lane.split(row + i);
+            }
+        }
+        int x = lanes.getFirst().x;
+        switch (lanes.size()) {
+            case 2 -> mix(belt, x, row);
+            case 3 -> {
+                // Three belts cannot be divided evenly in a few steps, but every pair of rows leaves a quarter of the difference.
+                for (int i = 0; i < height; i++) {
+                    mix(belt, x + i % 2, row + i);
+                    site.beltTile(belt, new Tile(x + 2 - i % 2 * 2, row + i), Direction.SOUTH);
+                }
+            }
+            default -> balanceFour(belt, x, row);
+        }
+        return row + height;
+    }
+
+    private static boolean isOrdinary(List<BusLane> lanes, int firstRow, int height) {
+        return lanes.stream().allMatch(l -> IntStream.range(firstRow, firstRow + height).allMatch(l::isOrdinary));
+    }
+
+    private void mix(Belt belt, int x, int row) {
+        site.splitter(belt, new Tile(x, row), new Tile(x + 1, row), Direction.SOUTH, null);
+    }
+
+    /**
+     * Neighbours are mixed, then the inner two and, above the inner belts that dive, the outer two. Each belt now has a
+     * quarter of everything. The last two splitters let any two inputs fill any two outputs.
+     */
+    private void balanceFour(Belt belt, int x, int row) {
+        mix(belt, x, row);
+        mix(belt, x + 2, row);
+        site.belt(belt, new Tile(x, row + 1), new Tile(x, row + 2));
+        site.belt(belt, new Tile(x + 3, row + 1), new Tile(x + 3, row + 2));
+        mix(belt, x + 1, row + 1);
+        site.undergroundBelt(belt, new Tile(x + 1, row + 2), new Tile(x + 1, row + 6));
+        site.undergroundBelt(belt, new Tile(x + 2, row + 2), new Tile(x + 2, row + 6));
+        site.beltTile(belt, new Tile(x, row + 3), Direction.EAST);
+        site.beltTile(belt, new Tile(x + 1, row + 3), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x + 3, row + 3), Direction.WEST);
+        site.beltTile(belt, new Tile(x + 2, row + 3), Direction.SOUTH);
+        mix(belt, x + 1, row + 4);
+        site.beltTile(belt, new Tile(x + 1, row + 5), Direction.WEST);
+        site.beltTile(belt, new Tile(x, row + 5), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x + 2, row + 5), Direction.EAST);
+        site.beltTile(belt, new Tile(x + 3, row + 5), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x, row + 6), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x + 3, row + 6), Direction.SOUTH);
+        mix(belt, x, row + 7);
+        mix(belt, x + 2, row + 7);
+    }
+
     // --- outputs ---------------------------------------------------------------------------------
 
     /** Brings an output of an area to the bus, where it starts a new belt. @return first row that the next output can use */
@@ -463,6 +591,7 @@ final class BusBuilder {
     // --- end -------------------------------------------------------------------------------------
 
     private CompactBuilder.Result finish() {
+        items.values().stream().filter(i -> !i.isFluid() && i.net.isDelivered).forEach(i -> balance(i, i.readyRow));
         int bottom = Math.max(lastRow, rows.lastClosed()) + 3;
         List<Port> ports = new ArrayList<>();
         List<PlacedEntity> pumps = new ArrayList<>();

@@ -48,6 +48,7 @@ import static com.factorioplanner.support.Datasets.VANILLA_1;
 import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.withinPercentage;
 
 /** Blueprints with a main bus are read back and played by {@link GameSimulation}. */
 class MainBusExportTest {
@@ -106,6 +107,19 @@ class MainBusExportTest {
         assertThat(exported.ports().stream().filter(p -> p.itemId().equals("copper-ore")).count() > 1).isEqualTo(needsMany);
         assertThat(entities(exported).filter(MainBusExportTest::isBelt)).allMatch(e -> name(e).equals(beltId));
         assertWorks(plan, game(SPACE_AGE, plan, exported), 1200);
+    }
+
+    /** Two, three and four belts have different balancers. Larger numbers stand in groups that are balanced less exactly. */
+    @ParameterizedTest
+    @CsvSource({"20, 2", "38, 3", "45, 4", "50, 5"})
+    void beltsOfAnItemCarryEqualShares(int perSecond, int belts) {
+        ProductionPlan plan = plan(VANILLA_2).perSecond("electronic-circuit", perSecond).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+        GameSimulation game = game(VANILLA_2, plan, exported);
+        game.run(1200, 300);
+
+        List<Integer> arrived = exported.ports().stream().filter(p -> !p.isInput()).map(p -> game.arrivedAt(p.x() + game.left(), p.y() + game.top())).toList();
+        assertThat(arrived).hasSize(belts).allSatisfy(n -> assertThat(n / 300.0).isCloseTo((double) perSecond / belts, withinPercentage(belts > 4 ? 15 : 5)));
     }
 
     /** Steel furnaces empty one side of the iron belts. The machines for circuits then need two branches to get enough. */

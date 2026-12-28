@@ -80,6 +80,7 @@ public final class GameSimulation {
         boolean isDrain;
         /** Items that left the blueprint here since the warm-up. */
         int arrived;
+        int entered;
     }
 
     private static final class Split {
@@ -592,6 +593,11 @@ public final class GameSimulation {
         return lanes.get(new Point(x, y)).arrived;
     }
 
+    /** Number of items that a supplied belt has taken since the warm-up. */
+    public int enteredAt(int x, int y) {
+        return lanes.get(new Point(x, y)).entered;
+    }
+
     /** Items that lie on this belt tile now. */
     public Set<String> itemsAt(int x, int y) {
         BeltTile lane = lanes.get(new Point(x, y));
@@ -650,6 +656,7 @@ public final class GameSimulation {
             }
             if (lane.endlessItem != null && slots[0] == null) {
                 slots[0] = lane.endlessItem;
+                lane.entered += isCounting ? 1 : 0;
             }
         }
     }
