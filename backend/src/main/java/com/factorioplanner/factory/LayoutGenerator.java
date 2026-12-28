@@ -4,11 +4,14 @@ import com.factorioplanner.calculation.CalculationResult;
 import com.factorioplanner.calculation.CalculationResult.Flow;
 import com.factorioplanner.calculation.CalculationResult.FlowRole;
 import com.factorioplanner.calculation.CalculationResult.ItemBalance;
+import com.factorioplanner.calculation.CalculationResult.Step;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.ItemTransport;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.SetupResolver;
 import com.factorioplanner.production.Smelting;
 
 import java.util.ArrayList;
@@ -33,7 +36,7 @@ public final class LayoutGenerator {
     public FactoryLayout generate(
             GameDataset dataset, ProductionPlan plan, CalculationResult result, LayoutArrangement arrangement) {
         LogisticsCalculator logistics = new LogisticsCalculator(dataset, plan.logistics());
-        List<LayoutNode> nodes = nodes(result);
+        List<LayoutNode> nodes = nodes(dataset, plan, result);
         List<ItemStream> streams = streams(result);
         if (arrangement == LayoutArrangement.MAIN_BUS) {
             MainBusRouter router = new MainBusRouter(dataset, logistics, result, nodes, streams);
@@ -51,11 +54,12 @@ public final class LayoutGenerator {
                 nodes.stream().map(LayoutNode::id).filter(smelting::contains).toList()));
     }
 
-    private static List<LayoutNode> nodes(CalculationResult result) {
+    private static List<LayoutNode> nodes(GameDataset dataset, ProductionPlan plan, CalculationResult result) {
+        SetupResolver setups = new SetupResolver(dataset, plan);
         List<LayoutNode> nodes = new ArrayList<>();
-        for (CalculationResult.Step step : result.steps()) {
+        for (Step step : result.steps()) {
             nodes.add(new LayoutNode(machineNode(step.recipeId()), NodeType.MACHINES, step.recipeId(), null,
-                    step.machineId() == null ? null : step.machinesBuilt(), null, null, 0, 0));
+                    step.machineId() == null ? null : step.machinesBuilt(), chosenEquipment(dataset, plan, setups, step), null, 0, 0));
         }
         for (ItemBalance item : result.items()) {
             if (item.imported() > 0) {
@@ -69,6 +73,19 @@ public final class LayoutGenerator {
             }
         }
         return nodes;
+    }
+
+    /**
+     * Modules chosen by the program are written into the element. They fit the amounts of this drawing, and another
+     * factory that is added later may need others.
+     */
+    private static MachineSetup chosenEquipment(GameDataset dataset, ProductionPlan plan, SetupResolver setups, Step step) {
+        if (plan.modules() == null || step.machineId() == null || dataset.machine(step.machineId()).moduleSlots() == 0
+                || setups.hasChosenModules(dataset.recipe(step.recipeId()))) {
+            return null;
+        }
+        MachineSetup own = plan.recipeSetups().getOrDefault(step.recipeId(), MachineSetup.EMPTY);
+        return new MachineSetup(own.machineId(), own.qualityId(), step.setup().modules(), own.beacons());
     }
 
     private record Connection(String source, String target, String itemId) {
