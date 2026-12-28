@@ -55,7 +55,7 @@ import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
 import { targetsCovering } from '../../utils/sciencePacks';
-import { separateSmelting } from '../../utils/smeltingGroup';
+import { removeShown, separateSmelting, shownUsers } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { BlueprintDialog } from '../blueprints/BlueprintDialog';
 import { ExportDialog } from '../blueprints/ExportDialog';
@@ -158,6 +158,7 @@ export function FactoryPlanner() {
 
   const isEmpty = layout.nodes.length === 0;
   const { selected } = view;
+  const isPartial = view.shown.nodes.length < layout.nodes.length;
 
   /** New elements are measured first, then the view can move to them. */
   const showSoon = (ids: string[]) =>
@@ -257,12 +258,12 @@ export function FactoryPlanner() {
     showSoon(inserted.ids);
   };
   const remove = (nodes: { id: string }[], edges: { id: string }[]) =>
-    setLayout(removeElements(layout, nodes.map(({ id }) => id), edges.map(({ id }) => id)));
+    setLayout(removeShown(layout, nodes.map(({ id }) => id), edges.map(({ id }) => id)));
   const removeSelected = () =>
     remove(view.nodes.filter((node) => node.selected), view.edges.filter((edge) => edge.selected));
 
   const { selectedIds, selectedGroup } = view;
-  const selectAll = () => view.select(...layout.nodes.map(({ id }) => id));
+  const selectAll = () => view.select(...view.shown.nodes.map(({ id }) => id));
   const completeInputs = (reuse = true) => {
     if (!isEmpty && !changes.isBusy) changes.complete({ layout, nodeIds: [...selectedIds], reuse });
   };
@@ -272,7 +273,7 @@ export function FactoryPlanner() {
     view.select(...inserted.ids);
   };
   const selectionText = () => (selectedIds.size > 0 ? fragmentToText(fragmentOf(layout, selectedIds), plan.datasetId) : undefined);
-  const removeChosen = () => setLayout(removeElements(layout, [...selectedIds], []));
+  const removeChosen = () => setLayout(removeShown(layout, [...selectedIds], []));
   const duplicate = () => {
     const chosen = layout.nodes.filter(({ id }) => selectedIds.has(id));
     const at = { x: Math.min(...chosen.map(({ x }) => x)), y: Math.max(...chosen.map((node) => node.y + sizeOf(node, layout).height)) + 40 };
@@ -376,8 +377,9 @@ export function FactoryPlanner() {
   };
   const locate = (elementId: string) => {
     const edge = layout.edges.find(({ id }) => id === elementId);
-    if (!edge) view.select(elementId);
-    const ids = edge ? [edge.source, edge.target] : [elementId];
+    // A hidden element is shown by what it feeds.
+    const ids = [...new Set((edge ? [edge.source, edge.target] : [elementId]).flatMap((id) => shownUsers(layout, id)))];
+    if (!edge) view.select(...ids);
     void flow.fitView({ nodes: ids.map((id) => ({ id })), duration: 300, maxZoom: 1, padding: '20%' });
   };
 
@@ -457,6 +459,7 @@ export function FactoryPlanner() {
               {layout.edges.some((edge) => index.isEnergy(edge.itemId)) && <span className={styles.legendEnergy}>prąd i ciepło</span>}
               <span className={styles.legendCritical}>za mała przepustowość</span>
               {layout.nodes.some(isBus) && <span className={styles.legendBus}>linia main busa: jeden przedmiot na równoległych taśmach</span>}
+              {isPartial && <p>Płyty wchodzą tu gotowe. Pieców nie ma na schemacie, ich blueprint znajdziesz w „Przenieś do gry”.</p>}
               <p>
                 To schemat połączeń. Prawdziwy układ taśm i maszyn pokaże{' '}
                 <button type="button" onClick={() => setOpened('eksport')}>
@@ -500,6 +503,7 @@ export function FactoryPlanner() {
           {!selected && analysis && (
             <ScopePanel
               layout={layout}
+              shown={view.shown}
               analysis={analysis}
               scope={selectedIds.size > 0 ? selectedIds : undefined}
               group={selectedGroup}

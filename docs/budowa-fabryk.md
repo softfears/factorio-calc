@@ -25,8 +25,10 @@ niż w kalkulatorze.
 Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smelting`) i nie zmienia żadnej liczby:
 
 - **Razem z fabryką** (domyślnie): gracz doprowadza rudę, a piece są w tym samym blueprincie co reszta.
-- **Osobno**: piece z kopalniami, które pracują tylko dla nich, tworzą na schemacie grupę „Przepalanie”. Linie do reszty
-  zostają, więc „Optymalizuj” nadal dobiera piece do fabryki. Okno eksportu podaje wtedy dwa blueprinty: „Bez pieców”,
+- **Osobno**: schemat nie pokazuje pieców ani kopalń, które pracują tylko dla nich. Płyty wchodzą do fabryki gotowe, a
+  podsumowanie i kosztorys liczą je jako dostawę. W projekcie piece zostają jako grupa „Przepalanie” połączona z resztą,
+  więc „Optymalizuj” nadal je dobiera, a moc całej fabryki je obejmuje. Znikają z projektu dopiero wtedy, gdy ze schematu
+  usunięto wszystko, co zasilały. Ramkę na schemacie przywraca `SHOW_SEPARATE_SMELTING` w `utils/smeltingGroup.ts`. Okno eksportu podaje wtedy dwa blueprinty: „Bez pieców”,
   do którego doprowadza się płyty, i „Same piece”. Przełącznik działa też dla fabryk narysowanych ręcznie.
   Okno wyboru fabryki pokazuje wtedy same koparki. Rodzaj pieców zmienia się w Ustawieniach, a ich moduły w zakładce
   Maszyny.

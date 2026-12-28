@@ -147,6 +147,8 @@ interface ScopeProps {
 }
 
 interface ScopePanelProps extends ScopeProps {
+  /** What the plan draws: without separate furnaces, which then count as a delivery of plates. */
+  shown: FactoryLayout;
   group?: LayoutGroup;
   onChange: (layout: FactoryLayout) => void;
   onGroup: () => void;
@@ -204,15 +206,15 @@ function ScopeHead({ scope, group, layout, analysis, onChange, onGroup, onUngrou
 
 /** Totals and the building list of the whole drawing, a group or whatever is selected. */
 export function ScopePanel(props: ScopePanelProps) {
-  const { layout, analysis, scope, isBusy, onOptimize, onShrink, onChangeBelts, onLocate } = props;
+  const { layout, shown, analysis, scope, isBusy, onOptimize, onShrink, onChangeBelts, onLocate } = props;
   const [tab, setTab] = useState<Tab>('summary');
   return (
     <div className={calculation.inspector}>
       <Segmented label="Widok panelu" value={tab} options={TABS} onChange={setTab} />
       {scope && <ScopeHead {...props} />}
-      {tab === 'summary' && !scope && <LayoutSummary analysis={analysis} onLocate={onLocate} />}
+      {tab === 'summary' && !scope && <LayoutSummary layout={layout} shown={shown} analysis={analysis} onLocate={onLocate} />}
       {tab === 'summary' && !scope && <DrawnBelts layout={layout} isBusy={isBusy} onChange={onChangeBelts} />}
-      {tab === 'summary' ? <Balance {...{ layout, analysis, scope, isBusy, onOptimize, onShrink }} /> : <Estimate {...{ layout, analysis, scope }} />}
+      {tab === 'summary' ? <Balance {...{ layout: shown, analysis, scope, isBusy, onOptimize, onShrink }} /> : <Estimate {...{ layout: shown, analysis, scope }} />}
     </div>
   );
 }

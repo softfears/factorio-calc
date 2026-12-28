@@ -3,7 +3,7 @@ import type { FactoryLayout, LayoutNode } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { groupBox } from './groups';
 import { insertFragment } from './layoutEdit';
-import { separateSmelting } from './smeltingGroup';
+import { hiddenSmelting, removeShown, separateSmelting, shownLayout, shownUsers } from './smeltingGroup';
 
 const size = { width: 200, height: 100 };
 const machines = (id: string): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, machineCount: 1, x: 0, y: 0 });
@@ -49,5 +49,41 @@ describe('separate smelting', () => {
   it('is still recognised in a factory added later', () => {
     const { layout } = insertFragment(chain, chain, { x: 0, y: 500 }, { joinBus: false, sizeOf: () => size });
     expect([...separateSmelting(layout)]).toEqual(['ore', 'furnace', 'part-1/ore', 'part-1/furnace']);
+  });
+});
+
+describe('plan without separate furnaces', () => {
+  const drilled: FactoryLayout = {
+    ...bus,
+    nodes: [...bus.nodes, machines('added-drill')],
+    edges: [...bus.edges, edge('added-drill', 'furnace', 'iron-ore')],
+  };
+  const ids = ({ nodes }: FactoryLayout) => nodes.map(({ id }) => id);
+
+  it('draws only the factory, starting with its plates', () => {
+    const shown = shownLayout(drilled);
+    expect(ids(shown)).toEqual(['well', 'gears', 'plates', 'wet']);
+    expect(shown.edges.map(({ id }) => id)).toEqual(['plates>gears', 'well>wet', 'wet>gears']);
+    expect(shown.groups).toEqual([]);
+  });
+
+  it('can bring the furnaces back', () => {
+    expect(shownLayout(drilled, hiddenSmelting(drilled, true))).toBe(drilled);
+  });
+
+  it('leaves a factory with its own furnaces alone', () => {
+    const together = { ...bus, groups: [] };
+    expect(shownLayout(together)).toBe(together);
+  });
+
+  it('points at the drawn elements that hidden ones feed', () => {
+    expect(shownUsers(drilled, 'added-drill')).toEqual(['plates']);
+    expect(shownUsers(drilled, 'gears')).toEqual(['gears']);
+  });
+
+  it('removes furnaces with the last thing they feed', () => {
+    expect(ids(removeShown(drilled, ['gears'], []))).toContain('furnace');
+    expect(ids(removeShown(drilled, ['plates'], []))).toEqual(['well', 'gears', 'wet']);
+    expect(removeShown(drilled, ids(shownLayout(drilled)), []).nodes).toEqual([]);
   });
 });
