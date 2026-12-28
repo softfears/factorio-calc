@@ -60,7 +60,7 @@ public final class ProcessFactory {
     }
 
     private Process withoutMachine(Recipe recipe) {
-        return new Process(recipe, null, inputs(recipe, 0), outputs(recipe, 0, 0), null, 0, null);
+        return new Process(recipe, null, inputs(recipe, 0, 1), outputs(recipe, 0, 0), null, 0, null);
     }
 
     private Process withMachine(Recipe recipe, MachineSetup setup, double neighbourBonus) {
@@ -76,7 +76,7 @@ public final class ProcessFactory {
                 burntResult = fuel.burntResult();
             }
         }
-        return new Process(recipe, result, inputs(recipe, neighbourBonus),
+        return new Process(recipe, result, inputs(recipe, neighbourBonus, result.machine().ingredientShare()),
                 outputs(recipe, result.productivity(), neighbourBonus),
                 fuelItem, fuelPerCraft, burntResult);
     }
@@ -92,9 +92,13 @@ public final class ProcessFactory {
                 .filter(Objects::nonNull).findFirst().orElse(null);
     }
 
-    /** Hotter plasma: generators keep their power and take less of it. */
-    private Map<String, Double> inputs(Recipe recipe, double neighbourBonus) {
-        double share = recipe.kind() == RecipeKind.GENERATING ? 1 / (1 + neighbourBonus) : 1;
+    /**
+     * Hotter plasma: generators keep their power and take less of it.
+     *
+     * @param usedUp part of the ingredients that the machine really takes
+     */
+    private Map<String, Double> inputs(Recipe recipe, double neighbourBonus, double usedUp) {
+        double share = recipe.kind() == RecipeKind.GENERATING ? usedUp / (1 + neighbourBonus) : usedUp;
         Map<String, Double> inputs = new LinkedHashMap<>();
         for (Ingredient ingredient : recipe.ingredients()) {
             inputs.merge(ingredient.item(), ingredient.amount() * share, Double::sum);

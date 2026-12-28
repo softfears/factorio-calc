@@ -25,7 +25,7 @@ import java.util.Set;
  * @param recipeSetups         equipment of a single production step by recipe id
  * @param fuelChoices          fuel by fuel category
  * @param includeFuel          whether fuel of burner machines is part of the production chain
- * @param researchLevels       level by productivity research id
+ * @param researchLevels       level by id of a productivity research or of the laboratory speed research
  * @param resourceYieldPercent yield of oil fields and similar
  * @param planetId             where the factory stands; {@code null} mixes the recipes of all planets
  * @param power                the factory's own power plant; {@code null} means that power comes from outside
