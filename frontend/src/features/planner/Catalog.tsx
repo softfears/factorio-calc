@@ -30,7 +30,7 @@ const SHOWN_AT_ONCE = 40;
 const ENDS: { type: 'SOURCE' | 'SINK' | 'BUS'; icon: LucideIcon; name: string }[] = [
   { type: 'SOURCE', icon: Truck, name: 'Dostawa z zewnątrz' },
   { type: 'SINK', icon: ArrowDownToLine, name: 'Odbiór z fabryki' },
-  { type: 'BUS', icon: Rows3, name: 'Linia magistrali' },
+  { type: 'BUS', icon: Rows3, name: 'Linia main busa' },
 ];
 
 function RecipeList({ title, recipes, onPick }: { title: string; recipes: Recipe[]; onPick: (recipe: Recipe) => void }) {

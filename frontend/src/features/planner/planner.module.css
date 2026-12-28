@@ -158,6 +158,26 @@
   margin-bottom: 6px;
 }
 
+.styleChoices svg {
+  height: 120px;
+}
+
+.briefSchemes {
+  margin-bottom: 0;
+}
+
+.briefSchemes .scheme {
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px 8px 8px;
+}
+
+.briefSchemes svg {
+  height: 60px;
+  margin: 0;
+}
+
 .scheme b {
   font-size: 16px;
 }
@@ -405,7 +425,21 @@
 
 .belt {
   height: 10px;
-  background: repeating-linear-gradient(90deg, #3a3e43 0 14px, #4a4f55 14px 18px);
+  background: #3a3e43;
+}
+
+/* Arrows in the colour of the belt tier, as on belts in the game. */
+.belt::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--belt);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10'%3E%3Cpath d='M3 1.5L7 5L3 8.5' fill='none' stroke='%23000' stroke-width='2.4'/%3E%3C/svg%3E") repeat-x;
+}
+
+.fluidLane .belt::before,
+.energyLane .belt::before {
+  content: none;
 }
 
 .fluidLane .belt {
@@ -445,6 +479,10 @@
   font-size: 13px;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.laneCount {
+  color: var(--text);
 }
 
 .laneLabel .detail {
@@ -572,6 +610,10 @@
   display: none;
 }
 
+.far .laneCount {
+  font-size: 20px;
+}
+
 .far .laneLabel {
   height: 34px;
   border-radius: 17px;
@@ -588,7 +630,9 @@
 
 .legend {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  max-width: min(500px, calc(100% - 30px));
   padding: 4px 10px;
   border-radius: var(--radius);
   background: rgb(27 29 31 / 85%);
@@ -619,6 +663,25 @@
 
 .legend .legendCritical::before {
   background: var(--critical);
+}
+
+.legend .legendBus::before {
+  height: 9px;
+  border: solid #6b7278;
+  border-width: 2px 0;
+  background: linear-gradient(#6b7278, #6b7278) center / 100% 2px no-repeat;
+}
+
+.legend p {
+  flex-basis: 100%;
+}
+
+.legend button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 @media (max-width: 1100px) {

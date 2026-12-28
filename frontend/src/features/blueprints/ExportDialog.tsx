@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, Copy, Download, TriangleAlert } from 'lucide-react';
+import { Check, Copy, Download, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
@@ -9,17 +9,20 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintPort, ExportedBlueprint, FactoryPart, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BlueprintPort, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import { groupPorts } from '../../utils/blueprintPorts';
+import { styleOf } from '../../utils/bus';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { ErrorBanner } from '../calculation/Messages';
 import { DrawnBelts } from '../logistics/DrawnBelts';
+import { StylePicker } from '../planner/StylePicker';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import styles from './blueprints.module.css';
 
-const PREVIEW = { width: 820, height: 420 };
+/** Together with the bar under it, the preview fits in the dialog without scrolling. */
+const previewSize = () => ({ width: 820, height: Math.min(640, Math.max(320, window.innerHeight - 400)) });
 const NO_RECIPES = {};
 /** The big pole is for long distances: its supply area hardly reaches beyond the pole itself. */
 const DEFAULT_POLE = 'medium-electric-pole';
@@ -58,14 +61,15 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
   );
 }
 
-function Summary({ exported }: { exported: ExportedBlueprint }) {
+function Summary({ exported, style }: { exported: ExportedBlueprint; style: FactoryStyle }) {
   const index = useGameIndex();
   const { content, ports, omissions, warnings } = exported;
+  const [largest] = useState(previewSize);
   return (
     <div className={styles.preview}>
-      <BlueprintDrawing content={content} recipes={NO_RECIPES} largest={PREVIEW} />
+      <BlueprintDrawing content={content} recipes={NO_RECIPES} ports={ports} largest={largest} />
       <p className={styles.hint}>
-        Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. Wejścia są u góry, wyjścia u dołu.
+        Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {STYLES[style].ports}
       </p>
       {warnings.map((warning) => (
         <p key={warning} className={styles.warning}>
@@ -127,6 +131,19 @@ const PARTS: Record<FactoryPart, { label: string; hint: string; suffix: string }
 };
 const PART_OPTIONS = (['ALL', 'WITHOUT_SMELTING', 'SMELTING'] as const).map((value) => ({ value, label: PARTS[value].label }));
 
+const STYLES: Record<FactoryStyle, { hint: string; ports: string; wait: string }> = {
+  COMPACT: {
+    hint: 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.',
+    ports: 'Wejścia są u góry, wyjścia u dołu.',
+    wait: 'Szukam ciasnego ułożenia maszyn, taśm i rur.',
+  },
+  MAIN_BUS: {
+    hint: 'Z lewej strony biegną z góry na dół równoległe taśmy, w grupach po najwyżej cztery. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi w prawo, do bloków produkcji.',
+    ports: 'Wejścia są u góry, wyjścia u dołu. Main bus możesz w grze przedłużyć w dół i dostawić obok kolejne bloki.',
+    wait: 'Układam main bus i bloki produkcji obok niego.',
+  },
+};
+
 interface ExportDialogProps {
   layout: FactoryLayout;
   isBusy: boolean;
@@ -139,11 +156,14 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
   const { plan, name } = useProjectStore();
   const [poles, setPoles] = useState<PoleChoice>({});
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
+  /** Follows the drawing until the player chooses. */
+  const [chosenStyle, setChosenStyle] = useState<FactoryStyle>();
+  const style = chosenStyle ?? styleOf(layout);
   const partName = name + PARTS[part].suffix;
   const [copied, setCopied] = useState<'done' | 'failed'>();
   const exporting = useQuery({
-    queryKey: ['blueprint-export', plan, layout, partName, poles, part],
-    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, poles, part, signal),
+    queryKey: ['blueprint-export', plan, layout, partName, poles, part, style],
+    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, { poles, part, style }, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -178,6 +198,18 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
         )
       }
     >
+      <section className={styles.style}>
+        <h3>Jak ułożyć</h3>
+        <StylePicker
+          brief
+          style={style}
+          onChange={(chosen) => {
+            setChosenStyle(chosen);
+            setCopied(undefined);
+          }}
+        />
+        <p className={styles.hint}>{STYLES[style].hint}</p>
+      </section>
       <div className={styles.part}>
         <Segmented
           label="Co ma być w blueprincie"
@@ -205,7 +237,15 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
           setCopied(undefined);
         }}
       />
-      {exporting.isFetching && <p className={styles.hint}>Szukam ciasnego ułożenia maszyn, taśm i rur. Bardzo duża fabryka może zająć pół minuty…</p>}
+      {exporting.isFetching && (
+        <p className={styles.waiting} role="status">
+          <LoaderCircle size={22} aria-hidden />
+          <span>
+            {STYLES[style].wait}
+            <small>Duża fabryka może zająć nawet pół minuty.</small>
+          </span>
+        </p>
+      )}
       {exporting.error && <ErrorBanner error={exporting.error} />}
       {exported && (
         <>
@@ -215,7 +255,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onClose }: ExportD
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
           {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-          <Summary exported={exported} />
+          <Summary exported={exported} style={style} />
         </>
       )}
     </Dialog>

@@ -5,6 +5,7 @@ import com.factorioplanner.blueprint.BlueprintImporter.PlacedBlueprint;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.DatasetRegistry;
 import com.factorioplanner.production.ProductionPlan;
@@ -45,9 +46,10 @@ class BlueprintController {
     /**
      * @param poles {@code null} for medium poles of normal quality
      * @param part  {@code null} for the whole factory
+     * @param style {@code null} to build it the way it is drawn: with a main bus if the drawing has one
      */
     record ExportRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank @Size(max = 200) String name,
-                         PoleChoice poles, FactoryPart part) {
+                         PoleChoice poles, FactoryPart part, FactoryStyle style) {
     }
 
     private final DatasetRegistry registry;
@@ -85,6 +87,7 @@ class BlueprintController {
     ExportedBlueprint export(@Valid @RequestBody ExportRequest request) {
         return exporter.export(registry.get(request.plan().datasetId()), request.plan(), request.layout(), request.name(),
                 request.poles() == null ? PoleChoice.DEFAULT : request.poles(),
-                request.part() == null ? FactoryPart.ALL : request.part());
+                request.part() == null ? FactoryPart.ALL : request.part(),
+                request.style() == null ? FactoryStyle.of(request.layout()) : request.style());
     }
 }

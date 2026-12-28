@@ -1,0 +1,48 @@
+package com.factorioplanner.construction;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeSet;
+
+/** Everything that the main bus does with one item: its place among the others and what is already built. */
+final class BusItem {
+
+    final ItemNet net;
+    /** Columns from west to east; a fluid has one. */
+    int[] columns;
+    /** Areas between which the item is on the bus. */
+    int firstModule;
+    int lastModule;
+    /** Belts that come from outside. */
+    int suppliedLanes;
+    /** Branches and outputs that are still to be built. */
+    int tapsLeft;
+    int joinsLeft;
+    int uses;
+    /** Belts filled on one side have to be evened out before they can share a full belt. */
+    boolean isEvenedOut;
+
+    /** Belts in use, from west to east. The easternmost one has the branches. */
+    final List<BusLane> lanes = new ArrayList<>();
+    /** First row in which the easternmost belt is as full as it can be. */
+    int readyRow;
+    /** Rows in which a pipe has connections. */
+    final TreeSet<Integer> knots = new TreeSet<>();
+    int started;
+
+    BusItem(ItemNet net) {
+        this.net = net;
+    }
+
+    boolean isFluid() {
+        return net.belt == null;
+    }
+
+    double usableBelt() {
+        return net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE;
+    }
+
+    BusLane east() {
+        return lanes.getLast();
+    }
+}

@@ -43,7 +43,7 @@ export function AddElement({ request, layout, onAdded, onClose }: AddElementProp
     onAdded(connect(layout, source, target, link.itemId), link.nodeId);
   };
   const choices: { icon: LucideIcon; label: string; run: () => void }[] = [
-    { icon: Rows3, label: lane ? 'Istniejąca linia magistrali' : 'Nowa linia magistrali', run: joinBus },
+    { icon: Rows3, label: lane ? 'Istniejąca linia main busa' : 'Nowa linia main busa', run: joinBus },
     {
       icon: isOutput ? ArrowDownToLine : Truck,
       label: isOutput ? 'Odbiór z fabryki' : 'Dostawa z zewnątrz',

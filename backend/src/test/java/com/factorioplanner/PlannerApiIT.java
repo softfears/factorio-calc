@@ -215,6 +215,24 @@ class PlannerApiIT {
         send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isUnprocessableEntity());
     }
 
+    /** A drawing with a bus is built with one unless the player wants a compact factory. */
+    @Test
+    void drawingDecidesWhetherTheFactoryHasABus() throws Exception {
+        ObjectNode request = json.createObjectNode().put("name", "Main bus");
+        request.set("plan", json.readTree(PLAN));
+        request.set("layout", read(send(post("/api/v1/factory-layouts/generate").param("arrangement", "MAIN_BUS"), PLAN)));
+
+        String drawn = export(request);
+        String compact = export(request.put("style", "COMPACT"));
+        assertThat(drawn).isEqualTo(export(request.put("style", "MAIN_BUS"))).isNotEqualTo(compact);
+
+        send(post("/api/v1/blueprints/export"), request.put("style", "ROUND").toString()).andExpect(status().isBadRequest());
+    }
+
+    private String export(ObjectNode request) throws Exception {
+        return read(send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isOk())).get("text").asText();
+    }
+
     @Test
     void documentsItself() throws Exception {
         mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())

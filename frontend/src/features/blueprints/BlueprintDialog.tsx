@@ -238,7 +238,7 @@ export function BlueprintDialog({ initialText, layout, onPlace, onClose }: Bluep
             />
             {hasBus && canPlace && (
               <Checkbox checked={joinBus} onChange={setJoinBus}>
-                Podłącz do magistrali przedmioty, które już nią płyną
+                Podłącz do main busa przedmioty, które już nim płyną
               </Checkbox>
             )}
           </div>

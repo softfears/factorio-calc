@@ -15,6 +15,7 @@ final class BuildingSite {
 
     static final String PIPE = "pipe";
     static final String UNDERGROUND_PIPE = "pipe-to-ground";
+    static final String PUMP = "pump";
 
     private final Map<Tile, PlacedEntity> taken = new HashMap<>();
     private final List<PlacedEntity> entities = new ArrayList<>();

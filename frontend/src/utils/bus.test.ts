@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutNode } from '../types/layout';
 import { autoLayout } from './autoLayout';
-import { branchPath, branchTracks, laneHeight, laneLengths } from './bus';
+import { branchPath, branchTracks, laneHeight, laneLengths, styleOf } from './bus';
 import { connect, insertFragment } from './layoutEdit';
 
 const node = (id: string, part: Partial<LayoutNode>): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, x: 0, y: 0, ...part });
@@ -46,6 +46,11 @@ describe('main bus', () => {
       expect(at(id).y > bottom || at(id).y + SIZE.height < top).toBe(true);
     }
     expect(at('bus/gear').y - top - laneHeight(4)).toBeGreaterThan(30);
+  });
+
+  it('is exported with a main bus only when the drawing has one', () => {
+    expect(styleOf(layout)).toBe('MAIN_BUS');
+    expect(styleOf({ nodes: [node('gears', {})], edges: [] })).toBe('COMPACT');
   });
 
   it('ends all lanes behind the last block', () => {

@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 /**
  * Lays a planned factory out on the game's grid. Items enter from the north and leave in the south. The machines are
  * packed into blocks; only if belts cannot reach all of them that way, they stand in rows with room for every belt.
+ * With a main bus, areas packed the same way stand beside it.
  */
 public final class FactoryBuilder {
 
@@ -47,7 +48,8 @@ public final class FactoryBuilder {
         public static final PoleChoice DEFAULT = new PoleChoice(null, null);
     }
 
-    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part) {
+    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
+                                    FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
         if (reader.tasks.isEmpty() && part == FactoryPart.SMELTING) {
@@ -65,6 +67,14 @@ public final class FactoryBuilder {
         checkDataset(dataset, reader.nets);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Pole pole = pole(dataset, poles);
+        if (style == FactoryStyle.MAIN_BUS) {
+            CompactBuilder.Result bus = new BusBuilder(designer, reader.tasks, reader.nets, pole, dataset.content().pipeline().undergroundDistance()).build();
+            if (bus == null) {
+                throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
+            }
+            checkSize(bus.site());
+            return finish(dataset, reader, analysis, pole, bus);
+        }
         CompactBuilder.Result compact = new CompactBuilder(designer, reader.tasks.values(), reader.nets, pole,
                 dataset.content().pipeline().undergroundDistance()).build();
         if (compact != null) {
