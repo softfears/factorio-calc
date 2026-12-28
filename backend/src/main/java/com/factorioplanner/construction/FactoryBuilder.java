@@ -181,7 +181,7 @@ public final class FactoryBuilder {
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole,
                                              CompactBuilder.Result bare, LaboratoryField.Attached attached, ProductionPlan plan) {
         if (centre == null) {
-            return finish(dataset, task, analysis, pole, attached, List.of(), plan);
+            return finish(dataset, task, analysis, pole, attached, plan.smelting().isCentre() ? apart(plan) : List.of(), plan);
         }
         BuildTask furnaces = centre.furnaces();
         BuildTask both = new BuildTask(task.tasks(), Stream.concat(task.nets().stream(), furnaces.nets().stream()).toList(), task.laboratories(),
@@ -206,9 +206,17 @@ public final class FactoryBuilder {
         List<String> warnings = joined.isJoined() ? List.of()
                 : List.of("Taśm i rur z centrum przepalania nie da się tu poprowadzić automatycznie. Połącz w grze jego wyjścia z wejściami fabryki.");
         if (centre.isAlone()) {
-            return finish(dataset, furnaces, analysis, pole, new LaboratoryField.Attached(joined.alone(), null), warnings, plan);
+            return finish(dataset, furnaces, analysis, pole, new LaboratoryField.Attached(joined.alone(), null),
+                    Stream.concat(warnings.stream(), apart(plan).stream()).toList(), plan);
         }
         return finish(dataset, both, analysis, pole, new LaboratoryField.Attached(whole, block), warnings, plan);
+    }
+
+    /** Warnings about a factory and its smelting centre in blueprints of their own. */
+    private static List<String> apart(ProductionPlan plan) {
+        return plan.defence() == null || plan.defence().buildingIds().isEmpty() ? List.of()
+                : List.of("Obrona otacza każdy z tych dwóch blueprintów osobno, więc taśmy z pieców nie trafią same w wejścia fabryki. "
+                        + "Żeby jedna obrona objęła wszystko, wybierz „Cała fabryka”.");
     }
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, Pole pole, LaboratoryField.Attached attached,
