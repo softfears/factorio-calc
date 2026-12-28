@@ -133,6 +133,8 @@ równych modułów obok siebie, bo czas szukania rośnie dużo szybciej niż fab
 maszyn, około 22 000 budynków) układa się w kilkanaście sekund na czterech rdzeniach, a nginx czeka na odpowiedź do 5 minut.
 
 Ten sam plan daje zawsze ten sam blueprint. Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
+Panel ma każda taśma i rura. Gdy obok jej końca nie ma miejsca, stoi o jedno pole dalej, a w ostateczności dokładnie przed nią. Tylko
+sąsiednie taśmy z tym samym przedmiotem mają wspólny panel na skraju.
 Rodzaj i jakość słupów wybiera się w oknie eksportu.
 
 #### Ściskanie

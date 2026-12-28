@@ -28,8 +28,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -42,6 +44,8 @@ public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 60_000;
+    /** Tiles in front of a belt or pipe in which no other one has its sign. */
+    private static final int KEPT_FREE = 3;
     /** About as many machines as fit in a blueprint of that size; with a main bus there are many more belts. */
     private static final int MOST_MACHINES = 4_500;
     private static final int MOST_MACHINES_ON_BUS = 1_700;
@@ -206,13 +210,16 @@ public final class FactoryBuilder {
     }
 
     private static void addSigns(GameDataset dataset, BuildingSite site, List<Port> ports) {
+        Set<Tile> waysOut = ports.stream().flatMap(p -> IntStream.rangeClosed(1, KEPT_FREE).mapToObj(p::ahead)).collect(Collectors.toSet());
         for (Port port : ports) {
-            // Beside the belt, never where the player continues it.
-            Tile end = new Tile(port.x(), port.y());
-            boolean isSideways = site.at(end).filter(e -> e.direction() == Direction.EAST || e.direction() == Direction.WEST).isPresent();
-            Stream.of(1, -1).map(side -> isSideways ? new Tile(end.x(), end.y() - side) : new Tile(end.x() + side, end.y())).filter(site::isFree).findFirst().ifPresent(tile ->
-                    site.add(PlacedEntity.SIGN, tile, Direction.NORTH, new PlacedEntity.Sign(port.itemId(),
-                            dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście")));
+            Optional<Tile> beside = IntStream.rangeClosed(0, 1).boxed().flatMap(steps -> Stream.of(1, -1).map(side -> port.beside(steps, side)))
+                    .filter(t -> site.isFree(t) && !waysOut.contains(t)).findFirst();
+            // Among belts with the same item the outer ones have a sign. Any other end without one would be overlooked, so its sign stands in front of it.
+            if (beside.isEmpty() && ports.stream().anyMatch(p -> p.itemId().equals(port.itemId()) && p.isBeside(port))) {
+                continue;
+            }
+            beside.or(() -> Optional.of(port.ahead(1)).filter(site::isFree)).ifPresent(tile -> site.add(PlacedEntity.SIGN, tile, Direction.NORTH,
+                    new PlacedEntity.Sign(port.itemId(), dataset.item(port.itemId()).isFluid(), port.isInput() ? "Wejście" : "Wyjście")));
         }
     }
 

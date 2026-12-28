@@ -17,7 +17,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import java.util.zip.InflaterInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,6 +53,7 @@ final class ExportedGames {
         GameSimulation game = new GameSimulation(dataset, plan, json(exported));
         int left = game.left();
         int top = game.top();
+        assertHasSigns(exported, left, top);
         for (Port port : exported.ports()) {
             if (port.isInput()) {
                 game.supply(port.itemId(), port.x() + left, port.y() + top);
@@ -58,6 +62,17 @@ final class ExportedGames {
             }
         }
         return game;
+    }
+
+    /** A player finds every end by its sign. Between belts with the same item one at the outer ones is enough. */
+    static void assertHasSigns(ExportedBlueprint exported, int left, int top) {
+        List<JsonNode> signs = StreamSupport.stream(json(exported).path("entities").spliterator(), false).filter(e -> e.path("name").asText().equals("display-panel")).toList();
+        assertThat(exported.ports()).allSatisfy(port -> assertThat(Stream.concat(
+                signs.stream().filter(s -> s.path("icon").path("name").asText().equals(port.itemId()))
+                        .filter(s -> Math.abs(s.path("position").path("x").asDouble() - 0.5 - left - port.x()) <= 1
+                                && Math.abs(s.path("position").path("y").asDouble() - 0.5 - top - port.y()) <= 1),
+                exported.ports().stream().filter(p -> p.itemId().equals(port.itemId()) && Math.abs(p.x() - port.x()) + Math.abs(p.y() - port.y()) == 1)))
+                .as("sign of " + port).isNotEmpty());
     }
 
     /** Plays the blueprint and compares what leaves it with the plan. Slow machines deliver in bursts, so large factories count longer. */
