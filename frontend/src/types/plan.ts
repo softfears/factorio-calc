@@ -82,6 +82,9 @@ export interface DefenceSettings {
   margin?: number;
 }
 
+/** Flying robots of an exported factory. Those for `TRANSPORT` also repair. */
+export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT';
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -111,4 +114,6 @@ export interface ProductionPlan {
   laboratoryScheme?: LaboratoryScheme;
   /** Nothing is built around the exported factory when missing. */
   defence?: DefenceSettings;
+  /** `NONE` when missing. */
+  robots?: RobotNetwork;
 }

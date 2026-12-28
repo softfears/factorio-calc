@@ -3,6 +3,7 @@ package com.factorioplanner.construction;
 import com.factorioplanner.construction.ConstructedFactory.AmmoSupply;
 import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.PlacedEntity.ChestOrder;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.defence.Defence;
 import com.factorioplanner.defence.Defence.Kind;
@@ -27,11 +28,14 @@ import java.util.stream.IntStream;
 
 /**
  * Surrounds a finished factory with mines, a wall and turrets. A belt round the factory brings ammunition to the turrets
- * and a pipe brings fuel. Belts and pipes of the factory pass under all of it, and every side has a gate.
+ * and a pipe brings fuel. In a factory with robots there is no such belt: every turret orders its ammunition from them.
+ * Belts and pipes of the factory pass under all of it, and every side has a gate.
  */
 final class DefenceRing {
 
     static final String CHEST = "steel-chest";
+    /** Robots bring to it what it asks for. The name changed in Factorio 2.0. */
+    private static final List<String> ORDERING_CHESTS = List.of("requester-chest", "logistic-chest-requester");
     static final String INSERTER = "inserter";
     static final String LOADER = "fast-inserter";
     static final String GATE = "gate";
@@ -41,6 +45,9 @@ final class DefenceRing {
     /** Ammunition with smaller stacks is too dear to fill a whole belt with it, so every turret has a chest. */
     private static final int SMALLEST_STACK_ON_BELT = 100;
     private static final int ITEMS_PER_LANE = 4;
+    /** A turret takes about ten pieces itself, so this is a spare filling, without tying up dear ammunition. */
+    private static final int LARGEST_ORDER = 20;
+    private static final int SMALLEST_ORDER = 5;
 
     /** How far to its sides a turret hits what stands as close as the mines. */
     private static final int LINE_OF_FIRE = 3;
@@ -72,6 +79,8 @@ final class DefenceRing {
     private final Pole pole;
     private final Area factory;
     private final List<Defence> turrets;
+    private final boolean isFedByRobots;
+    /** Empty when robots bring the ammunition. */
     private final List<String> beltAmmo;
     private final RingRows rows;
     private final int depth;
@@ -88,7 +97,8 @@ final class DefenceRing {
     private final Set<Tile> branches = new HashSet<>();
     private final List<PlacedEntity> consumers = new ArrayList<>();
 
-    DefenceRing(GameDataset dataset, DefenceSettings settings, BuildingSite site, Pole pole) {
+    /** @param isFedByRobots whether robots bring the ammunition; their network has to reach every entity with a {@link ChestOrder} */
+    DefenceRing(GameDataset dataset, DefenceSettings settings, BuildingSite site, Pole pole, boolean isFedByRobots) {
         this.dataset = dataset;
         this.settings = settings;
         this.site = site;
@@ -96,9 +106,10 @@ final class DefenceRing {
         this.factory = Area.around(site.entities());
         List<Defence> chosen = dataset.content().defences().stream().filter(d -> settings.buildingIds().contains(d.id())).toList();
         this.turrets = chosen.stream().filter(d -> d.kind() == Kind.TURRET).toList();
-        this.beltAmmo = turrets.stream().map(Defence::ammoId).filter(Objects::nonNull).distinct()
+        this.isFedByRobots = isFedByRobots;
+        this.beltAmmo = turrets.stream().filter(t -> !isFedByRobots).map(Defence::ammoId).filter(Objects::nonNull).distinct()
                 .filter(ammo -> isCheap(dataset.item(ammo))).limit(KINDS_ON_BELT).toList();
-        this.rows = RingRows.of(chosen, !beltAmmo.isEmpty());
+        this.rows = RingRows.of(chosen, isFedByRobots ? turrets.stream().anyMatch(t -> t.ammoId() != null && !isInWall(t)) : !beltAmmo.isEmpty());
         this.depth = rows.end() + (pole.size() > 1 ? pole.size() : 0) + settings.margin();
         Area outer = new Area(factory.x() - depth, factory.y() - depth, factory.width() + 2 * depth, factory.height() + 2 * depth);
         this.sides = List.of(new RingSide(outer, Direction.NORTH), new RingSide(outer, Direction.EAST),
@@ -113,12 +124,12 @@ final class DefenceRing {
 
     /** One kind fills one side of the belt. */
     private int itemsOnBelt() {
-        return (round(rows.belt(), sides.getFirst(), rows.belt()).size() - 1) * ITEMS_PER_LANE;
+        return (round(rows.ammo(), sides.getFirst(), rows.ammo()).size() - 1) * ITEMS_PER_LANE;
     }
 
     /** Where the belt begins: its end, the chests of the first kind, those of the second kind one tile further and a sign. */
     private int loadingWidth() {
-        return rows.belt() == RingRows.NONE ? 0 : loaders + 3;
+        return beltAmmo.isEmpty() ? 0 : loaders + 3;
     }
 
     private static boolean isCheap(Item ammo) {
@@ -133,9 +144,9 @@ final class DefenceRing {
         sides.forEach(this::reserveGate);
 
         List<Port> connected = new ArrayList<>();
-        Step loading = rows.belt() == RingRows.NONE && rows.pipe() == RingRows.NONE ? null : reserveLoading();
+        Step loading = beltAmmo.isEmpty() && rows.pipe() == RingRows.NONE ? null : reserveLoading();
         sides.forEach(this::placeTurrets);
-        if (rows.belt() != RingRows.NONE) {
+        if (!beltAmmo.isEmpty()) {
             layBelt(loading);
         }
         if (rows.pipe() != RingRows.NONE) {
@@ -213,7 +224,7 @@ final class DefenceRing {
             Defence turret = placement.turret();
             int along = placement.along();
             // One that would shoot through the wall stands in it, a tile ahead. All others touch the supply row.
-            boolean isInWall = turret.friendlyFire() && rows.wall() != RingRows.NONE;
+            boolean isInWall = isInWall(turret);
             int inner = isInWall ? rows.wall() - 2 + turret.depth() : rows.supply() == RingRows.NONE ? rows.end() - 1 : rows.supply() - 1;
             if (turret.friendlyFire()) {
                 IntStream.range(along - LINE_OF_FIRE, along + turret.width() + LINE_OF_FIRE).forEach(lineOfFire.get(side)::add);
@@ -227,9 +238,12 @@ final class DefenceRing {
             int beside = along + turret.width();
             if (beltAmmo.contains(turret.ammoId())) {
                 addInserter(INSERTER, side.tile(along + turret.width() / 2, rows.supply()), side.inward());
+            } else if (hasChestBehind(turret)) {
+                addInserter(INSERTER, side.tile(along + turret.width() / 2, rows.supply()), side.inward());
+                addTurretChest(turret, side.tile(along + turret.width() / 2, rows.ammo()));
             } else if (turret.ammoId() != null) {
                 addInserter(INSERTER, side.tile(beside, inner), side.forward());
-                site.add(CHEST, side.tile(beside + 1, inner), Direction.NORTH, PlacedEntity.PLAIN);
+                addTurretChest(turret, side.tile(beside + 1, inner));
             }
             if (turret.fluidId() != null) {
                 branch(side, beside, inner);
@@ -241,7 +255,29 @@ final class DefenceRing {
         if (turret.fluidId() != null) {
             return turret.width() + 1;
         }
-        return turret.width() + (turret.ammoId() == null || beltAmmo.contains(turret.ammoId()) ? 0 : 2);
+        return turret.width() + (turret.ammoId() == null || beltAmmo.contains(turret.ammoId()) || hasChestBehind(turret) ? 0 : 2);
+    }
+
+    private boolean isInWall(Defence turret) {
+        return turret.friendlyFire() && settings.buildingIds().stream().flatMap(id -> dataset.findDefence(id).stream()).anyMatch(d -> d.kind() == Kind.WALL);
+    }
+
+    /** Robots reach any row, so the chest leaves the room beside the turret to the next one. In the wall it cannot. */
+    private boolean hasChestBehind(Defence turret) {
+        return isFedByRobots && turret.ammoId() != null && !isInWall(turret);
+    }
+
+    private int orderOf(String ammo) {
+        return Math.clamp(Objects.requireNonNullElse(dataset.item(ammo).stackSize(), 1), SMALLEST_ORDER, LARGEST_ORDER);
+    }
+
+    private void addTurretChest(Defence turret, Tile tile) {
+        if (isFedByRobots) {
+            String chest = ORDERING_CHESTS.stream().filter(id -> dataset.findItem(id).isPresent()).findFirst().orElseThrow();
+            site.add(chest, tile, Direction.NORTH, new ChestOrder(turret.ammoId(), orderOf(turret.ammoId()), "Amunicja: " + turret.name()));
+        } else {
+            site.add(CHEST, tile, Direction.NORTH, PlacedEntity.PLAIN);
+        }
     }
 
     /** @param pickup side from which it takes; it puts down on the opposite one */
@@ -254,7 +290,7 @@ final class DefenceRing {
     /** Connects a turret, whose openings are on both sides of its inner row, with the pipe round the factory. */
     private void branch(RingSide side, int along, int inner) {
         site.pipe(side.tile(along, inner));
-        if (rows.belt() == RingRows.NONE) {
+        if (rows.ammo() == RingRows.NONE) {
             site.pipe(side.tile(along, rows.supply()));
         } else {
             site.undergroundPipe(side.tile(along, rows.supply()), side.tile(along, rows.pipe() - 1));
@@ -283,13 +319,13 @@ final class DefenceRing {
         Belt belt = dataset.content().belts().stream().min(Comparator.comparingDouble(Belt::itemsPerSecond)).orElseThrow();
         RingSide side = loading.side();
         int start = loading.along() + 1;
-        List<Step> steps = round(rows.belt(), side, start);
+        List<Step> steps = round(rows.ammo(), side, start);
         steps.removeLast();
         steps.forEach(s -> site.beltTile(belt, s.tile(), s.side().forward()));
 
         addChests(side, start, rows.supply(), side.outward(), beltAmmo.getFirst());
         if (beltAmmo.size() > 1) {
-            addChests(side, start + 1, rows.belt() + 1, side.inward(), beltAmmo.getLast());
+            addChests(side, start + 1, rows.ammo() + 1, side.inward(), beltAmmo.getLast());
         }
     }
 
@@ -472,8 +508,9 @@ final class DefenceRing {
         Map<String, Integer> items = new LinkedHashMap<>();
         added.forEach(e -> items.merge(e.name(), 1, Integer::sum));
         List<AmmoSupply> ammo = turrets.stream().map(Defence::ammoId).filter(Objects::nonNull).distinct().map(id -> beltAmmo.contains(id)
-                ? new AmmoSupply(id, loaders, itemsOnBelt())
-                : new AmmoSupply(id, turrets.stream().filter(t -> id.equals(t.ammoId())).mapToInt(t -> items.getOrDefault(t.id(), 0)).sum(), 0)).toList();
+                ? new AmmoSupply(id, loaders, itemsOnBelt(), 0)
+                : new AmmoSupply(id, turrets.stream().filter(t -> id.equals(t.ammoId())).mapToInt(t -> items.getOrDefault(t.id(), 0)).sum(), 0,
+                        isFedByRobots ? orderOf(id) : 0)).toList();
         double idle = added.stream().mapToDouble(e -> dataset.findDefence(e.name()).map(Defence::drainWatts)
                 .or(() -> dataset.findInserter(e.name()).map(i -> i.drainWatts())).orElse(0.0)).sum();
         return new BuiltDefence(factory, items, ammo, idle);

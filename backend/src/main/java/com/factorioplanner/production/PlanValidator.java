@@ -84,6 +84,9 @@ public final class PlanValidator {
             plan.defence().buildingIds().stream().filter(id -> dataset.findDefence(id).isEmpty())
                     .forEach(id -> violations.add(new Violation("defence.buildingIds", "Nieznany rodzaj obrony: " + id)));
         }
+        if (plan.robots() != RobotNetwork.NONE && dataset.content().roboport() == null) {
+            violations.add(new Violation("robots", "Ten zestaw danych nie opisuje roboportów."));
+        }
         PowerSettings power = plan.power();
         if (power == null) {
             return;

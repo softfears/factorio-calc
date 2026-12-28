@@ -8,6 +8,7 @@ import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.LaboratoryBlock;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.RobotService;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
@@ -47,9 +48,10 @@ public final class BlueprintExporter {
      * @param flooring  ground under the whole factory; {@code null} when it stays bare
      * @param laboratories where they stand, counted like the ports; {@code null} without them
      * @param defence  what surrounds the factory; {@code null} when nothing does
+     * @param robots    roboports and what to put into them, counted like the ports; {@code null} without them
      */
     public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
-                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories, BuiltDefence defence) {
+                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories, BuiltDefence defence, RobotService robots) {
     }
 
     /** @param count items needed, one for every tile */
@@ -74,7 +76,8 @@ public final class BlueprintExporter {
                 factory.omissions(), factory.warnings(), factory.copies(),
                 ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),
                 factory.block() == null ? null : factory.block().moved(-left, -top),
-                factory.defence() == null ? null : factory.defence().moved(-left, -top));
+                factory.defence() == null ? null : factory.defence().moved(-left, -top),
+                factory.robots() == null ? null : factory.robots().moved(-left, -top));
     }
 
     /** What leaves the factory; when all of it stays in laboratories, these. */

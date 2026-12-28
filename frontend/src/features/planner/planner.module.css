@@ -162,6 +162,10 @@
   height: 120px;
 }
 
+.robotChoices {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
 .briefSchemes {
   margin-bottom: 0;
 }
