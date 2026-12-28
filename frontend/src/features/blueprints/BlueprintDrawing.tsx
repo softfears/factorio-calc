@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Point
 import { IconButton } from '../../components/Button';
 import { useGameIndex } from '../../hooks/useGameData';
 import { datasetApi } from '../../services/api';
-import type { Area, BlueprintContent, BlueprintPort, Edge, LaboratoryBlock, MachineGroup } from '../../types/blueprint';
+import type { Area, BlueprintBook, BlueprintContent, BlueprintPort, Edge, LaboratoryBlock, MachineGroup } from '../../types/blueprint';
 import type { IconPosition } from '../../types/gameData';
 import { beltItems } from '../../utils/beltItems';
 import {
@@ -83,6 +83,9 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
 /** Colours of both areas of a roboport in the game. */
 const TRANSPORT_AREA = { line: '#e08a2e', fill: 'rgb(224 138 46 / 7%)' };
 const CONSTRUCTION_AREA = { line: 'rgb(109 170 76 / 60%)', fill: 'rgb(109 170 76 / 3%)' };
+
+const PART_LINE = '#f2f0ea';
+const PART_LABEL = 28;
 
 /** Faint, so that buildings stand out from it. */
 const GROUND_OPACITY = 0.4;
@@ -181,6 +184,27 @@ function paintBelt(context: CanvasRenderingContext2D, { kind, colors, x, y, widt
   context.restore();
 }
 
+/** Borders of the parts that are pasted one by one, and the number of each in its corner. */
+function paintParts(context: CanvasRenderingContext2D, { size, parts }: BlueprintBook, content: BlueprintContent, tile: number) {
+  context.save();
+  context.lineWidth = 2;
+  context.font = '700 18px "Titillium Web", sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  parts.forEach(({ column, row }, index) => {
+    const x = column * size;
+    const y = row * size;
+    context.strokeStyle = PART_LINE;
+    context.setLineDash([8, 5]);
+    context.strokeRect(x * tile, y * tile, Math.min(size, content.width - x) * tile, Math.min(size, content.height - y) * tile);
+    context.fillStyle = PART_LINE;
+    context.fillRect(x * tile, y * tile, PART_LABEL, PART_LABEL);
+    context.fillStyle = '#17181a';
+    context.fillText(String(index + 1), x * tile + PART_LABEL / 2, y * tile + PART_LABEL / 2 + 1);
+  });
+  context.restore();
+}
+
 interface BlueprintDrawingProps {
   content: BlueprintContent;
   recipes: Record<string, string>;
@@ -190,6 +214,8 @@ interface BlueprintDrawingProps {
   ground?: IconPosition;
   /** Pixels that the drawing may take. */
   largest?: { width: number; height: number };
+  /** Its parts are marked with their numbers. */
+  book?: BlueprintBook;
   /** Those whose reach is shown. */
   roboports?: Area[];
   laboratories?: LaboratoryBlock;
@@ -203,7 +229,7 @@ interface BlueprintDrawingProps {
  * The blueprint seen from above, tile by tile. It is painted on a canvas as large as the frame, which stays in place
  * while the frame scrolls, so blueprints with tens of thousands of entities remain quick.
  */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, roboports, laboratories, laboratoriesKey, onMoveLaboratories }: BlueprintDrawingProps) {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, book, roboports, laboratories, laboratoriesKey, onMoveLaboratories }: BlueprintDrawingProps) {
   const index = useGameIndex();
   const sprites = useSprites(index.dataset.id);
   const frame = useRef<HTMLDivElement>(null);
@@ -333,6 +359,8 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
         context.restore();
       }
 
+      if (book) paintParts(context, book, content, tile);
+
       context.lineWidth = 1;
       context.strokeStyle = '#868b90';
       const painted = { width: content.width * tile, height: content.height * tile };
@@ -356,7 +384,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       box.removeEventListener('scroll', paint);
       resized.disconnect();
     };
-  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor, roboports]);
+  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor, roboports, book]);
 
   if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo ten blueprint ma za dużo elementów do narysowania. Sam blueprint jest kompletny.</p>;
 
@@ -434,6 +462,12 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
                 zasięg naprawy i budowy
               </li>
             </>
+          )}
+          {book && (
+            <li>
+              <i style={{ '--swatch': PART_LINE } as React.CSSProperties} />
+              numer i granica części
+            </li>
           )}
           {followsItems && <li>kolor taśmy: przedmiot, który wiezie</li>}
         </ul>

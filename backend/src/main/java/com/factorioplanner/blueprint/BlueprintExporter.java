@@ -61,8 +61,13 @@ public final class BlueprintExporter {
      *
      * @param text what the player pastes into the game
      * @param size side of a square in tiles
+     * @param parts in the order of their numbers, which start at 1
      */
-    public record BlueprintBook(String text, int size, int columns, int rows, int squares) {
+    public record BlueprintBook(String text, int size, List<BookPart> parts) {
+    }
+
+    /** Where a square lies, counted from 0. */
+    public record BookPart(int column, int row) {
     }
 
     /** @param count items needed, one for every tile */
@@ -83,7 +88,8 @@ public final class BlueprintExporter {
         Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons(dataset, factory));
         String text = writer.write(factory, ground, title);
         BlueprintCut cut = BlueprintCut.of(written, left, top);
-        return new ExportedBlueprint(text, cut == null ? null : new BlueprintBook(writer.writeBook(factory, ground, title, cut), cut.size(), cut.columns(), cut.rows(), cut.squares().size()),
+        return new ExportedBlueprint(text, cut == null ? null : new BlueprintBook(writer.writeBook(factory, ground, title, cut), cut.size(),
+                cut.squares().stream().map(s -> new BookPart(s.column(), s.row())).toList()),
                 importer.read(dataset, decoder.decode(text)).getFirst(),
                 factory.ports().stream().map(p -> p.moved(-left, -top)).toList(),
                 factory.omissions(), factory.warnings(), factory.copies(),
