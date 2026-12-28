@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /** Builds processes from recipes according to the plan's settings. */
 public final class ProcessFactory {
@@ -77,7 +78,8 @@ public final class ProcessFactory {
             }
         }
         return new Process(recipe, result, inputs(recipe, neighbourBonus, result.machine().ingredientShare()),
-                outputs(recipe, result.productivity(), neighbourBonus),
+                recipe.countsUsedPacks() ? usedPacks(recipe, result.machine().ingredientShare())
+                        : outputs(recipe, result.productivity(), neighbourBonus),
                 fuelItem, fuelPerCraft, burntResult);
     }
 
@@ -104,6 +106,10 @@ public final class ProcessFactory {
             inputs.merge(ingredient.item(), ingredient.amount() * share, Double::sum);
         }
         return inputs;
+    }
+
+    private static Map<String, Double> usedPacks(Recipe recipe, double usedUp) {
+        return recipe.products().stream().collect(Collectors.toMap(Product::item, p -> p.amount() * usedUp));
     }
 
     private Map<String, Double> outputs(Recipe recipe, double productivity, double neighbourBonus) {

@@ -1,6 +1,7 @@
 import type { Machine, Planet, Recipe } from '../types/gameData';
 import type { MachineSetup, ProductionPlan } from '../types/plan';
 import type { GameIndex } from './gameIndex';
+import { isLaboratoryWork } from './laboratoryWork';
 
 export function emptyPlan(datasetId: string): ProductionPlan {
   return {
@@ -90,7 +91,7 @@ export function powerRecipe({ power }: ProductionPlan, index: GameIndex, itemId:
 
 /** The recipe used when the user chooses nothing; `undefined` means a delivery from outside. */
 function usualRecipe(plan: ProductionPlan, index: GameIndex, itemId: string): string | undefined {
-  const byDefault = index.dataset.defaults.recipes[itemId];
+  const byDefault = isLaboratoryWork(itemId) ? itemId : index.dataset.defaults.recipes[itemId];
   const planet = plan.planetId === undefined ? undefined : index.planets.get(plan.planetId);
   if (!planet) return byDefault;
   const isGoal = plan.targets.some((target) => target.itemId === itemId);

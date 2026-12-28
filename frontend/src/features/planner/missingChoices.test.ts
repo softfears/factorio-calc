@@ -7,9 +7,7 @@ const COMPLETE: SchemeAnswers = {
   perMinute: 60,
   hasPowerPlantSize: false,
   arrangement: 'MAIN_BUS',
-  canResearch: true,
   hasLabs: false,
-  hasTechnology: false,
   hasBelt: true,
   hasSmelting: true,
   canPave: true,
@@ -33,13 +31,12 @@ describe('missingChoices', () => {
     expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-labs', 'scheme-belts', 'scheme-smelting', 'scheme-flooring', 'scheme-power']);
   });
 
-  it('asks for a technology only with laboratories', () => {
-    expect(partsOf({ hasLabs: true })).toEqual(['scheme-labs']);
-    expect(partsOf({ hasLabs: true, hasTechnology: true })).toEqual([]);
+  it('asks for nothing more with laboratories', () => {
+    expect(partsOf({ hasLabs: true })).toEqual([]);
   });
 
   it('leaves out questions that the dialog does not show', () => {
-    expect(partsOf({ hasLabs: undefined, canResearch: false })).toEqual([]);
+    expect(partsOf({ hasLabs: undefined, hasPacks: false })).toEqual(['scheme-goal']);
     expect(partsOf({ hasLabs: undefined, goal: 'CALCULATOR', perMinute: undefined })).toEqual([]);
     expect(partsOf({ canPave: false, isFlooringDecided: false })).toEqual([]);
     expect(partsOf({ goal: 'POWER', hasPowerPlantSize: true, hasSmelting: false, isFlooringDecided: false })).toEqual([]);

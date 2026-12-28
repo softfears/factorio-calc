@@ -33,6 +33,7 @@ public final class GameDataset {
     private final Map<String, Quality> qualities;
     private final Map<String, PowerSource> powerSources;
     private final Map<String, Planet> planets;
+    private final LaboratoryWork laboratoryWork;
 
     public GameDataset(DatasetContent content) {
         this.content = content;
@@ -46,6 +47,7 @@ public final class GameDataset {
         this.qualities = index("qualities", content.qualities(), Quality::id);
         this.powerSources = index("powerSources", content.powerSources(), PowerSource::id);
         this.planets = index("planets", content.planets(), Planet::id);
+        this.laboratoryWork = new LaboratoryWork(content);
         new DatasetIntegrityCheck(this).run();
     }
 
@@ -76,11 +78,11 @@ public final class GameDataset {
     }
 
     public Optional<Item> findItem(String id) {
-        return Optional.ofNullable(items.get(id));
+        return Optional.ofNullable(items.get(id)).or(() -> laboratoryWork.item(id));
     }
 
     public Optional<Recipe> findRecipe(String id) {
-        return Optional.ofNullable(recipes.get(id));
+        return Optional.ofNullable(recipes.get(id)).or(() -> laboratoryWork.recipe(id));
     }
 
     public Optional<Machine> findMachine(String id) {
@@ -159,7 +161,13 @@ public final class GameDataset {
     }
 
     public List<Recipe> recipesProducing(String itemId) {
-        return content.recipes().stream().filter(r -> r.produces(itemId)).toList();
+        return laboratoryWork.recipe(itemId).map(List::of)
+                .orElseGet(() -> content.recipes().stream().filter(r -> r.produces(itemId)).toList());
+    }
+
+    /** The recipe that makes an item when the player chooses nothing, or {@code null} when it comes from outside. */
+    public String usualRecipe(String itemId) {
+        return laboratoryWork.recipe(itemId).map(Recipe::id).orElseGet(() -> content.defaults().recipes().get(itemId));
     }
 
     public List<Recipe> recipesConsuming(String itemId) {

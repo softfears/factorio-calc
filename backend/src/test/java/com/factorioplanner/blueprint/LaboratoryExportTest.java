@@ -79,6 +79,22 @@ class LaboratoryExportTest {
         assertWorks(plan, game(SPACE_AGE, plan, exported), 1800);
     }
 
+    /** As many laboratories as the packs keep busy, without a technology. Green alone is not enough for any. */
+    @ParameterizedTest
+    @CsvSource({
+            "automation+logistic, COMPACT", "automation+logistic, MAIN_BUS",
+            "automation+logistic+military, MAIN_BUS", "logistic, COMPACT",
+    })
+    void laboratoriesNeedNoTechnology(String packs, FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("laboratories:60:" + packs, 60).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput()).isEmpty();
+        assertThat(exported.content().machines()).filteredOn(m -> m.machineId().equals("lab")).singleElement()
+                .satisfies(m -> assertThat(m.count()).isBetween(60, 63));
+        assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
+    }
+
     /** The other packs wait on their lanes and do not stop those that are used. */
     @ParameterizedTest
     @EnumSource(FactoryStyle.class)

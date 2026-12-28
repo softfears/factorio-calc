@@ -10,7 +10,7 @@ import java.util.List;
 /** A named frame around elements of the diagram. */
 public record LayoutGroup(
         @NotBlank @Size(max = 100) String id,
-        @NotBlank @Size(max = 100) String name,
+        @NotBlank @Size(max = 200) String name,
         @NotNull @Size(max = 1000) List<String> nodeIds) {
 
     public LayoutGroup {

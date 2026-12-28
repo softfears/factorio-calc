@@ -2,43 +2,44 @@ import type { Item, Recipe } from '../types/gameData';
 import type { LayoutNode } from '../types/layout';
 import type { ProductionTarget } from '../types/plan';
 import type { GameIndex } from './gameIndex';
-import { SCIENCE_PACK_IDS } from './sciencePacks';
+import { laboratoryWorkId, WORK_PREFIX } from './laboratoryWork';
 
 /** Recipe category of laboratories. */
 export const RESEARCH = 'research';
 /** Every technology is a recipe with this prefix. */
-const PREFIX = `${RESEARCH}:`;
-/** A side branch: few players see it as the next step. */
-const SIDE_BRANCH = 'military-science-pack';
+const TECHNOLOGY_PREFIX = `${RESEARCH}:`;
+/** Length of the research cycle when no technology tells more. */
+const USUAL_CYCLE = 60;
+/** A cycle that fewer technologies fit in is not worth offering. */
+const LEAST_COVERAGE = 0.5;
 
-export const isLab = ({ type, recipeId }: Pick<LayoutNode, 'type' | 'recipeId'>) => type === 'MACHINES' && recipeId?.startsWith(PREFIX) === true;
+export const isLab = ({ type, recipeId }: Pick<LayoutNode, 'type' | 'recipeId'>) =>
+  type === 'MACHINES' && recipeId !== undefined && [TECHNOLOGY_PREFIX, WORK_PREFIX].some((prefix) => recipeId.startsWith(prefix));
 
 /** There are far more technologies than products, so lists of items end with them. */
 export const researchLast = (items: readonly Item[]): Item[] =>
   [...items].sort((a, b) => Number(a.type === 'RESEARCH') - Number(b.type === 'RESEARCH'));
 
-/** The closest pack that the technology opens and that the factory does not make yet. */
-function nextPack(technology: Recipe, packs: ReadonlySet<string>): number {
-  const opened = (technology.research?.unlocks ?? []).filter((id) => !packs.has(id));
-  const tiers = opened.map((id) => (id === SIDE_BRANCH ? SCIENCE_PACK_IDS.length : SCIENCE_PACK_IDS.indexOf(id)));
-  return Math.min(Infinity, ...tiers);
+/** Technologies that need nothing but the given packs. */
+const technologiesFor = (index: GameIndex, packs: ReadonlySet<string>): Recipe[] =>
+  index.dataset.recipes.filter(({ kind, ingredients }) => kind === 'RESEARCH' && ingredients.every(({ item }) => packs.has(item)));
+
+export interface ResearchCycle {
+  seconds: number;
+  /** Technologies whose cycle is not longer: the laboratories use up all packs whichever of them is researched. */
+  technologies: number;
 }
 
-/** Technologies that lead to a science pack that the factory does not make yet. */
-export const nextTiers = (technologies: readonly Recipe[], packs: ReadonlySet<string>): Recipe[] => technologies.filter((technology) => nextPack(technology, packs) < Infinity);
-
-/** Technologies that need nothing but the given packs, the most useful first: those that open the next pack, then those that use most packs. */
-export function technologiesFor(index: GameIndex, packs: ReadonlySet<string>): Recipe[] {
-  return index.dataset.recipes
-    .filter(({ kind, ingredients }) => kind === 'RESEARCH' && ingredients.every(({ item }) => packs.has(item)))
-    .map((technology) => ({ technology, tier: nextPack(technology, packs) }))
-    .sort((a, b) => (a.tier === b.tier ? 0 : a.tier - b.tier) || b.technology.ingredients.length - a.technology.ingredients.length)
-    .map(({ technology }) => technology);
+/** Lengths of the research cycle worth building for, the longest first: that one keeps up with every technology of these packs. */
+export function researchCycles(index: GameIndex, packs: ReadonlySet<string>): ResearchCycle[] {
+  const times = technologiesFor(index, packs).map(({ seconds }) => seconds);
+  if (times.length === 0) return [{ seconds: USUAL_CYCLE, technologies: 0 }];
+  return [...new Set(times)]
+    .sort((a, b) => b - a)
+    .map((seconds) => ({ seconds, technologies: times.filter((time) => time <= seconds).length }))
+    .filter(({ technologies }) => technologies >= times.length * LEAST_COVERAGE);
 }
 
-/** Laboratories ask for the packs themselves; chosen packs that the technology does not use leave the factory as before. */
-export function withResearch(targets: ProductionTarget[], technology: Recipe | undefined, perMinute: number): ProductionTarget[] {
-  if (!technology) return targets;
-  const used = new Set(technology.ingredients.map(({ item }) => item));
-  return [{ itemId: technology.id, amount: perMinute, unit: 'PER_MINUTE' }, ...targets.filter(({ itemId }) => !used.has(itemId))];
-}
+/** Laboratories ask for the packs themselves, as many of each as the factory makes. */
+export const withLaboratories = (packs: readonly string[], cycle: number, perMinute: number): ProductionTarget[] =>
+  packs.length === 0 ? [] : [{ itemId: laboratoryWorkId(packs, cycle), amount: perMinute, unit: 'PER_MINUTE' }];
