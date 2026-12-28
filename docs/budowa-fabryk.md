@@ -574,6 +574,12 @@ Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne 
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
 modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 60 000 budynków.
 
+### Wyjaśnienia dla gracza
+
+„Dodaj”, „Schemat fabryki” i „Przenieś do gry” pokazują pod wyborem układu, kiedy dany typ fabryki się sprawdza, jaką ma wadę i ile trwa
+rozruch. Te same teksty są w Poradniku. Leżą w `frontend/src/features/planner/startUp.ts`, a podane w nich czasy pochodzą z prób
+opisanych niżej. Po nowej próbie rozruchu popraw oba miejsca.
+
 ### Jak to jest sprawdzane
 
 `GameSimulation` w testach czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg

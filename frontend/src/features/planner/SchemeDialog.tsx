@@ -26,6 +26,8 @@ import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
 import { BusDirectionPicker } from './BusDirectionPicker';
 import { BusSidePicker } from './BusSidePicker';
+import { FactoryNotes } from './FactoryNotes';
+import { factoryTypeOf } from './startUp';
 import { ConfirmChoices } from './ConfirmChoices';
 import { missingChoices } from './missingChoices';
 import { PackPicker } from './PackPicker';
@@ -118,6 +120,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     isDefenceDecided,
     isPowerDecided,
   });
+  const hasPackBlock = goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId));
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
   const choosePower = (next: PowerSettings | undefined) => {
@@ -204,12 +207,15 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
         />
       )}
-      {arrangement === 'MAIN_BUS' && (goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId))) && (
+      {arrangement === 'MAIN_BUS' && hasPackBlock && (
         <PackBlockPicker
           style={draft.logistics.packBlockStyle}
           direction={draft.logistics.busDirection}
           onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
         />
+      )}
+      {arrangement && (
+        <FactoryNotes type={factoryTypeOf(arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT', hasPackBlock ? { style: draft.logistics.packBlockStyle } : undefined)} />
       )}
       {goalId !== ONLY_POWER && hasRobots(draft, index) && (
         <>

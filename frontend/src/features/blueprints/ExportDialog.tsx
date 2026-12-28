@@ -28,6 +28,8 @@ import { DefenceSummary } from '../defence/DefenceSummary';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
 import { CompactnessSlider } from '../planner/CompactnessSlider';
+import { FactoryNotes } from '../planner/FactoryNotes';
+import { factoryTypeOf } from '../planner/startUp';
 import { PackBlockPicker } from '../planner/PackBlockPicker';
 import { BusDirectionPicker } from '../planner/BusDirectionPicker';
 import { BusSidePicker } from '../planner/BusSidePicker';
@@ -274,6 +276,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
   const hasLabs = layout.nodes.some(isLab) && part !== 'SMELTING';
+  const hasPackBlock = plan.targets.some(({ itemId }) => needsPacks(itemId));
   const labs = useLaboratoryPlace(hasLabs, () => setCopied(undefined));
   const [drawnAt, setDrawnAt] = useState(0);
   if (exported && !isStale && drawnAt !== exporting.dataUpdatedAt) setDrawnAt(exporting.dataUpdatedAt);
@@ -352,7 +355,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             setCopied(undefined);
           }}
         />
-        {style === 'MAIN_BUS' && plan.targets.some(({ itemId }) => needsPacks(itemId)) && (
+        {style === 'MAIN_BUS' && hasPackBlock && (
           <PackBlockPicker
             style={plan.logistics.packBlockStyle}
             direction={busDirection}
@@ -362,6 +365,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             }}
           />
         )}
+        {part !== 'SMELTING' && <FactoryNotes type={factoryTypeOf(style, hasPackBlock ? { style: plan.logistics.packBlockStyle } : undefined)} />}
       </section>
       {hasRobots(plan, index) && (
         <section className={styles.style}>

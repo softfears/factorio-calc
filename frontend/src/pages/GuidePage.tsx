@@ -1,6 +1,7 @@
 import { Section } from '../components/Section';
 import table from '../components/table.module.css';
 import { BUS_STEPS, LAYOUTS, PLANETS, PRACTICES, ratiosFor, ROBOTS, SOURCES, type SourceId } from '../features/guide/guideContent';
+import { FACTORY_NOTES, START_TIPS } from '../features/planner/startUp';
 import styles from '../features/guide/guide.module.css';
 import { useGameIndex } from '../hooks/useGameData';
 import { routeHref } from '../hooks/useRoute';
@@ -71,6 +72,28 @@ export function GuidePage() {
             Narysuj main bus dla swojej fabryki
           </a>
           <Sources ids={['bus', 'lanes']} />
+        </Section>
+
+        <Section title="Ile trwa rozruch fabryki">
+          <p className={page.lead}>
+            Świeżo wklejona fabryka nie pracuje od razu na 100%. Najpierw muszą się zapełnić taśmy i zapasy w maszynach. Czasy pochodzą z prób
+            w Factorio 2.1.28, w których wszystkie wejścia od początku dostawały pełną ilość surowców. Fabryki z dwoma pakietami rozpędzały się w około 40 minut.
+          </p>
+          <dl className={styles.planets}>
+            {Object.values(FACTORY_NOTES).map(({ name, start, reason }) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>
+                  {start} {reason}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <ul className={styles.practices}>
+            {START_TIPS.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
         </Section>
 
         <Section title="Sieć logistyczna i roboty">
