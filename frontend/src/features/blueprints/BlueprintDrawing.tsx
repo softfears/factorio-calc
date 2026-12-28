@@ -3,8 +3,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type Point
 import { IconButton } from '../../components/Button';
 import { useGameIndex } from '../../hooks/useGameData';
 import { datasetApi } from '../../services/api';
-import type { BlueprintContent, BlueprintPort } from '../../types/blueprint';
+import type { BlueprintContent, BlueprintPort, MachineGroup } from '../../types/blueprint';
 import type { IconPosition } from '../../types/gameData';
+import { beltItems } from '../../utils/beltItems';
 import {
   beltColor,
   entityKind,
@@ -14,6 +15,7 @@ import {
   startingTile,
   type EntityKind,
 } from '../../utils/blueprintView';
+import type { GameIndex } from '../../utils/gameIndex';
 import styles from './blueprints.module.css';
 
 /** Frame of the dialog around the drawing. */
@@ -31,15 +33,23 @@ const PORT_SPACING = 23;
 const SMALLEST_ICON = 9;
 const SMALLEST_ARROW = 7;
 const SPRITE_SIZE = 64;
+/** Along a belt its item is repeated, as far apart as this many tiles. */
+const BELT_ICON_EVERY = 14;
+const BELT_ICON = 1.7;
+/** Belts keep this brightness, so that coal does not vanish and plates do not dazzle. */
+const DARKEST = 105;
+const BRIGHTEST = 175;
 
 const COLORS: Partial<Record<EntityKind, string>> = {
   machine: '#4a4f55',
   splitter: '#e3dccb',
-  inserter: '#c97a2c',
+  inserter: '#b8a05a',
   pipe: '#67b0dc',
   beacon: '#6a5a8c',
   other: '#33373b',
 };
+/** Swatch of belts when their colours stand for items. */
+const NEUTRAL_BELT = '#868b90';
 const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'belt', name: 'taśma' },
   { kind: 'underground', name: 'taśma podziemna' },
@@ -49,9 +59,13 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'beacon', name: 'beacon' },
 ];
 
+const isBelt = (kind: EntityKind) => kind === 'belt' || kind === 'underground' || kind === 'splitter';
+
 interface Shape {
   kind: EntityKind;
-  color: string;
+  /** Two for a belt with a different item on each side. */
+  colors: string[];
+  items: string[];
   x: number;
   y: number;
   width: number;
@@ -74,14 +88,43 @@ function useSprites(datasetId: string) {
   return sprites;
 }
 
+/** What a furnace makes from the item, because its recipe is not set in the game. */
+function smeltingOf(index: GameIndex, machineId: string, itemId: string) {
+  const categories = index.machines.get(machineId)?.categories ?? [];
+  return index
+    .recipesConsuming(itemId)
+    .find((recipe) => recipe.ingredients.length === 1 && recipe.categories.some((category) => categories.includes(category)));
+}
+
+/** Average colour of an icon, where vivid pixels count more. */
+function iconColor(sprites: HTMLImageElement, { x, y }: IconPosition) {
+  const context = new OffscreenCanvas(16, 16).getContext('2d');
+  if (!context) return undefined;
+  context.drawImage(sprites, x, y, SPRITE_SIZE, SPRITE_SIZE, 0, 0, 16, 16);
+  const { data } = context.getImageData(0, 0, 16, 16);
+  const sum = [0, 0, 0];
+  let total = 0;
+  for (let at = 0; at < data.length; at += 4) {
+    const pixel = [data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0];
+    const weight = (data[at + 3] ?? 0) * (10 + Math.max(...pixel) - Math.min(...pixel));
+    total += weight;
+    pixel.forEach((value, channel) => (sum[channel] = (sum[channel] ?? 0) + value * weight));
+  }
+  const highest = Math.max(...sum);
+  if (highest === 0) return undefined;
+  const scale = Math.min(BRIGHTEST, Math.max(DARKEST, highest / total)) / highest;
+  return `rgb(${sum.map((value) => Math.round(value * scale)).join(' ')})`;
+}
+
 /** Belts touch along their direction, so parallel belts read as lines. */
-function paintBelt(context: CanvasRenderingContext2D, { kind, color, x, y, width, height, turns }: Shape, tile: number) {
+function paintBelt(context: CanvasRenderingContext2D, { kind, colors, x, y, width, height, turns }: Shape, tile: number) {
   context.save();
   context.translate((x + width / 2) * tile, (y + height / 2) * tile);
   context.rotate((turns * Math.PI) / 2);
   const across = turns % 2 === 0 ? width : height;
   const side = (across / 2 - 0.07) * tile;
   const half = tile / 2;
+  const [color = '', second] = colors;
   context.fillStyle = color;
   if (kind === 'splitter') {
     context.fillRect(-side, -half * 0.8, side * 2, half * 1.6);
@@ -89,6 +132,10 @@ function paintBelt(context: CanvasRenderingContext2D, { kind, color, x, y, width
     context.fillRect(-side, -half * 0.35, side * 2, half * 0.7);
   } else {
     context.fillRect(-side, -half, side * 2, tile);
+    if (second) {
+      context.fillStyle = second;
+      context.fillRect(0, -half, side, tile);
+    }
     if (kind === 'underground') {
       context.fillStyle = 'rgb(10 11 12 / 55%)';
       context.fillRect(-side * 0.7, -half, side * 1.4, tile);
@@ -137,15 +184,30 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
 
   const shapes = useMemo(() => {
     const groups = new Map(content.machines.map((group) => [group.id, group]));
-    return content.drawing.map(({ name, groupId, ...place }): Shape => {
+    const recipeOf = (group: MachineGroup | undefined) =>
+      group && index.recipes.get(group.recipeId ?? recipes[group.id] ?? group.suggestedRecipeId ?? '');
+    const carried = beltItems(content.drawing, ports, (groupId, received) => {
+      const group = groups.get(groupId);
+      const recipe = recipeOf(group) ?? (group && received ? smeltingOf(index, group.machineId, received) : undefined);
+      return (recipe?.products ?? []).map(({ item }) => item).filter((item) => !index.isFluid(item));
+    });
+    const itemColors = new Map(
+      [...new Set([...carried.values()].flat())].map((itemId) => {
+        const icon = index.items.get(itemId)?.icon;
+        return [itemId, sprites && icon && iconColor(sprites, icon)];
+      }),
+    );
+    return content.drawing.map((entity): Shape => {
+      const { name, groupId, ...place } = entity;
       const group = groupId === undefined ? undefined : groups.get(groupId);
       const kind = entityKind(name, groupId !== undefined);
-      const recipe = group && index.recipes.get(group.recipeId ?? recipes[group.id] ?? '');
+      const recipe = recipeOf(group);
       const icon = group && ((recipe && index.recipeIcon(recipe)) ?? index.machines.get(group.machineId)?.icon);
-      const isBelt = kind === 'belt' || kind === 'underground' || kind === 'splitter';
-      return { ...place, kind, icon, color: isBelt ? beltColor(name) : (COLORS[kind] ?? '') };
+      const items = carried.get(entity) ?? [];
+      const colors = isBelt(kind) ? items.map((itemId) => itemColors.get(itemId) ?? beltColor(name)) : [COLORS[kind] ?? ''];
+      return { ...place, kind, icon, items, colors: colors.length > 0 ? colors : [beltColor(name)] };
     });
-  }, [content, recipes, index]);
+  }, [content, ports, recipes, index, sprites]);
   const labels = useMemo(
     () => [true, false].flatMap((isInput) => portLabels(ports, isInput, tile, PORT_SPACING).map((label) => ({ ...label, isInput }))),
     [ports, tile],
@@ -183,15 +245,22 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       );
       const gap = Math.min(0.06, 0.5 / tile) * tile;
       for (const shape of visible) {
-        if (shape.kind === 'belt' || shape.kind === 'underground' || shape.kind === 'splitter') paintBelt(context, shape, tile);
+        if (isBelt(shape.kind)) paintBelt(context, shape, tile);
         else {
-          context.fillStyle = shape.color;
+          context.fillStyle = shape.colors[0] ?? '';
           context.fillRect(shape.x * tile + gap, shape.y * tile + gap, shape.width * tile - 2 * gap, shape.height * tile - 2 * gap);
         }
       }
       for (const { icon, x, y, width: across, height: down } of visible) {
         const size = Math.min(across, down) * tile * 0.72;
         if (size >= SMALLEST_ICON) paintIcon(icon, (x + across / 2) * tile, (y + down / 2) * tile, size);
+      }
+      if (tile * BELT_ICON >= SMALLEST_ICON) {
+        for (const { kind, items, x, y, turns } of visible) {
+          const [itemId] = items;
+          if (kind !== 'belt' || !itemId || items.length > 1 || (turns % 2 === 0 ? y : x) % BELT_ICON_EVERY !== BELT_ICON_EVERY / 2) continue;
+          paintIcon(index.items.get(itemId)?.icon, (x + 0.5) * tile, (y + 0.5) * tile, tile * BELT_ICON);
+        }
       }
 
       context.lineWidth = 1;
@@ -220,7 +289,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
     };
   }, [shapes, labels, sprites, index, tile, width, strip, content.height]);
 
-  if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo rysunek jest za duży.</p>;
+  if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo ten blueprint ma za dużo elementów do narysowania. Sam blueprint jest kompletny.</p>;
 
   const zoomTo = (next: number) => {
     const box = frame.current;
@@ -237,7 +306,8 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
     dragged.current = undefined;
   };
   const kinds = new Set(shapes.map(({ kind }) => kind));
-  const tierColor = shapes.find(({ kind }) => kind === 'belt')?.color;
+  const followsItems = shapes.some(({ kind, items }) => kind === 'belt' && items.length > 0);
+  const swatch = !followsItems && content.beltId ? beltColor(content.beltId) : NEUTRAL_BELT;
   return (
     <div className={styles.drawing}>
       <div
@@ -264,10 +334,11 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
         <ul className={styles.legend}>
           {LEGEND.filter(({ kind }) => kinds.has(kind)).map(({ kind, name }) => (
             <li key={kind}>
-              <i className={styles[kind]} style={{ '--swatch': COLORS[kind] ?? tierColor } as React.CSSProperties} />
+              <i className={styles[kind]} style={{ '--swatch': COLORS[kind] ?? swatch } as React.CSSProperties} />
               {name}
             </li>
           ))}
+          {followsItems && <li>kolor taśmy: przedmiot, który wiezie</li>}
         </ul>
         <IconButton icon={ZoomOut} label="Pomniejsz" disabled={tile <= whole} onClick={() => zoomTo(tile / ZOOM_STEP)} />
         <IconButton icon={ZoomIn} label="Powiększ" disabled={tile >= LARGEST_TILE} onClick={() => zoomTo(tile * ZOOM_STEP)} />

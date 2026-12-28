@@ -227,3 +227,29 @@
     max-height: 160px;
   }
 }
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+
+.waiting svg {
+  flex: none;
+  color: var(--accent);
+  animation: turn 1s linear infinite;
+}
+
+.waiting small {
+  display: block;
+  color: var(--text-muted);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
