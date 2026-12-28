@@ -12,6 +12,7 @@ import { RESEARCH, type ResearchCycle } from '../../utils/research';
 import planner from '../planner/planner.module.css';
 import { Equipment } from '../smelting/SmeltingEquipment';
 import { LabPlacePicker } from './LabPlacePicker';
+import { LabSchemePicker } from './LabSchemePicker';
 import styles from './research.module.css';
 
 const PACK_COLORS = ['#b8545a', '#6d9a4c', '#4e8fa8', '#8a62a3'];
@@ -93,6 +94,7 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
   const index = useGameIndex();
   const { result, error, isUpdating } = useCalculationOf(plan);
   const step = result?.steps.find(({ recipeId }) => isLaboratoryWork(recipeId));
+  const beacons = step?.setup?.beacons?.[0];
   const speed = index.dataset.labResearch;
   const level = speed ? (plan.researchLevels[speed.id] ?? 0) : 0;
   const all = cycles[0]?.technologies ?? 0;
@@ -105,6 +107,7 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
           <>
             <strong>{formatInteger(step.machinesBuilt)}×</strong> {index.machineName(step.machineId)} ({formatPower(step.power.averageElectricWatts)}) zużyje{' '}
             {formatNumber(perMinute)} sztuk każdego pakietu na minutę. Jedno zużywa {formatNumber(perMinute / step.machinesRequired)} na minutę.
+            {beacons && ` Do każdego sięga ${formatInteger(beacons.count)} beaconów.`}
             {research > perMinute * 1.001 && ` Z premiami produktywności da to badania warte ${formatNumber(research)} SPM.`}
           </>
         ) : (
@@ -132,6 +135,10 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
         </p>
       </div>
       <div className={styles.placement}>
+        <b>Jak mają być ułożone</b>
+        <LabSchemePicker plan={plan} onChange={onChange} />
+      </div>
+      <div className={styles.placement}>
         <b>Gdzie mają stać</b>
         <LabPlacePicker place={plan.laboratoryPlace} onChange={(laboratoryPlace) => onChange({ ...plan, laboratoryPlace })} />
         <p className={styles.note}>Taśmy z pakietami dopasują się do wyboru. W oknie „Przenieś do gry” możesz też przeciągnąć cały blok laboratoriów w dowolne miejsce.</p>
@@ -140,6 +147,7 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
         title="Laboratoria"
         note="Wybór dotyczy każdego laboratorium. Moduły produktywności dają więcej badań z tych samych pakietów, ale zwalniają, więc laboratoriów przybywa."
         category={RESEARCH}
+        hidesBeacons
         plan={plan}
         onChange={onChange}
       />

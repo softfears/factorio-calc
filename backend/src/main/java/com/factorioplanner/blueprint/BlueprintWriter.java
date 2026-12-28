@@ -3,6 +3,7 @@ package com.factorioplanner.blueprint;
 import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.Direction;
 import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.construction.PlacedEntity.BeaconWork;
 import com.factorioplanner.construction.PlacedEntity.InserterFilter;
 import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
@@ -11,6 +12,7 @@ import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterOutput;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -38,6 +40,7 @@ public final class BlueprintWriter {
     /** Slots for modules in crafting machines, as the game numbers inventories. */
     private static final int MODULE_INVENTORY = 4;
     private static final int LABORATORY_MODULE_INVENTORY = 3;
+    private static final int BEACON_MODULE_INVENTORY = 1;
     /** Copper wire of a pole in {@code defines.wire_connector_id}. */
     private static final int COPPER = 5;
     private static final int MOST_ICONS = 4;
@@ -140,10 +143,17 @@ public final class BlueprintWriter {
                     node.put("output_priority", preferred);
                 }
             }
-            case InserterFilter(String itemId) -> {
-                ObjectNode filter = node.putArray("filters").addObject().put("index", 1).put("name", itemId);
+            case BeaconWork(BeaconSelection beacon) ->
+                    writeSetup(node, new MachineSetup(null, beacon.qualityId(), beacon.modules(), null), BEACON_MODULE_INVENTORY, modern);
+            case InserterFilter(List<String> itemIds) -> {
+                ArrayNode filters = node.putArray("filters");
+                for (String itemId : itemIds) {
+                    ObjectNode filter = filters.addObject().put("index", filters.size()).put("name", itemId);
+                    if (modern) {
+                        filter.put("quality", "normal").put("comparator", "=");
+                    }
+                }
                 if (modern) {
-                    filter.put("quality", "normal").put("comparator", "=");
                     node.put("use_filters", true);
                 }
             }

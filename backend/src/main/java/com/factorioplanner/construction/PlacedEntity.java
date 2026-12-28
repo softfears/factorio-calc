@@ -1,5 +1,6 @@
 package com.factorioplanner.construction;
 
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
 
 import java.util.ArrayList;
@@ -39,8 +40,12 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record SplitterOutput(String preferred) implements Details {
     }
 
-    /** The inserter moves only this item. */
-    public record InserterFilter(String itemId) implements Details {
+    /** The inserter moves only these items. */
+    public record InserterFilter(List<String> itemIds) implements Details {
+    }
+
+    /** Speeds up the machines around it. */
+    public record BeaconWork(BeaconSelection selection) implements Details {
     }
 
     /** A sign with an item on it. */
@@ -66,7 +71,7 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     /** Seen in a mirror that stands west or east of it, north or south of it, or both. Machines keep their direction. */
     PlacedEntity flipped(boolean isAcross, boolean isDown) {
         Direction turned = direction;
-        if (!(details instanceof MachineWork || details instanceof LaboratoryWork)
+        if (!(details instanceof MachineWork || details instanceof LaboratoryWork || details instanceof BeaconWork)
                 && (direction.dx != 0 && isAcross || direction.dy != 0 && isDown)) {
             turned = direction.opposite();
         }

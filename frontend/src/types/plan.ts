@@ -68,6 +68,9 @@ export interface LaboratoryPlace {
   y?: number;
 }
 
+/** How the laboratories of an exported factory are arranged; the last three add beacons. */
+export type LaboratoryScheme = 'DIRECT' | 'PAIRS' | 'CHAINS' | 'SHARED_BEACONS' | 'BEACON_ROWS' | 'BEACON_RING';
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -93,4 +96,6 @@ export interface ProductionPlan {
   flooringId?: string;
   /** Below the factory when missing. */
   laboratoryPlace?: LaboratoryPlace;
+  /** `DIRECT` when missing. */
+  laboratoryScheme?: LaboratoryScheme;
 }

@@ -53,7 +53,7 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    wybranego rodzaju (para, słońce, reaktory nuklearne, pioruny, fuzja i inne), wkleić lub upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można
    wpisywać i blokować. Przycisk „Dodaj” za każdym razem pyta, które pakiety nauki ma robić nowa fabryka i czy przepalanie rudy ma być jej częścią, czy osobnym blueprintem, i stawia ją pod
    poprzednimi. „Optymalizuj” dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało, „Uzupełnij składniki” dobudowuje
-   produkcję aż do surowców. Przy pakietach nauki można od razu dodać laboratoria: pakiety jadą do nich po dwa rodzaje na taśmie. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
+   produkcję aż do surowców. Przy pakietach nauki można od razu dodać laboratoria: pakiety jadą do nich po dwa rodzaje na taśmie, a blok ma jeden z sześciu schematów, także z beaconami. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
    rzeczywisty przepływ przez narysowane maszyny i linie. Rodzaj taśm wybiera się przy dodawaniu fabryki i zmienia
    jednym kliknięciem w gotowej. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
    daje blueprint z maszynami, taśmami, podajnikami, rurami, wybranymi słupami i podłożem (cegły albo beton), po którym chodzi się szybciej.
