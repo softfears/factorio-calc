@@ -25,6 +25,10 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
     public static final String CONSTRUCTION_ROBOT = "construction-robot";
     public static final String LOGISTIC_ROBOT = "logistic-robot";
 
+    ConstructedFactory with(List<PlacedEntity> newEntities) {
+        return new ConstructedFactory(newEntities, wires, ports, omissions, warnings, copies, block, defence, robots);
+    }
+
     /** The same factory running from left to right instead of from top to bottom. */
     ConstructedFactory turned() {
         return new ConstructedFactory(entities.stream().map(PlacedEntity::turned).toList(), wires,
@@ -48,7 +52,7 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
             this(itemId, isInput, perSecond, x, y, isInput ? Edge.NORTH : Edge.SOUTH);
         }
 
-        /** Where the player continues it. Three tiles wide, so that the sign beside the belt also has room. */
+        /** Where the player continues it. Three tiles wide, so that belts beside it also have room. */
         Stream<Tile> wayOut(int length) {
             return IntStream.rangeClosed(0, length).boxed().flatMap(i -> IntStream.rangeClosed(-1, 1).mapToObj(side -> beside(i, side)));
         }
@@ -61,10 +65,6 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
         Tile beside(int steps, int side) {
             Direction direction = Direction.values()[edge.ordinal()];
             return new Tile(x + direction.dx * steps + direction.dy * side, y + direction.dy * steps + direction.dx * side);
-        }
-
-        boolean isBeside(Port other) {
-            return isInput == other.isInput && edge == other.edge && Math.abs(x - other.x) + Math.abs(y - other.y) == 1;
         }
 
         Port mirrored() {

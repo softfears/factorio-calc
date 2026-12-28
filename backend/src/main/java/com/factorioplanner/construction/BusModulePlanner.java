@@ -27,13 +27,22 @@ final class BusModulePlanner {
     private final Set<ItemNet> shared = new LinkedHashSet<>();
 
     BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets) {
+        this(tasks, nets, null);
+    }
+
+    /** For a bus that only carries what several factories need. */
+    BusModulePlanner(MiniFactories factories) {
+        this(factories.tasks.values(), factories.nets, factories);
+    }
+
+    private BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets, MiniFactories factories) {
         tasks.forEach(t -> this.tasks.put(t.nodeId(), t));
         for (ItemNet net : nets) {
             ItemNet copy = copy(net);
             copy.supply = net.supply;
             copy.delivery = net.delivery;
             this.nets.add(copy);
-            if (belongsOnBus(net)) {
+            if (factories == null ? belongsOnBus(net) : !factories.isLocal(net)) {
                 shared.add(copy);
             }
         }

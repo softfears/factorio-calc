@@ -1,5 +1,6 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintContent.DrawnEntity;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.Port;
@@ -210,12 +211,14 @@ class DefenceExportTest {
         game(SPACE_AGE, plan, exported).run(10, 1);
     }
 
-    private static int distanceFromEdge(Port port, BlueprintContent content) {
+    /** Only the panels that say what goes where stand farther out. */
+    private static double distanceFromEdge(Port port, BlueprintContent content) {
+        List<DrawnEntity> buildings = content.drawing().stream().filter(e -> !e.name().equals("display-panel")).toList();
         return switch (port.edge()) {
-            case NORTH -> port.y();
-            case SOUTH -> content.height() - 1 - port.y();
-            case WEST -> port.x();
-            case EAST -> content.width() - 1 - port.x();
+            case NORTH -> port.y() - buildings.stream().mapToDouble(DrawnEntity::y).min().orElseThrow();
+            case SOUTH -> buildings.stream().mapToDouble(e -> e.y() + e.height()).max().orElseThrow() - 1 - port.y();
+            case WEST -> port.x() - buildings.stream().mapToDouble(DrawnEntity::x).min().orElseThrow();
+            case EAST -> buildings.stream().mapToDouble(e -> e.x() + e.width()).max().orElseThrow() - 1 - port.x();
         };
     }
 
@@ -225,7 +228,7 @@ class DefenceExportTest {
         ExportedBlueprint open = export(SPACE_AGE, plans.build());
         ExportedBlueprint defended = export(SPACE_AGE, plans.defendedBy(only(WALL)).build());
 
-        // Without a defence the signs beside the outermost belts count as well.
+        // Without a defence the signs in front of the belts count as well.
         assertThat(defended.flooring().count()).isPositive().isLessThanOrEqualTo(open.flooring().count());
         assertThat(defended.content().width()).isGreaterThan(open.content().width());
     }

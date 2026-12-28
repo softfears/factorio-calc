@@ -81,7 +81,7 @@ class RobotExportTest {
         ProductionPlan plan = twoPacks(VANILLA_2).robots(network).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, style, null);
 
-        // Only the sign of a belt between two others may stand in front of it.
+        // Only the panel that says what goes there may stand in front of a belt.
         List<DrawnEntity> buildings = exported.content().drawing().stream().filter(e -> !e.name().equals("display-panel")).toList();
         exported.ports().forEach(port -> assertThat(buildings).filteredOn(e -> switch (port.edge()) {
             case NORTH -> e.x() <= port.x() && port.x() < e.x() + e.width() && e.y() < port.y();
