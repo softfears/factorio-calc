@@ -19,7 +19,7 @@ final class BusLane {
 
     final Belt belt;
     final int x;
-    final int start;
+    int start;
     /** Last row; far away until it is known. */
     int end = Integer.MAX_VALUE;
     /** Direction of the last piece. */
@@ -53,6 +53,17 @@ final class BusLane {
 
     void split(int row) {
         marks.put(row, Mark.SPLITTER);
+    }
+
+    /** Lets the belt begin farther north, as {@code piece} does. */
+    void startWith(BusLane piece) {
+        start = piece.start;
+        marks.putAll(piece.marks);
+    }
+
+    /** Another belt puts items on it from the side here. */
+    void enter(int row) {
+        marks.put(row, Mark.PLAIN);
     }
 
     void end(int row, Direction leaving) {

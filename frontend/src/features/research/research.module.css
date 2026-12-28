@@ -1,0 +1,91 @@
+.disabled {
+  opacity: 0.5;
+}
+
+.research {
+  display: grid;
+  gap: 14px;
+}
+
+.technology {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.technology b {
+  display: block;
+  font-size: 16px;
+}
+
+.packs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.packs span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.numbers {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-large);
+  background: var(--raised);
+}
+
+.updating {
+  color: var(--text-muted);
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.placement {
+  display: grid;
+  gap: 8px;
+}
+
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.place {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: none;
+}
+
+.place:hover {
+  background: var(--raised);
+}
+
+.place[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.place svg {
+  width: 100%;
+  max-width: 120px;
+  height: 64px;
+}

@@ -2,6 +2,8 @@ package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintWriter.Ground;
 import com.factorioplanner.construction.ConstructedFactory;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
+import com.factorioplanner.construction.ConstructedFactory.LaboratoryBlock;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.FactoryBuilder;
@@ -9,10 +11,12 @@ import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -37,10 +41,12 @@ public final class BlueprintExporter {
      * @param content   the same text read back, for the preview
      * @param ports     belts and pipes to connect; positions count from the corner of the preview
      * @param omissions machines that the player has to place
+     * @param copies    how many times to paste it: a very large factory is several equal ones
      * @param flooring  ground under the whole factory; {@code null} when it stays bare
+     * @param laboratories where they stand, counted like the ports; {@code null} without them
      */
     public record ExportedBlueprint(String text, BlueprintContent content, List<Port> ports, List<Omission> omissions, List<String> warnings,
-                                    LaidFlooring flooring) {
+                                    int copies, LaidFlooring flooring, LaboratoryBlock laboratories) {
     }
 
     /** @param count items needed, one for every tile */
@@ -59,16 +65,39 @@ public final class BlueprintExporter {
         Ground ground = dataset.findFlooring(plan.flooringId())
                 .map(f -> new Ground(f.tile(), left, top, right - left, bottom - top)).orElse(null);
         String text = writer.write(factory, ground, dataset.content().gameVersion(), name, description(dataset, factory),
-                factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId).distinct().toList());
+                icons(dataset, factory));
         return new ExportedBlueprint(text, importer.read(dataset, decoder.decode(text)).getFirst(),
-                factory.ports().stream().map(p -> new Port(p.itemId(), p.isInput(), p.perSecond(), p.x() - left, p.y() - top)).toList(),
-                factory.omissions(), factory.warnings(),
-                ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()));
+                factory.ports().stream().map(p -> p.moved(-left, -top)).toList(),
+                factory.omissions(), factory.warnings(), factory.copies(),
+                ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),
+                factory.block() == null ? null : factory.block().moved(-left, -top));
+    }
+
+    /** What leaves the factory; when all of it stays in laboratories, these. */
+    private static List<String> icons(GameDataset dataset, ConstructedFactory factory) {
+        return Stream.concat(factory.entities().stream().filter(e -> e.details() instanceof LaboratoryWork).map(PlacedEntity::name),
+                factory.ports().stream().filter(p -> !p.isInput() && dataset.item(p.itemId()).isSolid()).map(Port::itemId)).distinct().toList();
     }
 
     private static String description(GameDataset dataset, ConstructedFactory factory) {
-        return Stream.of(true, false).map(isInput -> (isInput ? "Wejścia u góry, od lewej: " : "Wyjścia u dołu, od lewej: ")
-                + factory.ports().stream().filter(p -> p.isInput() == isInput).map(p -> dataset.item(p.itemId()).name())
-                .collect(Collectors.joining(", ")) + ".").collect(Collectors.joining("\n"));
+        return Stream.of(true, false).flatMap(isInput -> Stream.of(Edge.values()).map(edge -> factory.ports().stream()
+                        .filter(p -> p.isInput() == isInput && p.edge() == edge)
+                        .sorted(Comparator.comparingInt(isSideways(edge) ? Port::y : Port::x)).map(p -> dataset.item(p.itemId()).name())
+                        .collect(Collectors.collectingAndThen(Collectors.joining(", "), names -> names.isEmpty() ? names
+                                : (isInput ? "Wejścia " : "Wyjścia ") + edgeName(edge) + ": " + names + "."))))
+                .filter(line -> !line.isEmpty()).collect(Collectors.joining("\n"));
+    }
+
+    private static boolean isSideways(Edge edge) {
+        return edge == Edge.WEST || edge == Edge.EAST;
+    }
+
+    private static String edgeName(Edge edge) {
+        return switch (edge) {
+            case NORTH -> "u góry, od lewej";
+            case SOUTH -> "u dołu, od lewej";
+            case WEST -> "z lewej, od góry";
+            case EAST -> "z prawej, od góry";
+        };
     }
 }

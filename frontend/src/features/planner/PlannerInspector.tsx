@@ -110,7 +110,7 @@ function LineFields({ itemId, beltId, lines, onChange }: {
   const index = useGameIndex();
   const planBelt = useProjectStore((state) => planBeltId(state.plan, index));
   const isFluid = index.isFluid(itemId);
-  if (index.isEnergy(itemId)) return null;
+  if (!index.isTransported(itemId)) return null;
   const linesLabel = isFluid ? 'Równoległe rurociągi' : 'Równoległe taśmociągi';
   return (
     <>
@@ -212,7 +212,7 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
       <dl className={calculation.facts}>
         <dt>Przepływ</dt>
         <dd>{formatRate(state?.perSecond ?? 0, unit)}</dd>
-        {!index.isEnergy(edge.itemId) && (
+        {index.isTransported(edge.itemId) && (
           <>
             <dt>Przepustowość</dt>
             <dd>{formatRate(state?.capacity ?? 0, unit)}</dd>

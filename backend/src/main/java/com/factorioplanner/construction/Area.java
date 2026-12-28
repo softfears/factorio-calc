@@ -1,0 +1,40 @@
+package com.factorioplanner.construction;
+
+import java.util.List;
+
+/** A rectangle of tiles. */
+public record Area(int x, int y, int width, int height) {
+
+    /** Around all buildings; empty at the origin when there are none. */
+    static Area around(List<PlacedEntity> entities) {
+        if (entities.isEmpty()) {
+            return new Area(0, 0, 0, 0);
+        }
+        int left = entities.stream().mapToInt(PlacedEntity::left).min().getAsInt();
+        int top = entities.stream().mapToInt(PlacedEntity::top).min().getAsInt();
+        return new Area(left, top, entities.stream().mapToInt(e -> e.left() + e.width()).max().getAsInt() - left,
+                entities.stream().mapToInt(e -> e.top() + e.height()).max().getAsInt() - top);
+    }
+
+    /** First column to the east of it. */
+    int right() {
+        return x + width;
+    }
+
+    /** First row to the south of it. */
+    int bottom() {
+        return y + height;
+    }
+
+    Area at(int newX, int newY) {
+        return new Area(newX, newY, width, height);
+    }
+
+    Area moved(int byX, int byY) {
+        return at(x + byX, y + byY);
+    }
+
+    Area mirrored() {
+        return at(-x - width, y);
+    }
+}

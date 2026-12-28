@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
 
 /** The tiles of the main bus: its belts and pipes, and the ways that cross them from west to east or back. */
 final class BusRows {
@@ -55,6 +56,10 @@ final class BusRows {
         occupied(x, row).forEach(r -> lane.hide(r, r));
         lanes.computeIfAbsent(x, k -> new ArrayList<>()).add(lane);
         return lane;
+    }
+
+    void forget(BusLane lane) {
+        lanes.get(lane.x).remove(lane);
     }
 
     /** Keeps a column for a pipe. */
@@ -117,6 +122,32 @@ final class BusRows {
             }
             lane.hide(taken, taken);
         }
+        return true;
+    }
+
+    /**
+     * Lets a belt of the bus begin in an earlier row, if there is room for it.
+     *
+     * @return whether the belt now reaches the row
+     */
+    boolean startEarlier(BusLane lane, int row) {
+        if (row >= lane.start) {
+            return true;
+        }
+        int x = lane.x;
+        int last = lane.start - 1;
+        BusLane piece = new BusLane(lane.belt, x, row);
+        piece.end = last;
+        if (IntStream.rangeClosed(row, last).anyMatch(r -> lane(x, r) != null || closed.contains(new Tile(x, r)))) {
+            return false;
+        }
+        for (int taken : occupied(x, row).headSet(lane.start)) {
+            if (!piece.canHide(taken, taken)) {
+                return false;
+            }
+            piece.hide(taken, taken);
+        }
+        lane.startWith(piece);
         return true;
     }
 

@@ -70,8 +70,8 @@ final class BusColumns {
     static void assign(List<BusItem> items) {
         List<Group> groups = new ArrayList<>();
         for (BusItem item : items.stream().sorted(Comparator.comparing(BusItem::isFluid).thenComparingInt(i -> -i.columns.length)).toList()) {
-            Group group = item.isFluid() ? null : groups.stream()
-                    .filter(g -> g.items.size() < MOST_ITEMS && !g.isFluid() && g.belts + item.columns.length <= GROUP)
+            Group group = item.isFluid() || item.packs != null ? null : groups.stream()
+                    .filter(g -> g.items.size() < MOST_ITEMS && !g.isFluid() && g.items.getFirst().packs == null && g.belts + item.columns.length <= GROUP)
                     .min(Comparator.comparingInt(g -> g.growth(item))).orElse(null);
             if (group == null) {
                 group = new Group();

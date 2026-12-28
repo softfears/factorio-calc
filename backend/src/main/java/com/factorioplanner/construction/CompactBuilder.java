@@ -52,8 +52,24 @@ final class CompactBuilder {
         static final Effort HUGE = new Effort(new int[][]{{7, 6}, {9, 8}, {12, 10}, {15, 13}}, 4, 4_000_000, 10, 3, 4, 4);
     }
 
-    /** @param scarce items that the machines make less of than they use */
-    record Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
+    /**
+     * @param scarce    items that the machines make less of than they use
+     * @param packLines belts that already carry packs for laboratories
+     */
+    record Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce,
+                  List<PackLine.End> packLines) {
+
+        Result(BuildingSite site, List<ConstructedFactory.Port> ports, List<BuildWarnings.Station> stations, Set<ItemNet> scarce) {
+            this(site, ports, stations, scarce, List.of());
+        }
+
+        /** The same factory with west and east exchanged. The game cannot build all of it that way, so it has to be turned back. */
+        Result mirrored() {
+            BuildingSite turned = new BuildingSite();
+            site.entities().forEach(e -> turned.add(e.flipped(true, false)));
+            return new Result(turned, ports.stream().map(ConstructedFactory.Port::mirrored).toList(), stations, scarce,
+                    packLines.stream().map(PackLine.End::mirrored).toList());
+        }
     }
 
     /** Placed blocks without belts between them. */
@@ -113,8 +129,7 @@ final class CompactBuilder {
 
     /** Builds a part of the factory and repeats it. Each part needs whole machines, so there may be a few more than planned. */
     private Result modules(int count) {
-        List<RowTask> parts = tasks.stream().map(t -> t.part(t.nodeId(), Math.ceilDiv(t.machines(), count),
-                t.utilization() * t.machines() / (count * Math.ceilDiv(t.machines(), count)))).toList();
+        List<RowTask> parts = tasks.stream().map(t -> t.share(count)).toList();
         Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach).build();
         if (module == null) {
             return null;

@@ -11,6 +11,7 @@ import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Recipe;
+import com.factorioplanner.recipe.RecipeKind;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
@@ -312,6 +313,9 @@ public final class GameSimulation {
             if (thing.json.hasNonNull("recipe")) {
                 setRecipe(w, dataset.recipe(thing.json.path("recipe").asText()));
             }
+            // The player chooses the technology: the one that the plan researches.
+            plan.targets().stream().map(t -> dataset.findRecipe(t.itemId())).flatMap(Optional::stream)
+                    .filter(r -> r.kind() == RecipeKind.RESEARCH && machine.canRun(r)).findFirst().ifPresent(r -> setRecipe(w, r));
             works.add(w);
             worksOf.put(thing, w);
         });
@@ -719,6 +723,8 @@ public final class GameSimulation {
                 Pipes network = w.pipesOut.get(product.getKey());
                 if (network != null) {
                     network.amount += product.getValue();
+                } else if (w.process.recipe().kind() == RecipeKind.RESEARCH) {
+                    count(product.getKey(), product.getValue());
                 } else {
                     w.products.merge(product.getKey(), product.getValue(), Double::sum);
                 }

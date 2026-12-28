@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 from power import ENERGY_ITEMS, PowerExtractor
+from research import ResearchExtractor
 
 ITEM_TYPES = (
     "item ammo armor capsule gun item-with-entity-data module rail-planner repair-tool "
@@ -45,7 +46,8 @@ def compact(record: dict) -> dict:
 
 
 class DatasetExtractor:
-    def __init__(self, definition: dict, raw: dict, versions: dict, labels: dict):
+    def __init__(self, definition: dict, raw: dict, versions: dict, labels: dict,
+                 technology_names: dict):
         self.definition = definition
         self.raw = raw
         self.versions = versions
@@ -62,17 +64,18 @@ class DatasetExtractor:
             name: p for name, p in raw["fluid"].items() if not p.get("parameter") and not p.get("hidden")
         }
         self.power = PowerExtractor(self, quantity, clean)
+        self.research = ResearchExtractor(self, quantity, clean, technology_names)
 
     def extract(self) -> dict:
         recipes = [
             *self.crafting_recipes(), *self.mining_recipes(), *self.pumping_recipes(), *self.boiler_recipes(),
             *self.reactor_recipes(), *self.launch_recipes(), *self.growing_recipes(), *self.spoiling_recipes(),
-            *self.power.recipes(),
+            *self.power.recipes(), *self.research.recipes(),
         ]
         machines = self.machines()
         categories = {c for m in machines for c in m["categories"]}
         recipes = [r for r in recipes if r.get("machineless") or categories & set(r["categories"])]
-        items = [*self.items(recipes), *self.power.items()]
+        items = [*self.items(recipes), *self.power.items(), *self.research.items()]
         defaults = self.defaults(items, recipes, machines)
         base = self.versions["base"]
         return {
@@ -101,6 +104,7 @@ class DatasetExtractor:
             "pipeline": {**self.definition["pipelineThroughput"], "undergroundDistance": self._underground_pipe_distance()},
             "qualities": self.qualities(),
             "productivityResearch": self.productivity_research(),
+            "labResearch": self.research.speed(),
             "accumulator": self.power.accumulator(),
             "powerSources": self.definition["powerSources"],
             "planets": self.power.planets(items, recipes, machines, defaults),
@@ -110,7 +114,8 @@ class DatasetExtractor:
     # --- items -----------------------------------------------------------------------------------
 
     def items(self, recipes: list[dict]) -> list[dict]:
-        used = {e["item"] for r in recipes for e in (*r.get("ingredients", ()), *r["products"])}
+        used = {e["item"] for r in recipes if r["kind"] != "RESEARCH" for e in (*r.get("ingredients", ()), *r["products"])}
+        used |= {i["item"] for r in recipes if r["kind"] == "RESEARCH" for i in r["ingredients"]}
         used |= {n for t in (*CRAFTING_TYPES, "mining-drill", "beacon", "module", "transport-belt", "inserter")
                  for n in self.raw.get(t, {}) if n in self.item_prototypes}
         rows = []
@@ -379,6 +384,7 @@ class DatasetExtractor:
                 energy, category = {"type": "NONE", "activeWatts": 0}, f"burning:{name}"
             rows.append((p, self._machine(p, "REACTOR", 1, [category], energy, set())))
         rows.extend(self.power.machines())
+        rows.extend(self.research.machines())
         for name, p in self.raw.get("agricultural-tower", {}).items():
             plots = (2 * p["radius"] + 1) ** 2 - 1
             rows.append((p, self._machine(p, "GROWING", plots, ["growing"], self._energy(p, p["energy_usage"]), set())))
@@ -401,7 +407,7 @@ class DatasetExtractor:
             "fluidInputs": self._fluid_ports(p, "input") if kind == "CRAFTING" else None,
             "fluidOutputs": self._fluid_ports(p, "output") if kind == "CRAFTING" else None,
             "surfaces": self._surfaces(p),
-            "qualityAffectsSpeed": kind in ("CRAFTING", "PUMPING", "GENERATOR") and not self.legacy,
+            "qualityAffectsSpeed": kind in ("CRAFTING", "PUMPING", "GENERATOR", "LABORATORY") and not self.legacy,
             "icon": self.icons.get(p["name"]),
         })
 
@@ -499,7 +505,7 @@ class DatasetExtractor:
                 "drainWatts": clean(quantity(p["energy_source"].get("drain", "0W"))) if electric else None,
                 "icon": self.icons.get(name),
             }))
-        return sorted(rows, key=lambda i: (-i["cycleTicks"], i.get("bulk", False), i.get("stackSizeBonus", 0)))
+        return sorted(rows, key=lambda i: (-i["cycleTicks"], i.get("bulk", False), i.get("stackSizeBonus", 0), i["id"]))
 
     def electric_poles(self) -> list[dict]:
         rows = [{"id": n, "name": self.item_names[n], "size": self._size(p)[0],
@@ -573,7 +579,7 @@ class DatasetExtractor:
         modifiers = [e["modifier"] for t in self.raw["technology"].values() for e in t.get("effects") or []
                      if e["type"] == "mining-drill-productivity-bonus"]
         rows.append({"id": "mining-productivity", "name": "Mining productivity", "miningPerLevel": max(modifiers)})
-        return rows
+        return [*rows, *self.research.productivity()]
 
     # --- defaults --------------------------------------------------------------------------------
 
@@ -607,6 +613,7 @@ class DatasetExtractor:
                   and r["kind"] not in ("RECYCLING", "SPOILING")
                   and (r["id"] == item_id or not re.fullmatch(r"empty-.+-barrel", r["id"]))]
         rank = {"MINING": 0, "PUMPING": 0, "CRAFTING": 2, "GROWING": 2, "BOILING": 3, "ROCKET_LAUNCH": 3, "BURNING": 3,
-                "GENERATING": 3, "SOLAR": 3, "LIGHTNING": 3, "HEATING": 4}
+                "GENERATING": 3, "SOLAR": 3, "LIGHTNING": 3, "HEATING": 4,
+                "RESEARCH": 2}
         makers.sort(key=lambda r: (0 if r["id"] == item_id else 1, rank[r["kind"]], len(r["products"]), r["id"]))
         return makers[0]["id"] if makers else None

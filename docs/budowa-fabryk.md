@@ -126,7 +126,7 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
    pod ziemię. Za odgałęzieniem rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
 4. Odbiorcy często opróżniają tylko jedną stronę taśmy. Dlatego obszar, który bierze ponad pół taśmy, dostaje dwa
    odgałęzienia, a każde zapełnia inną stronę jego taśmy. Bez tego pakiet użytkowy miał w grze dwie trzecie celu.
-5. Wyrób obszaru wraca na main bus i rozdziela się równo na swoje taśmy.
+5. Wyrób obszaru wraca na main bus i rozdziela się na swoje taśmy w balanserach (niżej).
 6. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
 
 Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
@@ -139,10 +139,90 @@ Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
 
 | Taśmy | Po jednej stronie | Po obu stronach |
 |---|---|---|
-| szybkie | 166 × 1131, 38 000 budynków | 211 × 647, 27 000 budynków |
-| żółte | 157 × 1509, 54 000 budynków | 206 × 981, 41 000 budynków |
+| szybkie | 167 × 1176, 39 000 budynków | 227 × 680, 27 000 budynków |
+| żółte | 150 × 1495, 54 000 budynków | 203 × 889, 38 000 budynków |
 
 To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
+
+#### Balansery
+
+Balanser rozdziela materiał równo na taśmy jednego przedmiotu, żeby żadna nie szła pusta, gdy inna stoi pełna. Składa
+się z samych rozdzielaczy i stoi:
+
+- na początku main busa, na taśmach z zewnątrz, bo gracz rzadko zasila wszystkie tak samo,
+- pod ostatnim obszarem, który daje dany przedmiot, zanim ktoś z niego weźmie,
+- przed wyjściami na dole.
+
+| Taśmy | Budowa | Podział |
+|---|---|---|
+| 2 | jeden rozdzielacz | dokładny |
+| 4 | 6 rozdzielaczy w 8 rzędach (sieć Beneša) | dokładny, a z każdych dwóch wejść pełne dwa wyjścia |
+| 3 | 6 rzędów rozdzielaczy na zmianę z lewej i z prawej | różnica maleje poniżej 1/50 |
+| więcej | każda grupa osobno, potem dwukrotna wymiana między sąsiednimi grupami | prawie równy, do 15% różnicy |
+
+Przed odgałęzieniami zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
+potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus) i
+[Balancer mechanics](https://wiki.factorio.com/Balancer_mechanics) na wiki gry.
+
+Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyła jedna taśma.
+Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem. Wyrób liczy się przy tym na pół taśmy, bo
+podajniki odkładają go tylko na jedną jej stronę.
+
+**Ograniczenie.** Przy bardzo dużej produkcji jednego przedmiotu na wolnych taśmach fabryka daje mniej, niż wynika z
+planu. Tam, gdzie dwie taśmy wchodzą w trzecią z boków, przechodzi około 0,8 taśmy, a piece potrzebują prawie całej.
+Układy elektroniczne 45/s na żółtych taśmach dają 83–93% celu zależnie od strony (symulacja). Do 38/s cel jest osiągany.
+Pomagają szybsze taśmy albo dwa mniejsze plany.
+
+### Laboratoria
+
+Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabryki, w obu układach tak samo:
+
+- **Dwa rodzaje pakietów na jednej taśmie**, każdy na swoim pasie, od najniższego tieru. Sześć pakietów to trzy taśmy. Trzy
+  rodzaje na taśmie wymagałyby mieszania ich na jednym pasie, a wtedy pakiet, którego bieżące badanie nie używa, zatrzymuje pozostałe.
+- W **main busie** wspólna taśma biegnie już wzdłuż magistrali (`PackColumn`), a obszar każdego pakietu dokłada go na jego
+  pas. W **zwartej fabryce** pakiety spotykają się w wąskim pasie pod maszynami (`PackChannel`).
+- Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
+  przejazd pod taśmą i zakręt po drugiej stronie.
+- Laboratorium stoi między dwiema wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą długi. Bez
+  trzeciej taśmy wystarcza jedna wiązka na dwie kolumny laboratoriów.
+- Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w wybranej technologii. Dzięki temu w grze
+  można zmienić badanie bez przebudowy. Pakiety, których fabryka nie robi, mają wejścia z boku, tuż pod maszynami.
+- Inne wyroby, na przykład nadmiar z rafinerii, wychodzą wtedy z boku zamiast u dołu.
+
+Ograniczenia:
+
+- Najwyżej osiem rodzajów pakietów. Przy większej liczbie laboratoria trafiają na listę maszyn do postawienia ręcznie.
+- Jeden pas przewozi około 425 sztuk pakietu na minutę na żółtej taśmie i 855 na czerwonej. Szybsza fabryka dzieli się na
+  kilka równych (niżej).
+- Technologię wybiera się w grze, bo blueprint jej nie zapisuje.
+- W main busie z sześcioma pakietami, z których badanie nie używa wojskowego, pakiet użytkowy dochodził w grze do 89% celu,
+  bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
+- Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
+
+### Gdzie stoją laboratoria
+
+Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
+też przeciągnąć cały blok laboratoriów z podajnikami i taśmami. Wybór zapisuje się w planie (`laboratoryPlace`): strona albo
+odległość w polach od lewego górnego rogu fabryki. Bez wyboru laboratoria stoją u dołu.
+
+- Blok powstaje osobno i jest potem stawiany w całości, w razie potrzeby odbity w poziomie lub w pionie, żeby taśmy wchodziły
+  do niego z bliższej strony.
+- `PackRoute` prowadzi wspólne taśmy jedną wiązką dookoła fabryki. Kolejność taśm w wiązce się nie zmienia, więc nigdy się nie krzyżują.
+- Laboratoria z lewej to lustrzane odbicie układu z prawej: pakiety zbierają się wtedy po drugiej stronie.
+- Gdy laboratoria stoją u góry, wejścia fabryki skręcają i zaczynają się przy lewej krawędzi, bo z góry nie dałoby się do nich dojść.
+- Blok nie stanie na fabryce. Upuszczony na niej trafia obok, na najbliższą stronę, z przejściem na taśmy i słupy. Najdalej stoi
+  200 pól od fabryki.
+- Przy bardzo dużej fabryce podgląd nie jest rysowany, więc zostaje wybór strony.
+
+### Science per minute i bardzo duże fabryki
+
+SPM to liczba sztuk każdego pakietu na minutę. Z laboratoriami cel liczy się razem z ich premiami (w społeczności: eSPM), więc przy
+biolabach i modułach produktywności wystarczy mniej pakietów. Okno podaje wtedy, ile ich potrzeba. Za megabazę uchodzi zwykle
+1000 pakietów na minutę ([słownik na wiki](https://wiki.factorio.com/Glossary)).
+
+Fabryka, która nie zmieści się w 60 000 budynków albo której pakiety nie zmieszczą się na jednym pasie, powstaje jako kilka
+równych fabryk (`BuildTask`). Odpowiedź podaje w `copies`, ile razy wkleić ten sam blueprint, a wejścia i liczby dotyczą jednej z nich.
+Sześć pakietów przy 1000 SPM i czerwonych taśmach to 6 zwartych blueprintów albo 13 z main busem, po około 52 000 budynków.
 
 ### Podłoże
 
@@ -181,4 +261,13 @@ Gotowe blueprinty wklejono też na serwerze Factorio: po jednym dla każdej rece
 jest częścią testów w repozytorium, bo wymaga gry.
 
 Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
-po 60/min osiągnęły cel. W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono próbę na szybkich taśmach: sześć pakietów
+po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry). W grze
+nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+
+Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
+nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
+co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut dla sześciu. W grze nie sprawdzono biolabu ani wersji 1.1.
+Zwarta fabryka z sześcioma pakietami dochodzi na razie do około 90% celu, bo brakuje pakietów użytkowych. Jedna z części fabryki
+na 1000 SPM dała 98% (zwarta) i 100% (main bus). Trzy pakiety w obu układach i same laboratoria sprawdzono z laboratoriami po
+każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad lewy górny róg: wszędzie 100% planu.

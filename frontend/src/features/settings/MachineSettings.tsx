@@ -12,6 +12,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   'crafting-with-fluid': 'Wytwarzanie z cieczą',
   smelting: 'Wytapianie',
   'mining:basic-solid': 'Wydobycie rud',
+  research: 'Laboratoria',
 };
 
 const FUEL_LABELS: Record<string, string> = {

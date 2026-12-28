@@ -9,9 +9,11 @@ import java.util.List;
  * @param ports     belts and pipes that end at the edge, from west to east
  * @param omissions machines of the plan that are not part of it
  * @param warnings  what works differently than planned, for the player
+ * @param copies    how many such factories the plan needs
+ * @param block     where the laboratories stand; {@code null} without them
  */
 public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, List<Port> ports, List<Omission> omissions,
-                                 List<String> warnings) {
+                                 List<String> warnings, int copies, LaboratoryBlock block) {
 
     public record Wire(int from, int to) {
     }
@@ -19,10 +21,43 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
     /**
      * Where the player connects a belt or a pipe.
      *
-     * @param isInput   at the northern edge; outputs are at the southern one
      * @param perSecond planned stream
      */
-    public record Port(String itemId, boolean isInput, double perSecond, int x, int y) {
+    public record Port(String itemId, boolean isInput, double perSecond, int x, int y, Edge edge) {
+
+        /** Inputs are at the northern edge and outputs at the southern one, unless laboratories are in the way. */
+        Port(String itemId, boolean isInput, double perSecond, int x, int y) {
+            this(itemId, isInput, perSecond, x, y, isInput ? Edge.NORTH : Edge.SOUTH);
+        }
+
+        Port mirrored() {
+            Edge opposite = switch (edge) {
+                case WEST -> Edge.EAST;
+                case EAST -> Edge.WEST;
+                default -> edge;
+            };
+            return new Port(itemId, isInput, perSecond, -1 - x, y, opposite);
+        }
+
+        public Port moved(int byX, int byY) {
+            return new Port(itemId, isInput, perSecond, x + byX, y + byY, edge);
+        }
+    }
+
+    public enum Edge {
+        NORTH, EAST, SOUTH, WEST
+    }
+
+    /** The laboratories with their inserters and belts, which move as one, and the factory that they stand beside. */
+    public record LaboratoryBlock(Area laboratories, Area factory) {
+
+        LaboratoryBlock mirrored() {
+            return new LaboratoryBlock(laboratories.mirrored(), factory.mirrored());
+        }
+
+        public LaboratoryBlock moved(int byX, int byY) {
+            return new LaboratoryBlock(laboratories.moved(byX, byY), factory.moved(byX, byY));
+        }
     }
 
     public record Omission(String nodeId, String machineId, String recipeId, int count, Reason reason) {

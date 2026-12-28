@@ -39,12 +39,16 @@ public record DatasetContent(
         Pipeline pipeline,
         List<Quality> qualities,
         List<ProductivityResearch> productivityResearch,
+        LabResearch labResearch,
         Accumulator accumulator,
         List<PowerSource> powerSources,
         List<Planet> planets,
         DatasetDefaults defaults) {
 
+    private static final LabResearch NO_LAB_RESEARCH = new LabResearch("", "", List.of());
+
     public DatasetContent {
+        labResearch = labResearch == null ? NO_LAB_RESEARCH : labResearch;
         electricPoles = electricPoles == null ? List.of() : List.copyOf(electricPoles);
         floorings = floorings == null ? List.of() : List.copyOf(floorings);
         powerSources = powerSources == null ? List.of() : List.copyOf(powerSources);

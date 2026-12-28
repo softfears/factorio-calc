@@ -58,6 +58,16 @@ export interface PowerSettings {
 /** Furnaces at the head of the factory, or as a part and a blueprint of their own. */
 export type Smelting = 'INCLUDED' | 'SEPARATE';
 
+export type LaboratorySide = 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
+
+/** Where the laboratories of an exported factory stand: on one side of it or, with both numbers, where the user has moved them. */
+export interface LaboratoryPlace {
+  side?: LaboratorySide;
+  /** Tiles from the upper left corner of the factory without them. */
+  x?: number;
+  y?: number;
+}
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -81,4 +91,6 @@ export interface ProductionPlan {
   smelting?: Smelting;
   /** What covers the ground under the exported factory; bare when missing. */
   flooringId?: string;
+  /** Below the factory when missing. */
+  laboratoryPlace?: LaboratoryPlace;
 }

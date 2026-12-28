@@ -91,6 +91,12 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
         return new RowTask(id, process, count, share, inputs, outputs, fluids, belts);
     }
 
+    /** What one of several equal factories has to do. It needs whole machines, so together there may be a few more. */
+    RowTask share(int parts) {
+        int count = Math.ceilDiv(machines, parts);
+        return part(nodeId, count, utilization * machines / (parts * count));
+    }
+
     Machine machine() {
         return process.performance().machine();
     }

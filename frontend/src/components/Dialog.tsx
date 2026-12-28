@@ -28,6 +28,8 @@ export function Dialog({ title, onClose, children, footer, width = 560 }: Dialog
       style={{ '--dialog-width': `${width}px` } as CSSProperties}
       aria-label={title}
       onCancel={(event) => {
+        // React also passes on the event of a dialog opened from this one.
+        if (event.target !== ref.current) return;
         event.preventDefault();
         onClose();
       }}

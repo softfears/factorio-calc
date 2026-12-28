@@ -45,6 +45,18 @@ Piec i jego moduły wybiera się raz, dla wszystkich pieców. Z danych gry 2.1.2
 - Wybór dla wszystkich pieców usuwa wyposażenie ustawione w kalkulatorze osobno dla receptur wytapiania. Piece, które
   już stoją na schemacie, zachowują swoje przy dodawaniu kolejnej fabryki.
 
+### Laboratoria
+
+Jednostka badań technologii to przedmiot typu `RESEARCH`, a laboratorium robi ją z pakietów nauki. Cel `research:<technologia>`
+60/min daje więc liczbę laboratoriów i całą produkcję pakietów. Zmierzono na serwerze Factorio 2.1.28:
+
+- szybkość = szybkość laboratorium × jakość × (1 + badania szybkości) × (1 + moduły), czyli badania mnożą się z modułami
+- produktywność = moduły + Research productivity, bez mnożenia jednej przez drugą; mniej pakietów na jednostkę
+- Biolab zużywa połowę pakietów (`ingredientShare` 0,5), laboratorium nie przyjmuje modułów jakości i nie ma stałego poboru prądu
+
+Badania szybkości ustawia się w planie jako poziom `lab-research-speed`. Pakiety, których nie da się zrobić na planecie, są
+dostawą z zewnątrz, tak jak inne przedmioty.
+
 ### Zależności cykliczne
 
 Składowe silnie spójne grafu receptur wskazują pętle. Pętla, która wytwarza więcej, niż zużywa, jest liczona normalnie,

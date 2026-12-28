@@ -1,7 +1,7 @@
 /** Shapes of the dataset endpoint (`GET /api/v1/datasets/{id}`). */
 
-/** One unit of `ENERGY` is 1 MJ, so its rate per second is a power in MW. */
-export type ItemType = 'ITEM' | 'FLUID' | 'ENERGY';
+/** One unit of `ENERGY` is 1 MJ, so its rate per second is a power in MW. One of `RESEARCH` is one unit of a technology. */
+export type ItemType = 'ITEM' | 'FLUID' | 'ENERGY' | 'RESEARCH';
 export type RecipeKind =
   | 'CRAFTING'
   | 'RECYCLING'
@@ -15,7 +15,8 @@ export type RecipeKind =
   | 'LIGHTNING'
   | 'GROWING'
   | 'SPOILING'
-  | 'ROCKET_LAUNCH';
+  | 'ROCKET_LAUNCH'
+  | 'RESEARCH';
 export type Effect = 'speed' | 'productivity' | 'consumption' | 'quality';
 
 /** Position of an icon in the dataset's sprite sheet. */
@@ -83,6 +84,14 @@ export interface Recipe {
   depletingYield?: boolean;
   /** Machine whose neighbours of the same kind raise the output, as with nuclear reactors. */
   neighbourBonusFrom?: string;
+  /** Of a technology. */
+  research?: {
+    /** Of its first level. */
+    units: number;
+    endless?: boolean;
+    /** Science packs that it makes available. */
+    unlocks?: string[];
+  };
 }
 
 export interface Machine {
@@ -102,6 +111,8 @@ export interface Machine {
   allowedEffects?: Effect[];
   acceptsBeacons?: boolean;
   baseProductivity?: number;
+  /** Part of the ingredients that it really uses up. */
+  ingredientShare?: number;
   maximumIngredients?: number;
   /** Places where the machine can stand; everywhere when missing. */
   surfaces?: string[];
@@ -174,6 +185,16 @@ export interface ProductivityResearch {
   name: string;
   recipes?: Record<string, number>;
   miningPerLevel?: number;
+  /** For every technology. */
+  researchPerLevel?: number;
+}
+
+/** Makes laboratories faster. */
+export interface LabResearch {
+  id: string;
+  name: string;
+  /** Total bonus after each level, from the first. */
+  speedByLevel: number[];
 }
 
 /** A way of making electricity: the recipes of everything from electricity down to its fuel. */
@@ -229,6 +250,7 @@ export interface GameDataset {
   floorings: Flooring[];
   qualities: Quality[];
   productivityResearch: ProductivityResearch[];
+  labResearch?: LabResearch;
   accumulator?: { id: string; capacityJoules: number; maximumWatts: number };
   powerSources: PowerSource[];
   planets: Planet[];

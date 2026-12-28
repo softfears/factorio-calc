@@ -12,8 +12,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Builds a main bus: parallel belts from north to south, and beside them, on one edge or on both, areas of machines that
@@ -44,6 +46,7 @@ final class BusBuilder {
     private final BusSide side;
     private final BusModulePlanner planner;
     private final List<ItemNet> plannedNets;
+    private final List<PackLine> packLines;
 
     private final BuildingSite site = new BuildingSite();
     private final BusRows rows;
@@ -53,7 +56,10 @@ final class BusBuilder {
     /** Last row that the bus uses so far. */
     private int lastRow;
 
-    BusBuilder(RowDesigner designer, Map<String, RowTask> tasks, List<ItemNet> nets, Pole pole, int pipeReach, BusSide side) {
+    /** @param packLines pairs of packs that share a belt to the laboratories */
+    BusBuilder(RowDesigner designer, Map<String, RowTask> tasks, List<ItemNet> nets, List<PackLine> packLines, Pole pole, int pipeReach,
+               BusSide side) {
+        this.packLines = packLines;
         this.designer = designer;
         this.side = side;
         this.pole = pole;
@@ -71,8 +77,9 @@ final class BusBuilder {
         }
         List<BusSchedule.Place> places = BusSchedule.places(modules, planner.nets.stream().filter(planner::isShared).toList(), side);
         readItems(places.stream().map(BusSchedule.Place::module).toList());
-        BusColumns.assign(List.copyOf(items.values()));
-        for (BusItem item : items.values()) {
+        sharePackBelts();
+        BusColumns.assign(Stream.concat(ordinaryItems(), packColumns().map(p -> p.place)).toList());
+        for (BusItem item : ordinaryItems().toList()) {
             for (int i = 0; i < item.suppliedLanes; i++) {
                 item.lanes.add(rows.start(item.net.belt, item.columns[i], 0));
             }
@@ -83,8 +90,8 @@ final class BusBuilder {
                 }
             }
         }
-        items.values().stream().filter(i -> !i.isFluid() && i.joinsLeft == 0).forEach(i -> balance(i, 1));
-        int westernmost = items.values().stream().flatMapToInt(i -> Arrays.stream(i.columns)).min().orElse(0);
+        ordinaryItems().filter(i -> !i.isFluid() && i.joinsLeft == 0).forEach(i -> balance(i, 1));
+        int westernmost = Stream.concat(ordinaryItems(), packColumns().map(p -> p.place)).flatMapToInt(i -> Arrays.stream(i.columns)).min().orElse(0);
         BusEdge west = new BusEdge(false, westernmost - BusColumns.GAP - 1);
         BusEdge east = new BusEdge(true, 0);
         int westernRow = 2;
@@ -165,6 +172,31 @@ final class BusBuilder {
             }
             items.put(net, item);
         }
+    }
+
+    /** Two packs get one belt. A pack that needs more than its lane keeps its own belts. */
+    private void sharePackBelts() {
+        for (PackLine line : packLines) {
+            List<BusItem> packs = items.values().stream().filter(i -> line.carries(i.net.item) && !i.net.isSupplied && i.tapsLeft == 0).toList();
+            if (packs.isEmpty() || packs.stream().anyMatch(i -> i.net.delivery > line.capacity())) {
+                continue;
+            }
+            BusItem.PackColumn column = new BusItem.PackColumn(line, packs.getFirst().net);
+            for (BusItem pack : packs) {
+                pack.packs = column;
+                pack.isWestLane = pack.net.item.equals(line.west());
+                column.place.uses += pack.uses;
+                column.place.firstModule = Math.min(column.place.firstModule, pack.firstModule);
+            }
+        }
+    }
+
+    private Stream<BusItem> ordinaryItems() {
+        return items.values().stream().filter(i -> i.packs == null);
+    }
+
+    private Stream<BusItem.PackColumn> packColumns() {
+        return items.values().stream().map(i -> i.packs).filter(Objects::nonNull).distinct();
     }
 
     private BusItem item(BusModule module, Port port) {
@@ -532,6 +564,9 @@ final class BusBuilder {
     /** Brings an output of an area to the bus, where it starts a new belt. @return first row that the next output can use */
     private int join(BusItem item, boolean isEvenedOut, BusEdge edge, int position, int exit, int firstRow) {
         int column = edge.column(position);
+        if (item.packs != null) {
+            return joinPacks(item, edge, column, exit, firstRow);
+        }
         item.joinsLeft--;
         for (int row = firstRow; row < firstRow + LARGEST_DELAY; row++) {
             if (item.isFluid()) {
@@ -578,6 +613,52 @@ final class BusBuilder {
         throw new IllegalStateException("No room on the main bus for " + item.net.item);
     }
 
+    /** Puts packs on their lane of the common belt: from the side of the area, or around it from the other one. */
+    private int joinPacks(BusItem item, BusEdge edge, int column, int exit, int firstRow) {
+        BusItem.PackColumn packs = item.packs;
+        Belt belt = packs.line.belt();
+        int x = packs.place.columns[0];
+        boolean isAround = item.isWestLane == edge.isEast();
+        int beside = x - edge.step();
+        int turn = beside - edge.step();
+        item.joinsLeft--;
+        for (int row = Math.max(firstRow, exit + 2); row < firstRow + LARGEST_DELAY; row++) {
+            int entrance = isAround ? row + 1 : row;
+            // With a belt behind the entrance the common belt stays straight, so the packs keep to one lane.
+            if (packs.lane == null ? !rows.canStart(belt, x, row - 1) : !rows.startEarlier(packs.lane, row - 1) || !packs.lane.isOrdinary(entrance)) {
+                continue;
+            }
+            if (isAround && !(rows.canClear(turn, row, row + 1) && rows.canClear(beside, row, row + 1))) {
+                continue;
+            }
+            BusLane lane = packs.lane == null ? rows.start(belt, x, row - 1) : packs.lane;
+            BusRows.Way way = rows.beltWay(belt, row, column, isAround ? turn : x);
+            if (way == null) {
+                if (packs.lane == null) {
+                    rows.forget(lane);
+                }
+                continue;
+            }
+            packs.lane = lane;
+            packs.present.add(item.net.item);
+            for (int y = exit + 1; y < row; y++) {
+                site.beltTile(belt, new Tile(column, y), Direction.SOUTH);
+            }
+            site.beltTile(belt, new Tile(column, row), edge.inwards());
+            rows.build(way, belt);
+            if (isAround) {
+                rows.clear(turn, row, row + 1);
+                rows.clear(beside, row + 1, row + 1);
+                site.beltTile(belt, new Tile(turn, row), Direction.SOUTH);
+                site.beltTile(belt, new Tile(turn, row + 1), edge.outwards());
+                site.beltTile(belt, new Tile(beside, row + 1), edge.outwards());
+            }
+            lane.enter(entrance);
+            return used(entrance) + 1;
+        }
+        throw new IllegalStateException("No room on the main bus for " + item.net.item);
+    }
+
     /** Divides a belt that moves towards the bus and lets both halves enter it again from the sides, each on its own lane. */
     private void evenOut(Belt belt, BusEdge edge, int row) {
         site.splitter(belt, new Tile(edge.column(4), row), new Tile(edge.column(4), row + 1), edge.inwards(), null);
@@ -611,11 +692,16 @@ final class BusBuilder {
     // --- end -------------------------------------------------------------------------------------
 
     private CompactBuilder.Result finish() {
-        items.values().stream().filter(i -> !i.isFluid() && i.net.isDelivered).forEach(i -> balance(i, i.readyRow));
+        ordinaryItems().filter(i -> !i.isFluid() && i.net.isDelivered).forEach(i -> balance(i, i.readyRow));
         int bottom = Math.max(lastRow, rows.lastClosed()) + 3;
         List<Port> ports = new ArrayList<>();
         List<PlacedEntity> pumps = new ArrayList<>();
-        for (BusItem item : items.values()) {
+        List<PackLine.End> ends = new ArrayList<>();
+        packColumns().forEach(p -> {
+            p.lane.end(bottom, Direction.SOUTH);
+            ends.add(new PackLine.End(p.line, p.lane.x, bottom, p.present));
+        });
+        for (BusItem item : ordinaryItems().toList()) {
             ItemNet net = item.net;
             if (item.isFluid()) {
                 if (net.isDelivered) {
@@ -642,6 +728,6 @@ final class BusBuilder {
         }
         rows.build();
         return pumps.stream().allMatch(this::power) && new PowerGrid(site, pole).connect()
-                ? new CompactBuilder.Result(site, ports, Collections.unmodifiableList(stations), scarce) : null;
+                ? new CompactBuilder.Result(site, ports, Collections.unmodifiableList(stations), scarce, ends) : null;
     }
 }

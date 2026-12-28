@@ -84,6 +84,37 @@
   display: block;
 }
 
+.painted {
+  position: relative;
+}
+
+.mover {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: 2px dashed var(--accent);
+  border-radius: 4px;
+  background: none;
+  cursor: move;
+  touch-action: none;
+}
+
+.mover:hover,
+.mover:focus-visible {
+  background: var(--accent-soft);
+}
+
+/** Above the whole window, because the new place may lie outside the drawing. */
+.moving {
+  position: fixed;
+  background: var(--accent-soft);
+}
+
+.stale {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .drawingBar {
   display: flex;
   align-items: center;

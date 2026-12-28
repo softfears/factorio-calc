@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { beltColor, entityKind, fittingTile, portLabels, startingTile } from './blueprintView';
+import type { BlueprintPort } from '../types/blueprint';
+import { beltColor, beyondEdge, depthOf, entityKind, fittingTile, portLabels, startingTile } from './blueprintView';
 
-const port = (itemId: string, x: number, isInput = true) => ({ itemId, isInput, perSecond: 1, x, y: 0 });
+const port = (itemId: string, x: number, isInput = true): BlueprintPort => ({
+  itemId,
+  isInput,
+  perSecond: 1,
+  x,
+  y: 0,
+  edge: isInput ? 'NORTH' : 'SOUTH',
+});
 
 describe('preview of a blueprint', () => {
   it('tells belts, underground belts and splitters of every tier apart', () => {
@@ -22,15 +30,23 @@ describe('preview of a blueprint', () => {
   });
 
   it('puts one icon over neighbouring belts with the same item', () => {
-    const labels = portLabels([port('iron', 3), port('iron', 0), port('copper', 20), port('gear', 5, false)], true, 10, 20);
-    expect(labels.map(({ itemId, x, ports }) => [itemId, x, ports.length])).toEqual([
+    const labels = portLabels([port('iron', 3), port('iron', 0), port('copper', 20), port('gear', 5, false)], 'NORTH', 10, 20);
+    expect(labels.map(({ itemId, at, ports }) => [itemId, at, ports.length])).toEqual([
       ['iron', 20, 2],
       ['copper', 205, 1],
     ]);
   });
 
   it('spreads icons that would overlap', () => {
-    const xs = portLabels([port('a', 10), port('b', 11), port('c', 12)], true, 10, 20).map(({ x }) => x);
+    const xs = portLabels([port('a', 10), port('b', 11), port('c', 12)], 'NORTH', 10, 20).map(({ at }) => at);
     expect(xs).toEqual([95, 115, 135]);
+  });
+
+  it('puts icons beside ports on the sides', () => {
+    const ore: BlueprintPort = { itemId: 'ore', isInput: true, perSecond: 1, x: 0, y: 7, edge: 'WEST' };
+    expect(portLabels([ore, port('coal', 2)], 'WEST', 10, 20)).toEqual([{ itemId: 'ore', edge: 'WEST', at: 75, ports: [ore] }]);
+    expect(beyondEdge('WEST', 75, 12, { width: 400, height: 300 })).toEqual([-12, 75]);
+    expect(beyondEdge('EAST', 75, 12, { width: 400, height: 300 })).toEqual([412, 75]);
+    expect(depthOf({ ...ore, x: 38, edge: 'EAST' }, { width: 40, height: 30 })).toBe(1);
   });
 });

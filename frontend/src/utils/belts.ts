@@ -11,7 +11,7 @@ export const beltTiers = (belts: readonly Belt[]): Belt[] => [...belts].sort((a,
 export const planBeltId = ({ logistics }: Pick<ProductionPlan, 'logistics'>, index: GameIndex): string =>
   logistics.beltId ?? beltTiers(index.dataset.belts)[0]?.id ?? '';
 
-export const isOnBelt = (itemId: string | undefined, index: GameIndex) => itemId !== undefined && !index.isFluid(itemId) && !index.isEnergy(itemId);
+export const isOnBelt = (itemId: string | undefined, index: GameIndex) => itemId !== undefined && !index.isFluid(itemId) && index.isTransported(itemId);
 
 /** Belt tiers in the drawing. */
 export function drawnBeltIds({ nodes, edges }: FactoryLayout, plan: ProductionPlan, index: GameIndex): Set<string> {
