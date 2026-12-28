@@ -116,7 +116,9 @@ final class PowerGrid {
             }
             Tile next = stepTowards(from, nearest);
             if (next == null) {
-                return false;
+                List<Tile> way = wayAround(new LinkedHashSet<>(network), List.of(from));
+                way.forEach(t -> site.add(pole.at(t)));
+                return !way.isEmpty();
             }
             last = pole.at(next);
             site.add(last);

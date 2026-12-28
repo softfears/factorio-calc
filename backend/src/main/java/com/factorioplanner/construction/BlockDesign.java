@@ -10,7 +10,7 @@ import java.util.List;
  * @param rows   the rows of machines from north to south
  * @param lines  belts along the block
  * @param fluids pipes along the block; only blocks with one row have them
- * @param share  part of the full speed of the machines that their inserters can keep up with
+ * @param share  part of the full speed of the machines that their inserters and belts can keep up with
  */
 record BlockDesign(RowTask task, int quarterTurns, List<Row> rows, List<Line> lines, List<Pipe> fluids, double share) {
 

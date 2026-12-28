@@ -411,6 +411,11 @@ celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszy
 W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo dopóki długie
 taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
 
+Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
+niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn, najwyżej cztery razy więcej. Przepisy, które biorą setki sztuk naraz (np. reaktor jądrowy), zostają przy liczbie z planu,
+a eksport ostrzega, że będą wolniejsze. Gdy jedna maszyna bierze więcej niż jeden pas
+taśmy, `BeltLinePlanner` daje jej całą taśmę.
+
 ### Gdzie stoją laboratoria
 
 Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
@@ -585,6 +590,14 @@ opisanych niżej. Po nowej próbie rozruchu popraw oba miejsca.
 `GameSimulation` w testach czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg
 słupów. Nie korzysta z kodu, który układał fabrykę. Testy sprawdzają, czy przykładowe fabryki osiągają cel, i czy
 maszyny każdej receptury mieszczą się na siatce.
+
+Każda fabryka odtwarzana w testach przechodzi też `brokenConnections()`: test śledzi każdy przedmiot od wejść przez taśmy,
+rozdzielacze, podajniki i rury, i zgłasza maszynę, do której nie dociera któryś składnik, oraz przedmiot, który blokuje inne na
+taśmie, bo nikt go dalej nie bierze. To sprawdzenie trwa ułamek sekundy, więc nadaje się do przeglądu setek losowych fabryk.
+Przypadki, które taki przegląd kiedyś znalazł, są w `ConnectionsTest`.
+
+Maszyna trzyma składniki na `ceil(1,166 s / czas cyklu) + 1` cykli, a podajnik zawsze zabiera pełną rękę, także ponad ten limit.
+Oba zachowania zmierzono w Factorio 2.1.28 i tak samo działa symulacja.
 
 Gotowe blueprinty wklejono też na serwerze Factorio: po jednym dla każdej receptury w 2.1.28 (ze Space Age i bez) i w
 1.1.110 oraz siedem większych fabryk w 2.1.28. Gra przyjęła wszystkie budynki i receptury. Większe fabryki pracowały od

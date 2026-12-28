@@ -76,6 +76,11 @@ final class BusModule {
                 .orElseGet(() -> result.site().entities().stream().mapToInt(PlacedEntity::top).min().orElseThrow());
     }
 
+    /** How far the area reaches above its inputs. */
+    int rowsAboveInputs() {
+        return Math.max(0, firstRow() - result.site().entities().stream().mapToInt(PlacedEntity::top).min().orElse(0));
+    }
+
     int height() {
         return result.site().entities().stream().mapToInt(e -> e.top() + e.height()).max().orElse(0)
                 - result.site().entities().stream().mapToInt(PlacedEntity::top).min().orElse(0);
