@@ -9,6 +9,7 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.ElectricPole;
+import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.ProductionPlan;
 
 import java.util.ArrayList;
@@ -72,7 +73,7 @@ public final class FactoryBuilder {
         Pole pole = pole(dataset, poles);
         int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(whole.machines(), style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
-            ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style);
+            ConstructedFactory factory = build(dataset, whole.divided(copies), analysis, designer, pole, poles, style, plan.logistics().busSide());
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
                 return factory;
@@ -85,13 +86,13 @@ public final class FactoryBuilder {
     }
 
     private static ConstructedFactory build(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
-                                            FactoryStyle style) {
+                                            FactoryStyle style, BusSide side) {
         if (task.tasks().isEmpty()) {
             return finish(dataset, task, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()));
         }
         if (style == FactoryStyle.MAIN_BUS) {
             CompactBuilder.Result bus = new BusBuilder(designer, task.tasks(), task.nets(), task.laboratories().lines(), pole,
-                    dataset.content().pipeline().undergroundDistance()).build();
+                    dataset.content().pipeline().undergroundDistance(), side).build();
             if (bus == null) {
                 throw invalid("Tej fabryki nie da się ustawić przy main busie z wybranymi słupami. Wybierz słupy o większym zasięgu albo zwartą fabrykę.");
             }

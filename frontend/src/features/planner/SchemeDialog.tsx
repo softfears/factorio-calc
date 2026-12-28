@@ -17,6 +17,7 @@ import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
+import { BusSidePicker } from './BusSidePicker';
 import { PackPicker } from './PackPicker';
 import { SpmPicker } from './SpmPicker';
 import { SmeltingPicker } from './SmeltingPicker';
@@ -143,9 +144,16 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       )}
       <h3 className={styles.dialogPart}>Jak ułożyć</h3>
       <StylePicker
+        busSide={draft.logistics.busSide}
         style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
+      {arrangement === 'MAIN_BUS' && (
+        <BusSidePicker
+          side={draft.logistics.busSide}
+          onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
+        />
+      )}
       {goalId === PACKS && wanted.length > 0 && (
         <>
           <h3 className={styles.dialogPart}>Laboratoria i badania</h3>

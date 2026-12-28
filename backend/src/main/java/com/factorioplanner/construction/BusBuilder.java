@@ -2,8 +2,10 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.production.BusSide;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,15 +14,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * Builds a main bus: parallel belts from north to south, and east of them areas of machines that take what they need
- * and give back what they make.
+ * Builds a main bus: parallel belts from north to south, and beside them, on one edge or on both, areas of machines that
+ * take what they need and give back what they make.
  *
- * <p>Branches always leave the easternmost belt of an item. After each of them a row of splitters moves items east from
- * belt to belt, so that the easternmost one is full again. Every branch has a row of its own above its area, the
- * branch to the easternmost entrance first, so they never cross each other. Below the area the outputs go back the same way.
+ * <p>Branches always leave the belt of an item that is nearest to the area. After each of them a row of splitters moves
+ * items outwards from belt to belt, so that the nearest one is full again. Every branch has a row of its own above its
+ * area, the branch to the farthest entrance first, so they never cross each other. Below the area the outputs go back
+ * the same way.
  */
 final class BusBuilder {
 
@@ -28,14 +32,18 @@ final class BusBuilder {
     private static final int LARGEST_DELAY = 400;
     /** Columns beside the bus in which the two sides of a belt are evened out. */
     private static final int BALANCER_WIDTH = 6;
+    /** Leaves less than a fiftieth of the difference between three belts. */
+    private static final int ROWS_FOR_THREE = 6;
+    private static final int ROUNDS_BETWEEN_GROUPS = 2;
+    /** What gets through where two belts enter a third one from its sides. In the game it was four fifths. */
+    private static final double JUNCTION_SHARE = 0.75;
     /** Where two branches become one belt. */
-    private static final int MEETING_COLUMN = 1;
-    /** The output of a splitter that is nearer to the areas. */
-    private static final String EASTERN_OUTPUT = "left";
+    private static final int MEETING_POSITION = 1;
 
     private final RowDesigner designer;
     private final Pole pole;
     private final int pipeReach;
+    private final BusSide side;
     private final BusModulePlanner planner;
     private final List<ItemNet> plannedNets;
     private final List<PackLine> packLines;
@@ -49,9 +57,11 @@ final class BusBuilder {
     private int lastRow;
 
     /** @param packLines pairs of packs that share a belt to the laboratories */
-    BusBuilder(RowDesigner designer, Map<String, RowTask> tasks, List<ItemNet> nets, List<PackLine> packLines, Pole pole, int pipeReach) {
+    BusBuilder(RowDesigner designer, Map<String, RowTask> tasks, List<ItemNet> nets, List<PackLine> packLines, Pole pole, int pipeReach,
+               BusSide side) {
         this.packLines = packLines;
         this.designer = designer;
+        this.side = side;
         this.pole = pole;
         this.pipeReach = pipeReach;
         this.plannedNets = nets;
@@ -65,7 +75,8 @@ final class BusBuilder {
         if (modules == null) {
             return null;
         }
-        readItems(modules);
+        List<BusSchedule.Place> places = BusSchedule.places(modules, planner.nets.stream().filter(planner::isShared).toList(), side);
+        readItems(places.stream().map(BusSchedule.Place::module).toList());
         sharePackBelts();
         BusColumns.assign(Stream.concat(ordinaryItems(), packColumns().map(p -> p.place)).toList());
         for (BusItem item : ordinaryItems().toList()) {
@@ -79,9 +90,18 @@ final class BusBuilder {
                 }
             }
         }
-        int row = 2;
-        for (BusModule module : modules) {
-            row = place(module, row);
+        ordinaryItems().filter(i -> !i.isFluid() && i.joinsLeft == 0).forEach(i -> balance(i, 1));
+        int westernmost = Stream.concat(ordinaryItems(), packColumns().map(p -> p.place)).flatMapToInt(i -> Arrays.stream(i.columns)).min().orElse(0);
+        BusEdge west = new BusEdge(false, westernmost - BusColumns.GAP - 1);
+        BusEdge east = new BusEdge(true, 0);
+        int westernRow = 2;
+        int easternRow = 2;
+        for (BusSchedule.Place place : places) {
+            if (place.isEast()) {
+                easternRow = place(place.module(), east, easternRow);
+            } else {
+                westernRow = place(place.module(), west, westernRow);
+            }
         }
         return finish();
     }
@@ -185,24 +205,26 @@ final class BusBuilder {
     }
 
     /** @return first row below everything that belongs to the area */
-    private int place(BusModule module, int firstRow) {
-        List<Port> inputs = module.ports(true);
-        List<Port> outputs = module.ports(false);
-        int west = module.result.site().entities().stream().mapToInt(PlacedEntity::left).min().orElseThrow();
-        int shift = 1 - west;
+    private int place(BusModule module, BusEdge edge, int freeRow) {
+        List<Port> inputs = edge.outwards(module.ports(true));
+        List<Port> outputs = edge.outwards(module.ports(false));
+        // On the western edge positions run against the columns, but the area itself is not mirrored.
+        BusEdge inside = new BusEdge(edge.isEast(), 0);
+        int shift = 1 - module.result.site().entities().stream().mapToInt(inside::position).min().orElseThrow();
         for (Port port : module.result.ports()) {
-            shift = Math.max(shift, (item(module, port).isEvenedOut ? BALANCER_WIDTH : 1) - port.x());
+            shift = Math.max(shift, firstPosition(module, port) - inside.column(port.x()));
         }
-        int row = firstRow;
+        int[] positions = new int[inputs.size()];
         int[] entries = new int[inputs.size()];
+        int row = inputs.stream().mapToInt(p -> item(module, p).madeRow).reduce(freeRow, Math::max);
         for (int i = inputs.size() - 1; i >= 0; i--) {
             BusItem item = item(module, inputs.get(i));
-            int column = inputs.get(i).x() + shift;
+            positions[i] = inside.column(inputs.get(i).x()) + shift;
             if (isDouble(module, item)) {
-                entries[i] = tapTwice(item, column, row);
+                entries[i] = tapTwice(item, edge, positions[i], row);
                 row = entries[i] + 2;
             } else {
-                entries[i] = tap(item, column, row);
+                entries[i] = tap(item, edge, positions[i], row);
                 row = entries[i] + 1;
             }
         }
@@ -212,15 +234,16 @@ final class BusBuilder {
             top++;
         }
         for (int i = 0; i < entries.length; i++) {
-            descend(item(module, inputs.get(i)), inputs.get(i).x() + shift, entries[i], top);
+            descend(item(module, inputs.get(i)), edge.column(positions[i]), entries[i], top);
         }
+        int right = edge.column(shift);
         int down = top - inputs.stream().mapToInt(Port::y).min().orElse(module.result.site().entities().stream().mapToInt(PlacedEntity::top).min().orElseThrow());
         for (PlacedEntity e : module.result.site().entities()) {
-            site.add(new PlacedEntity(e.name(), e.left() + shift, e.top() + down, e.width(), e.height(), e.direction(), e.details()));
+            site.add(new PlacedEntity(e.name(), e.left() + right, e.top() + down, e.width(), e.height(), e.direction(), e.details()));
         }
         row = 0;
         for (Port port : outputs) {
-            row = join(item(module, port), port.x() + shift, port.y() + down, Math.max(row, port.y() + down + 1));
+            row = join(item(module, port), isEvenedOut(module, port), edge, inside.column(port.x()) + shift, port.y() + down, Math.max(row, port.y() + down + 1));
         }
         stations.addAll(module.result.stations());
         for (ItemNet net : module.result.scarce()) {
@@ -228,10 +251,11 @@ final class BusBuilder {
         }
         for (BusItem item : items.values()) {
             if (!item.isFluid() && module.makes(item.net) && item.joinsLeft == 0 && item.tapsLeft > 0) {
-                gather(item, item.readyRow);
+                balance(item, item.readyRow);
+                gather(item, edge, item.readyRow);
             }
         }
-        int bottom = site.entities().stream().mapToInt(e -> e.left() < 0 ? 0 : e.top() + e.height()).max().orElse(0);
+        int bottom = site.entities().stream().filter(e -> edge.position(e) >= 0).mapToInt(e -> e.top() + e.height()).max().orElse(0);
         return Math.max(row, bottom);
     }
 
@@ -244,9 +268,27 @@ final class BusBuilder {
         return false;
     }
 
-    /** Whether a branch may need more than one side of a belt can carry. */
+    /**
+     * Whether a branch may need more than one side of a belt can carry. A branch that needs even more than a junction
+     * lets through stays a single one and takes both sides.
+     */
     private static boolean isDouble(BusModule module, BusItem item) {
-        return !item.isFluid() && item.columns.length > 1 && module.local(item.net).supply > item.usableBelt() / 2;
+        double supply = module.local(item.net).supply;
+        return !item.isFluid() && item.columns.length > 1 && supply > item.usableBelt() / 2 && supply <= item.net.belt.itemsPerSecond() * JUNCTION_SHARE;
+    }
+
+    /** Nearest place to the bus that leaves room for what stands between it and this end of the area. */
+    private int firstPosition(BusModule module, Port port) {
+        return isEvenedOut(module, port) ? BALANCER_WIDTH : port.isInput() && isDouble(module, item(module, port)) ? MEETING_POSITION + 1 : MEETING_POSITION;
+    }
+
+    /**
+     * Machines often put everything on one side of a belt, which then has to be divided. A belt that carries more than
+     * the junction lets through uses both sides anyway.
+     */
+    private boolean isEvenedOut(BusModule module, Port port) {
+        BusItem item = item(module, port);
+        return !port.isInput() && item.isEvenedOut && port.perSecond() <= item.net.belt.itemsPerSecond() * JUNCTION_SHARE;
     }
 
     // --- branches --------------------------------------------------------------------------------
@@ -255,26 +297,29 @@ final class BusBuilder {
      * Two branches that enter one belt from both sides, each on its own lane. Machines often empty one side of all belts
      * of an item. A single branch would then carry only half a belt, although the other side stands full on the bus.
      *
-     * @return row in which the common belt reaches the column
+     * @return row in which the common belt reaches the position
      */
-    private int tapTwice(BusItem item, int column, int firstRow) {
+    private int tapTwice(BusItem item, BusEdge edge, int position, int firstRow) {
         Belt belt = item.net.belt;
-        int first = tap(item, MEETING_COLUMN, firstRow);
-        int second = tap(item, MEETING_COLUMN, first + 2);
+        int first = tap(item, edge, MEETING_POSITION, firstRow);
+        int second = tap(item, edge, MEETING_POSITION, first + 2);
         for (int row = first; row < second - 1; row++) {
-            site.beltTile(belt, new Tile(MEETING_COLUMN, row), Direction.SOUTH);
+            site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), row), Direction.SOUTH);
         }
-        site.beltTile(belt, new Tile(MEETING_COLUMN, second), Direction.NORTH);
-        for (int x = MEETING_COLUMN; x < column; x++) {
-            site.beltTile(belt, new Tile(x, second - 1), Direction.EAST);
+        site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), second), Direction.NORTH);
+        for (int i = MEETING_POSITION; i < position; i++) {
+            site.beltTile(belt, new Tile(edge.column(i), second - 1), edge.outwards());
         }
         return second - 1;
     }
 
-    /** Leads a branch from the bus to a column in the first row that has room for it. @return that row */
-    private int tap(BusItem item, int column, int firstRow) {
+    /** Leads a branch from the bus to a position beside it in the first row that has room for it. @return that row */
+    private int tap(BusItem item, BusEdge edge, int position, int firstRow) {
+        int column = edge.column(position);
         if (item.tapsLeft == 1 && item.lanes.size() > 1 && !item.net.isDelivered) {
-            gather(item, Math.max(item.readyRow, firstRow));
+            gather(item, edge, Math.max(item.readyRow, firstRow));
+        } else if (item.lanes.size() > 1 && item.isFullInEast != edge.isEast()) {
+            gather(item, edge, item.readyRow);
         }
         item.tapsLeft--;
         for (int row = firstRow; row < firstRow + LARGEST_DELAY; row++) {
@@ -287,29 +332,30 @@ final class BusBuilder {
                 }
                 continue;
             }
-            BusLane lane = item.east();
+            BusLane lane = edge.outwards(item.lanes).getLast();
+            int beside = lane.x + edge.step();
             boolean isLast = item.tapsLeft == 0 && !item.net.isDelivered;
             int splitter = row - 1;
-            boolean isPossible = isLast ? row >= item.readyRow && lane.isOrdinary(row) && lane.isUntouchedAfter(row)
-                    : splitter >= item.readyRow && lane.isOrdinary(splitter) && rows.canClear(lane.x + 1, splitter, row);
+            boolean isPossible = isLast ? row >= item.readyRow && lane.isOrdinary(row) && lane.canEnd(row)
+                    : splitter >= item.readyRow && lane.isOrdinary(splitter) && rows.canClear(beside, splitter, row);
             if (!isPossible) {
                 continue;
             }
-            BusRows.Way way = rows.beltWay(item.net.belt, row, isLast ? lane.x : lane.x + 1, column);
+            BusRows.Way way = rows.beltWay(item.net.belt, row, isLast ? lane.x : beside, column);
             if (way == null) {
                 continue;
             }
             if (isLast) {
-                lane.end(row, Direction.EAST);
+                lane.end(row, edge.outwards());
             } else {
-                rows.clear(lane.x + 1, splitter, row);
-                split(item.net.belt, lane, lane.x + 1, splitter);
-                site.beltTile(item.net.belt, new Tile(lane.x + 1, row), Direction.EAST);
+                rows.clear(beside, splitter, row);
+                split(item.net.belt, edge, lane, beside, splitter);
+                site.beltTile(item.net.belt, new Tile(beside, row), edge.outwards());
             }
             rows.build(way, item.net.belt);
             used(row);
             if (!isLast) {
-                gather(item, row);
+                gather(item, edge, row);
             }
             return row;
         }
@@ -321,9 +367,9 @@ final class BusBuilder {
         return row;
     }
 
-    private void split(Belt belt, BusLane lane, int beside, int row) {
+    private void split(Belt belt, BusEdge edge, BusLane lane, int beside, int row) {
         lane.split(row);
-        site.splitter(belt, new Tile(lane.x, row), new Tile(beside, row), Direction.SOUTH, EASTERN_OUTPUT);
+        site.splitter(belt, new Tile(lane.x, row), new Tile(beside, row), Direction.SOUTH, edge.outerOutput());
     }
 
     /** From the corner above the area to the entrance in row {@code top}. */
@@ -338,63 +384,188 @@ final class BusBuilder {
         }
     }
 
-    /** Fills the easternmost belt of an item from its neighbours. Belts that nobody needs any more end here. */
-    private void gather(BusItem item, int firstRow) {
-        int needed = item.lanes.size();
+    /** Fills the belt of an item that is nearest to an edge from its neighbours. Belts that nobody needs any more end here. */
+    private void gather(BusItem item, BusEdge edge, int firstRow) {
+        List<BusLane> lanes = edge.outwards(item.lanes);
+        int needed = lanes.size();
         if (item.tapsLeft == 0 && item.net.isDelivered) {
             needed = Math.clamp((int) Math.ceil(item.net.delivery / item.usableBelt() - 1e-3), 1, needed);
         } else if (item.tapsLeft == 1 && !item.net.isDelivered) {
             needed = 1;
         }
-        int dropped = item.lanes.size() - needed;
+        int dropped = lanes.size() - needed;
         int row = firstRow;
-        for (int i = 0; i + 1 < item.lanes.size(); i++) {
-            BusLane west = item.lanes.get(i);
-            BusLane east = item.lanes.get(i + 1);
+        for (int i = 0; i + 1 < lanes.size(); i++) {
+            BusLane far = lanes.get(i);
+            BusLane near = lanes.get(i + 1);
             boolean isEnd = i < dropped;
-            boolean isAcross = east.x > west.x + 1;
-            while (!(isAcross ? canCross(west, east, row) : west.isOrdinary(row) && east.isOrdinary(row))
-                    || isEnd && !(west.isUntouchedAfter(row) && rows.canClose(west.x, row + 1, west))) {
+            boolean isAcross = Math.abs(near.x - far.x) > 1;
+            while (!(isAcross ? canCross(far, near, edge, row) : far.isOrdinary(row) && near.isOrdinary(row))
+                    || isEnd && !(far.canEnd(row) && rows.canClose(far.x, row + 1, far))) {
                 row++;
             }
             if (isAcross) {
-                cross(item.net.belt, west, east, row);
+                cross(item.net.belt, edge, far, near, row);
             } else {
-                split(item.net.belt, west, east.x, row);
-                east.split(row);
+                split(item.net.belt, edge, far, near.x, row);
+                near.split(row);
             }
             if (isEnd) {
-                west.end(row, Direction.SOUTH);
-                rows.close(west.x, row + 1);
+                far.end(row, Direction.SOUTH);
+                rows.close(far.x, row + 1);
             }
             row += isAcross ? 3 : 1;
         }
-        item.lanes.subList(0, dropped).clear();
+        lanes.subList(0, dropped).clear();
         item.readyRow = row;
+        item.isFullInEast = edge.isEast();
         used(row);
     }
 
     /** Between two groups the items change over in the free columns. */
-    private boolean canCross(BusLane west, BusLane east, int row) {
-        return west.isOrdinary(row) && east.isOrdinary(row + 2) && rows.canClear(west.x + 1, row, row + 1) && rows.canClear(west.x + 2, row + 1, row + 2)
-                && rows.canClose(west.x + 2, row + 3, null);
+    private boolean canCross(BusLane far, BusLane near, BusEdge edge, int row) {
+        return far.isOrdinary(row) && near.isOrdinary(row + 2) && rows.canClear(far.x + edge.step(), row, row + 1) && rows.canClear(far.x + 2 * edge.step(), row + 1, row + 2)
+                && rows.canClose(far.x + 2 * edge.step(), row + 3, null);
     }
 
-    private void cross(Belt belt, BusLane west, BusLane east, int row) {
-        split(belt, west, west.x + 1, row);
-        site.beltTile(belt, new Tile(west.x + 1, row + 1), Direction.EAST);
-        site.beltTile(belt, new Tile(west.x + 2, row + 1), Direction.SOUTH);
-        east.split(row + 2);
-        site.splitter(belt, new Tile(east.x - 1, row + 2), new Tile(east.x, row + 2), Direction.SOUTH, EASTERN_OUTPUT);
-        rows.close(east.x - 1, row + 3);
+    private void cross(Belt belt, BusEdge edge, BusLane far, BusLane near, int row) {
+        split(belt, edge, far, far.x + edge.step(), row);
+        site.beltTile(belt, new Tile(far.x + edge.step(), row + 1), edge.outwards());
+        site.beltTile(belt, new Tile(far.x + 2 * edge.step(), row + 1), Direction.SOUTH);
+        near.split(row + 2);
+        site.splitter(belt, new Tile(near.x - edge.step(), row + 2), new Tile(near.x, row + 2), Direction.SOUTH, edge.outerOutput());
+        rows.close(near.x - edge.step(), row + 3);
+    }
+
+    // --- balancers -------------------------------------------------------------------------------
+
+    /**
+     * Mixes the belts of an item, so that each of them brings and carries the same share. Without it the belt nearest to
+     * the areas would run all the time while the farthest one stands. Groups are mixed one by one and then through their
+     * nearest belts, which leaves a small difference between groups.
+     */
+    private void balance(BusItem item, int firstRow) {
+        List<List<BusLane>> groups = new ArrayList<>();
+        for (BusLane lane : item.lanes) {
+            if (groups.isEmpty() || groups.getLast().getLast().x + 1 != lane.x) {
+                groups.add(new ArrayList<>());
+            }
+            groups.getLast().add(lane);
+        }
+        int row = balanceGroups(item.net.belt, groups, firstRow);
+        for (int round = 0; groups.size() > 1 && round < ROUNDS_BETWEEN_GROUPS; round++) {
+            int below = row;
+            for (int i = 0; i + 1 < groups.size(); i++) {
+                below = exchange(item.net.belt, groups.get(i).getLast(), groups.get(i + 1).getFirst(), below);
+            }
+            row = balanceGroups(item.net.belt, groups, below);
+        }
+        if (item.lanes.size() > 1) {
+            item.readyRow = Math.max(item.readyRow, used(row));
+        }
+    }
+
+    private int balanceGroups(Belt belt, List<List<BusLane>> groups, int firstRow) {
+        return groups.stream().filter(g -> g.size() > 1).mapToInt(g -> balanceGroup(belt, g, firstRow)).max().orElse(firstRow);
+    }
+
+    /** Mixes the belts on both sides of the free columns between two groups. @return first row below */
+    private int exchange(Belt belt, BusLane west, BusLane east, int firstRow) {
+        int row = firstRow;
+        while (!isOrdinary(List.of(west, east), row, 3) || !rows.canClear(west.x + 1, row, row + 2) || !rows.canClear(east.x - 1, row, row + 2)) {
+            row++;
+        }
+        rows.clear(west.x + 1, row, row + 2);
+        rows.clear(east.x - 1, row, row + 2);
+        for (int i = 0; i < 3; i++) {
+            west.split(row + i);
+            east.split(row + i);
+        }
+        site.beltTile(belt, new Tile(west.x, row), Direction.EAST);
+        site.beltTile(belt, new Tile(west.x + 1, row), Direction.SOUTH);
+        site.beltTile(belt, new Tile(east.x, row), Direction.WEST);
+        site.beltTile(belt, new Tile(east.x - 1, row), Direction.SOUTH);
+        mix(belt, west.x + 1, row + 1);
+        site.beltTile(belt, new Tile(west.x + 1, row + 2), Direction.WEST);
+        site.beltTile(belt, new Tile(west.x, row + 2), Direction.SOUTH);
+        site.beltTile(belt, new Tile(east.x - 1, row + 2), Direction.EAST);
+        site.beltTile(belt, new Tile(east.x, row + 2), Direction.SOUTH);
+        return row + 3;
+    }
+
+    /** @return first row below the balancer */
+    private int balanceGroup(Belt belt, List<BusLane> lanes, int firstRow) {
+        int height = switch (lanes.size()) {
+            case 2 -> 1;
+            case 3 -> ROWS_FOR_THREE;
+            default -> 8;
+        };
+        int row = firstRow;
+        while (!isOrdinary(lanes, row, height)) {
+            row++;
+        }
+        for (BusLane lane : lanes) {
+            for (int i = 0; i < height; i++) {
+                lane.split(row + i);
+            }
+        }
+        int x = lanes.getFirst().x;
+        switch (lanes.size()) {
+            case 2 -> mix(belt, x, row);
+            case 3 -> {
+                // Three belts cannot be divided evenly in a few steps, but every pair of rows leaves a quarter of the difference.
+                for (int i = 0; i < height; i++) {
+                    mix(belt, x + i % 2, row + i);
+                    site.beltTile(belt, new Tile(x + 2 - i % 2 * 2, row + i), Direction.SOUTH);
+                }
+            }
+            default -> balanceFour(belt, x, row);
+        }
+        return row + height;
+    }
+
+    private static boolean isOrdinary(List<BusLane> lanes, int firstRow, int height) {
+        return lanes.stream().allMatch(l -> IntStream.range(firstRow, firstRow + height).allMatch(l::isOrdinary));
+    }
+
+    private void mix(Belt belt, int x, int row) {
+        site.splitter(belt, new Tile(x, row), new Tile(x + 1, row), Direction.SOUTH, null);
+    }
+
+    /**
+     * Neighbours are mixed, then the inner two and, above the inner belts that dive, the outer two. Each belt now has a
+     * quarter of everything. The last two splitters let any two inputs fill any two outputs.
+     */
+    private void balanceFour(Belt belt, int x, int row) {
+        mix(belt, x, row);
+        mix(belt, x + 2, row);
+        site.belt(belt, new Tile(x, row + 1), new Tile(x, row + 2));
+        site.belt(belt, new Tile(x + 3, row + 1), new Tile(x + 3, row + 2));
+        mix(belt, x + 1, row + 1);
+        site.undergroundBelt(belt, new Tile(x + 1, row + 2), new Tile(x + 1, row + 6));
+        site.undergroundBelt(belt, new Tile(x + 2, row + 2), new Tile(x + 2, row + 6));
+        site.beltTile(belt, new Tile(x, row + 3), Direction.EAST);
+        site.beltTile(belt, new Tile(x + 1, row + 3), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x + 3, row + 3), Direction.WEST);
+        site.beltTile(belt, new Tile(x + 2, row + 3), Direction.SOUTH);
+        mix(belt, x + 1, row + 4);
+        site.beltTile(belt, new Tile(x + 1, row + 5), Direction.WEST);
+        site.beltTile(belt, new Tile(x, row + 5), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x + 2, row + 5), Direction.EAST);
+        site.beltTile(belt, new Tile(x + 3, row + 5), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x, row + 6), Direction.SOUTH);
+        site.beltTile(belt, new Tile(x + 3, row + 6), Direction.SOUTH);
+        mix(belt, x, row + 7);
+        mix(belt, x + 2, row + 7);
     }
 
     // --- outputs ---------------------------------------------------------------------------------
 
     /** Brings an output of an area to the bus, where it starts a new belt. @return first row that the next output can use */
-    private int join(BusItem item, int column, int exit, int firstRow) {
+    private int join(BusItem item, boolean isEvenedOut, BusEdge edge, int position, int exit, int firstRow) {
+        int column = edge.column(position);
         if (item.packs != null) {
-            return joinPacks(item, column, exit, firstRow);
+            return joinPacks(item, edge, column, exit, firstRow);
         }
         item.joinsLeft--;
         for (int row = firstRow; row < firstRow + LARGEST_DELAY; row++) {
@@ -405,17 +576,18 @@ final class BusBuilder {
                     site.pipe(new Tile(column, row));
                     rows.build(way, null);
                     item.knots.add(row);
+                    item.madeRow = Math.max(item.madeRow, row + 1);
                     return used(row) + 1;
                 }
                 continue;
             }
             int lane = item.columns[item.suppliedLanes + item.started];
-            int busRow = item.isEvenedOut ? row + 1 : row;
+            int busRow = isEvenedOut ? row + 1 : row;
             // A splitter at the edge of the area could push items onto a belt right below it.
-            if (row < exit + 2 || !rows.isFreeBelow(lane, busRow)) {
+            if (row < exit + 2 || !rows.canStart(item.net.belt, lane, busRow)) {
                 continue;
             }
-            BusRows.Way way = rows.beltWay(item.net.belt, busRow, item.isEvenedOut ? 1 : column, lane);
+            BusRows.Way way = rows.beltWay(item.net.belt, busRow, isEvenedOut ? edge.column(1) : column, lane);
             if (way == null) {
                 continue;
             }
@@ -423,40 +595,44 @@ final class BusBuilder {
             for (int y = exit + 1; y < row; y++) {
                 site.beltTile(belt, new Tile(column, y), Direction.SOUTH);
             }
-            site.beltTile(belt, new Tile(column, row), Direction.WEST);
-            if (item.isEvenedOut) {
-                for (int x = column - 1; x > 4; x--) {
-                    site.beltTile(belt, new Tile(x, row), Direction.WEST);
+            site.beltTile(belt, new Tile(column, row), edge.inwards());
+            if (isEvenedOut) {
+                for (int i = position - 1; i > 4; i--) {
+                    site.beltTile(belt, new Tile(edge.column(i), row), edge.inwards());
                 }
-                evenOut(belt, row);
+                evenOut(belt, edge, row);
             }
             rows.build(way, belt);
             item.lanes.add(rows.start(belt, lane, busRow));
             item.started++;
             item.readyRow = Math.max(item.readyRow, busRow + 1);
+            item.madeRow = Math.max(item.madeRow, busRow + 1);
             used(busRow);
-            return row + (item.isEvenedOut ? 3 : 1);
+            return row + (isEvenedOut ? 3 : 1);
         }
         throw new IllegalStateException("No room on the main bus for " + item.net.item);
     }
 
-    /** Puts packs on their lane of the common belt: from the east side, or around it from the west side. */
-    private int joinPacks(BusItem item, int column, int exit, int firstRow) {
+    /** Puts packs on their lane of the common belt: from the side of the area, or around it from the other one. */
+    private int joinPacks(BusItem item, BusEdge edge, int column, int exit, int firstRow) {
         BusItem.PackColumn packs = item.packs;
         Belt belt = packs.line.belt();
         int x = packs.place.columns[0];
+        boolean isAround = item.isWestLane == edge.isEast();
+        int beside = x - edge.step();
+        int turn = beside - edge.step();
         item.joinsLeft--;
         for (int row = Math.max(firstRow, exit + 2); row < firstRow + LARGEST_DELAY; row++) {
-            int entrance = item.isWestLane ? row + 1 : row;
+            int entrance = isAround ? row + 1 : row;
             // With a belt behind the entrance the common belt stays straight, so the packs keep to one lane.
-            if (packs.lane == null ? !rows.isFreeBelow(x, row - 1) : !packs.lane.isOrdinary(entrance)) {
+            if (packs.lane == null ? !rows.canStart(belt, x, row - 1) : !rows.startEarlier(packs.lane, row - 1) || !packs.lane.isOrdinary(entrance)) {
                 continue;
             }
-            if (item.isWestLane && !(rows.canClear(x - 2, row, row + 1) && rows.canClear(x - 1, row, row + 1))) {
+            if (isAround && !(rows.canClear(turn, row, row + 1) && rows.canClear(beside, row, row + 1))) {
                 continue;
             }
             BusLane lane = packs.lane == null ? rows.start(belt, x, row - 1) : packs.lane;
-            BusRows.Way way = rows.beltWay(belt, row, column, item.isWestLane ? x - 2 : x);
+            BusRows.Way way = rows.beltWay(belt, row, column, isAround ? turn : x);
             if (way == null) {
                 if (packs.lane == null) {
                     rows.forget(lane);
@@ -468,14 +644,14 @@ final class BusBuilder {
             for (int y = exit + 1; y < row; y++) {
                 site.beltTile(belt, new Tile(column, y), Direction.SOUTH);
             }
-            site.beltTile(belt, new Tile(column, row), Direction.WEST);
+            site.beltTile(belt, new Tile(column, row), edge.inwards());
             rows.build(way, belt);
-            if (item.isWestLane) {
-                rows.clear(x - 2, row, row + 1);
-                rows.clear(x - 1, row + 1, row + 1);
-                site.beltTile(belt, new Tile(x - 2, row), Direction.SOUTH);
-                site.beltTile(belt, new Tile(x - 2, row + 1), Direction.EAST);
-                site.beltTile(belt, new Tile(x - 1, row + 1), Direction.EAST);
+            if (isAround) {
+                rows.clear(turn, row, row + 1);
+                rows.clear(beside, row + 1, row + 1);
+                site.beltTile(belt, new Tile(turn, row), Direction.SOUTH);
+                site.beltTile(belt, new Tile(turn, row + 1), edge.outwards());
+                site.beltTile(belt, new Tile(beside, row + 1), edge.outwards());
             }
             lane.enter(entrance);
             return used(entrance) + 1;
@@ -483,15 +659,15 @@ final class BusBuilder {
         throw new IllegalStateException("No room on the main bus for " + item.net.item);
     }
 
-    /** Divides a belt that moves west and lets both halves enter it again from the sides, each on its own lane. */
-    private void evenOut(Belt belt, int row) {
-        site.splitter(belt, new Tile(4, row), new Tile(4, row + 1), Direction.WEST, null);
-        site.belt(belt, new Tile(3, row), new Tile(2, row));
-        site.beltTile(belt, new Tile(1, row), Direction.SOUTH);
-        site.beltTile(belt, new Tile(3, row + 1), Direction.SOUTH);
-        site.belt(belt, new Tile(3, row + 2), new Tile(2, row + 2));
-        site.beltTile(belt, new Tile(1, row + 2), Direction.NORTH);
-        site.beltTile(belt, new Tile(1, row + 1), Direction.WEST);
+    /** Divides a belt that moves towards the bus and lets both halves enter it again from the sides, each on its own lane. */
+    private void evenOut(Belt belt, BusEdge edge, int row) {
+        site.splitter(belt, new Tile(edge.column(4), row), new Tile(edge.column(4), row + 1), edge.inwards(), null);
+        site.belt(belt, new Tile(edge.column(3), row), new Tile(edge.column(2), row));
+        site.beltTile(belt, new Tile(edge.column(1), row), Direction.SOUTH);
+        site.beltTile(belt, new Tile(edge.column(3), row + 1), Direction.SOUTH);
+        site.belt(belt, new Tile(edge.column(3), row + 2), new Tile(edge.column(2), row + 2));
+        site.beltTile(belt, new Tile(edge.column(1), row + 2), Direction.NORTH);
+        site.beltTile(belt, new Tile(edge.column(1), row + 1), edge.inwards());
     }
 
     /** Puts a pole beside a pump unless one is near. */
@@ -516,6 +692,7 @@ final class BusBuilder {
     // --- end -------------------------------------------------------------------------------------
 
     private CompactBuilder.Result finish() {
+        ordinaryItems().filter(i -> !i.isFluid() && i.net.isDelivered).forEach(i -> balance(i, i.readyRow));
         int bottom = Math.max(lastRow, rows.lastClosed()) + 3;
         List<Port> ports = new ArrayList<>();
         List<PlacedEntity> pumps = new ArrayList<>();

@@ -10,6 +10,7 @@ import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LaboratoryPlace.Side;
 import com.factorioplanner.production.LogisticsSettings;
@@ -92,16 +93,18 @@ class LaboratoryExportTest {
         assertLanesAreUnmixed(game, exported);
     }
 
-    @Test
-    void sixPacksShareThreeBelts() {
+    /** Packs come from areas on both edges of the bus, each to its own lane. */
+    @ParameterizedTest
+    @EnumSource(BusSide.class)
+    void sixPacksShareThreeBelts(BusSide side) {
         ProductionPlan plan = Stream.of(SIX_PACKS).reduce(plan(VANILLA_2), (p, pack) -> p.perMinute(pack, 60), (a, b) -> a)
-                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null)).build();
+                .perMinute("research:advanced-circuit", 60).logistics(new LogisticsSettings("fast-transport-belt", null, null, null, side)).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS);
         GameSimulation game = game(VANILLA_2, plan, exported);
 
         assertThat(exported.ports()).filteredOn(p -> !p.isInput()).isEmpty();
         assertThat(exported.warnings()).noneMatch(w -> w.contains("laborator"));
-        game.run(600, 60);
+        game.run(1200, 60);
         assertLanesAreUnmixed(game, exported);
     }
 

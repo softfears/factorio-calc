@@ -169,12 +169,12 @@ export function FactoryPlanner() {
     const machineId = view.data.get(node.id)?.state?.machineId ?? node.setup?.machineId;
     return nodeSize(node, portsOf(node, edges, index, plan, machineId));
   };
-  const tidy = (drawn: FactoryLayout) => {
+  const tidy = (drawn: FactoryLayout, { logistics }: ProductionPlan) => {
     const sizes = new Map(drawn.nodes.map((node) => [node.id, sizeOf(node, drawn)]));
-    return autoLayout(drawn, (id) => sizes.get(id) ?? { width: NODE_WIDTH, height: 100 });
+    return autoLayout(drawn, (id) => sizes.get(id) ?? { width: NODE_WIDTH, height: 100 }, logistics.busSide);
   };
-  const arrange = (drawn: FactoryLayout) => {
-    setLayout(tidy(drawn));
+  const arrange = (drawn: FactoryLayout, chosen = plan) => {
+    setLayout(tidy(drawn, chosen));
     showAll();
   };
   /** Puts a generated factory below everything drawn so far, as a group of its own. */
@@ -183,7 +183,7 @@ export function FactoryPlanner() {
     const before = keepBelts(keepEquipment(drawnBefore, analysis, current, choice.plan, index), current, choice.plan, index);
     const bottom = Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height));
     const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: bottom + FACTORY_GAP };
-    const fragment = tidy(drawn);
+    const fragment = tidy(drawn, choice.plan);
     const inserted =
       before.nodes.length === 0
         ? { layout: fragment, ids: fragment.nodes.map(({ id }) => id) }
@@ -207,7 +207,7 @@ export function FactoryPlanner() {
         return;
       }
       if (isAdded) addFactory(drawn, choice);
-      else arrange(drawn);
+      else arrange(drawn, choice.plan);
       if (arrangement === 'MAIN_BUS' && !drawn.nodes.some(isBus)) {
         const message = 'Ta fabryka jest za mała na main bus: żaden przedmiot nie ma czego zasilać po drodze. Schemat łączy etapy wprost.';
         useToastStore.getState().show({ tone: 'info', message });
@@ -251,7 +251,7 @@ export function FactoryPlanner() {
   };
   const insertBlueprint = (fragment: FactoryLayout, joinBus: boolean) => {
     if (!importing) return;
-    const inserted = insertFragment(layout, tidy(fragment), importing, { joinBus, sizeOf });
+    const inserted = insertFragment(layout, tidy(fragment, plan), importing, { joinBus, sizeOf });
     setLayout(inserted.layout);
     view.select(...inserted.ids);
     showSoon(inserted.ids);

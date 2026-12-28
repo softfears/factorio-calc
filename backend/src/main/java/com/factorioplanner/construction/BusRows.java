@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.stream.IntStream;
 
 /** The tiles of the main bus: its belts and pipes, and the ways that cross them from west to east or back. */
 final class BusRows {
@@ -26,7 +28,12 @@ final class BusRows {
     }
 
     /** Pieces in one row between two corners, without the corners. */
-    record Way(int row, Direction direction, List<Piece> pieces) {
+    record Way(int row, int from, int to, Direction direction, List<Piece> pieces) {
+
+        /** Touching counts too, because pipes that touch are connected. */
+        boolean meets(int first, int last) {
+            return Math.min(from, to) - 1 <= Math.max(first, last) && Math.min(first, last) - 1 <= Math.max(from, to);
+        }
     }
 
     private final BuildingSite site;
@@ -36,7 +43,8 @@ final class BusRows {
     private final Map<Integer, Integer> pipes = new HashMap<>();
     /** Tiles where a belt would take items from a splitter or from the end of another belt. */
     private final Set<Tile> closed = new HashSet<>();
-    private final Set<Integer> usedRows = new HashSet<>();
+    /** Ways by row. Areas on both sides of the bus may use the same row when their ways do not meet. */
+    private final Map<Integer, List<Way>> ways = new HashMap<>();
 
     BusRows(BuildingSite site, int pipeReach) {
         this.site = site;
@@ -45,6 +53,7 @@ final class BusRows {
 
     BusLane start(Belt belt, int x, int row) {
         BusLane lane = new BusLane(belt, x, row);
+        occupied(x, row).forEach(r -> lane.hide(r, r));
         lanes.computeIfAbsent(x, k -> new ArrayList<>()).add(lane);
         return lane;
     }
@@ -101,10 +110,58 @@ final class BusRows {
         return closed.stream().mapToInt(Tile::y).max().orElse(0);
     }
 
-    /** Whether a new belt of the bus can start here and run on without meeting anything. */
-    boolean isFreeBelow(int x, int row) {
-        return lane(x, row) == null && closed.stream().noneMatch(t -> t.x() == x && t.y() >= row)
-                && site.entities().stream().noneMatch(e -> e.left() <= x && x < e.left() + e.width() && e.top() >= row);
+    /** Whether a new belt of the bus can start here and run on. It dives below what already crosses its column. */
+    boolean canStart(Belt belt, int x, int row) {
+        if (lane(x, row) != null || closed.stream().anyMatch(t -> t.x() == x && t.y() >= row)) {
+            return false;
+        }
+        BusLane lane = new BusLane(belt, x, row);
+        for (int taken : occupied(x, row)) {
+            if (!lane.canHide(taken, taken)) {
+                return false;
+            }
+            lane.hide(taken, taken);
+        }
+        return true;
+    }
+
+    /**
+     * Lets a belt of the bus begin in an earlier row, if there is room for it.
+     *
+     * @return whether the belt now reaches the row
+     */
+    boolean startEarlier(BusLane lane, int row) {
+        if (row >= lane.start) {
+            return true;
+        }
+        int x = lane.x;
+        int last = lane.start - 1;
+        BusLane piece = new BusLane(lane.belt, x, row);
+        piece.end = last;
+        if (IntStream.rangeClosed(row, last).anyMatch(r -> lane(x, r) != null || closed.contains(new Tile(x, r)))) {
+            return false;
+        }
+        for (int taken : occupied(x, row).headSet(lane.start)) {
+            if (!piece.canHide(taken, taken)) {
+                return false;
+            }
+            piece.hide(taken, taken);
+        }
+        lane.startWith(piece);
+        return true;
+    }
+
+    /** Rows from the given one on in which something stands in a column. */
+    private SortedSet<Integer> occupied(int x, int firstRow) {
+        SortedSet<Integer> rows = new TreeSet<>();
+        for (PlacedEntity e : site.entities()) {
+            if (e.left() <= x && x < e.left() + e.width()) {
+                for (int row = Math.max(firstRow, e.top()); row < e.top() + e.height(); row++) {
+                    rows.add(row);
+                }
+            }
+        }
+        return rows;
     }
 
     // --- ways ------------------------------------------------------------------------------------
@@ -120,7 +177,7 @@ final class BusRows {
     }
 
     private Way way(int row, int from, int to, int reach, boolean isBelt) {
-        if (usedRows.contains(row)) {
+        if (ways.getOrDefault(row, List.of()).stream().anyMatch(w -> w.meets(from, to))) {
             return null;
         }
         int step = Integer.signum(to - from);
@@ -156,7 +213,7 @@ final class BusRows {
         for (int end = length; end > 0; end = previous[end]) {
             pieces.addFirst(new Piece(from + step * (previous[end] + 1), from + step * end));
         }
-        return new Way(row, step > 0 ? Direction.EAST : Direction.WEST, pieces);
+        return new Way(row, from, to, step > 0 ? Direction.EAST : Direction.WEST, pieces);
     }
 
     private double cost(int x, int row, boolean isBelt) {
@@ -170,7 +227,7 @@ final class BusRows {
 
     /** @param belt {@code null} for a pipe */
     void build(Way way, Belt belt) {
-        usedRows.add(way.row());
+        ways.computeIfAbsent(way.row(), k -> new ArrayList<>()).add(way);
         for (Piece piece : way.pieces()) {
             Tile from = new Tile(piece.from(), way.row());
             Tile to = new Tile(piece.to(), way.row());

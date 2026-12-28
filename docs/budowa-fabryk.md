@@ -122,16 +122,56 @@ Rodzaj i jakość słupów wybiera się w oknie eksportu.
 2. `BusColumns` przydziela kolumny. Taśmy biegną w grupach najwyżej po cztery, z dwoma wolnymi polami między grupami, bo
    tyle potrzebuje rozdzielacz i taśma podziemna. Taśma kończy się za ostatnim odbiorcą, a jej kolumnę może zająć
    inna. Płyny mają osobne grupy.
-3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarom. Sąsiednie taśmy schodzą
+3. Odgałęzienie to rozdzielacz z priorytetem w stronę obszaru na taśmie najbliższej obszarowi. Sąsiednie taśmy schodzą
    pod ziemię. Za odgałęzieniem rozdzielacze z priorytetem dosuwają materiał z dalszych taśm.
 4. Odbiorcy często opróżniają tylko jedną stronę taśmy. Dlatego obszar, który bierze ponad pół taśmy, dostaje dwa
    odgałęzienia, a każde zapełnia inną stronę jego taśmy. Bez tego pakiet użytkowy miał w grze dwie trzecie celu.
-5. Wyrób obszaru wraca na main bus i rozdziela się równo na swoje taśmy.
+5. Wyrób obszaru wraca na main bus i rozdziela się na swoje taśmy w balanserach (niżej).
 6. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
 
-Wszystkie obszary stoją po prawej stronie, a materiał płynie z góry na dół. Sześć pakietów Nauvis po 60/min to około
-38 000 budynków na polu 166 × 1131 z szybkimi taśmami albo 54 000 na 157 × 1509 z żółtymi, czyli dużo więcej niż w
-zwartej fabryce. Układa się to w 11–25 sekund.
+Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
+po obu, co jest ustawieniem domyślnym. Przy obu stronach `BusSchedule` stawia każdy następny obszar tam, gdzie może stać
+najwyżej, ale zawsze pod obszarami, z których bierze. Odgałęzienie wychodzi z taśmy najbliższej danej stronie, a gdy
+następne idzie w drugą stronę, rozdzielacze dosuwają materiał z powrotem. Rysunek w planerze stosuje ten sam wybór: main
+bus biegnie na nim w prawo, więc to, co w grze stoi po prawej, jest na nim powyżej.
+
+Sześć pakietów Nauvis po 60/min (szerokość × długość w polach):
+
+| Taśmy | Po jednej stronie | Po obu stronach |
+|---|---|---|
+| szybkie | 142 × 1204, 41 000 budynków | 190 × 680, 29 000 budynków |
+| żółte | 137 × 1542, 56 000 budynków | 181 × 915, 40 000 budynków |
+
+To dalej dużo więcej niż w zwartej fabryce. Układa się to w 8–25 sekund.
+
+#### Balansery
+
+Balanser rozdziela materiał równo na taśmy jednego przedmiotu, żeby żadna nie szła pusta, gdy inna stoi pełna. Składa
+się z samych rozdzielaczy i stoi:
+
+- na początku main busa, na taśmach z zewnątrz, bo gracz rzadko zasila wszystkie tak samo,
+- pod ostatnim obszarem, który daje dany przedmiot, zanim ktoś z niego weźmie,
+- przed wyjściami na dole.
+
+| Taśmy | Budowa | Podział |
+|---|---|---|
+| 2 | jeden rozdzielacz | dokładny |
+| 4 | 6 rozdzielaczy w 8 rzędach (sieć Beneša) | dokładny, a z każdych dwóch wejść pełne dwa wyjścia |
+| 3 | 6 rzędów rozdzielaczy na zmianę z lewej i z prawej | różnica maleje poniżej 1/50 |
+| więcej | każda grupa osobno, potem dwukrotna wymiana między sąsiednimi grupami | prawie równy, do 15% różnicy |
+
+Przed odgałęzieniami zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
+potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus) i
+[Balancer mechanics](https://wiki.factorio.com/Balancer_mechanics) na wiki gry.
+
+Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyła jedna taśma.
+Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem. Wyrób liczy się przy tym na pół taśmy, bo
+podajniki odkładają go tylko na jedną jej stronę.
+
+**Ograniczenie.** Przy bardzo dużej produkcji jednego przedmiotu na wolnych taśmach fabryka daje mniej, niż wynika z
+planu. Tam, gdzie dwie taśmy wchodzą w trzecią z boków, przechodzi około 0,8 taśmy, a piece potrzebują prawie całej.
+Układy elektroniczne 45/s na żółtych taśmach dają 89–94% celu zależnie od strony (symulacja). Do 38/s cel jest osiągany.
+Pomagają szybsze taśmy albo dwa mniejsze plany.
 
 ### Laboratoria
 
@@ -229,7 +269,13 @@ Gotowe blueprinty wklejono też na serwerze Factorio: po jednym dla każdej rece
 jest częścią testów w repozytorium, bo wymaga gry.
 
 Main bus sprawdzono tak samo w 2.1.28: układy elektroniczne, trzy pierwsze pakiety, procesory i sześć pakietów Nauvis
-po 60/min osiągnęły cel. W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+po 60/min osiągnęły cel. Po dodaniu balanserów i wyboru strony powtórzono próbę na szybkich taśmach: sześć pakietów
+po obu stronach dało 100–105% celu, a po prawej 99–105% (10 minut pomiaru po 2,5 godziny czasu gry). W grze
+nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
+
+Z laboratoriami i blokami po obu stronach te same sześć pakietów dało 100% tempa badań od 70. minuty do końca próby (3
+godziny 10 minut). Przed dodaniem zapasu maszyn tempo spadało w trzeciej godzinie na pół godziny do 92%, bo ostatni blok
+czekał na stal, dopóki wcześniejsze nie zebrały swoich zapasów. Próby bez laboratoriów opisane wyżej są sprzed dodania zapasu.
 
 Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
 nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie

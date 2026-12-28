@@ -1,5 +1,6 @@
 import type { FactoryStyle } from '../types/blueprint';
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
+import type { BusSide, ProductionPlan } from '../types/plan';
 import { factoriesOf } from './factories';
 
 /** Geometry of a main bus on the canvas. */
@@ -14,6 +15,11 @@ export const isBus = (node: LayoutNode | undefined): boolean => node?.type === '
 
 /** A factory drawn with a main bus is built with one, unless the player decides otherwise. */
 export const styleOf = (layout: FactoryLayout): FactoryStyle => (layout.nodes.some(isBus) ? 'MAIN_BUS' : 'COMPACT');
+
+export const busSideOf = (side: BusSide | undefined): BusSide => side ?? 'BOTH';
+
+/** The side only decides where blocks stand, so changing it must not start new calculations. */
+export const withoutBusSide = (plan: ProductionPlan): ProductionPlan => ({ ...plan, logistics: { ...plan.logistics, busSide: undefined } });
 
 /** One stripe for every belt, up to a readable limit. */
 export const drawnBelts = (lines = 1) => Math.min(lines, DRAWN_BELTS);

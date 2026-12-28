@@ -30,11 +30,16 @@ export interface MachineSetup {
   beacons?: BeaconSelection[];
 }
 
+/** Where production blocks stand, seen on the game's map with the main bus running down. */
+export type BusSide = 'LEFT' | 'RIGHT' | 'BOTH';
+
 export interface LogisticsSettings {
   beltId?: string;
   beltStackSize?: number;
   inserterId?: string;
   inserterCapacityLevel?: number;
+  /** `BOTH` when missing. Does not change any amounts. */
+  busSide?: BusSide;
 }
 
 /** The factory's own power plant. */

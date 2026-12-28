@@ -24,7 +24,7 @@ final class BusModulePlanner {
 
     private final Map<String, RowTask> tasks = new LinkedHashMap<>();
     final List<ItemNet> nets = new ArrayList<>();
-    private final Set<ItemNet> shared = new HashSet<>();
+    private final Set<ItemNet> shared = new LinkedHashSet<>();
 
     BusModulePlanner(Collection<RowTask> tasks, List<ItemNet> nets) {
         tasks.forEach(t -> this.tasks.put(t.nodeId(), t));
@@ -44,6 +44,81 @@ final class BusModulePlanner {
         for (RowTask task : List.copyOf(tasks.values())) {
             if (nets.stream().filter(n -> !shared.contains(n)).noneMatch(n -> touches(n, task.nodeId()))) {
                 divide(task, partsFor(task));
+            }
+        }
+        divideLargeGroups();
+    }
+
+    /** Machines that hand items to each other are divided together when one belt of something is not enough for them. */
+    private void divideLargeGroups() {
+        Map<String, String> area = new HashMap<>();
+        tasks.keySet().forEach(id -> area.put(id, id));
+        List<ItemNet> own = nets.stream().filter(n -> !shared.contains(n)).toList();
+        own.forEach(n -> mergeEnds(area, n));
+        for (String name : List.copyOf(new LinkedHashSet<>(area.values()))) {
+            List<RowTask> members = tasks.values().stream().filter(t -> name.equals(area.get(t.nodeId()))).toList();
+            List<ItemNet> between = own.stream().filter(n -> members.stream().anyMatch(t -> touches(n, t.nodeId()))).toList();
+            if (members.size() > 1 && between.stream().noneMatch(this::isCyclic)) {
+                divideTogether(members, between, beltsFor(members));
+            }
+        }
+    }
+
+    /**
+     * Belts of the item that these machines need most of. They often put their product on one side of a belt only,
+     * which carries half as much.
+     */
+    private int beltsFor(List<RowTask> members) {
+        double most = 1;
+        for (ItemNet net : shared) {
+            if (net.belt != null) {
+                for (boolean isOutput : new boolean[]{false, true}) {
+                    double rate = members.stream().filter(t -> (isOutput ? net.producers : net.consumers).contains(t.nodeId()))
+                            .mapToDouble(t -> PlanReader.rate(t, net.item, isOutput)).sum();
+                    most = Math.max(most, rate / (net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE / (isOutput ? 2 : 1)));
+                }
+            }
+        }
+        return (int) Math.ceil(most - 1e-6);
+    }
+
+    /** Equal parts that all make their own items for each other. They need whole machines, so there may be a few more of them. */
+    private void divideTogether(List<RowTask> members, List<ItemNet> between, int parts) {
+        if (parts <= 1) {
+            return;
+        }
+        Map<String, List<String>> names = new HashMap<>();
+        for (RowTask task : members) {
+            tasks.remove(task.nodeId());
+            int machines = Math.ceilDiv(task.machines(), parts);
+            for (int i = 1; i <= parts; i++) {
+                String name = task.nodeId() + "#" + i;
+                tasks.put(name, task.part(name, machines, task.utilization() * task.machines() / (machines * parts)));
+                names.computeIfAbsent(task.nodeId(), k -> new ArrayList<>()).add(name);
+            }
+        }
+        for (ItemNet net : between) {
+            nets.remove(net);
+            for (int i = 0; i < parts; i++) {
+                ItemNet part = net.part(parts);
+                for (Set<String> ends : List.of(part.producers, part.consumers)) {
+                    List<String> before = List.copyOf(ends);
+                    ends.clear();
+                    for (String end : before) {
+                        ends.add(names.get(end).get(i));
+                    }
+                }
+                nets.add(part);
+            }
+        }
+        for (ItemNet net : shared) {
+            for (Set<String> ends : List.of(net.producers, net.consumers)) {
+                for (String end : List.copyOf(ends)) {
+                    if (names.containsKey(end)) {
+                        ends.remove(end);
+                        ends.addAll(names.get(end));
+                    }
+                }
             }
         }
     }
@@ -152,9 +227,7 @@ final class BusModulePlanner {
         tasks.keySet().forEach(id -> area.put(id, id));
         for (ItemNet net : nets) {
             if (!shared.contains(net)) {
-                List<String> ends = new ArrayList<>(net.producers);
-                ends.addAll(net.consumers);
-                ends.forEach(e -> merge(area, ends.getFirst(), e));
+                mergeEnds(area, net);
             }
         }
         while (joinCycle(area)) {
@@ -168,6 +241,12 @@ final class BusModulePlanner {
         tasks.keySet().stream().filter(this::isFurnace).map(area::get).forEach(a -> visit(a, suppliers, order));
         areas.stream().filter(a -> !supplying.contains(a)).forEach(a -> visit(a, suppliers, order));
         return order.stream().map(a -> module(tasks.values().stream().filter(t -> area.get(t.nodeId()).equals(a)).toList())).toList();
+    }
+
+    private static void mergeEnds(Map<String, String> area, ItemNet net) {
+        List<String> ends = new ArrayList<>(net.producers);
+        ends.addAll(net.consumers);
+        ends.forEach(e -> merge(area, ends.getFirst(), e));
     }
 
     private static void merge(Map<String, String> area, String first, String second) {
