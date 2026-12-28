@@ -142,10 +142,8 @@ export interface BlueprintBook {
   text: string;
   /** Side of a square in tiles. */
   size: number;
-  columns: number;
-  rows: number;
-  /** Squares with buildings in them. */
-  squares: number;
+  /** Where the squares lie, counted from 0, in the order of their numbers. Those without buildings are missing. */
+  parts: { column: number; row: number }[];
 }
 
 export interface ExportedBlueprint {

@@ -82,12 +82,14 @@ Pakiet `blueprint` czyta [tekst eksportowany z gry](https://wiki.factorio.com/Bl
 
 Factorio wczytuje blueprint dowolnej wielkości (sprawdzone na 58 000 budynków), ale stawia budynki tylko tam, gdzie teren
 jest odkryty i właśnie widoczny. Radar oświetla około 224 × 224 pola, więc większej fabryki zwykle nie da się wkleić naraz.
-Dlatego fabrykę, która nie mieści się w kwadracie 192 × 192, okno eksportu daje domyślnie jako księgę (`BlueprintCut`,
+Dlatego fabrykę, która nie mieści się w kwadracie 192 × 192, okno eksportu daje domyślnie jako książkę schematów (`BlueprintCut`,
 `BlueprintWriter.writeBook`). Można też wziąć ją w całości.
 
 - Każda część to kwadrat 192 × 192 z włączonym przyciąganiem do siatki mapy (`snap-to-grid`, `absolute-snapping`). Części
   wklejone na sąsiednie pola siatki pasują do siebie co do kafelka.
-- Nazwa i ikony mówią, gdzie część należy: litera to kolumna, cyfra to rząd. B1 jest na prawo od A1, a A2 pod A1.
+- Części mają numery w kolejności czytania. Nazwa w grze mówi, gdzie część należy, na przykład „2 z 8: wklej na prawo od
+  części 1”, a opis ma mapkę wszystkich numerów. Okno eksportu pokazuje tę samą mapkę, granice części na podglądzie i
+  instrukcję krok po kroku (`BookGuide`).
 - Przewody między słupami z różnych części nie są zapisane. Słupy łączą się same, gdy powstają.
 - Położenie całej fabryki można wybrać tylko co 192 pola. Dokładniej przesuwa ją ustawienie siatki w każdej części.
 

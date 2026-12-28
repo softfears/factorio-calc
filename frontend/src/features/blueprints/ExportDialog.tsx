@@ -10,7 +10,7 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { blueprintApi } from '../../services/api';
 import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintBook, BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
@@ -36,6 +36,7 @@ import { LabSchemePicker } from '../research/LabSchemePicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { RobotSupplies } from '../robots/RobotSupplies';
 import { BlueprintDrawing } from './BlueprintDrawing';
+import { BookGuide } from './BookGuide';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
 import styles from './blueprints.module.css';
 
@@ -85,12 +86,14 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
 interface SummaryProps {
   exported: ExportedBlueprint;
   style: FactoryStyle;
+  /** Whether the parts of the book are marked on the drawing. */
+  showsParts: boolean;
   labs: ReturnType<typeof useLaboratoryPlace>;
   /** Changes when the blueprint has been laid out again. */
   drawnAt: number;
 }
 
-function Summary({ exported, style, labs, drawnAt }: SummaryProps) {
+function Summary({ exported, style, showsParts, labs, drawnAt }: SummaryProps) {
   const index = useGameIndex();
   const { content, ports, omissions, warnings, flooring, laboratories, defence, robots } = exported;
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
@@ -107,6 +110,7 @@ function Summary({ exported, style, labs, drawnAt }: SummaryProps) {
         ground={floor?.icon}
         roboports={showsReach ? robots?.roboports : undefined}
         largest={largest}
+        book={showsParts ? exported.book : undefined}
         laboratories={laboratories}
         laboratoriesKey={`${drawnAt} ${labs.steps}`}
         onMoveLaboratories={(x, y) => labs.move({ x, y })}
@@ -225,11 +229,6 @@ const TRANSFERS = [
   { value: 'WHOLE' as const, label: 'W całości' },
 ];
 
-const bookHint = ({ size, squares, columns, rows }: BlueprintBook) =>
-  `Dostaniesz księgę z ${squares} blueprintami po ${size} × ${size} pól (${columns} w poziomie, ${rows} w pionie). Same trafiają na wspólną siatkę mapy. ` +
-  'Litera to kolumna, a cyfra to rząd: B1 wklej na polu siatki zaraz na prawo od A1, a A2 zaraz pod A1. Taśmy, rury i słupy połączą się na stykach. ' +
-  'Teren musi być odkryty i widoczny, więc postaw po drodze radar. Z wciśniętym Shift blueprint wklei się też na drzewa i skały.';
-
 interface ExportDialogProps {
   layout: FactoryLayout;
   isBusy: boolean;
@@ -294,7 +293,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
               Pobierz plik
             </Button>
             <Button variant="primary" icon={copied === 'done' ? Check : Copy} onClick={() => void copy(text)}>
-              {copied === 'done' ? 'Skopiowano' : book ? 'Kopiuj księgę blueprintów' : 'Kopiuj blueprint'}
+              {copied === 'done' ? 'Skopiowano' : book ? 'Kopiuj książkę blueprintów' : 'Kopiuj blueprint'}
             </Button>
           </>
         )
@@ -451,7 +450,8 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
       {exported && (
         <div className={cx(isStale && styles.stale)} inert={isStale}>
           <p className={styles.steps}>
-            Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. Układ na
+            {!book && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
+            Układ na
             siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
             takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
           </p>
@@ -466,17 +466,19 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
                   setCopied(undefined);
                 }}
               />
-              <p className={styles.hint}>
-                {isWhole
-                  ? 'Factorio stawia budynki tylko tam, gdzie teren jest odkryty i właśnie widoczny, na przykład przez radar. Tak duży blueprint może się więc nie wkleić.'
-                  : bookHint(exported.book)}
-              </p>
+              {isWhole ? (
+                <p className={styles.hint}>
+                  Factorio stawia budynki tylko tam, gdzie teren jest odkryty i właśnie widoczny, na przykład przez radar. Tak duży blueprint może się więc nie wkleić.
+                </p>
+              ) : (
+                <BookGuide book={exported.book} />
+              )}
             </div>
           )}
           {exported.copies > 1 && (
             <p className={styles.steps}>
               <strong>
-                Wklej {book ? 'całą księgę' : 'ten blueprint'} {exported.copies} {plural(exported.copies, 'raz', 'razy', 'razy')}, jeden obok drugiego.
+                {book ? `Wklej wszystkie części ${exported.copies} razy. Każdą kolejną fabrykę zacznij od części 1 na wolnym kwadracie obok poprzedniej.` : `Wklej ten blueprint ${exported.copies} razy, jeden obok drugiego.`}
               </strong>{' '}
               Cała fabryka nie zmieści się w jednym, więc podzieliłem ją na {exported.copies} {plural(exported.copies, 'taką samą część', 'takie same części', 'takich samych części')}. Liczby
               niżej dotyczą jednej z nich.
@@ -489,7 +491,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
             </p>
           )}
           {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-          <Summary exported={exported} style={style} labs={labs} drawnAt={drawnAt} />
+          <Summary exported={exported} style={style} showsParts={!isWhole} labs={labs} drawnAt={drawnAt} />
         </div>
       )}
     </Dialog>

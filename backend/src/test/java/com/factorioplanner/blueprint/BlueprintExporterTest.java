@@ -2,6 +2,7 @@ package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.BlueprintBook;
+import com.factorioplanner.blueprint.BlueprintExporter.BookPart;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.Omission;
@@ -43,6 +44,7 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
@@ -161,13 +163,12 @@ class BlueprintExporterTest {
     private static void assertBookHoldsEverything(ExportedBlueprint exported) {
         BlueprintBook book = exported.book();
         List<Blueprint> squares = new BlueprintDecoder().decode(book.text());
-        assertThat(squares).hasSize(book.squares()).hasSizeGreaterThan(1).allSatisfy(square -> assertThat(square.entities()).isNotEmpty()
+        assertThat(squares).hasSize(book.parts().size()).hasSizeGreaterThan(1).allSatisfy(square -> assertThat(square.entities()).isNotEmpty()
                 .allMatch(e -> e.x() >= 0 && e.x() < book.size() && e.y() >= 0 && e.y() < book.size()));
-        // The name ends with a letter for the column and a number for the row.
-        List<Blueprint.Entity> together = squares.stream().flatMap(square -> {
-            int column = square.label().charAt("Test ".length()) - 'A';
-            int row = Integer.parseInt(square.label().substring("Test A".length())) - 1;
-            return square.entities().stream().map(e -> moved(e, column * book.size(), row * book.size()));
+        List<Blueprint.Entity> together = IntStream.range(0, squares.size()).boxed().flatMap(i -> {
+            BookPart part = book.parts().get(i);
+            assertThat(squares.get(i).label()).startsWith(i + 1 + " z " + squares.size() + ": ");
+            return squares.get(i).entities().stream().map(e -> moved(e, part.column() * book.size(), part.row() * book.size()));
         }).toList();
         List<Blueprint.Entity> whole = new BlueprintDecoder().decode(exported.text()).getFirst().entities();
         double left = smallest(whole, Blueprint.Entity::x) - smallest(together, Blueprint.Entity::x);
