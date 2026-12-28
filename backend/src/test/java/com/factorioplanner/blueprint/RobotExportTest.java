@@ -12,7 +12,11 @@ import com.factorioplanner.defence.Defence;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Roboport;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.DefenceSettings;
+import com.factorioplanner.production.LaboratoryScheme;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.support.Plans;
@@ -105,6 +109,19 @@ class RobotExportTest {
         Set<String> built = new HashSet<>(exported.content().drawing().stream().map(DrawnEntity::name).toList());
         assertThat(parts).extracting(SparePart::itemId).containsAll(built).contains("repair-pack");
         assertThat(parts).allMatch(p -> p.count() > 0);
+    }
+
+    /** Beacons fill the ground between laboratories, and robots replace them together with their modules. */
+    @Test
+    void robotsLookAfterLaboratoriesWithBeacons() {
+        BeaconSelection beacon = new BeaconSelection("beacon", null, 1, 1, List.of(new ModuleSelection("speed-module-3", null, 2)));
+        ProductionPlan plan = plan(VANILLA_2).machine("research", "lab").perMinute("laboratories:60:automation+logistic", 60)
+                .imported("automation-science-pack", "logistic-science-pack").laboratories(LaboratoryScheme.BEACON_RING)
+                .machineSetup("lab", new MachineSetup(null, null, List.of(), List.of(beacon))).robots(RobotNetwork.TRANSPORT).build();
+        RobotService robots = export(VANILLA_2, plan, FactoryStyle.COMPACT, null).robots();
+
+        assertThat(robots.constructionShare()).isEqualTo(1);
+        assertThat(robots.spareParts()).extracting(SparePart::itemId).contains("beacon", "speed-module-3");
     }
 
     /** Roboports ask for robots only since 2.0, and the chest had another name before. */

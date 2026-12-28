@@ -187,8 +187,8 @@ Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabry
   pas. W **zwartej fabryce** pakiety spotykają się w wąskim pasie pod maszynami (`PackChannel`).
 - Taśma pozostaje prosta, a pakiety wjeżdżają na nią z boku, więc trafiają tylko na bliższy pas. Na dalszy pas prowadzi
   przejazd pod taśmą i zakręt po drugiej stronie.
-- Laboratorium stoi między dwiema wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą długi. Bez
-  trzeciej taśmy wystarcza jedna wiązka na dwie kolumny laboratoriów.
+- W większości schematów laboratoria stoją między wiązkami po najwyżej dwie taśmy. Bliższą obsługuje zwykły podajnik, dalszą
+  długi. Bez trzeciej taśmy wystarcza jedna wiązka na dwie kolumny.
 - Do laboratoriów trafia każdy pakiet, który wychodzi z fabryki, także niepotrzebny w badanej technologii. Dzięki temu w grze
   można zmienić badanie bez przebudowy. Pakiety, których fabryka nie robi, mają wejścia z boku, tuż pod maszynami.
 - Inne wyroby, na przykład nadmiar z rafinerii, wychodzą wtedy z boku zamiast u dołu.
@@ -203,27 +203,46 @@ Ograniczenia:
   bo na końcu magistrali brakowało miedzi. Gdy badanie używa wszystkich sześciu, cel jest osiągnięty.
 - Kilka badań na schemacie daje jedno wspólne pole laboratoriów, a gra bada jedną technologię naraz.
 
-#### Czy to rozłożenie jest optymalne
+#### Schematy laboratoriów
 
-Blok jest ułożony tak, żeby taśmy na pewno zaopatrzyły każde laboratorium, a nie tak, żeby zajął najmniej miejsca. `LaboratoryField`
-sprawdza każdą wysokość kolumn i bierze układ najbliższy kwadratu, który nie wystaje poza szerokość fabryki. Wymiary z eksportu
-przy cyklu 60 s, bez premii, dla samych laboratoriów (bez fabryki, która ogranicza ich szerokość):
+Gracz wybiera schemat przy tworzeniu fabryki albo w oknie eksportu (`laboratoryScheme` w planie). Wzorem były bazy graczy:
+[testy łańcuchów](https://forums.factorio.com/viewtopic.php?p=265346), [laboratoria bez robotów](https://forums.factorio.com/viewtopic.php?p=589402)
+i [siedem pakietów na taśmach](https://forums.factorio.com/viewtopic.php?p=429638).
 
-| SPM | laboratoria | 2 pakiety (1 taśma) | 6 pakietów (3 taśmy) |
+| Schemat | Jak działa | Beacony na laboratorium |
+|---|---|---|
+| Każde przy taśmie (`DIRECT`, domyślny) | każde bierze wszystkie pakiety prosto z taśm | – |
+| Pary między taśmami (`PAIRS`) | dwa obok siebie podają sobie to, co wzięły ze swojej strony | – |
+| Łańcuchy po cztery (`CHAINS`) | to samo przez cztery laboratoria | – |
+| Wspólne beacony (`SHARED_BEACONS`) | pary, rząd beaconów co dwa rzędy laboratoriów | 4 |
+| Rzędy beaconów (`BEACON_ROWS`) | pary, rząd beaconów nad i pod każdym rzędem | 8 |
+| Pierścienie beaconów (`BEACON_RING`) | pojedyncze laboratorium z taśmą z każdej strony, sąsiedzi dzielą beacony | 12 |
+
+Wymiary samego bloku przy cyklu 60 s, bez premii i ze średnimi słupami. W każdym beaconie są dwa Speed module 3:
+
+| Schemat | 60 SPM, 6 pakietów | 300 SPM, 2 pakiety | 300 SPM, 6 pakietów |
 |---|---|---|---|
-| 10 | 10 | 10×18 | 16×24 |
-| 60 | 60 | 19×48 | 29×54 |
-| 100 | 100 | 28×54 | 35×69 |
-| 300 | 300 | 46×93 | 61×111 |
+| Każde przy taśmie | 60 lab., 35×45 | 300 lab., 64×69 | 300 lab., 81×84 |
+| Pary | 60 lab., 34×39 | 300 lab., 61×69 | 300 lab., 66×84 |
+| Łańcuchy | 60 lab., 40×33 | 300 lab., 67×60 | 300 lab., 58×84 |
+| Wspólne beacony | 15 lab. i 30 beaconów, 31×34 | 75 i 100, 55×61 | 75 i 100, 55×67 |
+| Rzędy beaconów | 12 lab. i 40 beaconów, 31×36 | 58 i 150, 55×70 | 58 i 150, 55×76 |
+| Pierścienie | 10 lab. i 72 beacony, 50×41 | 49 i 288, 73×81 | 49 i 288, 80×81 |
 
-- **Liczba laboratoriów** jest najmniejsza możliwa dla wybranego cyklu.
-- **Taśmy**: mniej się nie da, dopóki na pasie jedzie jeden rodzaj pakietu.
-- **Podajniki**: jeden na taśmę, bo każde laboratorium bierze pakiety prosto z taśmy.
-- **Miejsce**: przy jednej lub dwóch taśmach laboratoria zajmują około 60% pola, przy trzech i czterech około 37%, bo na każdą
-  kolumnę szerokości 3 przypadają 4 kratki taśm i podajników. Gdyby laboratoria podawały sobie pakiety w parach (podajnik z
-  laboratorium do laboratorium), kolumna zajmowałaby średnio 5,5 kratki zamiast 7, czyli blok byłby o około 20% mniejszy. Dalsze w parze
-  dostają jednak pakiety na końcu i pierwsze stają, gdy jakiegoś brakuje. Tego układu nie ma w programie.
-- **Beacony**: program ich tu nie stawia. Moduły szybkości w laboratoriach i badanie Lab research speed zmniejszają liczbę laboratoriów.
+- Najmniej miejsca zajmują wspólne beacony. Pierścienie dają najszybsze laboratoria, ale biorą najwięcej miejsca i prądu.
+- Każdy układ sprawdza wszystkie wysokości i bierze najbliższą kwadratu, która nie wystaje poza szerokość fabryki (`LaboratoryRows`, `LaboratoryRing`).
+- Przy trzech i czterech taśmach każdy koniec łańcucha dostaje inne pakiety. Podajniki między laboratoriami mają wtedy filtry,
+  a niepełny łańcuch jest uzupełniany, bo inaczej części laboratoriów brakowałoby pakietów. Bez filtrów dwa przeciwne podajniki
+  przenosiłyby w kółko ten sam pakiet.
+- Dłuższych łańcuchów nie ma: według testów graczy przy 10 laboratoriach tracą około 5%, a przy 20 już 14%.
+- Liczba beaconów wynika ze schematu (`BeaconPattern`), a gracz wybiera tylko moduły w nich. Kalkulator i blueprint biorą ją z
+  tego samego miejsca. Zmiana schematu albo modułów w oknie eksportu dopasowuje na schemacie liczbę laboratoriów i nic więcej.
+- W Factorio 1.1 długi podajnik nie ma filtra, więc rzędy beaconów mają przerwy i do laboratorium sięga ich 3 albo 6.
+- Biolab ma 5×5 pól, więc sięga do niego 5, 10 albo 16 beaconów.
+- W pierścieniach taśma idzie wężykiem przez wszystkie laboratoria i chowa się pod beaconami. Przy czterech taśmach nie ma tam miejsca
+  na duże słupy ani stacje.
+- Laboratoria w schemacie z beaconami muszą być jednego rodzaju i mieć te same beacony.
+- Układu z robotami i skrzyniami nie ma, bo program łączy wszystko taśmami.
 
 ### Zapas maszyn
 
@@ -372,7 +391,7 @@ danych gry, a nie zmierzono.
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
 - Recyklerów i silosów rakiet.
 - Receptur z tak wieloma składnikami, że taśmy nie dosięgną maszyny (Spidertron).
-- Beaconów. Okno ostrzega, które maszyny będą przez to wolniejsze.
+- Beaconów przy maszynach innych niż laboratoria. Okno ostrzega, które będą przez to wolniejsze.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
@@ -407,6 +426,9 @@ każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad 
 Laboratoria policzone dla cyklu 60 s sprawdzono z technologiami o takim cyklu: dwa pakiety po 60/min w obu układach i cztery po
 30/min w zwartej fabryce dały 100%. Przy czterech pakietach ostatnie laboratorium ruszyło dopiero po prawie 4 godzinach gry, gdy taśmy się
 zapełniły. Wcześniej tempo wynosiło 97%.
+Wszystkie sześć schematów sprawdzono w 2.1.28 z pakietami podawanymi z zewnątrz: dwa po 90/min, sześć po 60/min i siedem po
+60/min przy cyklu 30 s. Po 25 minutach gry każdy dawał co najmniej 100% planu, a z beaconami do 107%, bo liczba laboratoriów jest
+zaokrąglana w górę. Schematy z beaconami w 1.1 i z Biolabem sprawdzono tylko w symulacji.
 
 Sieć logistyczną sprawdzono w 2.1.28 na dwóch pakietach w obu układach, main busie trzech pakietów i zwartej fabryce
 sześciu pakietów, a w 1.1.110 na main busie dwóch pakietów. Wszystkie budynki stały, roboporty miały prąd i tworzyły jedną sieć, a poza

@@ -32,6 +32,7 @@ import java.util.Set;
  * @param smelting             whether the furnaces are built with the factory; does not change any amounts
  * @param flooringId           what the ground under an exported factory is covered with; {@code null} leaves it bare
  * @param laboratoryPlace      where the laboratories of an exported factory stand
+ * @param laboratoryScheme     how they are arranged; some arrangements add beacons, which also speeds them up in the calculation
  * @param defence              what protects an exported factory; {@code null} for nothing
  * @param robots               flying robots in an exported factory
  */
@@ -54,6 +55,7 @@ public record ProductionPlan(
         Smelting smelting,
         String flooringId,
         @Valid LaboratoryPlace laboratoryPlace,
+        LaboratoryScheme laboratoryScheme,
         @Valid DefenceSettings defence,
         RobotNetwork robots) {
 
@@ -72,6 +74,7 @@ public record ProductionPlan(
         logistics = logistics == null ? LogisticsSettings.DEFAULT : logistics;
         smelting = smelting == null ? Smelting.INCLUDED : smelting;
         laboratoryPlace = laboratoryPlace == null ? LaboratoryPlace.DEFAULT : laboratoryPlace;
+        laboratoryScheme = laboratoryScheme == null ? LaboratoryScheme.DIRECT : laboratoryScheme;
         robots = robots == null ? RobotNetwork.NONE : robots;
     }
 
@@ -79,6 +82,6 @@ public record ProductionPlan(
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, defence, robots);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots);
     }
 }

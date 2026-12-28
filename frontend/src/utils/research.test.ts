@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Recipe } from '../types/gameData';
+import type { Beacon, Machine, Recipe } from '../types/gameData';
 import type { FactoryLayout } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { GameIndex } from './gameIndex';
-import { isLab, researchCycles, researchLast, withLaboratories } from './research';
+import { isLab, researchCycles, researchLast, withBeaconModules, withLaboratories, withLaboratoriesOf, withLaboratoryScheme } from './research';
+import { emptyPlan } from './plan';
 import { dataset } from './testData';
 
 const RED = 'automation-science-pack';
@@ -80,4 +81,31 @@ it('puts laboratories behind the blocks of all packs', () => {
   const labs = nodes.find(isLab);
   expect(labs?.id).toBe('research:blue');
   for (const node of nodes) if (node.id === 'red' || node.id === 'green') expect(node.x + 250).toBeLessThan(labs?.x ?? 0);
+});
+
+describe('arrangement of the laboratories', () => {
+  const beacon: Beacon = { id: 'beacon', name: 'Beacon', moduleSlots: 2, effectivity: 1.5, powerWatts: 480_000, allowedEffects: ['speed'] };
+  const lab: Machine = { id: 'lab', name: 'Lab', kind: 'LABORATORY', speed: 1, categories: ['research'], energy: { type: 'ELECTRIC' }, size: [3, 3] };
+  const game = new GameIndex({ ...dataset, machines: [...dataset.machines, lab], beacons: [beacon] });
+  const modules = [{ moduleId: 'speed-module', count: 2 }];
+
+  it('keeps the modules of its beacons with the laboratory', () => {
+    const plan = withBeaconModules(withLaboratoryScheme(emptyPlan(dataset.id), game, 'BEACON_ROWS'), game, modules);
+    expect(plan.laboratoryScheme).toBe('BEACON_ROWS');
+    expect(plan.machineSetups.lab?.beacons).toEqual([{ beaconId: beacon.id, count: 1, modules }]);
+    expect(withLaboratoryScheme(plan, game, 'BEACON_RING').machineSetups).toEqual(plan.machineSetups);
+  });
+
+  it('changes the number of laboratories and nothing else in the drawing', () => {
+    const node = (id: string, recipeId: string, machineCount: number) => ({ id, type: 'MACHINES' as const, recipeId, machineCount, x: 0, y: 0 });
+    const drawn = { nodes: [node('a', 'iron-plate', 5), node('b', 'laboratories:60:automation', 60)], edges: [] };
+    const balanced = { nodes: [node('a', 'iron-plate', 1), node('b', 'laboratories:60:automation', 12)], edges: [] };
+    expect(withLaboratoriesOf(drawn, balanced).nodes.map(({ machineCount }) => machineCount)).toEqual([5, 12]);
+  });
+
+  it('forgets beacons that will not be built, and nothing else', () => {
+    const own = { ...emptyPlan(dataset.id), machineSetups: { lab: { modules } } };
+    const plan = withLaboratoryScheme(withBeaconModules(own, game, modules), game, 'PAIRS');
+    expect(plan.machineSetups).toEqual(own.machineSetups);
+  });
 });

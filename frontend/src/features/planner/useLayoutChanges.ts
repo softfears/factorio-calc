@@ -4,8 +4,10 @@ import { layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { FactoryLayout, LayoutChange } from '../../types/layout';
+import type { ProductionPlan } from '../../types/plan';
 import type { SizeOf } from '../../utils/layoutEdit';
 import { formatInteger, plural } from '../../utils/format';
+import { withLaboratoriesOf } from '../../utils/research';
 import { shownLayout } from '../../utils/smeltingGroup';
 import { placeAdded } from '../../utils/placement';
 
@@ -140,10 +142,27 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
     onError: showError,
   });
 
+  /** Another arrangement or other beacons make the laboratories faster or slower, so their number follows. The rest of the drawing stays. */
+  const laboratoryChange = useMutation({
+    mutationFn: ({ drawn, chosen }: { drawn: FactoryLayout; chosen: ProductionPlan }) => layoutApi.balance(chosen, drawn),
+    onSuccess: (change, { chosen }) => {
+      const now = useProjectStore.getState();
+      // The user has changed something else since then, and that answer is on its way.
+      if (now.plan !== chosen || !now.layout) return;
+      const resized = withLaboratoriesOf(now.layout, change.layout);
+      if (countResized(now.layout, resized) > 0) setLayout(resized);
+    },
+    onError: showError,
+  });
+
   return {
-    isBusy: beltChange.isPending || shrinking.isPending || completion.isPending || optimization.isPending,
+    isBusy: beltChange.isPending || shrinking.isPending || completion.isPending || optimization.isPending || laboratoryChange.isPending,
     shrink: () => layout && shrinking.mutate(layout),
     changeBelts: (beltId: string) => layout && beltChange.mutate({ drawn: layout, beltId }),
+    arrangeLaboratories: (changed: ProductionPlan) => {
+      updatePlan(changed);
+      if (layout) laboratoryChange.mutate({ drawn: layout, chosen: useProjectStore.getState().plan });
+    },
     optimize: () => layout && optimization.mutate(layout),
     complete: (completed: Completion) => completion.mutate(completed),
   };

@@ -2,8 +2,10 @@ package com.factorioplanner.production;
 
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.gamedata.UnknownReferenceException;
+import com.factorioplanner.machine.Beacon;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.recipe.Recipe;
+import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.List;
 
@@ -30,12 +32,24 @@ public final class SetupResolver {
     public MachineSetup resolve(Recipe recipe, MachineSetup own) {
         Machine machine = own.machineId() != null ? dataset.machine(own.machineId()) : chooseMachine(recipe);
         MachineSetup shared = plan.machineSetups().getOrDefault(machine.id(), MachineSetup.EMPTY);
+        List<BeaconSelection> beacons = own.beacons() != null ? own.beacons() : machine.acceptsBeacons() && !recipe.allowedEffects().isEmpty()
+                ? orEmpty(shared.beacons()) : List.of();
         return new MachineSetup(
                 machine.id(),
                 own.qualityId() != null ? own.qualityId() : shared.qualityId(),
                 own.modules() != null ? own.modules() : applicable(shared.modules(), machine, recipe),
-                own.beacons() != null ? own.beacons() : machine.acceptsBeacons() && !recipe.allowedEffects().isEmpty()
-                        ? orEmpty(shared.beacons()) : List.of());
+                recipe.kind() == RecipeKind.RESEARCH && machine.acceptsBeacons() && plan.laboratoryScheme().hasBeacons() ? arranged(beacons, machine) : beacons);
+    }
+
+    /** The arrangement of the laboratories decides how many beacons reach them, the player only what is inside. */
+    private List<BeaconSelection> arranged(List<BeaconSelection> chosen, Machine laboratory) {
+        List<Beacon> kinds = dataset.content().beacons();
+        if (kinds.isEmpty()) {
+            return List.of();
+        }
+        BeaconSelection wanted = chosen.isEmpty() ? new BeaconSelection(kinds.getFirst().id(), null, 1, null, null) : chosen.getFirst();
+        BeaconPattern pattern = BeaconPattern.of(plan.laboratoryScheme(), laboratory, dataset.beacon(wanted.beaconId()), dataset);
+        return List.of(new BeaconSelection(wanted.beaconId(), wanted.qualityId(), pattern.count(), pattern.sharedBy(), wanted.modules()));
     }
 
     /** Defaults of a machine type skip recipes that forbid the module, e.g. productivity in end products. */

@@ -108,10 +108,11 @@ const ADDITIONS: { value: Addition; label: string }[] = [
 ];
 
 /** What the dialog decides besides goals and power. */
-const equipmentOf = ({ smelting, flooringId, laboratoryPlace, defence, robots, machineChoices, machineSetups, recipeSetups, researchLevels, logistics }: ProductionPlan) => ({
+const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, machineChoices, machineSetups, recipeSetups, researchLevels, logistics }: ProductionPlan) => ({
   smelting,
   flooringId,
   laboratoryPlace,
+  laboratoryScheme,
   defence,
   robots,
   machineChoices,
@@ -535,7 +536,13 @@ export function FactoryPlanner() {
         />
       )}
       {opened === 'eksport' && !isEmpty && (
-        <ExportDialog layout={layout} isBusy={changes.isBusy} onChangeBelts={changes.changeBelts} onClose={() => setOpened(undefined)} />
+        <ExportDialog
+          layout={layout}
+          isBusy={changes.isBusy}
+          onChangeBelts={changes.changeBelts}
+          onArrangeLaboratories={changes.arrangeLaboratories}
+          onClose={() => setOpened(undefined)}
+        />
       )}
       {importing && (
         <BlueprintDialog

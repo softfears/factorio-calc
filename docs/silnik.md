@@ -60,6 +60,9 @@ więc 100/min zawsze daje 100 pakietów na minutę, także z Biolabem i produkty
 zestawie danych, dlatego powstają na żądanie, tak samo w przeglądarce. Cele `research:<technologia>` z kalkulatora i starszych
 projektów działają jak dotąd.
 
+Schemat laboratoriów z beaconami (`laboratoryScheme`) sam wyznacza, ile beaconów sięga do jednego i ile laboratoriów obsługuje jeden beacon.
+`SetupResolver` zastępuje tym liczby z wyposażenia, a moduły i jakość beaconów zostawia. Układy opisuje [budowa-fabryk.md](budowa-fabryk.md).
+
 Badania szybkości ustawia się w planie jako poziom `lab-research-speed`. Pakiety, których nie da się zrobić na planecie, są
 dostawą z zewnątrz, tak jak inne przedmioty.
 

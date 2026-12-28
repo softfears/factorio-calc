@@ -5,6 +5,7 @@ import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.RobotService;
 import com.factorioplanner.construction.ConstructedFactory.SparePart;
+import com.factorioplanner.construction.PlacedEntity.BeaconWork;
 import com.factorioplanner.construction.PlacedEntity.ChestOrder;
 import com.factorioplanner.construction.PlacedEntity.LaboratoryWork;
 import com.factorioplanner.construction.PlacedEntity.MachineWork;
@@ -12,6 +13,7 @@ import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.RobotRequest;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Roboport;
+import com.factorioplanner.production.BeaconSelection;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.RobotNetwork;
 
@@ -197,6 +199,7 @@ final class RobotStation {
             MachineSetup setup = switch (entity.details()) {
                 case MachineWork work -> work.setup();
                 case LaboratoryWork work -> work.setup();
+                case BeaconWork(BeaconSelection beacon) -> new MachineSetup(null, beacon.qualityId(), beacon.modules(), null);
                 default -> null;
             };
             String quality = entity.details() instanceof PoleKind(String qualityId) ? qualityId : setup == null ? null : setup.qualityId();
