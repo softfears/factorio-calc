@@ -63,18 +63,20 @@ final class PlanReader {
     /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
     private void addSpareMachines() {
         tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
-        while (addFurnaces()) {
+    }
+
+    /**
+     * Plates go into everything. Until the long belts of a main bus are full, every machine works without a break and takes
+     * more of them than planned, so the last ones on the way would get nothing. Furnaces therefore feed all machines at
+     * full speed.
+     */
+    void addFurnaces() {
+        while (hasAddedFurnaces()) {
             // Steel needs iron, so more furnaces for one can mean more for the other.
         }
     }
 
-    /**
-     * Plates go into everything. Until all belts are full, every machine works without a break and takes more of them than
-     * planned, so the last ones on the way would get nothing. Furnaces therefore feed all machines at full speed.
-     *
-     * @return whether some were added
-     */
-    private boolean addFurnaces() {
+    private boolean hasAddedFurnaces() {
         boolean isChanged = false;
         for (RowTask task : List.copyOf(tasks.values())) {
             if (!task.machine().categories().contains("smelting")) {

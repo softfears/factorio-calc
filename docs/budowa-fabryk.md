@@ -285,8 +285,8 @@ zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas 
 magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
 celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
 
-Piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo przy rozruchu każda maszyna
-pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
+W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo dopóki długie
+taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
 
 ### Gdzie stoją laboratoria
 

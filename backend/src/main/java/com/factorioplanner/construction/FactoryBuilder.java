@@ -68,7 +68,11 @@ public final class FactoryBuilder {
     public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
                                     FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
-        BuildTask whole = new PlanReader(dataset, plan, layout, analysis, part).task();
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, part);
+        if (style == FactoryStyle.MAIN_BUS) {
+            reader.addFurnaces();
+        }
+        BuildTask whole = reader.task();
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
         }
