@@ -29,7 +29,7 @@ record PackRoute(Area field, boolean isAcross, boolean isDown, boolean isReverse
 
     /** The side of the factory that is nearest to the wanted place. */
     static Side side(LaboratoryPlace place, Area factory, int width, int height) {
-        if (!place.isMoved()) {
+        if (!place.hasOwnPlace()) {
             return place.side();
         }
         int left = place.x() + width;

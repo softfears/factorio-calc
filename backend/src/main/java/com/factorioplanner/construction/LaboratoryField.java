@@ -82,12 +82,12 @@ final class LaboratoryField {
         Plan plan = field.plan(area.width());
         Area size = new Area(0, 0, plan.right(), HEADER * laboratories.lines().size() + plan.height());
         Side side = PackRoute.side(place, area, size.width(), size.height());
-        Area wanted = place.isMoved() ? size.at(area.x() + place.x(), area.y() + place.y()) : size;
+        Area wanted = place.hasOwnPlace() ? size.at(area.x() + place.x(), area.y() + place.y()) : size;
         if (side != Side.LEFT) {
-            return field.build(factory, beltOf, side, wanted, place.isMoved(), plan, area, pipeReach);
+            return field.build(factory, beltOf, side, wanted, place.hasOwnPlace(), plan, area, pipeReach);
         }
         Attached mirrored = new LaboratoryField(inserters, pole, laboratories.mirrored())
-                .build(factory.mirrored(), beltOf, Side.RIGHT, wanted.mirrored(), place.isMoved(), plan, area.mirrored(), pipeReach);
+                .build(factory.mirrored(), beltOf, Side.RIGHT, wanted.mirrored(), place.hasOwnPlace(), plan, area.mirrored(), pipeReach);
         return mirrored == null ? null : new Attached(mirrored.factory().mirrored(), mirrored.block().mirrored());
     }
 

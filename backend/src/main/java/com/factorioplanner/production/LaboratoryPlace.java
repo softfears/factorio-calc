@@ -26,7 +26,7 @@ public record LaboratoryPlace(Side side, @Min(-LARGEST) @Max(LARGEST) Integer x,
         side = side == null ? Side.BOTTOM : side;
     }
 
-    public boolean isMoved() {
+    public boolean hasOwnPlace() {
         return x != null && y != null;
     }
 }
