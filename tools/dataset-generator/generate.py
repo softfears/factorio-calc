@@ -35,7 +35,7 @@ def main() -> None:
         stage = DataStage(args.prototypes / definition["tag"], definition["mods"], definition["featureFlags"])
         label_dir = args.labels / "public" / "data" / definition["iconSet"]
         labels = json.loads((label_dir / "data.json").read_text("utf-8"))
-        dataset = DatasetExtractor(definition, stage.run(), stage.versions, labels).extract()
+        dataset = DatasetExtractor(definition, stage.run(), stage.versions, labels, stage.names("technology-name")).extract()
 
         target = args.output / definition["id"]
         target.mkdir(parents=True, exist_ok=True)

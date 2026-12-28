@@ -1,6 +1,6 @@
 package com.factorioplanner.item;
 
-/** Anything that can be produced or consumed, including fluids and energy in MJ. */
+/** Anything that can be produced or consumed, including fluids, energy in MJ and units of research. */
 public record Item(
         String id,
         String name,
@@ -22,5 +22,9 @@ public record Item(
 
     public boolean isEnergy() {
         return type == ItemType.ENERGY;
+    }
+
+    public boolean isResearch() {
+        return type == ItemType.RESEARCH;
     }
 }

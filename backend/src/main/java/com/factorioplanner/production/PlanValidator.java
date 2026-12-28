@@ -204,7 +204,8 @@ public final class PlanValidator {
 
     private void checkResearch(ProductionPlan plan, List<Violation> violations) {
         List<String> known = dataset.content().productivityResearch().stream().map(ProductivityResearch::id).toList();
-        plan.researchLevels().keySet().stream().filter(id -> !known.contains(id))
+        String labSpeed = dataset.content().labResearch().id();
+        plan.researchLevels().keySet().stream().filter(id -> !known.contains(id) && !id.equals(labSpeed))
                 .forEach(id -> violations.add(new Violation("researchLevels", "Nieznana technologia: " + id)));
     }
 

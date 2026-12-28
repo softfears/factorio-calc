@@ -153,7 +153,7 @@ class PowerExtractor:
             "solarPercent": sunlight, "daySeconds": self.clean(properties["day-night-cycle"] / TICKS),
             "resources": d.get("resources", []),
             "recipes": {k: v for k, v in sorted(chosen.items()) if v != defaults.get(k)},
-            "imports": sorted(k for k in chosen if k not in made),
+            "imports": sorted(k for k, r in chosen.items() if k not in made and usable[r]["kind"] != "RESEARCH"),
             "fuels": d.get("fuels", {}),
             "powerSources": sources,
         }

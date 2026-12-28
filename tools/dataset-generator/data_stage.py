@@ -145,6 +145,20 @@ class DataStage:
     def _info(self, mod: str) -> dict:
         return json.loads((self._root / mod / "info.json").read_text("utf-8"))
 
+    def names(self, section: str) -> dict[str, str]:
+        """English texts of one section of the game's locale files."""
+        names = {}
+        for mod in ["core", *self._mods]:
+            for file in sorted((self._root / mod / "locale" / "en").glob("*.cfg")):
+                current = None
+                for line in file.read_text("utf-8-sig").splitlines():
+                    if line.startswith("["):
+                        current = line.strip("[] ")
+                    elif current == section and "=" in line:
+                        key, text = line.split("=", 1)
+                        names[key] = text
+        return names
+
     def _read(self, mod, path, directory):
         candidates = [(mod, path), (mod, f"{directory}/{path}" if directory else path), ("core", f"lualib/{path}")]
         for owner, relative in candidates:
