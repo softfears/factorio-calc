@@ -18,16 +18,18 @@ const ICON = 28;
 
 interface FlooringPickerProps {
   plan: ProductionPlan;
+  /** The user has not chosen yet, so going without is not marked either. */
+  isUndecided?: boolean;
   onChange: (flooringId: string | undefined) => void;
 }
 
 /** What covers the ground under the factory, with how much faster the player walks on it. */
-export function FlooringPicker({ plan, onChange }: FlooringPickerProps) {
+export function FlooringPicker({ plan, isUndecided = false, onChange }: FlooringPickerProps) {
   const index = useGameIndex();
   const chosen = flooringOf(plan, index)?.id;
   return (
     <div className={cx(styles.belts, styles.floorings)} role="group" aria-label="Podłoże pod fabryką">
-      <button type="button" className={styles.belt} aria-pressed={chosen === undefined} onClick={() => onChange(undefined)}>
+      <button type="button" className={styles.belt} aria-pressed={chosen === undefined && !isUndecided} onClick={() => onChange(undefined)}>
         <Ban size={ICON} aria-hidden />
         <span>
           <b>Bez podłoża</b>

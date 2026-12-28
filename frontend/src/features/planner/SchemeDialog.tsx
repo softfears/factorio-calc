@@ -7,8 +7,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
-import { planBeltId } from '../../utils/belts';
-import { flooringsFor } from '../../utils/floorings';
+import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
 import { technologiesFor, withResearch } from '../../utils/research';
 import { sciencePacksFor } from '../../utils/sciencePacks';
@@ -18,6 +17,8 @@ import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { BusSidePicker } from './BusSidePicker';
+import { ConfirmChoices } from './ConfirmChoices';
+import { missingChoices } from './missingChoices';
 import { PackPicker } from './PackPicker';
 import { SpmPicker } from './SpmPicker';
 import { SmeltingPicker } from './SmeltingPicker';
@@ -52,7 +53,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const plan = useProjectStore((state) => state.plan);
   /** Settings changed here reach the project only with the factory. */
   const [draft, setDraft] = useState(plan);
-  const [arrangement, setArrangement] = useState<LayoutArrangement>('MAIN_BUS');
+  const [arrangement, setArrangement] = useState<LayoutArrangement>();
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
   const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(new Set());
@@ -61,7 +62,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState<number>();
-  const [hasLabs, setHasLabs] = useState(false);
+  const [hasLabs, setHasLabs] = useState<boolean>();
+  /** Settings of the project that are already there count as chosen. */
+  const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
+  const [isPowerDecided, setIsPowerDecided] = useState(plan.power !== undefined);
   /** Counts only as long as the chosen packs are enough for it. */
   const [technologyId, setTechnologyId] = useState<string>();
 
@@ -83,17 +87,35 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${research ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = { ...draft, targets };
-  const lacksTechnology = wantsLabs && !technology;
-  const isReady = goalId === ONLY_POWER ? hasGoals(chosen) : targets.length > 0 && !lacksTechnology;
-  const missing = lacksTechnology && targets.length > 0 ? 'Wybierz technologię dla laboratoriów, aby narysować fabrykę.' : goalId === PACKS ? 'Wybierz pakiety i SPM, aby narysować fabrykę.' : 'Wybierz, co ma powstawać, i wpisz ile na minutę, aby narysować fabrykę.';
-  const hint = goalId === ONLY_POWER ? 'Wpisz moc elektrowni, aby ją narysować.' : missing;
+  const floorings = flooringsFor(draft, index);
+  const missing = missingChoices({
+    goal: goalId === PACKS ? 'PACKS' : goalId === CALCULATOR ? 'CALCULATOR' : goalId === ONLY_POWER ? 'POWER' : 'PRODUCTS',
+    hasPacks: wanted.length > 0,
+    perMinute,
+    hasPowerPlantSize: hasGoals(chosen),
+    arrangement,
+    canResearch: technologies.length > 0,
+    hasLabs,
+    hasTechnology: technology !== undefined,
+    hasBelt: draft.logistics.beltId !== undefined,
+    hasSmelting: draft.smelting !== undefined,
+    canPave: floorings.length > 0,
+    isFlooringDecided,
+    isPowerDecided,
+  });
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
   const choosePower = (next: PowerSettings | undefined) => {
     setPower(next);
+    setIsPowerDecided(true);
     if (!next && goalId === ONLY_POWER) setGoalId(PACKS);
   };
+  const chooseFlooring = (flooringId: string | undefined) => {
+    setDraft((current) => ({ ...current, flooringId }));
+    setIsFlooringDecided(true);
+  };
   const draw = () => {
+    if (!arrangement) return;
     onChoose({ plan: chosen, arrangement, name: name ?? '' });
     onClose();
   };
@@ -108,14 +130,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           <Button variant="ghost" onClick={onClose}>
             Anuluj
           </Button>
-          <Button variant="primary" disabled={!isReady} onClick={draw}>
-            {mode === 'add' ? 'Dodaj fabrykę' : 'Narysuj'}
-          </Button>
+          <ConfirmChoices label={mode === 'add' ? 'Dodaj fabrykę' : 'Narysuj'} missing={missing} onConfirm={draw} />
         </>
       }
     >
       {tabs}
-      <div className={styles.goal}>
+      <div id="scheme-goal" className={styles.goal}>
         <Field label="Co ma powstawać">
           <Select label="Co ma powstawać" value={goalId} options={options} onChange={setGoalId} />
         </Field>
@@ -137,15 +157,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           </div>
         )}
       </div>
-      {!isReady && (
-        <p className={styles.note}>
-          {hint}
-        </p>
-      )}
-      <h3 className={styles.dialogPart}>Jak ułożyć</h3>
+      <h3 id="scheme-style" className={styles.dialogPart}>Jak ułożyć</h3>
       <StylePicker
         busSide={draft.logistics.busSide}
-        style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
+        style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
         onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
       />
       {arrangement === 'MAIN_BUS' && (
@@ -156,7 +171,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       )}
       {goalId === PACKS && wanted.length > 0 && (
         <>
-          <h3 className={styles.dialogPart}>Laboratoria i badania</h3>
+          <h3 id="scheme-labs" className={styles.dialogPart}>Laboratoria i badania</h3>
           <LabPicker
             isOn={hasLabs}
             onToggle={setHasLabs}
@@ -170,27 +185,27 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           />
         </>
       )}
-      <h3 className={styles.dialogPart}>Jakie taśmy</h3>
+      <h3 id="scheme-belts" className={styles.dialogPart}>Jakie taśmy</h3>
       <BeltPicker
-        beltId={planBeltId(draft, index)}
+        beltId={draft.logistics.beltId}
         onChange={(beltId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, beltId } }))}
       />
       {goalId !== ONLY_POWER && (
         <>
-          <h3 className={styles.dialogPart}>Przepalanie rudy</h3>
+          <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
           <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
-          {flooringsFor(draft, index).length > 0 && (
+          {floorings.length > 0 && (
             <>
-              <h3 className={styles.dialogPart}>Podłoże pod fabryką</h3>
-              <FlooringPicker plan={draft} onChange={(flooringId) => setDraft((current) => ({ ...current, flooringId }))} />
+              <h3 id="scheme-flooring" className={styles.dialogPart}>Podłoże pod fabryką</h3>
+              <FlooringPicker plan={draft} isUndecided={!isFlooringDecided} onChange={chooseFlooring} />
               <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
             </>
           )}
         </>
       )}
-      <h3 className={styles.dialogPart}>Skąd prąd</h3>
-      <PowerEditor plan={plan} power={power} onChange={choosePower} />
+      <h3 id="scheme-power" className={styles.dialogPart}>Skąd prąd</h3>
+      <PowerEditor plan={plan} power={power} isUndecided={!isPowerDecided} onChange={choosePower} />
       {mode === 'add' && !isEmpty && <p className={styles.note}>Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.</p>}
       {mode === 'replace' && !isEmpty && (
         <p className={styles.note}>
