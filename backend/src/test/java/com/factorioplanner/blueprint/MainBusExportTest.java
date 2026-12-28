@@ -255,7 +255,7 @@ class MainBusExportTest {
 
     /** All packs are made below everything else, in one block without empty strips in it. */
     @ParameterizedTest
-    @EnumSource(PackBlockStyle.class)
+    @EnumSource(value = PackBlockStyle.class, mode = EnumSource.Mode.EXCLUDE, names = "FACTORIES")
     void machinesForPacksStandTogetherAtTheEnd(PackBlockStyle style) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
                 .logistics(new LogisticsSettings(null, null, null, null, null, null, style, null)).build();
@@ -274,6 +274,31 @@ class MainBusExportTest {
         }
         assertThat(exported.content().height() - (lastRow - entities(exported).mapToDouble(MainBusExportTest::y).min().orElseThrow())).as("rows below the packs").isLessThan(14);
         assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
+    /** Red and green packs come from one factory with its own gears. Only what others need too travels on the bus. */
+    @ParameterizedTest
+    @EnumSource(value = BusSide.class)
+    void packsAreMadeInFactoriesBesideTheBus(BusSide side) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 30).perMinute("logistic-science-pack", 30).perMinute("chemical-science-pack", 30)
+                .logistics(new LogisticsSettings(null, null, null, null, side, null, PackBlockStyle.FACTORIES, null)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan);
+        List<JsonNode> firstFactory = making(exported, "automation-science-pack", "logistic-science-pack", "inserter", "transport-belt");
+        List<JsonNode> gears = making(exported, "iron-gear-wheel");
+        List<JsonNode> engines = making(exported, "engine-unit", "pipe", "chemical-science-pack");
+
+        assertThat(firstFactory).allSatisfy(e -> assertThat(firstFactory).allMatch(other -> isNear(e, other)));
+        assertThat(gears).anyMatch(e -> firstFactory.stream().allMatch(other -> isNear(e, other)));
+        assertThat(gears).anyMatch(e -> engines.stream().allMatch(other -> isNear(e, other)));
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
+    private static List<JsonNode> making(ExportedBlueprint exported, String... recipes) {
+        return entities(exported).filter(e -> List.of(recipes).contains(e.path("recipe").asText())).toList();
+    }
+
+    private static boolean isNear(JsonNode first, JsonNode second) {
+        return Math.abs(x(first) - x(second)) < 40 && Math.abs(y(first) - y(second)) < 40;
     }
 
     /** Building the simulation checks collisions, underground belts, pipes and power. */

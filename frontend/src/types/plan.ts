@@ -40,7 +40,7 @@ export type BusDirection = 'VERTICAL' | 'HORIZONTAL';
 export type Compactness = 'LOOSE' | 'NORMAL' | 'TIGHT' | 'TIGHTEST';
 
 /** How the machines for science packs stand below the main bus. */
-export type PackBlockStyle = 'PUZZLE' | 'STACK' | 'GRID' | 'LINE';
+export type PackBlockStyle = 'PUZZLE' | 'STACK' | 'GRID' | 'LINE' | 'FACTORIES';
 
 export interface LogisticsSettings {
   beltId?: string;

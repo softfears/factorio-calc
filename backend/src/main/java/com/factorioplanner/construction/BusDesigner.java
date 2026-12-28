@@ -3,6 +3,7 @@ package com.factorioplanner.construction;
 import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.PackBlockStyle;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,6 +43,8 @@ final class BusDesigner {
     private final BusModulePlanner planner;
     private final List<ItemNet> nets;
     private final UnaryOperator<CompactBuilder.Result> press;
+    /** The areas are whole factories that make packs, not single steps. */
+    private final boolean hasFactories;
 
     /**
      * @param packs science packs, in the order in which they stand at the end of the bus
@@ -56,6 +59,13 @@ final class BusDesigner {
         this.pole = pole;
         this.pipeReach = pipeReach;
         this.side = choices.busSide();
+        this.hasFactories = choices.packBlockStyle() == PackBlockStyle.FACTORIES
+                && tasks.stream().anyMatch(t -> t.outputs().keySet().stream().anyMatch(packs::contains));
+        if (hasFactories) {
+            this.packBlock = null;
+            this.planner = new BusModulePlanner(new MiniFactories(tasks, nets, packs));
+            return;
+        }
         List<RowTask> packMakers = tasks.stream().filter(t -> PackBlock.belongs(t, nets, packs)).toList();
         List<RowTask> others = tasks.stream().filter(t -> !packMakers.contains(t)).toList();
         this.packBlock = packMakers.isEmpty() ? null : new PackBlock(designer, packMakers, others.isEmpty() ? nets : atEndOfBus(packMakers), packs, pole, pipeReach,
@@ -176,7 +186,7 @@ final class BusDesigner {
         for (int failures = 0; failures < FAILURES_ACCEPTED; failures++) {
             List<BusModule> modules = planner.modules();
             modules.stream().filter(m -> !known.containsKey(m.key())).toList().parallelStream().forEach(m -> m.result =
-                    new CompactBuilder(designer, m.tasks, m.nets, pole, pipeReach, AREA_ROW).build());
+                    new CompactBuilder(designer, m.tasks, m.nets, pole, pipeReach, AREA_ROW, hasFactories ? compactness : Compactness.NORMAL, null).build());
             modules.forEach(m -> {
                 if (m.result != null) {
                     known.put(m.key(), m.result);

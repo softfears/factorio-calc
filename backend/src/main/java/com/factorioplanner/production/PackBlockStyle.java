@@ -9,5 +9,7 @@ public enum PackBlockStyle {
     /** In several columns, about as wide as high. */
     GRID,
     /** One kind beside another, wide and low. */
-    LINE
+    LINE,
+    /** No block: compact factories beside the bus make the packs, each with its own parts. The bus carries what they share. */
+    FACTORIES
 }
