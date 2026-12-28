@@ -7,6 +7,8 @@ import com.factorioplanner.production.LaboratoryScheme;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.PowerSettings;
+import com.factorioplanner.production.ModuleGoal;
+import com.factorioplanner.production.ModuleStrategy;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RateUnit;
@@ -43,6 +45,7 @@ public final class Plans {
     private LaboratoryPlace laboratoryPlace;
     private LaboratoryScheme laboratoryScheme;
     private RobotNetwork robots;
+    private ModuleStrategy modules;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -152,8 +155,13 @@ public final class Plans {
         return this;
     }
 
+    public Plans modules(ModuleGoal goal, int tier) {
+        modules = new ModuleStrategy(goal, tier);
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
     }
 }

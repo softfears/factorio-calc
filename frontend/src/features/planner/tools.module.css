@@ -51,7 +51,7 @@
   font-size: 13px;
 }
 
-.footer span {
+.footer > span {
   flex: 1;
 }
 
@@ -313,4 +313,15 @@
   display: grid;
   flex: none;
   grid-template-columns: 18px 18px;
+}
+
+.powerAndModules,
+.powerAndModules > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.powerAndModules {
+  gap: 8px;
 }

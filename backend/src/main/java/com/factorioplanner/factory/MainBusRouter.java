@@ -206,7 +206,7 @@ final class MainBusRouter {
             double share = use.perSecond() / total;
             String id = producer.id() + "/" + (i + 1);
             nodes.put(id, new LayoutNode(id, NodeType.MACHINES, producer.recipeId(), null,
-                    WholeUnits.toBuild(required * share), null, null, 0, 0));
+                    WholeUnits.toBuild(required * share), producer.setup(), null, 0, 0));
             inputs.forEach(input -> streams.add(input.to(id, share)));
             streams.add(use.from(id));
         }

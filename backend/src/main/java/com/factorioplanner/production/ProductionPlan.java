@@ -35,6 +35,7 @@ import java.util.Set;
  * @param laboratoryScheme     how they are arranged; some arrangements add beacons, which also speeds them up in the calculation
  * @param defence              what protects an exported factory; {@code null} for nothing
  * @param robots               flying robots in an exported factory
+ * @param modules              modules that the program chooses where the player has set none; {@code null} leaves those slots empty
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -57,7 +58,8 @@ public record ProductionPlan(
         @Valid LaboratoryPlace laboratoryPlace,
         LaboratoryScheme laboratoryScheme,
         @Valid DefenceSettings defence,
-        RobotNetwork robots) {
+        RobotNetwork robots,
+        @Valid ModuleStrategy modules) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -82,6 +84,13 @@ public record ProductionPlan(
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
+    }
+
+    /** The same plan with other equipment of single production steps. */
+    public ProductionPlan withRecipeSetups(Map<String, MachineSetup> setups) {
+        return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
+                machineSetups, setups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
     }
 }

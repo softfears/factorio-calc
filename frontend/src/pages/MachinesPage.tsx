@@ -2,13 +2,14 @@ import { X } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '../components/Button';
 import { Segmented } from '../components/fields';
-import { GameIcon, MachineIcon, RecipeIcon } from '../components/GameIcon';
+import { MachineIcon, RecipeIcon } from '../components/GameIcon';
 import { Meter } from '../components/Meter';
 import { EmptyState } from '../components/Section';
 import table from '../components/table.module.css';
 import calculation from '../features/calculation/calculation.module.css';
 import { AddTargetButton } from '../features/calculation/TargetsEditor';
 import { ErrorBanner } from '../features/calculation/Messages';
+import { ModuleIcon } from '../features/equipment/ModuleIcon';
 import { SetupEditor } from '../features/equipment/SetupEditor';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
@@ -19,6 +20,7 @@ import type { Machine } from '../types/gameData';
 import { cx } from '../utils/classNames';
 import { formatInteger, formatNumber, formatPercent, formatPower } from '../utils/format';
 import { toSlots } from '../utils/equipment';
+import { modulesOfMachine } from '../utils/moduleChoice';
 import { withEntry } from '../utils/plan';
 import page from './page.module.css';
 
@@ -36,22 +38,22 @@ const ENERGY_LABELS: Record<Machine['energy']['type'], string> = {
   NONE: 'bez zasilania',
 };
 
-function DefaultModules({ machineId }: { machineId: string }) {
-  const index = useGameIndex();
+/** The modules set for all machines of the kind, or those that the program has chosen for its steps. */
+function Modules({ machineId, chosen }: { machineId: string; chosen: string[] }) {
   const modules = useProjectStore((state) => state.plan.machineSetups[machineId]?.modules);
   return (
     <span className={table.name} style={{ gap: 2 }}>
-      {toSlots(modules ?? []).map((slot, position) => {
-        const module = index.modules.get(slot.moduleId);
-        return <GameIcon key={position} icon={module?.icon} name={module?.name ?? slot.moduleId} size={20} />;
-      })}
+      {(modules ? toSlots(modules).map(({ moduleId }) => moduleId) : chosen).map((id, position) => (
+        <ModuleIcon key={position} id={id} size={20} />
+      ))}
     </span>
   );
 }
 
-function MachineRow({ machine, summary, selected, onSelect }: {
+function MachineRow({ machine, summary, modules, selected, onSelect }: {
   machine: Machine;
   summary?: MachineSummary;
+  modules: string[];
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -75,7 +77,7 @@ function MachineRow({ machine, summary, selected, onSelect }: {
       <td className={cx(table.number, table.optional)}>{summary && summary.peakElectricWatts > 0 && formatPower(summary.peakElectricWatts)}</td>
       <td className={table.number}>{summary && summary.fuelWatts > 0 && formatPower(summary.fuelWatts)}</td>
       <td>
-        <DefaultModules machineId={machine.id} />
+        <Modules machineId={machine.id} chosen={modules} />
       </td>
     </tr>
   );
@@ -201,6 +203,7 @@ export function MachinesPage() {
                     key={machine.id}
                     machine={machine}
                     summary={used.get(machine.id)}
+                    modules={modulesOfMachine(result, machine.id)}
                     selected={machine.id === selectedId}
                     onSelect={() => setSelectedId(machine.id)}
                   />

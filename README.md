@@ -60,6 +60,7 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    Na życzenie dokłada roboporty, z których roboty naprawiają i odbudowują całą fabrykę, a także
    skrzynie z jej produktami i warsztat, który robi z nich części zapasowe.
    Dookoła może postawić obronę: mur z bramami, miny i wybrane wieżyczki z amunicją, paliwem i prądem.
+   Gniazda na moduły może wypełnić sama: najlepiej dla każdej maszyny, pod mniej maszyn, mniej prądu albo mniej surowców.
 4. **Ocena świata**: wgraj zapis gry, a program otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy na
    każdą maszynę i oceni fabrykę. Pokaże przyczyny przestojów od najważniejszej, co i ile dobudować, mapę ze stanem maszyn
    i przeniesie fabrykę albo jej rozbudowę do planera.

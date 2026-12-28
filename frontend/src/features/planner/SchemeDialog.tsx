@@ -6,7 +6,7 @@ import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
-import type { DefenceSettings, PowerSettings, ProductionPlan } from '../../types/plan';
+import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
@@ -14,6 +14,7 @@ import { researchCycles, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { DefencePicker } from '../defence/DefencePicker';
+import { ModulePicker } from '../equipment/ModulePicker';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
@@ -70,6 +71,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
   const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
+  const [isModulesDecided, setIsModulesDecided] = useState(plan.modules !== undefined);
   const [isPowerDecided, setIsPowerDecided] = useState(plan.power !== undefined);
   /** Nothing means the longest one, with which laboratories keep up with every technology. */
   const [chosenCycle, setChosenCycle] = useState<number>();
@@ -104,6 +106,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     hasLabs,
     hasBelt: draft.logistics.beltId !== undefined,
     hasSmelting: draft.smelting !== undefined,
+    isModulesDecided,
+    lacksModuleTier: draft.modules !== undefined && draft.modules.tier === undefined,
     canPave: floorings.length > 0,
     isFlooringDecided,
     canDefend,
@@ -116,6 +120,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     setPower(next);
     setIsPowerDecided(true);
     if (!next && goalId === ONLY_POWER) setGoalId(PACKS);
+  };
+  const chooseModules = (modules: ModuleStrategy | undefined) => {
+    setDraft((current) => ({ ...current, modules }));
+    setIsModulesDecided(true);
   };
   const chooseFlooring = (flooringId: string | undefined) => {
     setDraft((current) => ({ ...current, flooringId }));
@@ -211,6 +219,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
           <SmeltingPicker smelting={draft.smelting} onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))} />
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
+          <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
+          <ModulePicker plan={chosen} isUndecided={!isModulesDecided} onChange={chooseModules} />
           {floorings.length > 0 && (
             <>
               <h3 id="scheme-flooring" className={styles.dialogPart}>Podłoże pod fabryką</h3>
