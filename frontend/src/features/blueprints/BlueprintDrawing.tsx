@@ -29,7 +29,7 @@ const LARGEST = { width: 440, height: 260 };
 const NO_PORTS: BlueprintPort[] = [];
 const EDGES: Edge[] = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
 /** Drawn with the icon of the building itself. */
-const WITH_OWN_ICON = new Set<EntityKind>(['turret', 'roboport', 'store']);
+const WITH_OWN_ICON = new Set<EntityKind>(['turret', 'roboport', 'store', 'offer', 'order']);
 const ZOOM_STEP = 1.5;
 
 /** Icons of the connected items stand in a strip around the blueprint. */
@@ -55,6 +55,8 @@ const COLORS: Partial<Record<EntityKind, string>> = {
   beacon: '#6a5a8c',
   roboport: '#d9822b',
   store: '#d8c24a',
+  offer: '#c0503c',
+  order: '#4a86b8',
   turret: '#8c4a42',
   wall: '#9a958b',
   mine: '#b5763a',
@@ -71,6 +73,8 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'beacon', name: 'beacon' },
   { kind: 'roboport', name: 'roboport' },
   { kind: 'store', name: 'magazyn części' },
+  { kind: 'offer', name: 'skrzynia, z której biorą roboty' },
+  { kind: 'order', name: 'skrzynia, do której przynoszą' },
   { kind: 'turret', name: 'wieżyczka' },
   { kind: 'wall', name: 'mur i bramy' },
   { kind: 'mine', name: 'mina' },

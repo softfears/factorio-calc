@@ -15,12 +15,31 @@ function reach(construction: number, logistic: number): string {
   return `Budowa i naprawa sięgają ${part(construction)}, a transport ${part(logistic)}.`;
 }
 
+function Items({ items }: { items: { itemId: string; count?: number }[] }) {
+  const index = useGameIndex();
+  return (
+    <ul className={styles.supplies}>
+      {items.map(({ itemId, count }) => (
+        <li key={itemId}>
+          <ItemIcon id={itemId} size={24} />
+          <span>
+            {count !== undefined && `${formatInteger(count)}× `}
+            {index.itemName(itemId)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** What the player puts into the roboports and chests so that the robots can start. */
 export function RobotSupplies({ robots, deliversAmmo }: { robots: RobotService; deliversAmmo: boolean }) {
   const index = useGameIndex();
   const { roboport, qualities } = index.dataset;
-  const { roboports, constructionRobots, logisticRobots, spareParts, store, constructionShare, logisticShare } = robots;
+  const { roboports, constructionRobots, logisticRobots, spareParts, store, constructionShare, logisticShare, supplies } = robots;
   if (!roboport) return null;
+  const made = new Set(supplies?.made.map(({ itemId }) => itemId));
+  const bringing = spareParts.filter(({ itemId, qualityId }) => qualityId || !made.has(itemId)).map(({ itemId }) => ({ itemId }));
   const count = roboports.length;
   // Before 2.0 robots did not spread by themselves.
   const spreads = !index.dataset.gameVersion.startsWith('1.');
@@ -65,9 +84,33 @@ export function RobotSupplies({ robots, deliversAmmo }: { robots: RobotService; 
         ))}
       </ul>
       <p className={styles.hint}>
-        To zapas na zniszczenia: około 2% każdego budynku i zestawy naprawcze (repair pack).{deliversAmmo && ' Amunicja wystarczy na napełnienie wieżyczek i skrzyń przy nich.'} Roboty biorą z niego same, ale go nie dorabiają, więc uzupełniaj go
-        od czasu do czasu. {formatInteger(store.length)} {plural(store.length, 'skrzynia stoi', 'skrzynie stoją', 'skrzyń stoi')} obok siebie, na podglądzie {plural(store.length, 'jest zaznaczona', 'są zaznaczone', 'są zaznaczone')} na żółto.
+        To zapas na zniszczenia: około 2% każdego budynku i zestawy naprawcze (repair pack).{deliversAmmo && ' Amunicja wystarczy na napełnienie wieżyczek i skrzyń przy nich.'} Roboty biorą z niego same
+        {supplies?.workshop ? ', a to, czego ubędzie, w większości dorobi warsztat. Od zera robiłby to około godziny, więc pierwszy zapas lepiej włożyć samemu.' : ', ale go nie dorabiają, więc uzupełniaj go od czasu do czasu.'} {formatInteger(store.length)} {plural(store.length, 'skrzynia stoi', 'skrzynie stoją', 'skrzyń stoi')} obok siebie, na podglądzie {plural(store.length, 'jest zaznaczona', 'są zaznaczone', 'są zaznaczone')} na żółto.
       </p>
+      {supplies && (
+        <>
+          <h4>3. Reszta dzieje się sama</h4>
+          <p>Z tych skrzyń (passive provider, na podglądzie czerwone) roboty biorą to, co robi fabryka. Napełnia je podajnik, w każdej do jednego stosu:</p>
+          <Items items={supplies.offers.map((itemId) => ({ itemId }))} />
+          {supplies.workshop ? (
+            <>
+              <p>Warsztat obok fabryki pilnuje, żeby w sieci zawsze było co najmniej tyle:</p>
+              <Items items={supplies.made} />
+            </>
+          ) : (
+            <p>Warsztatu nie ma, bo z produktów tej fabryki nie da się zrobić żadnej części zapasowej.</p>
+          )}
+          {bringing.length > 0 && (
+            <>
+              <p>Tych rzeczy fabryka nie zrobi, bo brakuje jej składników albo potrzebna jest ciecz. Dokładaj je sam do „Magazynu części”:</p>
+              <Items items={bringing} />
+            </>
+          )}
+          <p className={styles.hint}>
+            To, co roboty rozbiorą albo zabiorą Ci z ekwipunku, odkładają do „Magazynu części”. Skrzynie zamawiające (requester, niebieskie) wymagają technologii Logistic system.
+          </p>
+        </>
+      )}
     </section>
   );
 }

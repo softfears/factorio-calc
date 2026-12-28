@@ -4,6 +4,7 @@ import com.factorioplanner.blueprint.BlueprintContent.DrawnEntity;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.construction.Area;
 import com.factorioplanner.construction.ConstructedFactory.RobotService;
+import com.factorioplanner.construction.ConstructedFactory.RobotSupplies;
 import com.factorioplanner.construction.ConstructedFactory.SparePart;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
@@ -24,7 +25,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.HashSet;
 import java.util.List;
@@ -55,7 +55,8 @@ class RobotExportTest {
     @ParameterizedTest
     @CsvSource({
             "COMPACT, REPAIR, medium-electric-pole", "COMPACT, TRANSPORT, substation", "MAIN_BUS, REPAIR, small-electric-pole",
-            "MAIN_BUS, TRANSPORT, medium-electric-pole", "MAIN_BUS, TRANSPORT, substation",
+            "MAIN_BUS, TRANSPORT, medium-electric-pole", "MAIN_BUS, TRANSPORT, substation", "COMPACT, WORKSHOP, small-electric-pole",
+            "MAIN_BUS, WORKSHOP, substation",
     })
     void robotsReachEveryBuilding(FactoryStyle style, RobotNetwork network, String poleId) {
         ProductionPlan plan = twoPacks(VANILLA_2).perMinute("chemical-science-pack", 60).robots(network).build();
@@ -75,9 +76,9 @@ class RobotExportTest {
 
     /** They stand on free ground, so belts still carry everything and the player can continue those at the edge. */
     @ParameterizedTest
-    @EnumSource(FactoryStyle.class)
-    void robotsDoNotDisturbTheFactory(FactoryStyle style) {
-        ProductionPlan plan = twoPacks(VANILLA_2).robots(RobotNetwork.TRANSPORT).build();
+    @CsvSource({"COMPACT, TRANSPORT", "MAIN_BUS, TRANSPORT", "COMPACT, WORKSHOP", "MAIN_BUS, WORKSHOP"})
+    void robotsDoNotDisturbTheFactory(FactoryStyle style, RobotNetwork network) {
+        ProductionPlan plan = twoPacks(VANILLA_2).robots(network).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, style, null);
 
         exported.ports().forEach(port -> assertThat(exported.content().drawing()).filteredOn(e -> switch (port.edge()) {
@@ -156,7 +157,7 @@ class RobotExportTest {
         assertThat(exported.content().drawing()).allMatch(e -> robots.roboports().stream().anyMatch(r -> reaches(r, e, dataset.content().roboport().constructionDistance())));
         assertIsOneNetwork(robots, dataset.content().roboport());
         exported.defence().ammo().forEach(ammo -> assertThat(robots.spareParts()).contains(new SparePart(ammo.itemId(), null, 2 * ammo.chests() * ammo.order())));
-        assertThat(exported.warnings()).noneMatch(w -> w.contains("amunicji"));
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("skrzyń"));
 
         // Turrets protect the roboports, so none stands outside the wall.
         List<DrawnEntity> wall = exported.content().drawing().stream().filter(e -> e.name().equals("stone-wall")).toList();
@@ -175,6 +176,53 @@ class RobotExportTest {
         assertThat(exported.content().drawing()).noneMatch(e -> e.name().contains("requester"));
         assertThat(exported.defence().ammo()).allMatch(a -> a.order() == 0).anyMatch(a -> a.onBelt() > 0);
         assertThat(exported.robots().constructionShare()).isEqualTo(1);
+    }
+
+    /** Chests with products and the workshop only take what is left over, and robots reach every one of them. */
+    @ParameterizedTest
+    @CsvSource({"COMPACT, true, false", "MAIN_BUS, true, false", "MAIN_BUS, true, true", "COMPACT, false, true"})
+    void theWorkshopMakesSparePartsFromTheFactorysItems(FactoryStyle style, boolean isModern, boolean isDefended) {
+        GameDataset dataset = isModern ? VANILLA_2 : VANILLA_1;
+        Plans plans = twoPacks(dataset).robots(RobotNetwork.WORKSHOP);
+        ProductionPlan plan = (isDefended ? plans.defendedBy(everything(dataset, 6)) : plans).build();
+        ExportedBlueprint exported = export(dataset, plan, style, null);
+        RobotService robots = exported.robots();
+        RobotSupplies supplies = robots.supplies();
+
+        assertThat(supplies.offers()).contains("iron-plate", "copper-plate", "electronic-circuit");
+        assertThat(supplies.made()).extracting(SparePart::itemId).doesNotHaveDuplicates().contains("repair-pack", "transport-belt", "inserter");
+        assertThat(robots.spareParts()).extracting(SparePart::itemId).containsAll(supplies.made().stream().map(SparePart::itemId).toList());
+        assertThat(exported.content().drawing()).filteredOn(e -> e.name().contains("requester") || e.name().contains("passive-provider")).isNotEmpty()
+                .allMatch(c -> robots.roboports().stream().anyMatch(r -> reaches(r, c, dataset.content().roboport().logisticDistance())));
+        assertThat(exported.content().drawing()).allMatch(e -> robots.roboports().stream().anyMatch(r -> reaches(r, e, dataset.content().roboport().constructionDistance())));
+        assertIsOneNetwork(robots, dataset.content().roboport());
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("skrzyń"));
+        assertWorks(plan, game(dataset, plan, exported), 1800);
+    }
+
+    /** Requests moved to sections in 2.0, and an output inserter stops when the network has enough. */
+    @Test
+    void theWorkshopFollowsTheVersionOfTheGame() {
+        for (GameDataset dataset : List.of(VANILLA_1, VANILLA_2)) {
+            boolean isModern = dataset == VANILLA_2;
+            ExportedBlueprint exported = export(dataset, twoPacks(dataset).robots(RobotNetwork.WORKSHOP).build(), FactoryStyle.COMPACT, null);
+            List<JsonNode> entities = json(exported).path("entities").valueStream().toList();
+
+            assertThat(entities).filteredOn(e -> e.path("name").asText().equals(isModern ? "requester-chest" : "logistic-chest-requester"))
+                    .isNotEmpty().allMatch(e -> isModern ? e.path("request_filters").has("sections") : e.path("request_filters").isArray());
+            assertThat(entities).filteredOn(e -> e.path("name").asText().equals(isModern ? "passive-provider-chest" : "logistic-chest-passive-provider"))
+                    .hasSizeGreaterThan(exported.robots().supplies().offers().size());
+            assertThat(entities).filteredOn(e -> e.path("control_behavior").path("connect_to_logistic_network").asBoolean()).isNotEmpty()
+                    .allMatch(e -> e.path("control_behavior").path("logistic_condition").path("constant").asInt() > 0);
+        }
+    }
+
+    @Test
+    void onlyTheWorkshopTakesItemsFromTheFactory() {
+        ExportedBlueprint exported = export(VANILLA_2, twoPacks(VANILLA_2).robots(RobotNetwork.TRANSPORT).build(), FactoryStyle.COMPACT, null);
+
+        assertThat(exported.robots().supplies()).isNull();
+        assertThat(exported.content().drawing()).noneMatch(e -> e.name().contains("passive-provider"));
     }
 
     private static DefenceSettings everything(GameDataset dataset, int margin) {

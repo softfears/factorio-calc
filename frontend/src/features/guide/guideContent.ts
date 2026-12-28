@@ -106,6 +106,10 @@ export const ROBOTS = [
     title: 'Skrzynia storage jest magazynem',
     text: 'Tu trafia to, co roboty rozbiorą, i stąd biorą części do odbudowy. Skrzynia musi stać w pomarańczowym kwadracie, inaczej roboty jej nie widzą.',
   },
+  {
+    title: 'Provider daje, requester zamawia',
+    text: 'Z passive provider roboty biorą, gdy ktoś czegoś potrzebuje. W requesterze ustawiasz, co i ile ma w nim leżeć, a roboty to przynoszą. Podajnik może sprawdzać stan sieci i przestać, gdy przedmiotu jest dość.',
+  },
 ] as const;
 
 export const PRACTICES = [

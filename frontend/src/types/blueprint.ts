@@ -91,6 +91,15 @@ export interface RobotService {
   constructionShare: number;
   /** Part of the area in which they carry items. */
   logisticShare: number;
+  /** What the network gets from the factory itself; missing when nothing does. */
+  supplies?: {
+    /** Items that chests beside machines and belts keep ready for the robots. */
+    offers: string[];
+    /** Spare parts of which the network keeps this many without the player. */
+    made: { itemId: string; count: number }[];
+    /** Missing when the factory lacks everything for it. */
+    workshop?: Area;
+  };
 }
 
 /** Why the player has to place machines by hand. */

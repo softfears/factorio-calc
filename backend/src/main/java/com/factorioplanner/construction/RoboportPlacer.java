@@ -55,7 +55,7 @@ final class RoboportPlacer {
         this.area = area;
         this.size = roboport.size();
         this.deliveries = deliveries;
-        this.isForTransport = network == RobotNetwork.TRANSPORT;
+        this.isForTransport = network.carriesItems();
         this.constructionDistance = roboport.constructionDistance();
         this.logisticDistance = roboport.logisticDistance();
         this.distance = isForTransport ? logisticDistance : constructionDistance;

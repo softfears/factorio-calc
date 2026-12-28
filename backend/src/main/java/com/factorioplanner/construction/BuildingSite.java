@@ -25,6 +25,12 @@ final class BuildingSite {
     private final List<PlacedEntity> entities = new ArrayList<>();
     private final Set<Tile> reserved = new HashSet<>();
 
+    BuildingSite copy() {
+        BuildingSite copy = new BuildingSite();
+        entities.forEach(copy::add);
+        return copy;
+    }
+
     void add(PlacedEntity entity) {
         for (Tile tile : entity.tiles()) {
             PlacedEntity other = taken.put(tile, entity);

@@ -2,6 +2,8 @@ package com.factorioplanner.construction;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * A factory laid out on the game's grid.
@@ -34,6 +36,13 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
         /** Inputs are at the northern edge and outputs at the southern one, unless laboratories are in the way. */
         Port(String itemId, boolean isInput, double perSecond, int x, int y) {
             this(itemId, isInput, perSecond, x, y, isInput ? Edge.NORTH : Edge.SOUTH);
+        }
+
+        /** Where the player continues it. Three tiles wide, so that the sign beside the belt also has room. */
+        Stream<Tile> wayOut(int length) {
+            Direction direction = Direction.values()[edge.ordinal()];
+            return IntStream.rangeClosed(0, length).boxed().flatMap(i -> IntStream.rangeClosed(-1, 1)
+                    .mapToObj(side -> new Tile(x + direction.dx * i + direction.dy * side, y + direction.dy * i + direction.dx * side)));
         }
 
         Port mirrored() {
@@ -75,13 +84,27 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
      * @param spareParts         what the store needs to replace destroyed buildings
      * @param constructionShare  part of the factory's area in which robots repair and build
      * @param logisticShare      part of the area in which they carry items
+     * @param supplies           what the network gets from the factory; {@code null} when nothing does
      */
     public record RobotService(List<Area> roboports, List<Area> store, int constructionRobots, int logisticRobots, List<SparePart> spareParts,
-                               double constructionShare, double logisticShare) {
+                               double constructionShare, double logisticShare, RobotSupplies supplies) {
 
         public RobotService moved(int byX, int byY) {
             return new RobotService(roboports.stream().map(a -> a.moved(byX, byY)).toList(), store.stream().map(a -> a.moved(byX, byY)).toList(),
-                    constructionRobots, logisticRobots, spareParts, constructionShare, logisticShare);
+                    constructionRobots, logisticRobots, spareParts, constructionShare, logisticShare,
+                    supplies == null ? null : supplies.moved(byX, byY));
+        }
+    }
+
+    /**
+     * @param offers   items that chests beside the machines and belts keep ready for the robots
+     * @param made     spare parts of which the network keeps this many in stock without the player
+     * @param workshop where they are made; {@code null} when the factory lacks everything for it
+     */
+    public record RobotSupplies(List<String> offers, List<SparePart> made, Area workshop) {
+
+        RobotSupplies moved(int byX, int byY) {
+            return new RobotSupplies(offers, made, workshop == null ? null : workshop.moved(byX, byY));
         }
     }
 

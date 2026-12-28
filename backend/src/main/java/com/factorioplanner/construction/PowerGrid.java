@@ -6,6 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -76,12 +77,29 @@ final class PowerGrid {
         }
     }
 
+    /** Adds poles for buildings that came to a finished factory. @return whether all of them have power */
+    boolean supply(List<PlacedEntity> consumers) {
+        List<PlacedEntity> joined = new ArrayList<>(poles());
+        Set<PlacedEntity> standing = new HashSet<>(joined);
+        List<PlacedEntity> dark = consumers.stream().filter(c -> joined.stream().noneMatch(p -> pole.powers(new Tile(p.left(), p.top()), c))).toList();
+        boolean isPowered = new FieldPoles(site, pole).cover(dark);
+        for (PlacedEntity added : poles().stream().filter(p -> !standing.contains(p)).toList()) {
+            isPowered = isPowered && join(added, joined);
+            joined.add(added);
+        }
+        return isPowered;
+    }
+
+    private List<PlacedEntity> poles() {
+        return site.entities().stream().filter(e -> e.name().equals(pole.id())).toList();
+    }
+
     /**
      * Adds poles on free tiles until the given one, which already stands, reaches one of the network.
      *
      * @return whether it worked
      */
-    boolean join(PlacedEntity added, List<PlacedEntity> network) {
+    private boolean join(PlacedEntity added, List<PlacedEntity> network) {
         PlacedEntity last = added;
         while (true) {
             PlacedEntity from = last;

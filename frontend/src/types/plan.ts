@@ -82,8 +82,8 @@ export interface DefenceSettings {
   margin?: number;
 }
 
-/** Flying robots of an exported factory. Those for `TRANSPORT` also repair. */
-export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT';
+/** Flying robots of an exported factory. Each choice does what the ones before it do. */
+export type RobotNetwork = 'NONE' | 'REPAIR' | 'TRANSPORT' | 'WORKSHOP';
 
 export interface ProductionPlan {
   datasetId: string;
