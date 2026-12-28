@@ -28,6 +28,9 @@ const TIERS: [itemId: string, name: string][] = [
   ['promethium-science-pack', 'Prometowy'],
 ];
 
+/** From the lowest tier to the highest. */
+export const SCIENCE_PACK_IDS: readonly string[] = TIERS.map(([itemId]) => itemId);
+
 /** Every science pack that can be made where the factory stands, from the lowest tier to the highest. */
 export function sciencePacksFor(plan: ProductionPlan, index: GameIndex): SciencePack[] {
   const planet = plan.planetId === undefined ? undefined : index.planets.get(plan.planetId);

@@ -93,7 +93,7 @@ function smeltingOf(index: GameIndex, machineId: string, itemId: string) {
   const categories = index.machines.get(machineId)?.categories ?? [];
   return index
     .recipesConsuming(itemId)
-    .find((recipe) => recipe.ingredients.length === 1 && recipe.categories.some((category) => categories.includes(category)));
+    .find((recipe) => recipe.kind !== 'RESEARCH' && recipe.ingredients.length === 1 && recipe.categories.some((category) => categories.includes(category)));
 }
 
 /** Average colour of an icon, where vivid pixels count more. */

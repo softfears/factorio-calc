@@ -24,7 +24,7 @@ interface EquipmentProps {
 }
 
 /** One machine and one set of modules for every recipe of the category. */
-function Equipment({ title, note, category, plan, onChange }: EquipmentProps) {
+export function Equipment({ title, note, category, plan, onChange }: EquipmentProps) {
   const index = useGameIndex();
   const chosen = chosenMachine(plan, index, category);
   const replaced = recipesWithOwnSetup(plan, index, category);

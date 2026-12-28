@@ -32,12 +32,14 @@ function Headline({ result }: { result: CalculationResult }) {
   const only = products.length === 1 ? products[0] : undefined;
   return (
     <h1 className={styles.headline}>
-      {products.length > 0 ? 'Aby wytwarzać ' : 'Aby zasilać inne fabryki mocą '}
+      {only && index.isResearch(only.itemId) ? 'Aby badać ' : products.length > 0 ? 'Aby wytwarzać ' : 'Aby zasilać inne fabryki mocą '}
       <strong>
         {products.length === 0
           ? formatPower(plant?.demandWatts ?? 0)
           : only
-          ? `${formatRate(only.demanded, unitOf(only.itemId))} ${index.itemName(only.itemId)}`
+          ? index.isResearch(only.itemId)
+            ? `${index.items.get(only.itemId)?.name} w tempie ${formatRate(only.demanded, unitOf(only.itemId))}`
+            : `${formatRate(only.demanded, unitOf(only.itemId))} ${index.itemName(only.itemId)}`
           : `${products.length} ${plural(products.length, 'produkt', 'produkty', 'produktów')}`}
       </strong>
       , postaw{' '}

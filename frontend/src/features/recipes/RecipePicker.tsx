@@ -41,7 +41,7 @@ export function RecipePicker({ title, recipes, selectedId, onPick, onClose, extr
 
   return (
     <Dialog title={title} onClose={onClose} width={680}>
-      {recipes.length > 8 && <SearchField value={search} onChange={setSearch} placeholder="Szukaj receptury" autoFocus />}
+      {recipes.length > 8 && <SearchField value={search} onChange={setSearch} placeholder={recipes.every(({ kind }) => kind === 'RESEARCH') ? 'Szukaj technologii po angielskiej nazwie' : 'Szukaj receptury'} autoFocus />}
       <div className={styles.list}>
         {extra}
         {matching.slice(0, SHOWN_AT_ONCE).map((recipe) => (

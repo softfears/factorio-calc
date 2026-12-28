@@ -5,6 +5,7 @@ import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import type { Item } from '../../types/gameData';
 import { ITEM_GROUP_LABELS } from '../../utils/labels';
+import { researchLast } from '../../utils/research';
 import styles from './ItemPicker.module.css';
 
 interface ItemPickerProps {
@@ -20,7 +21,7 @@ export function ItemPicker({ title, onPick, onClose, filter }: ItemPickerProps) 
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState<string>();
 
-  const available = useMemo(() => (filter ? dataset.items.filter(filter) : dataset.items), [dataset, filter]);
+  const available = useMemo(() => researchLast(filter ? dataset.items.filter(filter) : dataset.items), [dataset, filter]);
   const groups = [...new Set(available.map((item) => item.group))];
   const activeGroup = group ?? groups[0];
   const phrase = search.trim().toLowerCase();

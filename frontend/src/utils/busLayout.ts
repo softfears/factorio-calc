@@ -1,6 +1,7 @@
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
 import { arrangeApart, arrangeInLayers, type Size } from './layers';
 import { isBus, laneHeight } from './bus';
+import { isLab } from './research';
 import { separateSmelting } from './smeltingGroup';
 
 /** Common practice: four belts side by side, then a gap, with at most two items in a group. */
@@ -27,6 +28,8 @@ interface Block {
   isSmelting: boolean;
   /** Takes something straight from that smelting. */
   usesSmelting: boolean;
+  /** Laboratories take packs straight from many blocks and stand behind all of them. */
+  hasLabs: boolean;
 }
 
 /** Elements connected without the bus belong together. */
@@ -36,14 +39,19 @@ function findBlocks(layout: FactoryLayout, lanes: ReadonlySet<string>, smelting:
     const up = parent.get(id) ?? id;
     return up === id ? id : root(up);
   };
-  const direct = layout.edges.filter((edge) => !lanes.has(edge.source) && !lanes.has(edge.target) && smelting.has(edge.source) === smelting.has(edge.target));
+  const labs = new Set(layout.nodes.filter(isLab).map(({ id }) => id));
+  const deliveries = new Set(layout.nodes.filter(({ type }) => type === 'SOURCE').map(({ id }) => id));
+  const isDirect = ({ source, target }: LayoutEdge) =>
+    !lanes.has(source) && !lanes.has(target) && smelting.has(source) === smelting.has(target) && (!labs.has(target) || deliveries.has(source));
+  const direct = layout.edges.filter(isDirect);
   direct.forEach((edge) => parent.set(root(edge.source), root(edge.target)));
 
   const blocks = new Map<string, Block>();
   for (const node of layout.nodes) {
     if (lanes.has(node.id)) continue;
-    const block = blocks.get(root(node.id)) ?? { nodes: [], edges: [], takes: new Set(), feeds: new Set(), isSmelting: smelting.has(node.id), usesSmelting: false };
+    const block = blocks.get(root(node.id)) ?? { nodes: [], edges: [], takes: new Set(), feeds: new Set(), isSmelting: smelting.has(node.id), usesSmelting: false, hasLabs: false };
     block.nodes.push(node);
+    if (labs.has(node.id)) block.hasLabs = true;
     blocks.set(root(node.id), block);
   }
   direct.forEach((edge) => blocks.get(root(edge.source))?.edges.push(edge));
@@ -101,9 +109,12 @@ export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf): FactoryL
   const place = (nodes: LayoutNode[], x: number, y: number) =>
     nodes.forEach((node) => placed.set(node.id, { x: Math.round(node.x + x), y: Math.round(node.y + y) }));
 
-  const isSupply = ({ takes, isSmelting, usesSmelting }: Block) => isSmelting || (takes.size === 0 && !usesSmelting);
+  const isSupply = ({ takes, isSmelting, usesSmelting, hasLabs }: Block) => !hasLabs && (isSmelting || (takes.size === 0 && !usesSmelting));
   const supply = blocks.filter(isSupply);
-  const consumers = inOrderOfSupply(blocks.filter((block) => !isSupply(block)));
+  const consumers = [
+    ...inOrderOfSupply(blocks.filter((block) => !isSupply(block) && !block.hasLabs)),
+    ...blocks.filter(({ hasLabs }) => hasLabs),
+  ];
   const head = arrangeApart(supply.flatMap(({ nodes }) => nodes), supply.flatMap(({ edges }) => edges), sizeOf, (id) => smelting.has(id), 'DOWN');
 
   /** Lanes follow the order of what feeds them, so lines from the furnaces do not cross. */
@@ -122,7 +133,7 @@ export function arrangeAlongBus(layout: FactoryLayout, sizeOf: SizeOf): FactoryL
   const suppliedFrom = new Map<string, number>();
   for (const block of consumers) {
     const { nodes, width, height } = arrangeInLayers(block.nodes, block.edges, sizeOf);
-    const earliest = Math.max(0, ...[...block.takes].map((lane) => suppliedFrom.get(lane) ?? 0));
+    const earliest = Math.max(block.hasLabs ? Math.max(free.above, free.below) : 0, ...[...block.takes].map((lane) => suppliedFrom.get(lane) ?? 0));
     const side = Math.max(free.above, earliest) < Math.max(free.below, earliest) ? 'above' : 'below';
     const x = Math.max(free[side], earliest);
     place(nodes, x, side === 'above' ? -BUS_TO_BLOCKS - height : bus.height + BUS_TO_BLOCKS);

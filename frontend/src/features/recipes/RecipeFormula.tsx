@@ -17,17 +17,21 @@ function Amount({ entry }: { entry: Product }) {
   );
 }
 
-/** One craft of a recipe: ingredients, products and base time. */
+/** One craft of a recipe: ingredients, products and base time. A technology has no product to show. */
 export function RecipeFormula({ recipe }: { recipe: Recipe }) {
   return (
     <span className={styles.formula}>
       {recipe.ingredients.map((ingredient) => (
         <Amount key={ingredient.item} entry={ingredient} />
       ))}
-      <ArrowRight className={styles.arrow} size={16} aria-label="daje" />
-      {recipe.products.map((product, position) => (
-        <Amount key={`${product.item}-${position}`} entry={product} />
-      ))}
+      {recipe.kind !== 'RESEARCH' && (
+        <>
+          <ArrowRight className={styles.arrow} size={16} aria-label="daje" />
+          {recipe.products.map((product, position) => (
+            <Amount key={`${product.item}-${position}`} entry={product} />
+          ))}
+        </>
+      )}
       <span className={styles.time}>{formatNumber(recipe.seconds)} s</span>
     </span>
   );
