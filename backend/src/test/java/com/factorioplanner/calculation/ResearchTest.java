@@ -1,0 +1,152 @@
+package com.factorioplanner.calculation;
+
+import com.factorioplanner.calculation.CalculationResult.ItemBalance;
+import com.factorioplanner.calculation.CalculationResult.Step;
+import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.factory.FactoryLayout;
+import com.factorioplanner.factory.LayoutAnalysis.Status;
+import com.factorioplanner.factory.LayoutAnalyzer;
+import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.factory.LayoutBalancer;
+import com.factorioplanner.factory.LayoutCompleter;
+import com.factorioplanner.factory.LayoutGenerator;
+import com.factorioplanner.factory.LayoutOptimizer;
+import com.factorioplanner.factory.NodeType;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ModuleSelection;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.recipe.Research;
+import com.factorioplanner.support.Plans;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.List;
+
+import static com.factorioplanner.support.Datasets.SPACE_AGE;
+import static com.factorioplanner.support.Datasets.VANILLA_1;
+import static com.factorioplanner.support.Datasets.VANILLA_2;
+import static com.factorioplanner.support.Plans.plan;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
+
+class ResearchTest {
+
+    private static final double EPS = 1e-6;
+    /** 30 seconds, one red and one green pack per unit. */
+    private static final String SPEED_1 = "research:research-speed-1";
+    /** 60 seconds, and every pack but the military one. */
+    private static final String MINING_4 = "research:mining-productivity-4";
+
+    private static CalculationResult calculate(GameDataset dataset, Plans plan) {
+        return new ProductionCalculator().calculate(dataset, plan.build());
+    }
+
+    private static Step step(CalculationResult result, String recipe) {
+        return result.steps().stream().filter(s -> s.recipeId().equals(recipe)).findFirst().orElseThrow();
+    }
+
+    private static ItemBalance item(CalculationResult result, String item) {
+        return result.items().stream().filter(i -> i.itemId().equals(item)).findFirst().orElseThrow();
+    }
+
+    private static MachineSetup setup(String machine, ModuleSelection... modules) {
+        return new MachineSetup(machine, null, List.of(modules), null);
+    }
+
+    @Test
+    void sixtyUnitsPerMinuteOfHalfAMinuteNeedThirtyLabs() {
+        CalculationResult result = calculate(VANILLA_2, plan(VANILLA_2).perMinute(SPEED_1, 60));
+
+        assertThat(step(result, SPEED_1).machineId()).isEqualTo("lab");
+        assertThat(step(result, SPEED_1).machinesBuilt()).isEqualTo(30);
+        assertThat(item(result, "automation-science-pack").produced()).isCloseTo(1, within(EPS));
+        assertThat(item(result, "logistic-science-pack").consumed()).isCloseTo(1, within(EPS));
+        assertThat(item(result, SPEED_1).transport().built()).isEqualTo(1);
+        assertThat(step(result, SPEED_1).inserters().outputPerMachine()).isZero();
+    }
+
+    @Test
+    void speedResearchMultipliesTheEffectOfModules() {
+        CalculationResult result = calculate(VANILLA_2, plan(VANILLA_2).perMinute(SPEED_1, 60).research("lab-research-speed", 2)
+                .recipeSetup(SPEED_1, setup("lab", new ModuleSelection("speed-module", null, 2))));
+
+        // Measured in the game: 1.5 * 1.4.
+        assertThat(step(result, SPEED_1).speed()).isCloseTo(2.1, within(EPS));
+        assertThat(step(result, SPEED_1).machinesRequired()).isCloseTo(30 / 2.1, within(EPS));
+    }
+
+    @Test
+    void speedResearchEndsWithItsLastLevel() {
+        CalculationResult result = calculate(VANILLA_1, plan(VANILLA_1).perMinute(SPEED_1, 60).research("lab-research-speed", 50));
+
+        assertThat(step(result, SPEED_1).speed()).isCloseTo(3.5, within(EPS));
+        assertThatThrownBy(() -> calculate(VANILLA_1, plan(VANILLA_1).perMinute(SPEED_1, 60).research("unknown", 1)))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
+    void biolabTakesHalfOfThePacks() {
+        CalculationResult result = calculate(SPACE_AGE, plan(SPACE_AGE).on("nauvis").perMinute(SPEED_1, 60).machine("research", "biolab"));
+
+        assertThat(step(result, SPEED_1).machinesBuilt()).isEqualTo(15);
+        assertThat(item(result, "automation-science-pack").consumed()).isCloseTo(0.5, within(EPS));
+    }
+
+    @Test
+    void productivityResearchAddsToModulesAndSavesPacks() {
+        CalculationResult result = calculate(SPACE_AGE, plan(SPACE_AGE).perMinute(SPEED_1, 60).research("research-productivity", 2)
+                .recipeSetup(SPEED_1, setup("lab", new ModuleSelection("productivity-module-3", null, 2))));
+
+        assertThat(step(result, SPEED_1).productivity()).isCloseTo(0.4, within(EPS));
+        assertThat(item(result, "automation-science-pack").consumed()).isCloseTo(1 / 1.4, within(EPS));
+    }
+
+    @Test
+    void labsTakeNoQualityModules() {
+        assertThatThrownBy(() -> calculate(SPACE_AGE, plan(SPACE_AGE).perMinute(SPEED_1, 60)
+                .recipeSetup(SPEED_1, setup("lab", new ModuleSelection("quality-module", null, 1))))).isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
+    void packsFromElsewhereAreDelivered() {
+        CalculationResult result = calculate(SPACE_AGE, plan(SPACE_AGE).on("vulcanus").perMinute("research:turbo-transport-belt", 60));
+
+        assertThat(item(result, "metallurgic-science-pack").produced()).isCloseTo(1, within(EPS));
+        assertThat(SPACE_AGE.recipe("research:turbo-transport-belt").ingredients()).allSatisfy(pack -> {
+            ItemBalance balance = item(result, pack.item());
+            assertThat(balance.produced() + balance.imported()).isCloseTo(1, within(EPS));
+        });
+    }
+
+    @Test
+    void technologiesTellWhatTheyCostAndUnlock() {
+        assertThat(VANILLA_2.recipe("research:chemical-science-pack").research())
+                .isEqualTo(new Research(75, false, List.of("chemical-science-pack")));
+        assertThat(VANILLA_2.recipe(MINING_4).research()).isEqualTo(new Research(2500, true, List.of()));
+        assertThat(VANILLA_1.recipe("research:space-science-pack").research().unlocks()).containsExactly("space-science-pack");
+        assertThat(SPACE_AGE.findRecipe("research:steam-power")).as("researched without packs").isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(LayoutArrangement.class)
+    void packsGoStraightFromTheirMachinesToTheLabs(LayoutArrangement arrangement) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute(MINING_4, 30).build();
+        FactoryLayout layout = new LayoutGenerator().generate(VANILLA_2, plan, new ProductionCalculator().calculate(VANILLA_2, plan), arrangement);
+
+        List<String> packs = VANILLA_2.recipe(MINING_4).ingredients().stream().map(i -> i.item()).toList();
+        assertThat(layout.nodes()).noneMatch(n -> n.type() == NodeType.BUS && packs.contains(n.itemId()));
+        assertThat(layout.edges().stream().filter(e -> e.target().equals("recipe/" + MINING_4)).map(e -> e.itemId()))
+                .containsExactlyInAnyOrderElementsOf(packs);
+
+        LayoutBalancer balancer = new LayoutBalancer();
+        FactoryLayout optimized = new LayoutOptimizer(balancer, new LayoutCompleter(new ProductionCalculator(), new LayoutGenerator(), balancer))
+                .optimize(VANILLA_2, plan, layout).layout();
+        var analysis = new LayoutAnalyzer().analyze(VANILLA_2, plan, optimized);
+        assertThat(analysis.violations()).isEmpty();
+        assertThat(analysis.targets()).singleElement().satisfies(t -> assertThat(t.delivered()).isCloseTo(0.5, within(1e-3)));
+        assertThat(analysis.nodes()).filteredOn(n -> n.id().equals("recipe/" + MINING_4)).allMatch(n -> n.status() == Status.OK);
+    }
+}
