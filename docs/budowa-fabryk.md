@@ -78,6 +78,22 @@ Pakiet `blueprint` czyta [tekst eksportowany z gry](https://wiki.factorio.com/Bl
 
 ## Eksport do gry
 
+### W całości albo w częściach
+
+Factorio wczytuje blueprint dowolnej wielkości (sprawdzone na 58 000 budynków), ale stawia budynki tylko tam, gdzie teren
+jest odkryty i właśnie widoczny. Radar oświetla około 224 × 224 pola, więc większej fabryki zwykle nie da się wkleić naraz.
+Dlatego fabrykę, która nie mieści się w kwadracie 192 × 192, okno eksportu daje domyślnie jako księgę (`BlueprintCut`,
+`BlueprintWriter.writeBook`). Można też wziąć ją w całości.
+
+- Każda część to kwadrat 192 × 192 z włączonym przyciąganiem do siatki mapy (`snap-to-grid`, `absolute-snapping`). Części
+  wklejone na sąsiednie pola siatki pasują do siebie co do kafelka.
+- Nazwa i ikony mówią, gdzie część należy: litera to kolumna, cyfra to rząd. B1 jest na prawo od A1, a A2 pod A1.
+- Przewody między słupami z różnych części nie są zapisane. Słupy łączą się same, gdy powstają.
+- Położenie całej fabryki można wybrać tylko co 192 pola. Dokładniej przesuwa ją ustawienie siatki w każdej części.
+
+W Factorio 2.1.28 wklejono tak na odkrytym terenie dwie fabryki: 20 258 budynków w 2 częściach i 57 683 w 9 częściach. Powstały
+wszystkie budynki, jedna sieć elektryczna i żadna taśma podziemna nie została bez pary. W 1.1.110 tego nie sprawdzano.
+
 „Przenieś do gry” wysyła plan i schemat do `POST /api/v1/blueprints/export`. Pakiet `construction` układa fabrykę na
 siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależnie od zestawu danych.
 
@@ -106,7 +122,8 @@ Zasady układania i ich źródła są w [wytycznych planowania fabryk](wytyczne-
 5. `BlockRouter` łączy bloki taśmami i rurami, od najmniejszego ustawienia. Trasa może wypchnąć kolidujący
    odcinek innej, a miejsca, o które trasy się biją, drożeją. Wygrywa pierwsze ustawienie, w którym udało się połączyć
    wszystko.
-6. Jeśli nie uda się żadne, maszyny stają w luźnych rzędach (`RowPlanner`, `BeltChannel`), w których miejsce na taśmę
+6. Na dwóch ciaśniejszych stopniach suwaka `Squeezer` ściska połączoną fabrykę (niżej).
+7. Jeśli nie uda się żadne ustawienie, maszyny stają w luźnych rzędach (`RowPlanner`, `BeltChannel`), w których miejsce na taśmę
    jest zawsze. Ten układ działa tylko ze średnimi słupami.
 
 `CompactBuilder` dobiera odstępy i liczbę prób do liczby bloków. Fabryka z bardzo wieloma maszynami powstaje jako kilka
@@ -115,6 +132,32 @@ maszyn, około 22 000 budynków) układa się w kilkanaście sekund na czterech 
 
 Ten sam plan daje zawsze ten sam blueprint. Wejścia są u góry, wyjścia u dołu. W wersji 2.x oznaczają je panele z ikoną.
 Rodzaj i jakość słupów wybiera się w oknie eksportu.
+
+#### Ściskanie
+
+Bloki muszą na początku stać dość daleko od siebie, bo inaczej nie da się poprowadzić wszystkich taśm. Kiedy trasy są już
+gotowe, większość tego miejsca okazuje się zbędna. `SeamFinder` szuka szwu: łamanej linii pól od krawędzi do krawędzi, która
+omija bloki i przecina jak najmniej taśm. `Squeezer` wycina ten szew, a wszystko za nim przesuwa się o jedno pole. Taśmy
+przecięte w poprzek tylko się skracają, a pozostałe `BlockRouter` prowadzi od nowa. Jeśli się nie da, szew zostaje i
+próbowany jest inny. Koniec następuje po kilkunastu nieudanych próbach z rzędu. Program ściska kilka albo kilkanaście
+ustawień i bierze to, które po ściśnięciu jest najmniejsze.
+
+Po ściśnięciu nie ma już wolnych kwadratów 4 × 4, więc przy robotach, które noszą przedmioty, `RoboportRooms` wcześniej
+odkłada miejsca na roboporty. Jeśli w ściśniętej fabryce warsztat miałby mniej rodzajów przedmiotów, zostaje ułożenie
+bez ściskania.
+
+Suwak „Kompaktowość” (`logistics.compactness`) jest wspólny z main busem. Domyślny jest „Ciasny”. Sześć pakietów Nauvis
+po 60/min na żółtych taśmach:
+
+| Stopień | Co robi | Szerokość × długość w polach | Czas układania na czterech rdzeniach |
+|---|---|---|---|
+| Luźny | odstępy większe o 3 pola | 293 × 185 | 10 s |
+| Zwykły | pierwsze ułożenie, które da się połączyć | 246 × 178 | 12 s |
+| Ciasny | ściska | 208 × 176 | 30 s |
+| Najciaśniejszy | ściska, z większą liczbą prób | 210 × 172 | 75 s |
+
+Ściśnięte fabryki sprawdzono w Factorio 2.1.28 na stopniu „Ciasny”: sześć pakietów po 60/min dało po 4 godzinach gry 100% planu, a
+siedem mniejszych fabryk po 2 godzinach od 98 do 100%.
 
 ### Main bus
 
@@ -162,7 +205,7 @@ stały w osobnych obszarach po bokach busa, było to około 185 × 50.
 
 #### Kompaktowość
 
-Suwak „Kompaktowość main busa” (`logistics.compactness`) ma cztery stopnie. Domyślny jest „Ciasny”. Gracze zagęszczają bus
+Suwak „Kompaktowość” (`logistics.compactness`) ma cztery stopnie. Domyślny jest „Ciasny”. Gracze zagęszczają bus
 tak samo: mniej, ale pełniejszych taśm, grupy szerokie na zasięg taśmy podziemnej i produkcja po obu stronach
 ([Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus),
 [wątek 1](https://forums.factorio.com/viewtopic.php?p=305527), [wątek 2](https://forums.factorio.com/viewtopic.php?p=351599)).

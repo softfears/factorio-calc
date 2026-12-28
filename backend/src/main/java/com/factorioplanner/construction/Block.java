@@ -113,6 +113,24 @@ final class Block {
         joinFlows();
     }
 
+    private Block(int size, int left, int top) {
+        this.shelves = List.of();
+        this.lines = List.of();
+        this.height = size;
+        this.width = size;
+        this.left = left;
+        this.top = top;
+    }
+
+    /** A square where nothing gets built for now. */
+    static Block empty(int size, int left, int top) {
+        return new Block(size, left, top);
+    }
+
+    boolean isEmpty() {
+        return entities.isEmpty();
+    }
+
     /** @param machines number of machines, in one or two rows as the design says */
     static Block of(BlockDesign design, int machines, Pole pole) {
         for (int gap = 0; gap >= 0; gap = gap == 0 ? Math.max(1, (int) (2 * pole.supplyDistance() / design.task().width())) : gap == 1 ? -1 : gap - 1) {
@@ -310,6 +328,11 @@ final class Block {
 
     int paddingEast() {
         return lanes.stream().filter(l -> l.line.isShared() && !l.movesEast()).mapToInt(Lane::reachOut).max().orElse(0);
+    }
+
+    /** The block with the columns beside it that its belts need. */
+    Area ground() {
+        return new Area(left - paddingWest(), top, paddingWest() + width + paddingEast(), height);
     }
 
     /** How well the machines are served, by task. */

@@ -116,7 +116,8 @@ public final class FactoryBuilder {
             return finish(dataset, task, analysis, pole, isMovable ? FactoryPress.press(dataset, attached, pole, plan) : attached, plan);
         }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
-                dataset.content().pipeline().undergroundDistance()).build();
+                dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, plan.logistics().compactness(),
+                robotNeeds(dataset, pole, plan.robots())).build();
         if (compact != null) {
             return finish(dataset, task, analysis, designer, pole, compact, plan);
         }
@@ -124,6 +125,22 @@ public final class FactoryBuilder {
             throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
         }
         return buildRows(dataset, task, analysis, designer, pole, plan);
+    }
+
+    private static RobotNeeds robotNeeds(GameDataset dataset, Pole pole, RobotNetwork robots) {
+        if (robots == null || !robots.carriesItems()) {
+            return null;
+        }
+        return new RobotNeeds(dataset.content().roboport(), result -> {
+            if (robots != RobotNetwork.WORKSHOP) {
+                return 0;
+            }
+            try {
+                return new ItemOffers(dataset, result.site().copy(), pole).build(result.ports()).size();
+            } catch (InvalidRequestException e) {
+                return 0;
+            }
+        });
     }
 
     private static ConstructedFactory finish(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole,

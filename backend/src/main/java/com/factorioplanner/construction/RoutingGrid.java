@@ -121,6 +121,9 @@ final class RoutingGrid {
 
     /** @param offset tile of the grid where the site has its origin */
     void add(Block block, Tile offset) {
+        if (block.isEmpty()) {
+            block.ground().moved(offset.x(), offset.y()).tiles().forEach(t -> owner[tile(t.x(), t.y())] = BLOCK);
+        }
         for (PlacedEntity entity : block.entities) {
             for (Tile tile : entity.tiles()) {
                 owner[at(block, tile, offset)] = BLOCK;

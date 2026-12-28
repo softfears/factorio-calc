@@ -1,6 +1,7 @@
 package com.factorioplanner.blueprint;
 
 import com.factorioplanner.construction.ConstructedFactory;
+import com.factorioplanner.construction.ConstructedFactory.Wire;
 import com.factorioplanner.construction.Direction;
 import com.factorioplanner.construction.PlacedEntity;
 import com.factorioplanner.construction.PlacedEntity.BeaconWork;
@@ -30,6 +31,7 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
@@ -53,47 +55,105 @@ public final class BlueprintWriter {
 
     /** A rectangle covered with one kind of tile. */
     record Ground(String tile, int left, int top, int width, int height) {
+
+        /** The part of it in a square, counted from the corner of that square. {@code null} if there is none. */
+        Ground within(int squareLeft, int squareTop, int size) {
+            int fromX = Math.max(left, squareLeft);
+            int fromY = Math.max(top, squareTop);
+            int partWidth = Math.min(left + width, squareLeft + size) - fromX;
+            int partHeight = Math.min(top + height, squareTop + size) - fromY;
+            return partWidth <= 0 || partHeight <= 0 ? null : new Ground(tile, fromX - squareLeft, fromY - squareTop, partWidth, partHeight);
+        }
     }
 
     /**
-     * @param ground      {@code null} to leave the ground as it is
      * @param gameVersion for example 2.1.28; the format changed in 2.0
      * @param icons       items shown on the blueprint, the first four are used
      */
-    String write(ConstructedFactory factory, Ground ground, String gameVersion, String label, String description, List<String> icons) {
-        long version = version(gameVersion);
-        boolean modern = version >>> 48 >= 2;
+    record Title(String gameVersion, String label, String description, List<String> icons) {
+    }
+
+    /** @param ground {@code null} to leave the ground as it is */
+    String write(ConstructedFactory factory, Ground ground, Title title) {
         ObjectNode root = mapper.createObjectNode();
         ObjectNode blueprint = root.putObject("blueprint");
-        blueprint.put("item", "blueprint").put("label", label).put("description", description).put("version", version);
-        ArrayNode signals = blueprint.putArray("icons");
-        for (int i = 0; i < Math.min(MOST_ICONS, icons.size()); i++) {
-            signals.addObject().put("index", i + 1).putObject("signal").put("type", "item").put("name", icons.get(i));
-        }
+        writeHead(blueprint, "blueprint", title.label(), title);
+        writeItems(blueprint.putArray("icons"), title.icons());
+        writeContent(blueprint, factory, ground, title, e -> true, 0, 0);
+        return encode(root);
+    }
 
+    /**
+     * Cuts the factory into squares and writes them as a book. The game puts each of them onto the same grid of the map,
+     * so squares that are pasted side by side fit together. Poles near a cut connect by themselves when they are built.
+     *
+     * @param cut where the squares are; the ones without buildings are left out
+     */
+    String writeBook(ConstructedFactory factory, Ground ground, Title title, BlueprintCut cut) {
+        ObjectNode root = mapper.createObjectNode();
+        ObjectNode book = root.putObject("blueprint_book");
+        writeHead(book, "blueprint-book", title.label(), title);
+        writeItems(book.putArray("icons"), title.icons());
+        book.put("active_index", 0);
+        ArrayNode pages = book.putArray("blueprints");
+        for (BlueprintCut.Square square : cut.squares()) {
+            ObjectNode page = pages.addObject().put("index", pages.size() - 1);
+            ObjectNode blueprint = page.putObject("blueprint");
+            writeHead(blueprint, "blueprint", title.label() + " " + square.name(), title);
+            writeName(blueprint.putArray("icons"), square.name());
+            blueprint.put("absolute-snapping", true).putObject("snap-to-grid").put("x", cut.size()).put("y", cut.size());
+            int left = cut.left() + square.column() * cut.size();
+            int top = cut.top() + square.row() * cut.size();
+            Ground part = ground == null ? null : ground.within(left, top, cut.size());
+            writeContent(blueprint, factory, part, title, e -> square.equals(cut.squareOf(e)), left, top);
+        }
+        return encode(root);
+    }
+
+    private static void writeHead(ObjectNode node, String item, String label, Title title) {
+        node.put("item", item).put("label", label).put("description", title.description()).put("version", version(title.gameVersion()));
+    }
+
+    private static void writeItems(ArrayNode icons, List<String> itemIds) {
+        itemIds.stream().limit(MOST_ICONS).forEach(id -> writeIcon(icons, "item", id));
+    }
+
+    /** One letter or digit is one icon. */
+    private static void writeName(ArrayNode icons, String name) {
+        name.chars().limit(MOST_ICONS).forEach(c -> writeIcon(icons, "virtual", "signal-" + (char) c));
+    }
+
+    private static void writeIcon(ArrayNode icons, String type, String name) {
+        icons.addObject().put("index", icons.size()).putObject("signal").put("type", type).put("name", name);
+    }
+
+    /** @param left tile of the factory that becomes the first column of the blueprint */
+    private void writeContent(ObjectNode blueprint, ConstructedFactory factory, Ground ground, Title title, Predicate<PlacedEntity> isPart, int left, int top) {
+        boolean modern = version(title.gameVersion()) >>> 48 >= 2;
         int[] numbers = new int[factory.entities().size()];
         List<ObjectNode> written = new ArrayList<>();
         ArrayNode entities = blueprint.putArray("entities");
         for (int i = 0; i < numbers.length; i++) {
             PlacedEntity entity = factory.entities().get(i);
-            if (!isKnown(entity, modern)) {
+            if (!isKnown(entity, modern) || !isPart.test(entity)) {
                 written.add(null);
                 continue;
             }
             numbers[i] = entities.size() + 1;
             ObjectNode node = entities.addObject().put("entity_number", numbers[i]).put("name", entity.name());
-            node.putObject("position").put("x", entity.centreX()).put("y", entity.centreY());
+            node.putObject("position").put("x", entity.centreX() - left).put("y", entity.centreY() - top);
             if (entity.direction() != Direction.NORTH) {
                 node.put("direction", entity.direction().ordinal() * (modern ? 4 : 2));
             }
             writeDetails(node, entity, modern);
             written.add(node);
         }
+        List<Wire> wires = factory.wires().stream().filter(w -> numbers[w.from()] > 0 && numbers[w.to()] > 0).toList();
         if (modern) {
-            ArrayNode wires = blueprint.putArray("wires");
-            factory.wires().forEach(w -> wires.addArray().add(numbers[w.from()]).add(COPPER).add(numbers[w.to()]).add(COPPER));
+            ArrayNode copper = blueprint.putArray("wires");
+            wires.forEach(w -> copper.addArray().add(numbers[w.from()]).add(COPPER).add(numbers[w.to()]).add(COPPER));
         } else {
-            factory.wires().forEach(w -> {
+            wires.forEach(w -> {
                 written.get(w.from()).withArray("neighbours").add(numbers[w.to()]);
                 written.get(w.to()).withArray("neighbours").add(numbers[w.from()]);
             });
@@ -101,7 +161,6 @@ public final class BlueprintWriter {
         if (ground != null) {
             writeTiles(blueprint.putArray("tiles"), ground);
         }
-        return encode(root);
     }
 
     private static void writeTiles(ArrayNode tiles, Ground ground) {

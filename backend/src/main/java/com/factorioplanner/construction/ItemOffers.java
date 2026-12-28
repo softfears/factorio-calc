@@ -64,6 +64,7 @@ final class ItemOffers {
     List<String> build(List<Port> ports) {
         Area factory = Area.around(site.entities());
         site.reserve(ports.stream().flatMap(p -> p.wayOut(Math.max(factory.width(), factory.height()))).toList());
+        site.reserveRooms();
         Map<String, List<Spot>> spots = new LinkedHashMap<>();
         for (PlacedEntity entity : site.entities()) {
             if (entity.details() instanceof MachineWork work) {
