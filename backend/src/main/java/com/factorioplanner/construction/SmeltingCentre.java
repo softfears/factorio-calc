@@ -40,7 +40,7 @@ final class SmeltingCentre {
     /** Furnaces beyond the planned stream of a belt, like the spare machines of the factory. */
     private static final double SPARE = 1 + RowTask.SPARE;
     /** So much of another line of furnaces is not worth building. */
-    private static final double NEGLIGIBLE_LINE = 0.1;
+    private static final double NEGLIGIBLE_LINE = 0.02;
     /** A long line can be folded into so many shorter ones. */
     private static final int MOST_FOLDS = 6;
     private static final double NOTICEABLE = 0.01;
@@ -144,7 +144,8 @@ final class SmeltingCentre {
         if (before.size() > 1 || !before.isEmpty() && before.getFirst().task().inputs().keySet().stream().anyMatch(plans::containsKey)) {
             return false;
         }
-        double most = plan.task().belts().get(item).itemsPerSecond() * TrackPlanner.USABLE_SHARE;
+        // Planned with some room, a belt to the factory still has to be full until all others are.
+        double most = plan.task().belts().get(item).itemsPerSecond() * (port == null ? TrackPlanner.USABLE_SHARE : 1);
         wants.add(new Want(plan, before.isEmpty() ? null : before.getFirst(), Math.min(most, perSecond), port));
         return true;
     }

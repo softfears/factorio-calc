@@ -449,6 +449,10 @@ Przy 200 SPM trzy maszyny plastiku na końcu taśmy stały przez to bez węgla, 
 82-95% planu. Z zapasem na taśmach powstaje 105-107%, a fabryka zajmuje tyle samo miejsca. Dotyczy to też taśm z zewnątrz, choć te są pełne: ich użytkownicy biorą więcej,
 niż wynika z planu, dopóki wszystkie taśmy się nie zapełnią.
 
+Centrum pieców też liczy płyty dla wszystkich postawionych odbiorców (`SmeltingCentre.headroom`), a taśma z płytami do fabryki dostaje tyle
+pieców, żeby była pełna, nie tylko w 95%. Zaplanowany zapas na taśmie zostaje wtedy naprawdę do użycia. Bez tego maszyny na
+końcu taśmy (rury, silniki) czekały na żelazo, a niebieskich pakietów było 68% planu.
+
 ### Gdzie stoją laboratoria
 
 Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
