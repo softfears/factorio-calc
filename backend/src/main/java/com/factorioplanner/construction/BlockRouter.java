@@ -606,8 +606,13 @@ final class BlockRouter {
     /** The search does not remember its own way, which must not cross itself or the splitters at its ends. */
     private Path findBelt(Job job, Belt belt, List<Start> starts, List<Goal> goals) {
         finder.allowAll();
+        List<Goal> open = new ArrayList<>(goals);
         while (searches-- > 0) {
-            Path path = finder.find(job.number, false, belt.undergroundDistance(), starts, goals);
+            Path path = finder.find(job.number, false, belt.undergroundDistance(), starts, open);
+            if (path != null && isBesideItself(path)) {
+                open.remove(path.goal());
+                continue;
+            }
             int crossing = path == null ? -1 : crossing(path);
             if (crossing < 0) {
                 finder.allowAll();
@@ -619,6 +624,12 @@ final class BlockRouter {
         return null;
     }
 
+    /** Whether the splitter at the end of a way would lead into the one at its start, or take the same place. */
+    private boolean isBesideItself(Path path) {
+        return path.start().origin() instanceof Joint start && path.goal().target() instanceof Joint end
+                && (start.beside() == end.beside() || start.beside() == grid.next(end.beside(), end.step().leaving()));
+    }
+
     /** @return a tile that the way needs twice, or -1 */
     private int crossing(Path path) {
         Set<Integer> used = new HashSet<>();
@@ -626,11 +637,8 @@ final class BlockRouter {
             used.add(joint.beside());
         }
         if (path.goal().target() instanceof Joint joint) {
-            int behind = grid.next(joint.beside(), joint.step().leaving());
-            if (!used.add(joint.beside())) {
-                return joint.beside();
-            }
-            used.add(behind);
+            used.add(joint.beside());
+            used.add(grid.next(joint.beside(), joint.step().leaving()));
         }
         for (Step step : path.steps()) {
             if (!used.add(step.tile())) {
@@ -749,13 +757,14 @@ final class BlockRouter {
     /** @return whether there was a way */
     private boolean lay(Job job, int line, boolean isMain, Path path, boolean isLeftover) {
         if (path == null) {
-           
             return false;
         }
         Belt belt = job.lines.get(line).net.belt;
         Leg leg = new Leg(new Route(job.number, ++job.count), line, isMain, path, isLeftover);
         for (Joint joint : Stream.of(leg.start, leg.end).filter(Objects::nonNull).toList()) {
             pushAway(job.number, joint.beside());
+            // Another splitter may lead here, which would then feed this one with its items.
+            pushAwayBelts(job.number, joint.beside());
             grid.split(leg.route, joint.beside());
         }
         lay(job.number, leg.route, belt, path);
@@ -803,7 +812,9 @@ final class BlockRouter {
     }
 
     private void pushAwayBelts(int number, int tile) {
-        push(number, tile, grid.closedToBelts[tile]);
+        for (int other = grid.closedToBelts[tile]; other > 0 && RoutingGrid.job(other) != number; other = grid.closedToBelts[tile]) {
+            push(number, tile, other);
+        }
     }
 
     private void pushAwayBelow(int number, boolean isPipe, Step step) {
@@ -851,6 +862,9 @@ final class BlockRouter {
         ItemNet net = job.fluid;
         List<List<Integer>> open = new ArrayList<>();
         trunks(net).forEach(t -> open.add(tiles(t)));
+        if (open.isEmpty()) {
+            return passThrough(job);
+        }
         List<Integer> joined = new ArrayList<>(open.removeFirst());
         boolean isSupplied = net.isSupplied;
         boolean isDelivered = net.isDelivered;
@@ -892,6 +906,18 @@ final class BlockRouter {
                 isDelivered = false;
             }
         }
+        return true;
+    }
+
+    /** Leads a fluid that no machine here uses from one edge to the other. */
+    private boolean passThrough(Job job) {
+        searches--;
+        Path path = finder.find(job.number, true, pipeReach, edgeStarts(job.fluid), edgeGoals());
+        if (path == null || !isClear(job.pipes, path)) {
+            return false;
+        }
+        layPipe(job.number, job.pipes, path, new ArrayList<>());
+        job.pipePaths.add(path);
         return true;
     }
 

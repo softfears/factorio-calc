@@ -70,6 +70,7 @@ public final class FactoryBuilder {
                                     FactoryStyle style) {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         boolean isTurned = style == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
+        RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Centre centre = null;
         if (plan.smelting().isCentre() && part != FactoryPart.WITHOUT_SMELTING) {
             BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, isTurned).task();
@@ -79,6 +80,7 @@ public final class FactoryBuilder {
             }
         }
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
+        reader.addMachines(designer);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();
         }
@@ -96,7 +98,6 @@ public final class FactoryBuilder {
         if (centre != null) {
             checkDataset(dataset, centre.furnaces().nets());
         }
-        RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Pole pole = pole(dataset, poles);
         int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
         int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));

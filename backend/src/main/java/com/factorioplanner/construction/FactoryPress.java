@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Presses the free space out of a finished factory without changing what is connected to what.
@@ -181,7 +182,7 @@ final class FactoryPress {
     }
 
     private void read() {
-        Area area = Area.around(entities);
+        Area area = Stream.of(kept).reduce(Area.around(entities), Area::with);
         left = area.x();
         top = area.y();
         width = isAcross ? area.height() : area.width();

@@ -18,6 +18,13 @@ public record Area(int x, int y, int width, int height) {
                 entities.stream().mapToInt(e -> e.top() + e.height()).max().getAsInt() - top);
     }
 
+    /** The smallest one that holds both. */
+    Area with(Area other) {
+        int left = Math.min(x, other.x);
+        int top = Math.min(y, other.y);
+        return new Area(left, top, Math.max(right(), other.right()) - left, Math.max(bottom(), other.bottom()) - top);
+    }
+
     /** First column to the east of it. */
     int right() {
         return x + width;

@@ -270,7 +270,8 @@ final class BusBuilder {
         // First row of the inputs of each area.
         Map<BusModule, Integer> tops = new HashMap<>();
         for (BusModule module : band) {
-            int top = place.top;
+            // Poles may stand above the entrance, where the branches run.
+            int top = place.top + module.rowsAboveInputs();
             // A single tile between two corners would connect neighbouring pipes.
             while (isTooClose(module, inputs, entries, top)) {
                 top++;
