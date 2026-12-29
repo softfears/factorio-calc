@@ -12,11 +12,14 @@ import java.util.Map;
  * @param samples       how many times the state of every machine was read
  * @param names         entities used in the drawing
  * @param drawing       surface, position in {@code names}, left, top, width, height and quarter turns of every building
+ * @param blueprints    the factory of every surface as the game copies it; empty for worlds read by older versions
+ * @param terrains      land around it; none on space platforms
  */
 public record WorldCensus(
         int format, String gameVersion, Map<String, String> mods, double seconds, double playedSeconds, int samples,
         List<Surface> surfaces, List<SeenMachine> machines, Map<String, SeenRecipe> recipes, List<Network> networks,
-        List<Fault> faults, Trains trains, Research research, List<NamedEntity> names, List<double[]> drawing) {
+        List<Fault> faults, Trains trains, Research research, List<NamedEntity> names, List<double[]> drawing,
+        List<SeenBlueprint> blueprints, List<Terrain> terrains) {
 
     public WorldCensus {
         mods = orEmpty(mods);
@@ -29,6 +32,8 @@ public record WorldCensus(
         research = research == null ? new Research(null, 0, null, null) : research;
         names = orEmpty(names);
         drawing = orEmpty(drawing);
+        blueprints = orEmpty(blueprints);
+        terrains = orEmpty(terrains);
     }
 
     private static <T> List<T> orEmpty(List<T> list) {
@@ -158,5 +163,31 @@ public record WorldCensus(
     }
 
     public record NamedEntity(String name, String type) {
+    }
+
+    /**
+     * @param x        what to add to positions in the text to get places on the map
+     * @param vehicles names of cars and the like, which the text contains but which are no part of the factory
+     */
+    public record SeenBlueprint(int surface, double x, double y, String text, List<String> vehicles) {
+
+        public SeenBlueprint {
+            vehicles = orEmpty(vehicles);
+        }
+    }
+
+    /**
+     * What stands in the way of new buildings, in squares.
+     *
+     * @param x    left edge of the first square
+     * @param cell side of a square in tiles
+     * @param rows from north to south, one letter for a square: {@code .} free, {@code u} free but not explored,
+     *             {@code n} not generated yet, {@code b} building, {@code w} water, {@code o} ore, {@code c} cliff, {@code e} enemies
+     */
+    public record Terrain(int surface, int x, int y, int cell, List<String> rows) {
+
+        public Terrain {
+            rows = orEmpty(rows);
+        }
     }
 }

@@ -24,7 +24,7 @@ Pakiety w `com.factorioplanner`:
 | `factory` | narysowany układ: generowanie i analiza rzeczywistego przepływu |
 | `construction` | układanie narysowanej fabryki na siatce gry: bloki maszyn, taśmy, rury, słupy |
 | `blueprint` | blueprinty z gry: odczyt i zapis tekstu, dopasowanie do danych gry, zamiana na fragment układu |
-| `world` | ocena fabryki z zapisu gry: odczyt przez Factorio, ocena, przyczyny problemów, zamiana na plan |
+| `world` | fabryka z zapisu gry: odczyt przez Factorio, ocena, przyczyny problemów, zamiana na plan, blueprint bazy i miejsce na rozbudowę |
 | `project` | zapisane projekty; `persistence` to JPA, `api` to kontroler i DTO |
 | `common`, `configuration` | obsługa błędów, narzędzia wspólne, konfiguracja Springa |
 
@@ -43,7 +43,7 @@ Pakiety w `com.factorioplanner`:
 | `stores` | Zustand: otwarty projekt z historią cofania oraz powiadomienia |
 | `utils` | czyste funkcje: formatowanie, indeks danych, edycja układu, auto-layout |
 | `components` | elementy wspólne: przyciski, pola, okna, tabele, ikony |
-| `features` | funkcje: przedmioty, receptury, wyposażenie, obliczenia, planer, planety, zasilanie, projekty, ustawienia, ocena świata |
+| `features` | funkcje: przedmioty, receptury, wyposażenie, obliczenia, planer, planety, zasilanie, projekty, ustawienia, własna baza |
 | `pages` | osiem zakładek |
 
 Dane z serwera są w TanStack Query, a to, co edytuje użytkownik, w Zustand. Nowo otwarta strona
@@ -58,6 +58,7 @@ Kopia niezapisanej pracy zostaje w `localStorage` jako szkic, do którego można
 | Osobny pakiet `gamedata` | Dane gry to osobna odpowiedzialność, a pakiety `item`, `recipe` i `machine` zostają małe. |
 | Świat z gry odczytuje samo Factorio, nie własny parser | Format zapisu jest nieudokumentowany i zmienia się co wersję. Gra zna też to, czego w pliku nie ma: czy maszyna naprawdę pracuje. |
 | Ze świata zapisany jest pomiar, a nie ocena | Poprawka reguł działa od razu na wcześniej wgranych światach. |
+| Blueprint bazy pisze gra, a program go tylko przesuwa, łączy i tnie | Zostaje w nim wszystko, czego program nie zna: filtry, obwody, budynki z modów. |
 | Dane gry w plikach, nie w bazie | Są wersjonowane razem z kodem i tylko do odczytu. Mod to jeden dodatkowy plik. |
 | Plan i układ jako JSONB w tabeli projektu | Projekt zawsze czyta się i zapisuje w całości, więc rozbicie na tabele nic by nie dało. |
 | Własny solver (sympleks dualny) | Zadania są małe, a dzięki dostępowi do tablicy sympleksu program potrafi wskazać sprzeczny cykl. |

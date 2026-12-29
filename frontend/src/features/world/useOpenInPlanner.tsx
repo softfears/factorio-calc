@@ -7,6 +7,8 @@ import { worldApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { Finding, PlannedWorld, SurfaceReview } from '../../types/world';
+import { addGroup } from '../../utils/groups';
+import { BASE_GROUP } from '../../utils/extension';
 import { arrangeNew } from './arrangeNew';
 
 /** What missing product to plan, with items that the factory can already give. */
@@ -20,6 +22,8 @@ interface Request {
   surface: SurfaceReview;
   /** Without it the whole factory is drawn as it stands. */
   extension?: Extension;
+  /** Dialog of the planner to open next. */
+  dialog?: string;
 }
 
 /** Moves a factory from the world to the planner as a new project. Asks first when that would lose unsaved work. */
@@ -28,10 +32,11 @@ export function useOpenInPlanner(worldId: string, worldName: string) {
   const isDirty = useProjectStore((state) => state.dirty);
   const [waiting, setWaiting] = useState<Request>();
 
-  const show = ({ plan, layout, warnings }: PlannedWorld, { surface, extension }: Request) => {
-    const { startNew, describe, updatePlan, setLayout } = useProjectStore.getState();
+  const show = ({ plan, layout, warnings }: PlannedWorld, { surface, extension, dialog }: Request) => {
+    const { startNew, describe, updatePlan, setLayout, setBase } = useProjectStore.getState();
     startNew(plan.datasetId);
     // How to smelt is a question of its own, so it stays open.
+    setBase({ worldId, surface: surface.index });
     const settings = { ...plan, smelting: undefined };
     const [itemId] = extension?.items ?? [];
     if (extension && itemId) {
@@ -44,9 +49,12 @@ export function useOpenInPlanner(worldId: string, worldName: string) {
     const place = index.planets.get(surface.planetId ?? '')?.name ?? surface.name;
     describe(`${worldName}: ${place}`, `Fabryka odczytana ze świata „${worldName}”.`);
     updatePlan(settings);
-    if (layout) setLayout(arrangeNew(layout, plan, index));
+    if (layout && layout.nodes.length > 0) {
+      const arranged = arrangeNew(layout, plan, index);
+      setLayout(addGroup(arranged, arranged.nodes.map(({ id }) => id), 'Obecna baza', BASE_GROUP).layout);
+    }
     warnings.forEach((message) => useToastStore.getState().show({ tone: 'info', message }));
-    window.location.hash = routeHref('planner');
+    window.location.hash = routeHref('planner', dialog);
   };
   const load = useMutation({
     mutationFn: ({ surface, extension }: Request) => worldApi.plan(worldId, surface.index, extension === undefined),

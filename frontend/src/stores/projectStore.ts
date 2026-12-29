@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { FactoryLayout } from '../types/layout';
 import type { ProductionPlan, RateUnit } from '../types/plan';
-import type { PlanetFactory, Project, ProjectContent } from '../types/project';
+import type { BaseReference, PlanetFactory, Project, ProjectContent } from '../types/project';
 import { emptyPlan, hasGoals, planOnPlanet } from '../utils/plan';
 import { projectStorage, removeDraft, type Draft, type SavedState } from './projectStorage';
 
@@ -39,6 +39,8 @@ interface ProjectState extends ProjectContent, History {
   updatePlan: (change: Partial<ProductionPlan>) => void;
   changeDataset: (plan: ProductionPlan) => void;
   setRateUnit: (rateUnit: RateUnit) => void;
+  /** The factory of an uploaded world that this project extends. */
+  setBase: (base: BaseReference | undefined) => void;
   /** Replaces the drawn factory; the previous one can be brought back with `undo`. */
   setLayout: (layout: FactoryLayout | undefined) => void;
   undo: () => void;
@@ -142,7 +144,9 @@ export const useProjectStore = create<ProjectState>()(
 
       changeDataset: (plan) => set({ plan, layout: undefined, otherFactories: [], dirty: true, ...freshHistory() }),
 
-      setRateUnit: (rateUnit) => set({ settings: { rateUnit }, dirty: true }),
+      setRateUnit: (rateUnit) => set((state) => ({ settings: { ...state.settings, rateUnit }, dirty: true })),
+
+      setBase: (base) => set((state) => ({ settings: { ...state.settings, base }, dirty: true })),
 
       setLayout: (layout) =>
         set((state) => ({

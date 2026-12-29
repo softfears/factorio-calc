@@ -98,7 +98,7 @@ class WorldFilesTest {
                 }
             }
         }
-        assertThat(names).allMatch(n -> n.startsWith("factory-planner-export_1.0.0/")).anyMatch(n -> n.endsWith("/control.lua"));
+        assertThat(names).allMatch(n -> n.startsWith("factory-planner-export_1.1.0/")).anyMatch(n -> n.endsWith("/control.lua"));
         assertThat(info).contains("\"2.0\"");
     }
 }
