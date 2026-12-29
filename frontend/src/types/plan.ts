@@ -8,6 +8,8 @@ export interface ProductionTarget {
   unit: RateUnit;
   /** How many an exported factory keeps in a chest before it stops; without it a belt takes the product away. */
   stock?: number;
+  /** Its machines get enough to work without a break; the amount is then only the least one. */
+  nonstop?: boolean;
 }
 
 export interface ModuleSelection {

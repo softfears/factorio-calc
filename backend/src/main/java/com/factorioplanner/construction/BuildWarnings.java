@@ -60,8 +60,13 @@ final class BuildWarnings {
         if (analysis.targets().stream().anyMatch(t -> t.delivered() < t.demanded() * NEARLY)) {
             warnings.add("Narysowana fabryka nie osiąga wszystkich celów, więc blueprint też ich nie osiągnie. Najpierw użyj „Optymalizuj”.");
         }
+        return listSupplies();
+    }
+
+    /** Without what concerns the whole drawing. */
+    List<String> listSupplies() {
         add("Podajniki lub taśmy przy maszynach nie nadążą za planem. Pomogą szybsze taśmy albo badania podajników w Ustawieniach",
-                stations.stream().filter(s -> s.plannedShare() < NEARLY).map(s -> name(s) + " (" + MessageNumbers.percent(s.plannedShare()) + ")"));
+                stations.stream().filter(this::isSlow).map(s -> name(s) + " (" + MessageNumbers.percent(s.plannedShare()) + ")"));
         add("Maszyny wytwarzają mniej, niż potrzebują odbiorcy", items(scarce::contains));
         add("Obieg zamknięty. Na start wrzuć trochę tych przedmiotów na taśmę lub do maszyn", items(n -> n.belt != null && !n.isSupplied && isLoop(n)));
         add("Beaconów nie ma w blueprincie, więc te maszyny będą wolniejsze niż w planie", stations.stream().filter(s -> !s.hasBeacons()
@@ -71,6 +76,11 @@ final class BuildWarnings {
         add("Te przedmioty się psują, a blueprint nie usuwa zepsutych z taśm. Dodaj ich odbiór",
                 items(n -> dataset.item(n.item).spoilSeconds() != null));
         return warnings;
+    }
+
+    private boolean isSlow(Station station) {
+        boolean isNonstop = nets.stream().anyMatch(n -> n.isNonstop(station.task().nodeId()));
+        return station.share() * (isNonstop ? DesignedPace.FASTEST_INSERTERS : 1) < station.task().utilization() * NEARLY;
     }
 
     private void add(String message, Stream<String> names) {

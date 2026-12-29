@@ -12,6 +12,8 @@
    Spośród równoważnych rozwiązań wygrywa to, które oszczędza surowce, a potem czas maszyn.
 4. **Maszyny.** Liczba teoretyczna to tempo receptury podzielone przez tempo jednej maszyny. Liczba do postawienia to
    zaokrąglenie w górę każdego etapu osobno.
+   Cel z polem `nonstop` jest wcześniej podniesiony do tego, co zrobią całe maszyny pracujące bez przerwy (`NonstopTargets`,
+   opis w [Linia części obok fabryki](budowa-fabryk.md#linia-części-obok-fabryki)).
 5. **Logistyka i wąskie gardła.** Taśmy, rurociągi i podajniki dla obliczonych strumieni.
 
 ### Osiągi maszyny

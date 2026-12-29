@@ -39,7 +39,7 @@ import { EmptyState } from '../../components/Section';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useLayoutAnalysis } from '../../hooks/useLayoutAnalysis';
 import { useSelection } from '../../hooks/useRoute';
-import { layoutApi } from '../../services/api';
+import { calculationApi, layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { FactoryLayout, LayoutNode } from '../../types/layout';
@@ -49,7 +49,7 @@ import { keepBelts } from '../../utils/belts';
 import { isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { fragmentFromText, fragmentOf, fragmentToText } from '../../utils/fragment';
-import { addGroup } from '../../utils/groups';
+import { addGroup, PARTS_LINE } from '../../utils/groups';
 import { keepEquipment } from '../../utils/keepEquipment';
 import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '../../utils/layoutEdit';
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
@@ -124,6 +124,21 @@ const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, 
   logistics,
 });
 
+interface Generated {
+  drawn: FactoryLayout;
+  line?: { drawn: FactoryLayout; plan: ProductionPlan };
+}
+
+/** Draws the factory and its line of parts. A power plant that covers the factory gets the line's demand as well. */
+async function generate({ plan, arrangement, line }: SchemeChoice): Promise<Generated> {
+  if (!line) return { drawn: await layoutApi.generate(plan, arrangement) };
+  const { power } = plan;
+  const extra = power?.coverFactory ? (await calculationApi.calculate(line)).power.peakElectricWatts / 1e6 : 0;
+  const supplied = power ? { ...plan, power: { ...power, extraMegawatts: power.extraMegawatts + extra } } : plan;
+  const [drawn, drawnLine] = await Promise.all([layoutApi.generate(supplied, arrangement), layoutApi.generate(line, 'CHAIN')]);
+  return { drawn, line: { drawn: drawnLine, plan: line } };
+}
+
 /** Between factories that were added one after another. */
 const FACTORY_GAP = 160;
 
@@ -184,36 +199,52 @@ export function FactoryPlanner() {
     setLayout(tidy(drawn, chosen));
     showAll();
   };
+  /** Puts a drawing below another one. */
+  const below = (before: FactoryLayout, fragment: FactoryLayout) => {
+    const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height)) + FACTORY_GAP };
+    return insertFragment(before, fragment, at, { joinBus: false, sizeOf });
+  };
+  const withLine = (drawn: FactoryLayout, { line }: Generated) => {
+    if (!line) return { layout: drawn, ids: [] };
+    const inserted = below(drawn, tidy(line.drawn, line.plan));
+    return { layout: addGroup(inserted.layout, inserted.ids, 'Linia części', PARTS_LINE).layout, ids: inserted.ids };
+  };
   /** Puts a generated factory below everything drawn so far, as a group of its own. */
-  const addFactory = (drawn: FactoryLayout, choice: SchemeChoice) => {
+  const addFactory = (generated: Generated, choice: SchemeChoice) => {
     const { layout: drawnBefore = EMPTY_LAYOUT, plan: current } = useProjectStore.getState();
     const before = keepBelts(keepEquipment(drawnBefore, analysis, current, choice.plan, index), current, choice.plan, index);
-    const bottom = Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height));
-    const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: bottom + FACTORY_GAP };
-    const fragment = tidy(drawn, choice.plan);
+    const fragment = tidy(generated.drawn, choice.plan);
     const inserted =
       before.nodes.length === 0
         ? { layout: fragment, ids: fragment.nodes.map(({ id }) => id) }
-        : insertFragment(before, fragment, at, { joinBus: false, sizeOf });
+        : below(before, fragment);
     const smelting = separateSmelting(inserted.layout);
-    const { layout: extended } = addGroup(inserted.layout, inserted.ids.filter((id) => !smelting.has(id)), choice.name);
+    const grouped = addGroup(inserted.layout, inserted.ids.filter((id) => !smelting.has(id)), choice.name);
+    const { layout: extended, ids: lineIds } = withLine(grouped.layout, generated);
+    const covered = targetsCovering(current.targets, extended, choice.plan.targets);
     // Without a plant of its own the new factory is powered by the one that is already there.
-    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(current.targets, extended, choice.plan.targets), power: choice.plan.power ?? current.power });
+    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(covered, extended, choice.line?.targets ?? []), power: choice.plan.power ?? current.power });
     setLayout(extended);
     view.select();
-    showSoon(inserted.ids);
+    showSoon([...inserted.ids, ...lineIds]);
   };
   const generation = useMutation({
-    mutationFn: ({ plan: chosen, arrangement }: SchemeChoice & { isAdded: boolean }) => layoutApi.generate(chosen, arrangement),
-    onSuccess: (drawn, { isAdded, ...choice }) => {
+    mutationFn: (choice: SchemeChoice & { isAdded: boolean }) => generate(choice),
+    onSuccess: (generated, { isAdded, ...choice }) => {
+      const { drawn } = generated;
       const { arrangement } = choice;
       if (useProjectStore.getState().plan.planetId !== choice.plan.planetId) {
         const message = 'Schemat nie został narysowany, bo w trakcie obliczeń zmieniła się planeta. Narysuj go jeszcze raz.';
         useToastStore.getState().show({ tone: 'info', message });
         return;
       }
-      if (isAdded) addFactory(drawn, choice);
-      else arrange(drawn, choice.plan);
+      if (isAdded) addFactory(generated, choice);
+      else {
+        const { layout: complete } = withLine(tidy(drawn, choice.plan), generated);
+        if (choice.line) updatePlan({ targets: targetsCovering(choice.plan.targets, complete, choice.line.targets) });
+        setLayout(complete);
+        showAll();
+      }
       if (arrangement === 'MAIN_BUS' && !drawn.nodes.some(isBus)) {
         const message = 'Ta fabryka jest za mała na main bus: żaden przedmiot nie ma czego zasilać po drodze. Schemat łączy etapy wprost.';
         useToastStore.getState().show({ tone: 'info', message });

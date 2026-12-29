@@ -29,9 +29,20 @@ public final class ProductionCalculator {
 
     private static final double NEGLIGIBLE = 1e-9;
 
+    private final MachinePace pace;
+
+    public ProductionCalculator() {
+        this(MachinePace.FULL);
+    }
+
+    /** @param pace of machines that are to work without a break */
+    public ProductionCalculator(MachinePace pace) {
+        this.pace = pace;
+    }
+
     public CalculationResult calculate(GameDataset dataset, ProductionPlan plan) {
         new PlanValidator(dataset).validate(plan);
-        ProductionPlan equipped = new ModulePlanner(dataset, plan).equip();
+        ProductionPlan equipped = new NonstopTargets(dataset, new ModulePlanner(dataset, plan).equip(), pace).raise();
         return new Assembly(dataset, equipped, new PowerPlanner(dataset, equipped).solve()).result();
     }
 

@@ -186,19 +186,8 @@ final class Workshop {
                         Stream.concat(IntStream.rangeClosed(north, south).boxed().flatMap(y -> Stream.of(new Tile(east, y), new Tile(west, y))),
                                 IntStream.rangeClosed(west, east).boxed().flatMap(x -> Stream.of(new Tile(x, south), new Tile(x, north)))),
                         Stream.of(new Tile(east, south)))
-                .map(t -> new Area(t.x(), t.y(), width, height)).filter(a -> ports.stream().noneMatch(p -> isInTheWay(a, p)))
+                .map(t -> new Area(t.x(), t.y(), width, height)).filter(a -> ports.stream().noneMatch(p -> p.isBlockedBy(a, GAP)))
                 .min(Comparator.comparingDouble(a -> Math.hypot(a.x() + a.width() / 2.0 - factory.x() - factory.width() / 2.0,
                         a.y() + a.height() / 2.0 - factory.y() - factory.height() / 2.0))).orElseThrow();
-    }
-
-    private static boolean isInTheWay(Area area, Port port) {
-        boolean isInColumn = port.x() >= area.x() - GAP && port.x() < area.right() + GAP;
-        boolean isInRow = port.y() >= area.y() - GAP && port.y() < area.bottom() + GAP;
-        return switch (port.edge()) {
-            case NORTH -> isInColumn && area.y() < port.y();
-            case SOUTH -> isInColumn && area.bottom() > port.y();
-            case WEST -> isInRow && area.x() < port.x();
-            case EAST -> isInRow && area.right() > port.x();
-        };
     }
 }

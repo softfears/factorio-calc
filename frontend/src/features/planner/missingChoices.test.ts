@@ -13,6 +13,8 @@ const COMPLETE: SchemeAnswers = {
   canUseRobots: true,
   hasRobotChoice: true,
   hasLabs: false,
+  canHavePartsLine: true,
+  hasPartsLine: false,
   hasAssembler: true,
   hasInserter: true,
   hasBelt: true,
@@ -44,6 +46,14 @@ describe('missingChoices', () => {
 
   it('asks for nothing more with laboratories', () => {
     expect(partsOf({ hasLabs: true })).toEqual([]);
+  });
+
+  it('asks what a line of parts beside the factory makes', () => {
+    expect(partsOf({ hasPartsLine: undefined })).toEqual(['scheme-parts-line']);
+    expect(partsOf({ hasPartsLine: undefined, canHavePartsLine: false })).toEqual([]);
+    expect(missingChoices({ ...COMPLETE, hasPartsLine: true }).map(({ label }) => label)).toEqual(['Części, które ma robić linia']);
+    expect(missingChoices({ ...COMPLETE, hasPartsLine: true, hasParts: true }).map(({ label }) => label)).toEqual(['Ile sztuk każdej części']);
+    expect(partsOf({ hasPartsLine: true, hasParts: true, hasStocks: true })).toEqual([]);
   });
 
   it('leaves out questions that the dialog does not show', () => {

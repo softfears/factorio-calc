@@ -80,9 +80,12 @@ public final class LayoutGenerator {
 
     /**
      * Modules chosen by the program are written into the element. They fit the amounts of this drawing, and another
-     * factory that is added later may need others.
+     * factory that is added later may need others. The same goes for a machine that suits a line of parts better.
      */
     private static MachineSetup chosenEquipment(GameDataset dataset, ProductionPlan plan, SetupResolver setups, Step step) {
+        if (step.machineId() != null && !step.machineId().equals(setups.resolve(dataset.recipe(step.recipeId())).machineId())) {
+            return new MachineSetup(step.machineId(), null, null, null);
+        }
         if (plan.modules() == null || step.machineId() == null || dataset.machine(step.machineId()).moduleSlots() == 0
                 || setups.hasChosenModules(dataset.recipe(step.recipeId()))) {
             return null;

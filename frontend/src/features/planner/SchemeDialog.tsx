@@ -7,7 +7,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
-import { partGroupsFor, stockTargets, withPipedFluids, type PartStock } from '../../utils/buildingParts';
+import { partGroupsFor, partsLinePlan, stockTargets, withPipedFluids, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
@@ -26,6 +26,7 @@ import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { AssemblerPicker } from './AssemblerPicker';
 import { InserterPicker } from './InserterPicker';
 import { PartPicker } from './PartPicker';
+import { PartsLinePicker } from './PartsLinePicker';
 import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
 import { BusDirectionPicker } from './BusDirectionPicker';
@@ -52,6 +53,8 @@ export interface SchemeChoice {
   plan: ProductionPlan;
   arrangement: LayoutArrangement;
   name: string;
+  /** Settings of a separate line of building parts beside it. */
+  line?: ProductionPlan;
 }
 
 interface SchemeDialogProps {
@@ -83,6 +86,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const [parts, setParts] = useState<PartStock>(wantedParts ?? new Map());
   const [fillingMinutes, setFillingMinutes] = useState<number>();
   const [hasLabs, setHasLabs] = useState<boolean>();
+  const [hasLine, setHasLine] = useState<boolean>();
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
   const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
@@ -110,6 +114,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${wantsLabs ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : goalId === PARTS ? 'Części do budowania' : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = withPipedFluids({ ...draft, targets });
+  const canHaveLine = partGroups.length > 0 && goalId !== PARTS && goalId !== ONLY_POWER;
+  const linePlan = partsLinePlan(draft, parts);
   const floorings = flooringsFor(draft, index);
   const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
@@ -124,6 +130,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     canUseRobots: hasRobots(draft, index),
     hasRobotChoice: draft.robots !== undefined,
     hasLabs,
+    canHavePartsLine: canHaveLine,
+    hasPartsLine: hasLine,
     hasAssembler: draft.machineChoices.crafting !== undefined,
     hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
@@ -158,7 +166,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   };
   const draw = () => {
     if (!arrangement) return;
-    onChoose({ plan: chosen, arrangement, name: name ?? '' });
+    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlan : undefined });
     onClose();
   };
 
@@ -263,6 +271,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
             onChange={setDraft}
             perMinute={perMinute}
           />
+        </>
+      )}
+      {canHaveLine && (
+        <>
+          <h3 id="scheme-parts-line" className={styles.dialogPart}>Linia części obok fabryki</h3>
+          <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} plan={linePlan} />
         </>
       )}
       {goalId !== ONLY_POWER && (
