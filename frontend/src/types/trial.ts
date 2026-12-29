@@ -14,8 +14,6 @@ export interface TrialProduct {
   /** Per second, like `measured`. */
   planned: number;
   measured: number;
-  /** Minute of the game since which it has kept to the plan; missing when it does not. */
-  reachedAt?: number;
 }
 
 export interface TrialReport {

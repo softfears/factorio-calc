@@ -33,10 +33,9 @@ record TrialStatus(UUID id, Stage stage, double minutes, int totalMinutes, List<
     }
 
     /**
-     * @param planned   per second, like {@code measured}
-     * @param reachedAt minute of the game since which it has kept to the plan; {@code null} when it does not
+     * @param planned per second, like {@code measured}
      */
-    record Product(String itemId, ProductKind kind, double planned, double measured, Integer reachedAt) {
+    record Product(String itemId, ProductKind kind, double planned, double measured) {
     }
 
     /**

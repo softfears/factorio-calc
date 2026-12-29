@@ -162,7 +162,7 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
             <>
               <Meter share={current.minutes / current.totalMinutes} label="Czas próby" />
               <p className={styles.hint}>
-                Minęło {formatInteger(current.minutes)} min gry. Próba skończy się, gdy fabryka dojdzie do planu albo przestanie się rozpędzać, najpóźniej po {formatInteger(current.totalMinutes)} min.
+                Minęło {formatInteger(current.minutes)} min gry. Fabryka zaczęła z zapasem na taśmach. Próba skończy się, gdy utrzyma plan bez niego albo przestanie się rozpędzać, najpóźniej po {formatInteger(current.totalMinutes)} min.
               </p>
               <Products products={current.products} />
             </>

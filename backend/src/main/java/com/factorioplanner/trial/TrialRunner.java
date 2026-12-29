@@ -47,7 +47,6 @@ class TrialRunner {
     private static final Duration PREPARATION = Duration.ofMinutes(3);
     /** Length of a measurement, as in the mod. */
     private static final int WINDOW_MINUTES = 5;
-    private static final double ENOUGH = 0.95;
     private static final double TICKS_PER_MINUTE = 3600;
     /** Problems of a factory that is short of something. The rest says nothing about why a new one stays below its plan. */
     private static final Set<FindingKind> CAUSES = Set.of(FindingKind.NOT_PRODUCED, FindingKind.TOO_FEW_MACHINES, FindingKind.NOT_DELIVERED,
@@ -147,23 +146,8 @@ class TrialRunner {
         if (windows.isEmpty()) {
             return trial.goals();
         }
-        return trial.goals().stream().map(goal -> {
-            Integer since = null;
-            for (JsonNode window : windows) {
-                double made = window.path("moved").path(TrialCase.key(goal)).asDouble();
-                if (!isEnough(made, goal.planned())) {
-                    since = null;
-                } else if (since == null) {
-                    since = window.path("minutes").asInt();
-                }
-            }
-            return new Product(goal.itemId(), goal.kind(), goal.planned(), windows.getLast().path("moved").path(TrialCase.key(goal)).asDouble(), since);
-        }).toList();
-    }
-
-    /** As in the mod: a slow product comes in whole items, so one of them may miss the end of the measurement. */
-    private static boolean isEnough(double made, double planned) {
-        return made + 1e-9 >= Math.min(ENOUGH * planned, planned - 1.0 / (WINDOW_MINUTES * 60));
+        JsonNode moved = windows.getLast().path("moved");
+        return trial.goals().stream().map(g -> new Product(g.itemId(), g.kind(), g.planned(), moved.path(TrialCase.key(g)).asDouble())).toList();
     }
 
     private WorldReview review(GameDataset dataset, Path census) throws IOException {

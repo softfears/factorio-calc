@@ -54,7 +54,7 @@ class TrialTest {
     void theFactoryIsJudgedByItsTargetsAndNotByWhatIsLeftOver() {
         TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 0.6), output(RED, 0.4), output("stone", 1)), List.of(), 1, false, Supply.FULL);
 
-        assertThat(trial.goals()).containsExactly(new Product(RED, ProductKind.MADE, 1, 0, null));
+        assertThat(trial.goals()).containsExactly(new Product(RED, ProductKind.MADE, 1, 0));
         assertThat(trial.inputs()).containsExactly("iron-ore");
     }
 
@@ -82,7 +82,7 @@ class TrialTest {
         TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).stocked("pipe", 60, 100), List.of(ORE),
                 List.of(new Stock("pipe", 100, 7, 8), new Stock("pipe", 100, 9, 8)), 1, false, Supply.FULL);
 
-        assertThat(trial.goals()).containsExactly(new Product("pipe", ProductKind.MADE, 1, 0, null));
+        assertThat(trial.goals()).containsExactly(new Product("pipe", ProductKind.MADE, 1, 0));
         assertThat(trial.lua(10)).contains("[\"rate\"]=0.5");
     }
 
@@ -103,6 +103,24 @@ class TrialTest {
         assertThat(trial.lua(10)).contains("[\"labSpeed\"]=0.5").containsPattern("\\[\"casting-low-density-structure\"]=0\\.30*");
     }
 
+    @Test
+    void theGameStartsWithItemsOnTheBeltsThatTheyReach() {
+        ProductionPlan plan = plan(VANILLA_2).machine("crafting", "assembling-machine-2").perMinute(RED, 30).build();
+        ExportedBlueprint exported = ExportedGames.compact(VANILLA_2, plan);
+
+        assertThat(started(plan, exported.text(), exported.ports())).contains("\"iron-ore\"]={", "\"iron-gear-wheel\"]={", "\"" + RED + "\"]={");
+        // Without copper no pack is made, so none may lie on a belt.
+        assertThat(started(plan, exported.text(), exported.ports().stream().filter(p -> !p.itemId().equals("copper-ore")).toList()))
+                .contains("\"iron-gear-wheel\"]={").doesNotContain("\"copper-plate\"]={", "\"" + RED + "\"]={");
+        assertThat(started(plan, "0abc", exported.ports())).isEqualTo("{}");
+    }
+
+    private static String started(ProductionPlan plan, String text, List<Port> ports) {
+        String lua = new TrialCase(VANILLA_2, new TrialRequest(plan, text, ports, List.of(), 1, false, Supply.FULL),
+                new ProductionCalculator(new DesignedPace()).calculate(VANILLA_2, plan)).lua(10);
+        return lua.substring(lua.indexOf("[\"belts\"]=") + 10, lua.lastIndexOf('}'));
+    }
+
     /** Text of the player must not become a program. */
     @Test
     void quotesAreEscaped() {
@@ -110,14 +128,13 @@ class TrialTest {
     }
 
     @Test
-    void aProductCountsFromTheMinuteSinceWhichItKeepsToThePlan() throws Exception {
+    void theLastMeasurementCounts() throws Exception {
         TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 1)), List.of(), 1, false, Supply.FULL);
         ObjectMapper json = new ObjectMapper();
-        List<JsonNode> windows = Stream.of("5:1.0", "10:0.5", "15:0.96", "20:1.01").map(w -> w.split(":"))
-                .map(w -> (JsonNode) json.createObjectNode().put("minutes", Integer.parseInt(w[0])).set("moved", json.createObjectNode().put("out:" + RED, Double.parseDouble(w[1])))).toList();
+        List<JsonNode> windows = Stream.of(0.5, 1.01)
+                .map(made -> (JsonNode) json.createObjectNode().set("moved", json.createObjectNode().put("out:" + RED, made))).toList();
 
-        assertThat(TrialRunner.measured(trial, windows)).containsExactly(new Product(RED, ProductKind.MADE, 1, 1.01, 15));
-        assertThat(TrialRunner.measured(trial, windows.subList(0, 2)).getFirst().reachedAt()).isNull();
+        assertThat(TrialRunner.measured(trial, windows)).containsExactly(new Product(RED, ProductKind.MADE, 1, 1.01));
     }
 
     @Test

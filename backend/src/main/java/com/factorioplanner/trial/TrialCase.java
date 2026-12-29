@@ -1,5 +1,6 @@
 package com.factorioplanner.trial;
 
+import com.factorioplanner.blueprint.BlueprintDecoder;
 import com.factorioplanner.calculation.CalculationResult;
 import com.factorioplanner.calculation.CalculationResult.Amount;
 import com.factorioplanner.calculation.CalculationResult.ItemBalance;
@@ -11,9 +12,12 @@ import com.factorioplanner.logistics.InserterCapacityLevel;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.recipe.RecipeKind;
+import com.factorioplanner.simulation.GameSimulation;
 import com.factorioplanner.trial.TrialController.TrialRequest;
 import com.factorioplanner.trial.TrialStatus.Product;
 import com.factorioplanner.trial.TrialStatus.ProductKind;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,11 +26,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /** What the game has to know about one blueprint, and what the blueprint has to make. */
 final class TrialCase {
 
+    private static final Logger log = LoggerFactory.getLogger(TrialCase.class);
     private static final int TICKS_PER_MINUTE = 3600;
 
     private final GameDataset dataset;
@@ -50,11 +56,11 @@ final class TrialCase {
         boolean hasTarget = laboratories != null || !request.stocks().isEmpty() || outputs.keySet().stream().anyMatch(targets::contains);
         outputs.forEach((item, rate) -> {
             if (rate > 0 && (!hasTarget || targets.contains(item))) {
-                goals.add(new Product(item, ProductKind.MADE, rate, 0, null));
+                goals.add(new Product(item, ProductKind.MADE, rate, 0));
             }
         });
         if (laboratories != null) {
-            laboratories.inputs().forEach(a -> goals.add(new Product(a.itemId(), ProductKind.RESEARCHED, a.perSecond() / request.copies(), 0, null)));
+            laboratories.inputs().forEach(a -> goals.add(new Product(a.itemId(), ProductKind.RESEARCHED, a.perSecond() / request.copies(), 0)));
         }
         Map<String, Double> demanded = calculated.items().stream().collect(Collectors.toMap(ItemBalance::itemId, ItemBalance::demanded));
         Set<String> chests = new LinkedHashSet<>();
@@ -63,7 +69,7 @@ final class TrialCase {
             double rate = demanded.getOrDefault(item, 0.0) / request.copies();
             if (rate > 0 && !outputs.containsKey(item)) {
                 stocked.put(item, rate / request.stocks().stream().filter(s -> s.itemId().equals(item)).count());
-                goals.add(new Product(item, ProductKind.MADE, rate, 0, null));
+                goals.add(new Product(item, ProductKind.MADE, rate, 0));
             }
         }
     }
@@ -106,7 +112,35 @@ final class TrialCase {
         table.put("chests", request.stocks().stream().filter(s -> stocked.containsKey(s.itemId()))
                 .map(s -> Map.of("x", s.x(), "y", s.y(), "item", s.itemId(), "rate", stocked.get(s.itemId()))).toList());
         table.put("goals", goals.stream().collect(Collectors.toMap(TrialCase::key, Product::planned)));
+        table.put("belts", startingBelts());
         return "return " + LuaTable.write(table) + "\n";
+    }
+
+    /**
+     * Where the game lays items before the start, because a new factory spends most of its time on filling its belts. By
+     * item: column, row and side, one after another. Empty when the blueprint cannot be read; the trial then only takes longer.
+     */
+    private Map<String, List<Integer>> startingBelts() {
+        Map<String, List<Integer>> result = new TreeMap<>();
+        try {
+            GameSimulation game = new GameSimulation(dataset, plan, new BlueprintDecoder().raw(request.text().strip()));
+            int left = game.left();
+            int top = game.top();
+            for (Port port : request.ports()) {
+                if (!port.isInput()) {
+                    game.collect(port.itemId(), port.x() + left, port.y() + top);
+                } else if (request.supply().hasOneLane() && !dataset.item(port.itemId()).isFluid()) {
+                    game.supplyLeftSide(port.itemId(), port.x() + left, port.y() + top);
+                } else {
+                    game.supply(port.itemId(), port.x() + left, port.y() + top);
+                }
+            }
+            game.ladenBelts().forEach(b -> result.computeIfAbsent(b.item(), i -> new ArrayList<>()).addAll(List.of(b.x() - left, b.y() - top, b.side() + 1)));
+        } catch (RuntimeException e) {
+            log.info("Belts stay empty before a trial: {}", e.toString());
+            return Map.of();
+        }
+        return result;
     }
 
     private int level(String research) {

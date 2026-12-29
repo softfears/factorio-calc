@@ -8,12 +8,17 @@ const items = new Map([
   ['water', { type: 'FLUID' }],
 ]);
 const index = { items, itemName: (id: string) => `[${id}]`, recipeName: (id: string) => `[${id}]`, machineName: (id: string) => `[${id}]` } as unknown as GameIndex;
-const product = (itemId: string, measured: number, reachedAt?: number): TrialProduct => ({ itemId, kind: 'MADE', planned: 1, measured, reachedAt });
+const product = (itemId: string, measured: number): TrialProduct => ({ itemId, kind: 'MADE', planned: 1, measured });
 
 describe('verdictOf', () => {
-  it('counts the start until the last product reaches its plan', () => {
-    const status = { minutes: 45, products: [product('red', 1, 10), product('green', 1.01, 35)] };
-    expect(verdictOf(status, { works: true, isComplete: true }, 'FULL', index)).toContain('około 35 minut gry');
+  it('warns that the start takes longer without the stock of the trial', () => {
+    const status = { minutes: 15, products: [product('red', 1), product('green', 1.01)] };
+    expect(verdictOf(status, { works: true, isComplete: true }, 'FULL', index)).toContain('zacznie z pustymi taśmami');
+  });
+
+  it('does not call a factory that lives on its stock a working one', () => {
+    const status = { minutes: 150, products: [product('red', 1)] };
+    expect(verdictOf(status, { works: false, isComplete: false }, 'FULL', index)).toContain('częściowo z zapasu');
   });
 
   it('names the product that is furthest from its plan', () => {

@@ -1,7 +1,7 @@
 import type { ConnectionFault } from '../../types/blueprint';
 import type { Supply, TrialProduct, TrialReport, TrialStage, TrialStatus } from '../../types/trial';
 import type { GameIndex } from '../../utils/gameIndex';
-import { formatInteger, formatPercent, plural } from '../../utils/format';
+import { formatInteger, formatPercent } from '../../utils/format';
 
 export const SUPPLIES: { value: Supply; label: string }[] = [
   { value: 'FULL', label: 'Pełne taśmy na wejściach' },
@@ -24,6 +24,9 @@ export const shareOf = ({ planned, measured }: TrialProduct) => (planned > 0 ? m
 /** Shares over 100% come from single items at the ends of a measurement, or from machines that are faster than needed. */
 export const shownShare = (product: TrialProduct) => formatPercent(Math.min(1, shareOf(product)));
 
+/** Of the plan, as in the trial. */
+const ENOUGH = 0.95;
+
 const listed = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} i ${names.at(-1)}`);
 
 const GIVEN: Record<Supply, string> = {
@@ -36,11 +39,13 @@ const GIVEN: Record<Supply, string> = {
 /** The outcome in one or two sentences. */
 export function verdictOf({ products, minutes }: Pick<TrialStatus, 'products' | 'minutes'>, { works, isComplete }: Pick<TrialReport, 'works' | 'isComplete'>, supply: Supply, index: GameIndex): string {
   if (works) {
-    const since = Math.max(...products.map(({ reachedAt }) => reachedAt ?? minutes));
-    return `Działa. ${GIVEN[supply]} fabryka trzyma cały plan, a rozpędza się około ${formatInteger(since)} ${plural(since, 'minutę', 'minuty', 'minut')} gry.`;
+    return `Działa. ${GIVEN[supply]} fabryka trzyma cały plan. W Twojej grze rozpędzi się wolniej niż w próbie, bo zacznie z pustymi taśmami.`;
   }
   const worst = products.reduce((a, b) => (shareOf(b) < shareOf(a) ? b : a));
   const result = shareOf(worst) === 0 ? `nie robi wcale: ${index.itemName(worst.itemId)}` : `robi ${shownShare(worst)} planu: ${index.itemName(worst.itemId)}`;
+  if (shareOf(worst) >= ENOUGH) {
+    return `${GIVEN[supply]} fabryka trzymała plan, ale częściowo z zapasu, który dostała na początku próby. Nie wiadomo, czy bez niego by wystarczyło.`;
+  }
   const end = isComplete ? '' : ` Skończył się czas próby po ${formatInteger(minutes)} min gry, więc fabryka mogła się jeszcze nie rozpędzić.`;
   return `${GIVEN[supply]} fabryka ${result}.${end}`;
 }
