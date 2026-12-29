@@ -83,6 +83,8 @@ public final class GameSimulation {
         boolean isEntrance;
         Split split;
         String endlessItem;
+        /** The endless item comes on the left side only. */
+        boolean isHalfSupplied;
         boolean isDrain;
         /** Items that left the blueprint here since the warm-up. */
         int arrived;
@@ -705,6 +707,12 @@ public final class GameSimulation {
         }
     }
 
+    /** Only for {@link #brokenConnections()} and {@link #ladenBelts()}: brings the item on the left side of the belt alone. */
+    public void supplyLeftSide(String item, int x, int y) {
+        supply(item, x, y);
+        lanes.get(new Point(x, y)).isHalfSupplied = true;
+    }
+
     /** Takes away everything that arrives at this tile. */
     public void collect(String item, int x, int y) {
         Point at = new Point(x, y);
@@ -814,6 +822,26 @@ public final class GameSimulation {
         return new Connections().faults();
     }
 
+    /** @param side 0 for the left one, seen in the direction of the belt */
+    public record LadenSide(int x, int y, int side, String item) {
+    }
+
+    /**
+     * What lies on the belts of a factory that runs. Belts behind a gap in the layout stay out, as nothing gets there,
+     * and so do splitters and sides on which several items travel.
+     */
+    public List<LadenSide> ladenBelts() {
+        List<LadenSide> result = new ArrayList<>();
+        new Connections().carried.forEach((tile, sides) -> {
+            for (int side : new int[]{LEFT, RIGHT}) {
+                if (tile.split == null && sides.get(side).size() == 1) {
+                    result.add(new LadenSide(tile.at.x, tile.at.y, side, sides.get(side).iterator().next()));
+                }
+            }
+        });
+        return result;
+    }
+
     public int machines() {
         return works.size();
     }
@@ -841,7 +869,9 @@ public final class GameSimulation {
             networks.stream().filter(n -> n.isEndless).forEach(filled::add);
             lanes.values().stream().filter(l -> l.endlessItem != null).forEach(l -> {
                 put(l, LEFT, l.endlessItem);
-                put(l, RIGHT, l.endlessItem);
+                if (!l.isHalfSupplied) {
+                    put(l, RIGHT, l.endlessItem);
+                }
             });
             for (int before = -1; before != ready.size(); ) {
                 before = ready.size();

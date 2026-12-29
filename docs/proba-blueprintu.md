@@ -18,8 +18,7 @@ a wyniki są w pamięci do zamknięcia programu (najwyżej 20).
 
 Mod z `blueprint-trial/`:
 
-1. stawia budynki i moduły, daje prąd bez ograniczeń, pierwszą porcję do receptur w obiegu zamkniętym oraz roboty,
-   jeśli są skrzynie na zamówienia,
+1. stawia budynki i moduły, daje prąd bez ograniczeń, zapas na start oraz roboty, jeśli są skrzynie na zamówienia,
 2. ustawia poziomy badań z planu, a laboratoriom daje badanie bez końca z pakietami i cyklem z planu,
 3. doprowadza surowce do wejść i odbiera produkty,
 4. co 5 minut gry zapisuje, ile wyszło.
@@ -33,23 +32,46 @@ Mod z `blueprint-trial/`:
 
 Produkty są odbierane w tempie 102% planu. Bez ograniczenia szybkie produkty zabierałyby składniki wolnym.
 
-### Kiedy próba się kończy
+### Dwie gry
 
-- fabryka działa: każdy produkt ma co najmniej 95% planu w jednym pomiarze, czyli przez 5 minut gry,
-- fabryka stanęła na niższym poziomie: przez 30 minut gry nic się nie zmienia. Dopóki jakiś produkt jeszcze nie wyszedł,
-  liczy się też to, czy maszyny w środku robią coraz więcej,
+Nowa fabryka większość czasu zapełnia taśmy. Dlatego są dwie gry, jedna po drugiej:
+
+1. **z zapasem**: szybko mówi, czy fabryka działa, i gracz od razu widzi werdykt,
+2. **od pustych taśm**, tak jak u gracza: podaje, ile trwa rozruch albo ile dokładnie robi zepsuta fabryka. Trwa dłużej, liczy
+   się w tle, gdy werdykt już widać, i to ona ma ostatnie słowo. Gdy skończy się jej czas, zostaje werdykt pierwszej gry.
+
+Zapas ustala `GameSimulation.ladenBelts`, które czyta z blueprintu, co dojedzie na którą stronę każdej taśmy. Taśma za przerwą
+zostaje pusta. Taśmy z tym, co przychodzi z zewnątrz, są pełne po obu stronach (chyba że gracz wybrał jedną). Reszta dostaje tyle,
+ile fabryka zużywa przez 400 sekund. Przy mniejszym zapasie duża fabryka traci równowagę, a przy większym maszyny czekają, aż
+zejdzie. Gdy blueprintu nie da się odczytać, jest tylko gra od pustych taśm.
+
+### Kiedy gra się kończy
+
+Z zapasem, najwcześniej po 10 minutach gry:
+
+- **działa**: każdy produkt ma co najmniej 95% planu przez 5 minut gry, a każdy półprodukt powstaje w tempie co najmniej 95% planu.
+  Maszynom, które czekały na miejsce, dolicza się ten czas, bo mogły robić więcej. Bez sprawdzania półproduktów fabryka jadąca na
+  zapasie wyglądałaby na dobrą,
+- **nie działa**: któregoś przedmiotu powstaje za mało w dwóch pomiarach z rzędu, nie przybywa go coraz więcej, a jego maszyny nie
+  czekają na miejsce. Albo gotowe produkty stoją i nie docierają tam, gdzie są potrzebne.
+
+Od pustych taśm, a także z zapasem, gdy nie ma dowodu:
+
+- **działa**: każdy produkt ma co najmniej 95% planu przez 5 minut gry,
+- **stanęła na niższym poziomie**: przez 30 minut gry nic się nie zmienia. Dopóki jakiś produkt jeszcze nie wyszedł, liczy się też to,
+  czy maszyny w środku robią coraz więcej,
 - minęło 150 minut gry albo 20 minut prawdziwego czasu (`planner.trials` w `application.yml`).
 
-Gdy fabryka jest poniżej planu, przez ostatnie 5 minut ogląda ją mod z oceny świata. Raport pokazuje tylko przyczyny, które
-dotyczą nowej fabryki. Brak czegoś, co przychodzi z zewnątrz, jest opisany osobno, zależnie od wybranych dostaw.
+Fabrykę poniżej planu przez ostatnie 5 minut ogląda mod z oceny świata. Raport pokazuje tylko przyczyny, które dotyczą nowej
+fabryki. Brak czegoś, co przychodzi z zewnątrz, jest opisany osobno, zależnie od wybranych dostaw.
 
 ### Ile to trwa
 
-Gra liczy tak szybko, jak pozwala jeden rdzeń procesora, i nie wpływa to na wynik. Mod obsługuje końce taśm i rur tylko
-wtedy, gdy zmieści się tam następny przedmiot, bo robienie tego w każdym kroku gry zajmowało w dużej fabryce ćwierć czasu.
+Gra liczy tak szybko, jak pozwala jeden rdzeń procesora, i nie wpływa to na wynik. Mod obsługuje końce taśm i rur tylko wtedy, gdy
+zmieści się tam następny przedmiot. Zajmuje to około 6% czasu, więc skrzynie i rury bez dna z gry niewiele by przyspieszyły.
 
-Zmierzone na 4 rdzeniach w chmurze: 30 pakietów na minutę dwóch rodzajów około 45 sekund, 100 na minutę sześciu rodzajów
-(33 tysiące budynków) około 4,5 minuty.
+Werdykt, zmierzony na 4 rdzeniach w chmurze: 30 pakietów na minutę dwóch rodzajów 14 sekund, 100 na minutę czterech rodzajów
+20 sekund, 100 na minutę sześciu rodzajów (33 tysiące budynków) 62 sekundy. Zepsuta fabryka z czterema pakietami około 22 sekund.
 
 ### Czego próba nie pokaże
 

@@ -116,7 +116,8 @@ function Report({ status, report, supply, marks, onMark }: MarkProps & { status:
       ) : (
         <Warning>{verdict}</Warning>
       )}
-      <Products products={status.products} />
+      {/* They still come from the stock of the first game. */}
+      {!report.lacking && <Products products={status.products} />}
       {missing.length > 0 && <Warning>Gra nie postawiła: {missing.map(([name, count]) => `${formatInteger(count)}× ${buildingName(index, name)}`).join(', ')}.</Warning>}
       {lostPorts > 0 && <Warning>Do {formatInteger(lostPorts)} {plural(lostPorts, 'wejścia lub wyjścia', 'wejść lub wyjść', 'wejść lub wyjść')} nie dało się nic podłączyć, więc wynik może być zaniżony.</Warning>}
       {shortInputs.length > 0 && <Warning>{shortInputsText(shortInputs, supply, index)}</Warning>}
@@ -131,7 +132,7 @@ function Report({ status, report, supply, marks, onMark }: MarkProps & { status:
           }}
         />
       )}
-      {!works && shortInputs.length === 0 && findings.length === 0 && <p className={styles.hint}>Nie widać jednej przyczyny. Wypróbuj fabrykę z innymi dostawami, żeby zobaczyć, czego jej brakuje.</p>}
+      {!works && !report.lacking && shortInputs.length === 0 && findings.length === 0 && <p className={styles.hint}>Nie widać jednej przyczyny. Wypróbuj fabrykę z innymi dostawami, żeby zobaczyć, czego jej brakuje.</p>}
       <p className={styles.hint}>Wynik z Factorio {gameVersion}. Prąd był bez ograniczeń, a produkty były odbierane na bieżąco.</p>
     </>
   );
@@ -142,8 +143,10 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
   const { trial, status, start, stop } = useTrial();
   const [supply, setSupply] = useState<Supply>(trial?.supply ?? 'FULL');
   const current = trial ? status.data : undefined;
-  const isRunning = trial !== undefined && !status.error && !(current && isOver(current));
   const isOther = trial !== undefined && trial.text !== exported.text;
+  // The report comes before the second game has ended.
+  const isRunning = trial !== undefined && !status.error && !(current && (isOver(current) || current.report));
+  const isStarting = current?.stage === 'STARTING' && !isOther;
   if (exported.content.machines.length === 0) return null;
   return (
     <section className={styles.test}>
@@ -162,7 +165,7 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
             <>
               <Meter share={current.minutes / current.totalMinutes} label="Czas próby" />
               <p className={styles.hint}>
-                Minęło {formatInteger(current.minutes)} min gry. Próba skończy się, gdy fabryka dojdzie do planu albo przestanie się rozpędzać, najpóźniej po {formatInteger(current.totalMinutes)} min.
+                Minęło {formatInteger(current.minutes)} min gry. Fabryka zaczęła z małym zapasem na taśmach. Próba skończy się, gdy będzie wiadomo, czy trzyma plan bez niego, najpóźniej po {formatInteger(current.totalMinutes)} min.
               </p>
               <Products products={current.products} />
             </>
@@ -173,6 +176,17 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
           {trial && status.error && <ErrorBanner error={status.error} />}
           {!isOther && trial && current?.stage === 'FAILED' && <Warning>{current.problem ?? STAGES.FAILED}</Warning>}
           {!isOther && trial && current?.report && <Report status={current} report={current.report} supply={trial.supply} marks={marks} onMark={onMark} />}
+          {isStarting && (
+            <div className={styles.trialRun} role="status">
+              <div className={styles.trialHead}>
+                <strong>{STAGES.STARTING}</strong>
+                <Button icon={Square} disabled={stop.isPending} onClick={() => stop.mutate()}>
+                  Przerwij
+                </Button>
+              </div>
+              <p className={styles.hint}>Fabryka zaczyna teraz tak jak u Ciebie, bez zapasu. Pokażę, {current.report?.works ? 'po jakim czasie dochodzi do planu' : 'ile dokładnie robi'}. Minęło {formatInteger(current.minutes)} min gry. Możesz na to nie czekać.</p>
+            </div>
+          )}
           <div className={styles.trialStart}>
             <Field label="Surowce w próbie">
               <Select label="Surowce w próbie" value={supply} options={SUPPLIES} onChange={(chosen) => setSupply(chosen as Supply)} />
@@ -182,7 +196,7 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
             </Button>
           </div>
           <p className={styles.hint}>
-            Program postawi {exported.copies > 1 ? 'jedną z tych fabryk' : 'tę fabrykę'} w prawdziwym Factorio w tle i puści ją w przyspieszeniu. Mała potrzebuje około minuty, duża od kilku do kilkunastu. Możesz w tym czasie zamknąć to okno.
+            Program postawi {exported.copies > 1 ? 'jedną z tych fabryk' : 'tę fabrykę'} w prawdziwym Factorio w tle i puści ją w przyspieszeniu. Werdykt jest po kilkunastu sekundach, a dla bardzo dużej fabryki po minucie lub dwóch. Możesz w tym czasie zamknąć to okno.
           </p>
         </>
       )}
