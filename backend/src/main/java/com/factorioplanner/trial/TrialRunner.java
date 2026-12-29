@@ -34,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -47,7 +48,6 @@ class TrialRunner {
     private static final Duration PREPARATION = Duration.ofMinutes(3);
     /** Length of a measurement, as in the mod. */
     private static final int WINDOW_MINUTES = 5;
-    private static final double ENOUGH = 0.95;
     private static final double TICKS_PER_MINUTE = 3600;
     /** Problems of a factory that is short of something. The rest says nothing about why a new one stays below its plan. */
     private static final Set<FindingKind> CAUSES = Set.of(FindingKind.NOT_PRODUCED, FindingKind.TOO_FEW_MACHINES, FindingKind.NOT_DELIVERED,
@@ -64,24 +64,57 @@ class TrialRunner {
         this.assessor = assessor;
     }
 
-    /** @param onChange gets the newest measurements */
+    /**
+     * Plays twice. First with something on the belts, which soon shows whether the factory works. Then from empty belts, as
+     * the player will start it: that takes longer, but tells how long the start takes or how much a faulty factory makes, and
+     * has the last word.
+     *
+     * @param onChange gets the newest measurements
+     */
     TrialStatus run(Path game, GameDataset dataset, TrialCase trial, TrialStatus waiting, Consumer<TrialStatus> onChange) throws IOException, InterruptedException {
+        onChange.accept(waiting.at(TrialStatus.Stage.BUILDING));
+        Played quick = play(game, dataset, trial, trial.hasStock(), (minutes, products) -> onChange.accept(waiting.after(minutes, products)));
+        TrialStatus first = waiting.done(quick.minutes(), quick.products(), quick.report());
+        if (!quick.report().isComplete()) {
+            return first;
+        }
+        if (!trial.hasStock()) {
+            return quick.report().works() ? waiting.done(quick.minutes(), quick.products(), quick.report().startingFor(quick.minutes())) : first;
+        }
+        onChange.accept(first.starting(0));
+        try {
+            Played whole = play(game, dataset, trial, false, (minutes, products) -> onChange.accept(first.starting(minutes)));
+            if (whole.report().works()) {
+                return waiting.done(whole.minutes(), whole.products(), whole.report().startingFor(whole.minutes()));
+            }
+            // Out of time it may still be filling its belts, which proves nothing against the first game.
+            boolean hasSettled = whole.report().isComplete() && whole.minutes() < properties.gameMinutes();
+            return hasSettled ? waiting.done(whole.minutes(), whole.products(), whole.report()) : first;
+        } catch (IOException | InvalidRequestException e) {
+            log.warn("The factory could not be measured from its start", e);
+            return first;
+        }
+    }
+
+    private record Played(int minutes, List<Product> products, Report report) {
+    }
+
+    private Played play(Path game, GameDataset dataset, TrialCase trial, boolean isStocked, BiConsumer<Double, List<Product>> onChange) throws IOException, InterruptedException {
         try (GameSession session = new GameSession(game)) {
-            onChange.accept(waiting.at(TrialStatus.Stage.BUILDING));
             GameVersion version = version(session, dataset);
-            install(session, dataset, trial, version);
+            install(session, dataset, trial, isStocked, version);
             Path save = session.folder().resolve("trial.zip");
             String created = session.run(List.of("--create", save.toString()), PREPARATION, u -> { }, () -> false);
             Path folder = session.output().resolve("trial");
             if (!GameSession.isFinished(folder.resolve("built.json")) || !Files.isRegularFile(save)) {
                 throw failure(created, folder);
             }
-            onChange.accept(waiting.after(0, trial.goals()));
+            onChange.accept(0.0, trial.goals());
             Path end = folder.resolve("done.json");
             // The export mod writes in the same tick, but maybe after the end.
             Path census = session.output().resolve("factory-planner").resolve("world.json");
             String output = session.play(save, (int) (properties.gameMinutes() * TICKS_PER_MINUTE), properties.timeLimit(),
-                    part -> onChange.accept(waiting.after(part * properties.gameMinutes(), measured(trial, windows(folder)))),
+                    part -> onChange.accept(part * properties.gameMinutes(), measured(trial, windows(folder))),
                     () -> GameSession.isFinished(end) && (json(end).path("works").asBoolean() || GameSession.isFinished(census)));
             List<JsonNode> windows = windows(folder);
             if (windows.isEmpty()) {
@@ -92,8 +125,8 @@ class TrialRunner {
             }
             boolean works = json(end).path("works").asBoolean();
             WorldReview review = works || !GameSession.isFinished(census) ? null : review(dataset, census);
-            return waiting.done(windows.getLast().path("minutes").asInt(), measured(trial, windows),
-                    report(trial, json(folder.resolve("built.json")), works, GameSession.isFinished(end), version, review));
+            return new Played(windows.getLast().path("minutes").asInt(), measured(trial, windows),
+                    report(trial, json(folder.resolve("built.json")), works, json(end).path("lacking").asText(null), GameSession.isFinished(end), version, review));
         }
     }
 
@@ -111,7 +144,7 @@ class TrialRunner {
         return version;
     }
 
-    private void install(GameSession session, GameDataset dataset, TrialCase trial, GameVersion version) throws IOException {
+    private void install(GameSession session, GameDataset dataset, TrialCase trial, boolean isStocked, GameVersion version) throws IOException {
         Path folder = Files.createDirectories(session.mods().resolve(MOD));
         Files.writeString(folder.resolve("info.json"), """
                 {"name": "%s", "version": "1.0.0", "title": "Factory Planner: trial", "author": "Factory Planner",
@@ -120,7 +153,7 @@ class TrialRunner {
         for (String file : List.of("data.lua", "control.lua")) {
             Files.writeString(folder.resolve(file), new ClassPathResource("blueprint-trial/" + file).getContentAsString(StandardCharsets.UTF_8));
         }
-        Files.writeString(folder.resolve("case.lua"), trial.lua(properties.gameMinutes()));
+        Files.writeString(folder.resolve("case.lua"), trial.lua(properties.gameMinutes(), isStocked));
         ExportMod.installWaiting(session.mods(), version, WINDOW_MINUTES);
         session.enable(List.of(MOD, ExportMod.NAME), part -> SPACE_AGE.equals(dataset.content().variant()));
     }
@@ -147,23 +180,8 @@ class TrialRunner {
         if (windows.isEmpty()) {
             return trial.goals();
         }
-        return trial.goals().stream().map(goal -> {
-            Integer since = null;
-            for (JsonNode window : windows) {
-                double made = window.path("moved").path(TrialCase.key(goal)).asDouble();
-                if (!isEnough(made, goal.planned())) {
-                    since = null;
-                } else if (since == null) {
-                    since = window.path("minutes").asInt();
-                }
-            }
-            return new Product(goal.itemId(), goal.kind(), goal.planned(), windows.getLast().path("moved").path(TrialCase.key(goal)).asDouble(), since);
-        }).toList();
-    }
-
-    /** As in the mod: a slow product comes in whole items, so one of them may miss the end of the measurement. */
-    private static boolean isEnough(double made, double planned) {
-        return made + 1e-9 >= Math.min(ENOUGH * planned, planned - 1.0 / (WINDOW_MINUTES * 60));
+        JsonNode moved = windows.getLast().path("moved");
+        return trial.goals().stream().map(g -> new Product(g.itemId(), g.kind(), g.planned(), moved.path(TrialCase.key(g)).asDouble())).toList();
     }
 
     private WorldReview review(GameDataset dataset, Path census) throws IOException {
@@ -173,7 +191,7 @@ class TrialRunner {
         }
     }
 
-    static Report report(TrialCase trial, JsonNode built, boolean works, boolean isComplete, GameVersion version, WorldReview review) {
+    static Report report(TrialCase trial, JsonNode built, boolean works, String lacking, boolean isComplete, GameVersion version, WorldReview review) {
         Map<String, Integer> notBuilt = new LinkedHashMap<>();
         built.path("failed").properties().forEach(e -> notBuilt.put(e.getKey(), e.getValue().asInt()));
         int left = built.path("left").asInt();
@@ -191,7 +209,7 @@ class TrialRunner {
                 findings.add(moved(finding, -left, -top));
             }
         }
-        return new Report(works, isComplete, version.toString(), notBuilt, built.path("lostPorts").asInt(), List.copyOf(shortInputs), findings);
+        return new Report(works, lacking, null, isComplete, version.toString(), notBuilt, built.path("lostPorts").asInt(), List.copyOf(shortInputs), findings);
     }
 
     private static Finding moved(Finding f, int x, int y) {

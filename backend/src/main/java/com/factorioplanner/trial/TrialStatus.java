@@ -13,12 +13,14 @@ import java.util.UUID;
  * @param totalMinutes when it ends at the latest
  * @param products     what the factory has to make, as measured in the last five minutes of the game
  * @param problem      why it failed
- * @param report       only at the end
+ * @param report       from the stage {@link Stage#STARTING}
  */
 record TrialStatus(UUID id, Stage stage, double minutes, int totalMinutes, List<Product> products, String problem, Report report) {
 
     enum Stage {
-        WAITING, DOWNLOADING_GAME, BUILDING, PLAYING, DONE, FAILED;
+        WAITING, DOWNLOADING_GAME, BUILDING, PLAYING,
+        /** The report is there. A second game starts with empty belts and measures the factory to the end. */
+        STARTING, DONE, FAILED;
 
         boolean isOver() {
             return this == DONE || this == FAILED;
@@ -33,14 +35,15 @@ record TrialStatus(UUID id, Stage stage, double minutes, int totalMinutes, List<
     }
 
     /**
-     * @param planned   per second, like {@code measured}
-     * @param reachedAt minute of the game since which it has kept to the plan; {@code null} when it does not
+     * @param planned per second, like {@code measured}
      */
-    record Product(String itemId, ProductKind kind, double planned, double measured, Integer reachedAt) {
+    record Product(String itemId, ProductKind kind, double planned, double measured) {
     }
 
     /**
      * @param works       whether everything reached its plan
+     * @param lacking     item that the factory makes least of for what it needs, when that alone shows that it cannot work
+     * @param startMinutes game time from empty belts to the plan; {@code null} when it is not known, or not yet
      * @param isComplete  {@code false} when the time ran out before the end, so the factory may still get faster
      * @param gameVersion version that it was tried in
      * @param notBuilt    buildings that the game did not put up, with their number
@@ -48,7 +51,11 @@ record TrialStatus(UUID id, Stage stage, double minutes, int totalMinutes, List<
      * @param shortInputs inputs that machines waited for: the factory got too little of them, or they do not get through
      * @param findings    why it stays below the plan, with tiles counted from the corner of the blueprint
      */
-    record Report(boolean works, boolean isComplete, String gameVersion, Map<String, Integer> notBuilt, int lostPorts, List<String> shortInputs, List<Finding> findings) {
+    record Report(boolean works, String lacking, Integer startMinutes, boolean isComplete, String gameVersion, Map<String, Integer> notBuilt, int lostPorts, List<String> shortInputs, List<Finding> findings) {
+
+        Report startingFor(int minutes) {
+            return new Report(works, lacking, minutes, isComplete, gameVersion, notBuilt, lostPorts, shortInputs, findings);
+        }
     }
 
     TrialStatus at(Stage next) {
@@ -57,6 +64,11 @@ record TrialStatus(UUID id, Stage stage, double minutes, int totalMinutes, List<
 
     TrialStatus after(double gameMinutes, List<Product> measured) {
         return new TrialStatus(id, Stage.PLAYING, gameMinutes, totalMinutes, measured, null, null);
+    }
+
+    /** The same result, while the second game is played. */
+    TrialStatus starting(double gameMinutes) {
+        return new TrialStatus(id, Stage.STARTING, gameMinutes, totalMinutes, products, null, report);
     }
 
     TrialStatus failed(String reason) {

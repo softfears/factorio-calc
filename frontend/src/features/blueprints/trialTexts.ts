@@ -15,6 +15,7 @@ export const STAGES: Record<TrialStage, string> = {
   DOWNLOADING_GAME: 'Pobieram Factorio. Dzieje się to raz dla każdej wersji gry.',
   BUILDING: 'Stawiam fabrykę w grze',
   PLAYING: 'Fabryka pracuje w przyspieszeniu',
+  STARTING: 'Sprawdzam jeszcze od pustych taśm',
   DONE: 'Gotowe',
   FAILED: 'Próba się nie udała',
 };
@@ -34,13 +35,13 @@ const GIVEN: Record<Supply, string> = {
 };
 
 /** The outcome in one or two sentences. */
-export function verdictOf({ products, minutes }: Pick<TrialStatus, 'products' | 'minutes'>, { works, isComplete }: Pick<TrialReport, 'works' | 'isComplete'>, supply: Supply, index: GameIndex): string {
+export function verdictOf({ products, minutes }: Pick<TrialStatus, 'products' | 'minutes'>, { works, lacking, startMinutes, isComplete }: Pick<TrialReport, 'works' | 'lacking' | 'startMinutes' | 'isComplete'>, supply: Supply, index: GameIndex): string {
   if (works) {
-    const since = Math.max(...products.map(({ reachedAt }) => reachedAt ?? minutes));
-    return `Działa. ${GIVEN[supply]} fabryka trzyma cały plan, a rozpędza się około ${formatInteger(since)} ${plural(since, 'minutę', 'minuty', 'minut')} gry.`;
+    return `Działa. ${GIVEN[supply]} fabryka trzyma cały plan.${startMinutes ? ` Od pustych taśm rozpędza się około ${formatInteger(startMinutes)} ${plural(startMinutes, 'minutę', 'minuty', 'minut')} gry.` : ''}`;
   }
   const worst = products.reduce((a, b) => (shareOf(b) < shareOf(a) ? b : a));
   const result = shareOf(worst) === 0 ? `nie robi wcale: ${index.itemName(worst.itemId)}` : `robi ${shownShare(worst)} planu: ${index.itemName(worst.itemId)}`;
+  if (lacking) return `${GIVEN[supply]} fabryka nie utrzyma planu. Powstaje za mało: ${index.itemName(lacking)}.`;
   const end = isComplete ? '' : ` Skończył się czas próby po ${formatInteger(minutes)} min gry, więc fabryka mogła się jeszcze nie rozpędzić.`;
   return `${GIVEN[supply]} fabryka ${result}.${end}`;
 }

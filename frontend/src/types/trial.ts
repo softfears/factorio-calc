@@ -5,7 +5,7 @@ import type { Finding } from './world';
 /** How much the factory gets: full belts, as much as the signs say, 30% less, or belts with one lane filled. */
 export type Supply = 'FULL' | 'PLANNED' | 'REDUCED' | 'ONE_LANE';
 
-export type TrialStage = 'WAITING' | 'DOWNLOADING_GAME' | 'BUILDING' | 'PLAYING' | 'DONE' | 'FAILED';
+export type TrialStage = 'WAITING' | 'DOWNLOADING_GAME' | 'BUILDING' | 'PLAYING' | 'STARTING' | 'DONE' | 'FAILED';
 
 export interface TrialProduct {
   itemId: string;
@@ -14,12 +14,14 @@ export interface TrialProduct {
   /** Per second, like `measured`. */
   planned: number;
   measured: number;
-  /** Minute of the game since which it has kept to the plan; missing when it does not. */
-  reachedAt?: number;
 }
 
 export interface TrialReport {
   works: boolean;
+  /** Item that is made least of for what the factory needs, when that alone shows that it cannot work. */
+  lacking?: string;
+  /** Game time from empty belts to the plan. It comes after the rest of the report, and may stay unknown. */
+  startMinutes?: number;
   /** `false` when the time ran out while the factory may still have been getting faster. */
   isComplete: boolean;
   gameVersion: string;
@@ -42,5 +44,6 @@ export interface TrialStatus {
   products: TrialProduct[];
   /** Why it failed. */
   problem?: string;
+  /** There from the stage `STARTING`. */
   report?: TrialReport;
 }

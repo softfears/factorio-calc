@@ -8,12 +8,18 @@ const items = new Map([
   ['water', { type: 'FLUID' }],
 ]);
 const index = { items, itemName: (id: string) => `[${id}]`, recipeName: (id: string) => `[${id}]`, machineName: (id: string) => `[${id}]` } as unknown as GameIndex;
-const product = (itemId: string, measured: number, reachedAt?: number): TrialProduct => ({ itemId, kind: 'MADE', planned: 1, measured, reachedAt });
+const product = (itemId: string, measured: number): TrialProduct => ({ itemId, kind: 'MADE', planned: 1, measured });
 
 describe('verdictOf', () => {
-  it('counts the start until the last product reaches its plan', () => {
-    const status = { minutes: 45, products: [product('red', 1, 10), product('green', 1.01, 35)] };
-    expect(verdictOf(status, { works: true, isComplete: true }, 'FULL', index)).toContain('około 35 minut gry');
+  it('tells how long the factory takes to start, once it is known', () => {
+    const status = { minutes: 15, products: [product('red', 1), product('green', 1.01)] };
+    expect(verdictOf(status, { works: true, isComplete: true }, 'FULL', index)).toBe('Działa. Przy pełnych taśmach na wejściach fabryka trzyma cały plan.');
+    expect(verdictOf(status, { works: true, startMinutes: 40, isComplete: true }, 'FULL', index)).toContain('Od pustych taśm rozpędza się około 40 minut gry.');
+  });
+
+  it('names what a factory lacks before its products run out', () => {
+    const status = { minutes: 15, products: [product('red', 1)] };
+    expect(verdictOf(status, { works: false, lacking: 'gear', isComplete: true }, 'FULL', index)).toBe('Przy pełnych taśmach na wejściach fabryka nie utrzyma planu. Powstaje za mało: [gear].');
   });
 
   it('names the product that is furthest from its plan', () => {
