@@ -62,3 +62,9 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+@container (min-width: 1200px) {
+  .floorings {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
