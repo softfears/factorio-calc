@@ -10,6 +10,7 @@ import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.BusDirection;
+import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
@@ -21,9 +22,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.DoubleSummaryStatistics;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
 import static com.factorioplanner.blueprint.ExportedGames.game;
@@ -77,11 +80,46 @@ class SmeltingCentreExportTest {
         assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
     }
 
+    /** Sides count on the map. At an end of the factory everything comes in from there, whichever end that is. */
+    @ParameterizedTest
+    @CsvSource({"MAIN_BUS, HORIZONTAL, CENTRE_WEST, electric-furnace, WEST, WEST", "MAIN_BUS, HORIZONTAL, CENTRE_EAST, stone-furnace, EAST, EAST",
+            "MAIN_BUS, HORIZONTAL, CENTRE_SOUTH, electric-furnace, SOUTH, WEST", "MAIN_BUS, VERTICAL, CENTRE_SOUTH, steel-furnace, SOUTH, SOUTH",
+            "MAIN_BUS, VERTICAL, CENTRE_WEST, electric-furnace, WEST, NORTH", "COMPACT, HORIZONTAL, CENTRE_EAST, electric-furnace, EAST, NORTH",
+            "COMPACT, VERTICAL, CENTRE_NORTH, electric-furnace, NORTH, NORTH", "COMPACT, VERTICAL, CENTRE_SOUTH, stone-furnace, SOUTH, SOUTH"})
+    void standsOnAnySideOfTheMap(FactoryStyle style, BusDirection direction, Smelting smelting, String furnace, Edge ore, Edge others) {
+        ProductionPlan plan = threePacks(smelting, furnace).logistics(direction == BusDirection.HORIZONTAL ? HORIZONTAL : LogisticsSettings.DEFAULT).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style, FactoryPart.ALL);
+
+        assertThat(exported.warnings()).isEmpty();
+        assertThat(exported.ports()).extracting(Port::itemId).doesNotContain("iron-plate", "copper-plate", "steel-plate");
+        assertThat(exported.ports()).filteredOn(p -> p.itemId().endsWith("-ore")).isNotEmpty().allMatch(p -> p.edge() == ore);
+        assertThat(exported.ports()).filteredOn(p -> p.itemId().equals("crude-oil")).isNotEmpty().allMatch(p -> p.edge() == others);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
+    /** The bus runs from right to left then, but its blocks still stand above it. */
+    @Test
+    void keepsTheSideOfTheBlocksWhenTheBusRunsBackwards() {
+        LogisticsSettings above = HORIZONTAL.withBusSide(BusSide.RIGHT);
+        for (Smelting smelting : List.of(Smelting.CENTRE_WEST, Smelting.CENTRE_EAST)) {
+            ProductionPlan plan = threePacks(smelting, "electric-furnace").logistics(above).build();
+            ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS, FactoryPart.WITHOUT_SMELTING);
+
+            GameSimulation game = new GameSimulation(VANILLA_2, plan, ExportedGames.json(exported));
+            double plates = game.top() + exported.ports().stream().filter(p -> p.itemId().equals("iron-plate")).mapToInt(Port::y).average().orElseThrow();
+            DoubleSummaryStatistics rows = StreamSupport.stream(ExportedGames.json(exported).path("entities").spliterator(), false)
+                    .mapToDouble(e -> e.path("position").path("y").asDouble()).summaryStatistics();
+            double highest = rows.getMin();
+            double lowest = rows.getMax();
+            assertThat(plates - highest).as(smelting.name()).isGreaterThan(2 * (lowest - plates));
+        }
+    }
+
     /** Both blueprints side by side are the same as the one with everything. */
     @ParameterizedTest
-    @CsvSource({"MAIN_BUS", "COMPACT"})
-    void standsBesideTheFactoryAsItsOwnBlueprint(FactoryStyle style) {
-        ProductionPlan plan = threePacks(Smelting.CENTRE_LEFT, "electric-furnace").build();
+    @CsvSource({"MAIN_BUS, CENTRE_LEFT", "COMPACT, CENTRE_LEFT", "MAIN_BUS, CENTRE_NORTH", "COMPACT, CENTRE_NORTH"})
+    void standsBesideTheFactoryAsItsOwnBlueprint(FactoryStyle style, Smelting smelting) {
+        ProductionPlan plan = threePacks(smelting, "electric-furnace").build();
         ExportedBlueprint centre = export(VANILLA_2, plan, style, FactoryPart.SMELTING);
         ExportedBlueprint factory = export(VANILLA_2, plan, style, FactoryPart.WITHOUT_SMELTING);
 
@@ -131,10 +169,11 @@ class SmeltingCentreExportTest {
                 .allSatisfy(p -> assertThat(p.perSecond()).isLessThanOrEqualTo(oneSide * 1.001));
     }
 
-    @Test
-    void platesCanAlsoLeave() {
+    @ParameterizedTest
+    @CsvSource({"CENTRE_LEFT", "CENTRE_NORTH"})
+    void platesCanAlsoLeave(Smelting smelting) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("iron-gear-wheel", 120).perMinute("iron-plate", 600).machine("smelting", "electric-furnace")
-                .smelting(Smelting.CENTRE_LEFT).build();
+                .smelting(smelting).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
 
         assertThat(exported.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).containsOnly("iron-gear-wheel", "iron-plate");
@@ -143,10 +182,11 @@ class SmeltingCentreExportTest {
 
     /** On every side of the factory, with robots that need room. */
     @ParameterizedTest
-    @CsvSource({"BOTTOM, MAIN_BUS", "LEFT, COMPACT", "RIGHT, COMPACT", "TOP, COMPACT"})
-    void leavesRoomForLaboratories(LaboratoryPlace.Side side, FactoryStyle style) {
+    @CsvSource({"BOTTOM, MAIN_BUS, CENTRE_LEFT", "LEFT, COMPACT, CENTRE_LEFT", "RIGHT, COMPACT, CENTRE_LEFT", "TOP, COMPACT, CENTRE_LEFT",
+            "BOTTOM, MAIN_BUS, CENTRE_NORTH", "LEFT, COMPACT, CENTRE_NORTH", "TOP, COMPACT, CENTRE_NORTH", "TOP, MAIN_BUS, CENTRE_SOUTH", "BOTTOM, COMPACT, CENTRE_SOUTH"})
+    void leavesRoomForLaboratories(LaboratoryPlace.Side side, FactoryStyle style, Smelting smelting) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("laboratories:60:automation+logistic", 60).machine("smelting", "electric-furnace")
-                .laboratories(new LaboratoryPlace(side, null, null)).robots(RobotNetwork.REPAIR).smelting(Smelting.CENTRE_LEFT).build();
+                .laboratories(new LaboratoryPlace(side, null, null)).robots(RobotNetwork.REPAIR).smelting(smelting).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, style, FactoryPart.ALL);
 
         assertThat(exported.laboratories()).isNotNull();
@@ -155,9 +195,10 @@ class SmeltingCentreExportTest {
     }
 
     /** Foundries take molten metal, so they do not stand in lines and the player connects them. */
-    @Test
-    void foundriesStandBesideTheFactoryUnconnected() {
-        ProductionPlan plan = plan(SPACE_AGE).on("vulcanus").perMinute("electronic-circuit", 60).smelting(Smelting.CENTRE_LEFT).build();
+    @ParameterizedTest
+    @CsvSource({"CENTRE_LEFT", "CENTRE_NORTH"})
+    void foundriesStandBesideTheFactoryUnconnected(Smelting smelting) {
+        ProductionPlan plan = plan(SPACE_AGE).on("vulcanus").perMinute("electronic-circuit", 60).smelting(smelting).build();
         ExportedBlueprint exported = export(SPACE_AGE, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
 
         assertThat(exported.content().machines()).extracting(MachineGroup::machineId).contains("foundry");

@@ -60,8 +60,8 @@ final class PlanReader {
     /** They stand below the factory, so for the machines their packs leave the blueprint. */
     private final Laboratories laboratories;
 
-    /** @param isTurned see {@link Laboratories} */
-    PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part, boolean isTurned) {
+    /** @param turns see {@link Laboratories} */
+    PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part, int turns) {
         this.dataset = dataset;
         this.logistics = new LogisticsCalculator(dataset, plan.logistics());
         this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
@@ -75,7 +75,7 @@ final class PlanReader {
         readNets();
         addSpareMachines();
         addMachinesBesideCracking();
-        this.laboratories = readLaboratories(plan, part, isTurned);
+        this.laboratories = readLaboratories(plan, part, turns);
     }
 
     /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
@@ -191,7 +191,7 @@ final class PlanReader {
         return new BuildTask(tasks, nets, laboratories, omissions, 1);
     }
 
-    private Laboratories readLaboratories(ProductionPlan plan, FactoryPart part, boolean isTurned) {
+    private Laboratories readLaboratories(ProductionPlan plan, FactoryPart part, int turns) {
         if (part == FactoryPart.SMELTING) {
             return Laboratories.NONE;
         }
@@ -212,7 +212,7 @@ final class PlanReader {
                     ConstructedFactory.Reason.TOO_MANY_ITEMS)));
             return Laboratories.NONE;
         }
-        return Laboratories.create(dataset, found, nets, logistics.defaultBelt(), plan.laboratoryPlace(), plan.laboratoryScheme(), isTurned);
+        return Laboratories.create(dataset, found, nets, logistics.defaultBelt(), plan.laboratoryPlace(), plan.laboratoryScheme(), turns);
     }
 
     private boolean isLaboratory(LayoutNode node) {

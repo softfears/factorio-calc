@@ -73,7 +73,7 @@ class RushSupplyTest {
         }
         ProductionPlan plan = plans.build();
         FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, new ProductionCalculator().calculate(SPACE_AGE, plan), LayoutArrangement.MAIN_BUS);
-        return new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, false).task();
+        return new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, 0).task();
     }
 
     private static double made(BuildTask task, String item) {

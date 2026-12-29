@@ -14,8 +14,8 @@ import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle,
 import type { FactoryLayout } from '../../types/layout';
 import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
 import type { PartStock } from '../../utils/buildingParts';
-import { groupPorts, isSideways } from '../../utils/blueprintPorts';
-import { busDirectionOf, busSideOf, needsPacks, styleOf, turnBus } from '../../utils/bus';
+import { groupPorts } from '../../utils/blueprintPorts';
+import { busDirectionOf, busSideOf, moveFurnaces, needsPacks, styleOf, turnBus } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
@@ -24,7 +24,7 @@ import { removeElements } from '../../utils/layoutEdit';
 import { isLab } from '../../utils/research';
 import { hasRobots, robotsOf } from '../../utils/robots';
 import { separateFactories } from '../../utils/separateFactories';
-import { CENTRE_SIDES, isCentre } from '../../utils/smeltingGroup';
+import { CENTRE_SIDES, centreHint, centreSide, isCentre, runsBackwards } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { DefencePicker } from '../defence/DefencePicker';
 import { DefenceSummary } from '../defence/DefenceSummary';
@@ -72,7 +72,8 @@ const REASONS: Record<OmissionReason, string> = {
   TOO_MANY_ITEMS: 'za dużo różnych składników, żeby taśmy dosięgły maszyny',
 };
 
-const EDGES: Partial<Record<Edge, string>> = { WEST: 'z lewej', EAST: 'z prawej' };
+const EDGES: Record<Edge, string> = { WEST: 'z lewej', EAST: 'z prawej', NORTH: 'u góry', SOUTH: 'u dołu' };
+const isUsual = ({ edge }: Pick<BlueprintPort, 'edge'>, isInput: boolean) => edge === (isInput ? 'NORTH' : 'SOUTH');
 
 function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[]; isInput: boolean }) {
   const index = useGameIndex();
@@ -89,7 +90,7 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
             <span>
               {index.itemName(itemId)}
               {count > 1 && <small>{`${count} ${plural(count, 'taśma', 'taśmy', 'taśm')}`}</small>}
-              {EDGES[edge] && <small>{EDGES[edge]}</small>}
+              {!isUsual({ edge }, isInput) && <small>{EDGES[edge]}</small>}
             </span>
             <span className={styles.rate}>{formatRate(perSecond, unitOf(itemId))}</span>
           </li>
@@ -117,7 +118,7 @@ function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: Su
     const chests = stocks.filter((stock) => stock.itemId === itemId);
     return { itemId, count: chests.reduce((sum, { count }) => sum + count, 0), chests: chests.length };
   });
-  const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
+  const hasSidePorts = ports.some((port) => !isUsual(port, port.isInput));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
   const [showsReach, setShowsReach] = useState(true);
@@ -258,8 +259,12 @@ const BUS_HINTS: Record<BusDirection, Record<BusSide, string>> = {
   VERTICAL: { BOTH: 'na obie strony', LEFT: 'w lewo', RIGHT: 'w prawo' },
   HORIZONTAL: { BOTH: 'na obie strony', LEFT: 'w dół', RIGHT: 'w górę' },
 };
-const busHint = (side: BusSide, direction: BusDirection) =>
-  `${direction === 'HORIZONTAL' ? 'Od lewej do prawej' : 'Z góry na dół'} biegną równoległe taśmy, w grupach z przerwami. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[direction][side]}, do bloków produkcji.`;
+const RUNS: Record<BusDirection, [forwards: string, backwards: string]> = {
+  VERTICAL: ['Z góry na dół', 'Z dołu do góry'],
+  HORIZONTAL: ['Od lewej do prawej', 'Od prawej do lewej'],
+};
+const busHint = (side: BusSide, direction: BusDirection, isBackwards: boolean) =>
+  `${RUNS[direction][isBackwards ? 1 : 0]} biegną równoległe taśmy, w grupach z przerwami. Rozdzielacze i taśmy podziemne prowadzą z nich odnogi ${BUS_HINTS[direction][side]}, do bloków produkcji.`;
 
 const STYLES: Record<FactoryStyle, { ports: string; wait: string }> = {
   COMPACT: {
@@ -302,6 +307,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   /** Follows the drawing until the player chooses. */
   const [chosenStyle, setChosenStyle] = useState<FactoryStyle>();
   const style = chosenStyle ?? styleOf(layout);
+  const drawnDirection = style === 'MAIN_BUS' ? busDirectionOf(busDirection) : undefined;
+  const furnaceSide = centreSide(plan.smelting, drawnDirection);
   const partName = (factory?.name ?? name) + PARTS[part].suffix;
   const [copied, setCopied] = useState<'done' | 'failed'>();
   const exporting = useQuery({
@@ -384,16 +391,17 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
             />
             <p className={styles.hint}>
               {style === 'MAIN_BUS'
-                ? busHint(busSideOf(busSide), busDirectionOf(busDirection))
+                ? busHint(busSideOf(busSide), busDirectionOf(busDirection), runsBackwards(plan.smelting, busDirectionOf(busDirection)))
                 : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
             </p>
             {style === 'MAIN_BUS' && (
               <>
                 <BusDirectionPicker
                   direction={busDirection}
+                  smelting={plan.smelting}
                   onChange={(chosen) => {
-                    const { logistics, laboratoryPlace } = turnBus(plan, chosen);
-                    updatePlan({ logistics, laboratoryPlace });
+                    const { logistics, laboratoryPlace, smelting } = turnBus(plan, chosen);
+                    updatePlan({ logistics, laboratoryPlace, smelting });
                     setCopied(undefined);
                   }}
                 />
@@ -419,6 +427,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               <PackBlockPicker
                 style={plan.logistics.packBlockStyle}
                 direction={busDirection}
+                smelting={plan.smelting}
                 onChange={(packBlockStyle) => {
                   updatePlan({ logistics: { ...plan.logistics, packBlockStyle } });
                   setCopied(undefined);
@@ -455,13 +464,15 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               <Field label="Gdzie mają stać piece">
                 <Segmented
                   label="Gdzie mają stać piece"
-                  value={plan.smelting ?? 'INCLUDED'}
-                  options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES[style === 'MAIN_BUS' ? busDirectionOf(busDirection) : 'VERTICAL']]}
-                  onChange={(smelting) => {
-                    updatePlan({ smelting });
+                  value={furnaceSide ?? 'INCLUDED'}
+                  options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES]}
+                  onChange={(chosen) => {
+                    const { smelting, laboratoryPlace } = moveFurnaces(plan, chosen, drawnDirection);
+                    updatePlan({ smelting, laboratoryPlace });
                     setCopied(undefined);
                   }}
                 />
+                {furnaceSide && <p className={styles.hint}>{centreHint(furnaceSide, drawnDirection)}</p>}
               </Field>
             )}
       </div>

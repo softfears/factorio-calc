@@ -5,5 +5,13 @@ public enum BusSide {
     LEFT,
     RIGHT,
     /** On both sides, which makes the bus about half as long. */
-    BOTH
+    BOTH;
+
+    public BusSide opposite() {
+        return switch (this) {
+            case LEFT -> RIGHT;
+            case RIGHT -> LEFT;
+            case BOTH -> BOTH;
+        };
+    }
 }
