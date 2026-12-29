@@ -26,7 +26,9 @@ final class LayoutFlowSolver {
     private static final double SINGLE_SHORTAGE = 10;
     /** Small enough that a target never gives up a visible share for an open end. */
     private static final double OPEN_END_IDLE = 0.01;
+    /** Less in a large factory. Otherwise all its ways together would cost more than standing still. */
     private static final double MOVEMENT = 1e-7;
+    private static final double ALL_MOVEMENT = 1e-4;
 
     /**
      * @param crafts crafts per second by node id
@@ -45,8 +47,9 @@ final class LayoutFlowSolver {
     }
 
     Flows solve() {
-        model.processes.forEach((id, p) -> craftVariables.put(id, program.addVariable(MOVEMENT)));
-        model.connections.forEach(c -> flowVariables.put(c.edge().id(), program.addVariable(MOVEMENT)));
+        double movement = Math.min(MOVEMENT, ALL_MOVEMENT / Math.max(1, model.movement()));
+        model.processes.forEach((id, p) -> craftVariables.put(id, program.addVariable(movement)));
+        model.connections.forEach(c -> flowVariables.put(c.edge().id(), program.addVariable(movement)));
         model.processes.forEach(this::addMachines);
         model.connections.stream().filter(c -> c.capacity() < LogisticsCalculator.UNLIMITED).forEach(c -> program.addAtLeast(Map.of(flowVariables.get(c.edge().id()), -1.0), -c.capacity()));
         model.busCapacities.forEach(this::addBus);

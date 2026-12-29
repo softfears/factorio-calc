@@ -121,6 +121,13 @@ kolei:
 2. dopasowuje liczby do celów i blokad według bilansu,
 3. dokłada maszyny, taśmy i rury, aż wszystkie postawione maszyny mogą pracować naraz bez przerwy.
 
+Produkt uboczny, którego nikt nie odbiera, zatrzymuje maszynę. Dlatego krok 3 dokłada też kraking, aby przy pełnej pracy
+końcowych maszyn nic nie zostawało. Samych końcowych produktów nie powiększa po to, by zużyć nadmiar.
+
+Bilans z kroku 2 liczy się w trzech etapach: najpierw cele i blokady, potem wielkość produktów bez celu, a na końcu
+najkrótsza droga. Późniejszy etap nie może pogorszyć wcześniejszego. Gdy wszystko było jedną sumą, w bardzo dużej fabryce
+bez celów taniej wychodziło zmniejszyć produkcję prawie do zera.
+
 W kroku 3 nic się nie zmniejsza, a przyrost jest możliwie mały względem tego, co już stoi. Elektrownia rośnie razem z
 fabryką. Zablokowane elementy i limity dostaw zostają, a program mówi, czego przez nie nadal zabraknie. Fabryka robi tyle
 samo co wcześniej, jeśli ma podany cel. Zapas maszyn kosztuje miejsce i moc szczytową.

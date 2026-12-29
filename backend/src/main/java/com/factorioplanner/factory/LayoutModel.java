@@ -188,6 +188,12 @@ final class LayoutModel {
         return capacity(nodeId);
     }
 
+    /** What all placed machines craft and move per second when they work without a break. */
+    double movement() {
+        return processes.entrySet().stream().filter(e -> Double.isFinite(capacity(e.getKey()))).mapToDouble(e -> capacity(e.getKey())
+                * (1 + e.getValue().items().stream().mapToDouble(i -> Math.abs(e.getValue().net(i))).sum())).sum();
+    }
+
     /** Whether nothing takes any product of the machines, so they end the drawing instead of being cut off. */
     boolean isOpenEnd(String nodeId) {
         return connections.stream().noneMatch(c -> c.edge().source().equals(nodeId));
