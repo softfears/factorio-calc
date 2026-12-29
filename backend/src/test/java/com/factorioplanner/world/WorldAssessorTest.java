@@ -97,6 +97,64 @@ class WorldAssessorTest {
         assertThat(only(review, FindingKind.BY_PRODUCT_BLOCKED).items()).containsExactly("wanted");
     }
 
+    /** Red and green packs, one second each, and laboratories that take one of both every second. */
+    private static Worlds packs(int red, int green, int labs) {
+        return new Worlds().recipe("red", 1, List.of(), List.of("red")).recipe("green", 1, List.of(), List.of("green"))
+                .recipe("research:any", 1, List.of("red", "green"), List.of())
+                .machines(red, "assembling-machine-1", "red", WORKS, Map.of()).machines(green, "assembling-machine-1", "green", WORKS, Map.of())
+                .labs(labs, "research:any", Map.of("working", 50, "missing_science_packs", 50), Map.of("red", 50));
+    }
+
+    @Test
+    void laboratoriesFasterThanTheWholeFactoryAreNoShortage() {
+        SurfaceReview review = review(packs(5, 6, 10));
+        Finding finding = only(review, FindingKind.LABS_TOO_FAST);
+        assertThat(finding.items()).containsExactly("red", "green");
+        assertThat(finding.count()).isEqualTo(10);
+        assertThat(finding.lost()).isEqualTo(5);
+        assertThat(finding.perMinute()).isCloseTo(300, within(0.1));
+        assertThat(review.findings()).noneMatch(f -> f.kind() == FindingKind.TOO_FEW_MACHINES);
+        assertThat(review.score()).isEqualTo(100);
+    }
+
+    @Test
+    void aPackFarBehindTheOthersIsAShortageUpToTheirLevel() {
+        SurfaceReview review = review(packs(5, 8, 10));
+        // Laboratories could take 600 a minute, but there are only 480 green packs.
+        assertThat(only(review, FindingKind.TOO_FEW_MACHINES).perMinute()).isCloseTo(180, within(0.1));
+        assertThat(review.findings()).noneMatch(f -> f.kind() == FindingKind.LABS_TOO_FAST);
+    }
+
+    private static Worlds oil(Map<String, Integer> plastic) {
+        return new Worlds().recipe("refining", 1, List.of("crude-oil"), List.of("heavy-oil", "light-oil", "petroleum-gas"))
+                .recipe("heavy-cracking", 1, List.of("heavy-oil"), List.of("light-oil")).recipe("light-cracking", 1, List.of("light-oil"), List.of("petroleum-gas"))
+                .recipe("plastic", 1, List.of("petroleum-gas"), List.of("plastic-bar"))
+                .machines(5, "oil-refinery", "refining", FULL, Map.of())
+                .machines(5, "chemical-plant", "heavy-cracking", WAITS, Map.of("heavy-oil", 80))
+                .machines(5, "chemical-plant", "light-cracking", WAITS, Map.of("light-oil", 80))
+                .machines(5, "chemical-plant", "plastic", plastic, Map.of("petroleum-gas", 80));
+    }
+
+    @Test
+    void crackingThatWaitsForCrackingIsNoLossWhenNobodyNeedsItsProduct() {
+        assertThat(review(oil(FULL)).findings()).isEmpty();
+        assertThat(review(oil(WAITS)).findings()).anyMatch(f -> f.kind() == FindingKind.BY_PRODUCT_BLOCKED);
+    }
+
+    @Test
+    void beaconsWithoutModulesAreReportedOnce() {
+        SurfaceReview review = review(chain().machines(2, "assembling-machine-1", "iron-gear-wheel", WORKS, Map.of()).fault("beacon", "beacon", "no_modules"));
+        assertThat(only(review, FindingKind.EMPTY_BEACONS).buildingId()).isEqualTo("beacon");
+        assertThat(review.findings()).noneMatch(f -> f.kind() == FindingKind.BUILDING_FAULT);
+    }
+
+    @Test
+    void modulesAreAdvisedOnlyWhereTheWholeStageIsBusy() {
+        Worlds busy = chain().unlocked("speed-module").machines(5, "assembling-machine-1", "iron-gear-wheel", WORKS, Map.of());
+        assertThat(only(review(busy), FindingKind.EMPTY_MODULE_SLOTS).count()).isEqualTo(10);
+        assertThat(review(busy.machines(5, "assembling-machine-1", "iron-gear-wheel", FULL, Map.of())).findings()).isEmpty();
+    }
+
     @Test
     void lowPowerComesFirstAndLimitsTheScore() {
         SurfaceReview review = review(chain().slowed(10, "assembling-machine-1", "iron-gear-wheel", 0.2).power(100_000, "steam-engine", 100_000, 1)

@@ -44,11 +44,13 @@ export type FindingKind =
   | 'NO_FUEL'
   | 'NO_RECIPE'
   | 'NO_RESEARCH'
+  | 'LABS_TOO_FAST'
   | 'ORE_DEPLETED'
   | 'ORE_RUNNING_OUT'
   | 'TRAINS_LOST'
   | 'BUILDING_FAULT'
   | 'EMPTY_MODULE_SLOTS'
+  | 'EMPTY_BEACONS'
   | 'GHOSTS';
 
 export interface BuildStep {
@@ -71,7 +73,7 @@ export interface Finding {
   count?: number;
   /** Machines that stand still because of it, counted in whole machine time. */
   lost?: number;
-  /** Units of the first item that are missing. */
+  /** Units of the first item that are missing; for too fast laboratories, what they get. */
   perMinute?: number;
   stopsScience: boolean;
   /** Recipes that wait, those closest to the cause first. */

@@ -26,7 +26,7 @@ public record WorldReview(
         SUPPLY(35),
         /** Machine time not lost for lack of electricity. */
         POWER(25),
-        /** Working time of laboratories. */
+        /** Working time of laboratories, or of as many of them as the factory can supply. */
         SCIENCE(20),
         /** How long the ore will last, up to ten hours. */
         ORE(10),
@@ -113,11 +113,15 @@ public record WorldReview(
         NO_FUEL,
         NO_RECIPE,
         NO_RESEARCH,
+        /** Laboratories wait only because they could use more of every pack than the factory was built to make. */
+        LABS_TOO_FAST,
         ORE_DEPLETED,
         ORE_RUNNING_OUT,
         TRAINS_LOST,
         BUILDING_FAULT,
         EMPTY_MODULE_SLOTS,
+        /** Beacons take electricity and have nothing to share. */
+        EMPTY_BEACONS,
         GHOSTS
     }
 
@@ -130,7 +134,7 @@ public record WorldReview(
      * @param status      state of the building in the words of the game
      * @param count       buildings it concerns
      * @param lost        how many machines stand still because of it, counted in whole machine time
-     * @param perMinute   units of the first item that are missing every minute
+     * @param perMinute   units of the first item that are missing every minute; for too fast laboratories, what they get
      * @param stopsScience whether laboratories wait because of it
      * @param affected    recipes that wait, those closest to the cause first
      * @param steps       what to build, in this order

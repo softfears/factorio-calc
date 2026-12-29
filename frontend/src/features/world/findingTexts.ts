@@ -100,6 +100,11 @@ export function adviceFor(finding: Finding, index: GameIndex): Advice {
       why: `Nie wybrano badania. ${stand(count)}.`,
       fix: 'Ustaw badanie, a najlepiej całą kolejkę.',
     }),
+    LABS_TOO_FAST: () => ({
+      title: 'Laboratoria są szybsze niż fabryka',
+      why: `Fabryka robi najwyżej ${rate} każdego pakietu i laboratoria to zużywają. Masz ich ${formatInteger(count)}, a wystarczy ${formatInteger(count - (finding.lost ?? 0))}.`,
+      fix: 'Niczego nie musisz naprawiać. Jeśli chcesz szybszych badań, powiększ produkcję wszystkich pakietów naraz, bo jeden sam nic nie da. Jeśli nie, zbędne laboratoria możesz zabrać.',
+    }),
     ORE_DEPLETED: () => ({
       title: `Wiertnice na pustym złożu: ${formatInteger(count)}`,
       why: 'Pod nimi nie ma już nic do wydobycia.',
@@ -123,6 +128,11 @@ export function adviceFor(finding: Finding, index: GameIndex): Advice {
       title: `Wolne miejsca na moduły: ${formatInteger(count)}`,
       why: 'Policzone tylko w maszynach, które pracują prawie bez przerwy, bo tam moduł daje najwięcej.',
       fix: 'Włóż moduły prędkości tam, gdzie brakuje produkcji, a produktywności tam, gdzie chcesz oszczędzać surowce.',
+    }),
+    EMPTY_BEACONS: () => ({
+      title: `Beacony bez modułów: ${formatInteger(count)}`,
+      why: `Niczego nie przyspieszają, a pobierają prąd${watts > 0 ? `: ${formatPower(watts)}` : ''}.`,
+      fix: 'Włóż do nich moduły prędkości albo je zabierz.',
     }),
     GHOSTS: () => ({
       title: `Nieskończona budowa: ${formatInteger(count)}`,

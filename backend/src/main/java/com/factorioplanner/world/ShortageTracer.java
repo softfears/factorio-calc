@@ -48,7 +48,7 @@ final class ShortageTracer {
     Map<Cause, Effects> trace() {
         Map<Cause, Effects> found = new LinkedHashMap<>();
         for (Group group : state.groups) {
-            if (group.recipe() == null || isPointless(group)) {
+            if (group.recipe() == null || isPointless(group, new HashSet<>())) {
                 continue;
             }
             for (String item : missing(group)) {
@@ -64,9 +64,16 @@ final class ShortageTracer {
         return found;
     }
 
-    /** Cracking without anything to crack is no loss as long as nobody waits for its product. */
-    private boolean isPointless(Group group) {
-        return group.isConversion(fluids) && group.recipe().products().stream().allMatch(p -> state.shortage(p.name()) <= 0);
+    /**
+     * Cracking without anything to crack is no loss as long as nobody waits for its product. Another cracking that is
+     * pointless itself does not count as waiting.
+     */
+    private boolean isPointless(Group group, Set<Group> visited) {
+        if (!group.isConversion(fluids)) {
+            return false;
+        }
+        return !visited.add(group) || group.recipe().products().stream().flatMap(p -> state.consumers(p.name()).stream()
+                .filter(g -> state.lost(g, p.name()) > 0)).allMatch(g -> isPointless(g, visited));
     }
 
     /** Items for which the group loses a noticeable part of its time, the worst first. */
