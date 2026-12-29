@@ -53,6 +53,13 @@ class StreamDividerTest {
                 .allSatisfy(line -> assertThat(line.demand).as(line.net.item).isLessThanOrEqualTo(most(line.net) * (line.net.isSupplied ? 1 : 1 + RowTask.SPARE)));
     }
 
+    /** Cracking took so much heavy oil that lubricant, electric engines and utility science stayed at 72% of the plan. */
+    @Test
+    void lubricantGetsItsShareOfOilBesideCracking() {
+        RowTask lubricant = sixPacks(200).tasks.values().stream().filter(t -> t.process().recipe().id().equals("lubricant")).findFirst().orElseThrow();
+        assertThat(lubricant.utilization()).isLessThanOrEqualTo(0.6 + 1e-6);
+    }
+
     private static double most(ItemNet net) {
         return net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE / (1 + RowTask.SPARE) * 1.001;
     }

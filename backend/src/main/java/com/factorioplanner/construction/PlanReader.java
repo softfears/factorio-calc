@@ -38,6 +38,9 @@ final class PlanReader {
     /** How many times more machines there may be because of slow belts and inserters. */
     private static final int MOST_GROWTH = 4;
 
+    /** Part of the time that machines get a fluid which is cracked as well, measured in the game. */
+    private static final double SHARE_BESIDE_CRACKING = 0.6;
+
     private final GameDataset dataset;
     private final LogisticsCalculator logistics;
     private final Map<String, LayoutNode> nodes;
@@ -64,12 +67,41 @@ final class PlanReader {
         readTasks(new ProcessFactory(dataset, plan), id -> part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING));
         readNets();
         addSpareMachines();
+        addMachinesBesideCracking();
         this.laboratories = readLaboratories(plan, part, isTurned);
     }
 
     /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
     private void addSpareMachines() {
-        tasks.replaceAll((id, task) -> nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id)) ? task : task.withSpare());
+        tasks.replaceAll((id, task) -> isProduct(id) ? task : task.withSpare());
+    }
+
+    private boolean isProduct(String id) {
+        return nets.stream().anyMatch(n -> n.isDelivered && n.producers.contains(id));
+    }
+
+    /**
+     * Cracking takes a fluid as fast as it comes, and others on the same pipe, such as the machines for lubricant, get only a share.
+     * Their products then run short, fewer others use oil, the refineries stop and there is even less for them.
+     */
+    private void addMachinesBesideCracking() {
+        for (ItemNet net : nets) {
+            if (net.belt != null || net.consumers.stream().noneMatch(this::isCracking)) {
+                continue;
+            }
+            for (String id : net.consumers) {
+                RowTask task = tasks.get(id);
+                double working = task.machines() * task.utilization();
+                int machines = (int) Math.ceil(working / SHARE_BESIDE_CRACKING - 1e-6);
+                if (!isCracking(id) && !isProduct(id) && machines > task.machines()) {
+                    tasks.put(id, task.part(id, machines, working / machines));
+                }
+            }
+        }
+    }
+
+    private boolean isCracking(String id) {
+        return dataset.content().defaults().conversionRecipes().contains(tasks.get(id).process().recipe().id());
     }
 
     /**

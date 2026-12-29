@@ -425,6 +425,10 @@ zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas 
 magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
 celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
 
+Maszyny, które biorą ten sam płyn co kraking (np. smar z ciężkiego oleju), są planowane na najwyżej 60% czasu (`PlanReader.addMachinesBesideCracking`).
+Kraking zabiera płyn od razu, więc reszta dostaje tylko część. Bez tego brakowało smaru na silniki elektryczne, żółtych
+pakietów było 72% planu, a rafinerie stawały, bo nikt nie brał gazu.
+
 W main busie maszyny półproduktów i piece nadążają za wszystkimi postawionymi odbiorcami, a nie tylko za planem (`RushSupply`). Dopóki
 długie taśmy się zapełniają, co trwa godzinami, każda maszyna pracuje bez przerwy. Maszyny są w całości, więc razem biorą więcej, niż wynika z planu.
 Przy 200 SPM maszyny jednostek przetwarzających (processing unit) i pieców elektrycznych brały o 11-12% więcej czerwonych płytek, a na końcu szyny
