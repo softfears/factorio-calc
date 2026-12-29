@@ -425,8 +425,12 @@ zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas 
 magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
 celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
 
-W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo dopóki długie
-taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
+W main busie maszyny półproduktów i piece nadążają za wszystkimi postawionymi odbiorcami, a nie tylko za planem (`RushSupply`). Dopóki
+długie taśmy się zapełniają, co trwa godzinami, każda maszyna pracuje bez przerwy. Maszyny są w całości, więc razem biorą więcej, niż wynika z planu.
+Przy 200 SPM maszyny jednostek przetwarzających (processing unit) i pieców elektrycznych brały o 11-12% więcej czerwonych płytek, a na końcu szyny
+brakowało ich na moduły produktywności: fioletowych pakietów powstawało 92% planu. Piece rosną bez ograniczeń, inne maszyny najwyżej o 15%
+ponad plan, bo w małej fabryce jedna maszyna zajęta przez dziesiątą część czasu żądałaby dziesięć razy za dużo. Liczy się to osobno
+dla każdego z równych blueprintów, bo podział planu jeszcze raz zaokrągla maszyny w górę.
 
 Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
 niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn, najwyżej cztery razy więcej. Przepisy, które biorą setki sztuk naraz (np. reaktor jądrowy), zostają przy liczbie z planu,
