@@ -341,6 +341,19 @@ W „Dodaj” cel „Części do budowania” robi to, z czego buduje się reszt
 
 Sprawdzone w Factorio 2.1.28 na skrzyniach planowanych na 10 minut: przy żółtych i czerwonych częściach wszystkie były pełne po 30 minutach i zatrzymały się na limicie. Fabryka wszystkich 18 części, z niebieskimi włącznie, miała pełne skrzynie po 50 minutach.
 
+#### Linia części obok fabryki
+
+Przy każdej innej fabryce okno „Dodaj” pyta, czy postawić obok linię części. To osobna produkcja, z której gracz bierze podajniki, maszyny, rury i taśmy ze skrzyń. Na schemacie jest grupą o id `group/parts-line-…` i po tym poznaje ją eksport (`PartsLine`).
+
+- **Nie dzieli z fabryką niczego poza prądem.** Ma własne wejścia rudy i własne piece, także gdy fabryka dostaje gotowe płyty. Pełne skrzynie nie zatrzymają więc fabryki, a opróżnianie ich jej nie spowalnia.
+- **Maszyny części pracują bez przerwy**, dopóki w skrzyni jest miejsce. Cel z polem `nonstop` podnosi ilość do tego, co robią całe maszyny (`NonstopTargets`), a cały łańcuch przed nimi jest liczony na tę ilość.
+- **Podajniki bywają wolniejsze od maszyny.** Części powstają w pół sekundy z wielu składników. `DesignedPace` mówi, ile czasu maszyna przepracuje z podajnikami gracza. Gdy wolniejsza maszyna zrobi co najmniej 80% tego samego, stawiamy ją zamiast szybszej. Pozostałe przypadki, np. maszyny montażowe i rury podziemne, okno wymienia z procentem.
+- Plan zakłada podajniki 1,4 raza szybsze niż w najgorszym razie. Tyle nabierały w grze, a zaplanowane na mniej zabierały składniki maszynom stojącym dalej.
+- Linia jest zawsze ułożona ciasno i stoi 5 pól obok fabryki, w środku jej obrony. Gdy fabryka jest podzielona na kilka kopii, linii w nich nie ma, a ostrzeżenie odsyła do „Co przenieść”, żeby wkleić ją raz.
+- Gdy jeden podajnik nie nadąża z odbiorem części, przy końcu taśmy stoi kilka skrzyń (`StockChests`).
+
+Sprawdzone w Factorio 2.1.28 obok fabryki czerwonych i zielonych pakietów po 60 na minutę, z opróżnianymi skrzyniami: po 40 minutach rozruchu do ośmiu skrzyń trafiało od 91% do 108% planowanej liczby części, a fabryka robiła 100–102% pakietów. Ta sama linia zaplanowana na wolniejsze podajniki dawała żółtych taśm o 23% mniej od planu i ani jednej rury.
+
 ### Co trzeba mieć, żeby zbudować fabrykę
 
 Okno „Przenieś do gry” liczy wszystkie części blueprintu razem z modułami i podłożem, dla każdej wklejonej kopii. Gracz wpisuje, ile czego ma, i widzi braki. Puste pole znaczy zero. Stan posiadania leży w przeglądarce, osobno od projektu, bo nie zmienia żadnej fabryki. Modułów w beaconach lista nie liczy i o tym mówi.
