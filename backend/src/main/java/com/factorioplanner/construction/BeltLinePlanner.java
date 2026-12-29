@@ -141,7 +141,7 @@ final class BeltLinePlanner {
             BeltLine line = lines.get(i);
             double brought = Math.min(capacity, line.supply + carried);
             // Nothing evens out what a belt from outside lacks, and machines take more than planned until all belts are full.
-            double available = net.isSupplied ? brought / (1 + RowTask.SPARE) : brought;
+            double available = Math.min(brought, capacity / (1 + RowTask.SPARE));
             for (Pin user : List.copyOf(waiting)) {
                 if (user.rate() <= available + tolerance) {
                     assign(line, user);
