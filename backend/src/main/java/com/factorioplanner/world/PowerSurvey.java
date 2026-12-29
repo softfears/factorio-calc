@@ -69,6 +69,7 @@ public final class PowerSurvey {
                 used.values().stream().mapToDouble(Double::doubleValue).sum(),
                 isEstimated ? null : networks.stream().mapToDouble(Network::busiest).sum(), full,
                 Math.max(0, sources.stream().mapToDouble(Source::watts).sum() - ownUse), satisfaction, consumers, sources,
+                networks.stream().flatMap(n -> n.capacity().values().stream()).anyMatch(PowerSurvey::isCheat),
                 locked(dataset, census));
     }
 
@@ -115,12 +116,17 @@ public final class PowerSurvey {
     private static List<Source> sources(GameDataset dataset, Planet planet, List<Network> networks) {
         Map<String, Source> sum = new HashMap<>();
         networks.forEach(n -> n.capacity().forEach((name, capacity) -> {
-            if (!"accumulator".equals(capacity.type())) {
+            if (!"accumulator".equals(capacity.type()) && !isCheat(capacity)) {
                 sum.merge(name, new Source(name, capacity.count(), averageWatts(dataset, planet, name, capacity)),
                         (a, b) -> new Source(name, a.count() + b.count(), a.watts() + b.watts()));
             }
         }));
         return sum.values().stream().sorted(Comparator.comparingDouble(Source::watts).reversed()).toList();
+    }
+
+    /** A source from the editor or a sandbox gives any power for free, so it says nothing about the player's power plants. */
+    private static boolean isCheat(Capacity capacity) {
+        return "electric-energy-interface".equals(capacity.type());
     }
 
     private static double averageWatts(GameDataset dataset, Planet planet, String name, Capacity capacity) {

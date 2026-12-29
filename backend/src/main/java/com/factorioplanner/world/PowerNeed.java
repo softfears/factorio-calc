@@ -21,10 +21,11 @@ public record PowerNeed(String datasetId, boolean isEstimated, List<PlaceNeed> p
      * @param capacityWatts what the present power plants could give on average, day and night
      * @param satisfaction  share of the needed electricity that the machines got; 1 when there was enough
      * @param consumers     buildings by their part in {@code fullWatts}, the largest first
+     * @param hasFreePower  whether a source from the editor feeds it, which is not in {@code capacityWatts}
      * @param locked        power sources that the player has not unlocked yet
      */
     public record PlaceNeed(int index, String name, String planetId, boolean platform, double usedWatts, Double busiestWatts, double fullWatts,
-                            double capacityWatts, double satisfaction, List<Consumer> consumers, List<Source> sources, List<String> locked) {
+                            double capacityWatts, double satisfaction, List<Consumer> consumers, List<Source> sources, boolean hasFreePower, List<String> locked) {
 
         /** What to build beside the present power plants, so that everything can work at the same time. */
         public double getMissingWatts() {

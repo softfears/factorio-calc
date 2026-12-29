@@ -28,6 +28,8 @@ export interface PlaceNeed {
   satisfaction: number;
   consumers: PowerConsumer[];
   sources: { id: string; count: number; watts: number }[];
+  /** A source from the editor feeds it. It is not in `capacityWatts`. */
+  hasFreePower: boolean;
   /** Power sources that the player has not unlocked yet. */
   locked: string[];
 }

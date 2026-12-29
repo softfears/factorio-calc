@@ -48,4 +48,5 @@ obciążeniem 99,7% obiecanej mocy zasilanie było pełne przez cały pomiar.
   zależy od platformy.
 - Pompy, kopalnie i dowóz paliwa buduje gracz. Strona podaje ich ilość na minutę i liczbę pomp.
 - Pobór z ostatniej godziny nie przewidzi większego ataku niż te, które już były.
+- Electric energy interface (darmowy prąd z edytora) nie liczy się jako elektrownia, a strona mówi, że go widzi.
 - Obecne elektrownie liczą się pełną mocą, nawet gdy stoją bez paliwa. Strona ostrzega, gdy na to wygląda.

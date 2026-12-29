@@ -39,6 +39,15 @@ class PowerSurveyTest {
     }
 
     @Test
+    void freePowerFromTheEditorIsNoPowerPlant() {
+        PlaceNeed need = place(new Worlds().network(network(Map.of("radar", new Consumer("radar", 1, 300e3, null)),
+                Map.of("electric-energy-interface", new Capacity("electric-energy-interface", 1, 500e9, 0)))));
+        assertThat(need.hasFreePower()).isTrue();
+        assertThat(need.sources()).isEmpty();
+        assertThat(need.getMissingWatts()).isEqualTo(300e3);
+    }
+
+    @Test
     void insertersSlowedByWeakPowerWillNeedMore() {
         Worlds world = new Worlds().slowed(1, "assembling-machine-1", "iron-gear-wheel", 0.5)
                 .network(network(Map.of("inserter", new Consumer("inserter", 100, 1.36e6, 0.2e6)), Map.of()));

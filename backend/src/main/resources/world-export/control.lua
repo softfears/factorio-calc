@@ -241,6 +241,8 @@ local function busiest(pole, irregular)
   local s = pole.valid and try(function() return pole.electric_network_statistics end)
   local together, alone = {}, {}
   if not s then return 0, alone end
+  -- Those that have never worked are missing from the statistics.
+  for name in pairs(irregular) do alone[name] = 0 end
   for name in pairs(s.input_counts) do
     for i = 1, 300 do
       local flow = try(function()

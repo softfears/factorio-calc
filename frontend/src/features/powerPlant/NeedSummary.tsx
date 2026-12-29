@@ -12,7 +12,7 @@ const ENOUGH = 0.99;
 /** What the factory needs, what it has, and which buildings take the most. */
 export function NeedSummary({ need }: { need: PlaceNeed }) {
   const index = useGameIndex();
-  const { fullWatts, usedWatts, busiestWatts, capacityWatts, missingWatts, satisfaction, consumers, sources } = need;
+  const { fullWatts, usedWatts, busiestWatts, capacityWatts, missingWatts, satisfaction, consumers, sources, hasFreePower } = need;
   const nameOf = (id: string) => index.machines.get(id)?.name ?? index.itemName(id);
   const isSlowed = satisfaction < ENOUGH;
   return (
@@ -39,6 +39,12 @@ export function NeedSummary({ need }: { need: PlaceNeed }) {
           <p>{missingWatts > 0 ? 'do pełnej pracy fabryki' : 'prądu wystarczy na wszystko'}</p>
         </div>
       </dl>
+      {hasFreePower && (
+        <p className={styles.warning}>
+          <TriangleAlert size={16} aria-hidden />
+          Fabrykę zasila teraz electric energy interface, czyli darmowy prąd z edytora lub trybu testowego. Nie liczę go jako elektrowni.
+        </p>
+      )}
       {isSlowed && (
         <p className={styles.warning}>
           <TriangleAlert size={16} aria-hidden />
