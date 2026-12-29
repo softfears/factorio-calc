@@ -14,7 +14,7 @@ import java.util.Objects;
  */
 final class RushSupply {
 
-    /** A single machine that hardly works would otherwise ask for many times what the plan needs, and one more of a few many more furnaces. */
+    /** A single machine that hardly works would otherwise ask for many times what the plan needs. */
     private static final double MOST_ABOVE_PLAN = 0.15;
 
     private final BuildTask planned;
@@ -63,9 +63,7 @@ final class RushSupply {
         double made = tasksOf(net.producers).stream().mapToDouble(t -> PlanReader.rate(t, net.item, true)).sum();
         double working = task.machines() * task.utilization();
         int needed = (int) Math.ceil(taken / made * working - 1e-6);
-        double most = working * (1 + MOST_ABOVE_PLAN);
-        // Without gas there is no plastic for red circuits, and another refinery is cheap.
-        return Math.min(needed, (int) (net.belt == null ? Math.ceil(most) : Math.round(most)));
+        return Math.min(needed, (int) Math.ceil(working * (1 + MOST_ABOVE_PLAN) - 1e-6));
     }
 
     /** Of all machines together, for fluids as well. */
