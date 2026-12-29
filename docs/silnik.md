@@ -53,6 +53,11 @@ Piec i jego moduły wybiera się raz, dla wszystkich pieców. Z danych gry 2.1.2
 obliczeniami, dla każdej receptury osobno. Moduły ustawione przez gracza dla rodzaju maszyny albo receptury zostają, także
 wybór „bez modułów”.
 
+Poziom dotyczy wszystkich modułów planu, także ustawionych wcześniej dla laboratoriów, ich beaconów, pieców, koparek i
+pojedynczych receptur. Lepsze zamieniają się na najlepsze tego samego rodzaju w tym poziomie (`withinModuleLevel` w
+przeglądarce), a okna wyboru nie pokazują lepszych. Bez celu modułów poziomu nie ma i nic się nie zmienia. Maszyny, które
+już stoją na schemacie, zachowują swoje moduły.
+
 | Cel | Co dostają maszyny |
 | --- | --- |
 | `AUTO` | produktywność w celach fabryki i w pakietach dla jej laboratoriów, bo oszczędność działa tam na cały łańcuch; wydajność w koparkach i szybach; reszta jak `FEWER_MACHINES` |

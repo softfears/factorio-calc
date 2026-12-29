@@ -58,6 +58,7 @@ export function Equipment({ title, note, category, hidesBeacons, plan, onChange 
         own={setup}
         effective={setup}
         hidesBeacons={hidesBeacons}
+        moduleLevel={plan.modules?.tier}
         onChange={(next) => onChange(equipAll(plan, index, category, chosen.id, next))}
       />
       {replaced.length > 0 && (

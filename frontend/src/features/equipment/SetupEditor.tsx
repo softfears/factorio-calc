@@ -22,10 +22,12 @@ interface SetupEditorProps {
   effective: MachineSetup;
   /** When something else decides about them. */
   hidesBeacons?: boolean;
+  /** The best modules that the player has; any when missing. */
+  moduleLevel?: number;
   onChange: (setup: MachineSetup | undefined) => void;
 }
 
-export function SetupEditor({ machine, recipe, own, effective, hidesBeacons = false, onChange }: SetupEditorProps) {
+export function SetupEditor({ machine, recipe, own, effective, hidesBeacons = false, moduleLevel, onChange }: SetupEditorProps) {
   const index = useGameIndex();
   const { dataset } = index;
   const change = (part: MachineSetup) => onChange(compactSetup({ ...own, ...part }));
@@ -82,6 +84,7 @@ export function SetupEditor({ machine, recipe, own, effective, hidesBeacons = fa
             slots={slots}
             allowed={modulesForMachine(dataset.modules, machine, recipe)}
             value={effective.modules ?? []}
+            level={moduleLevel}
             onChange={(modules) => change({ modules })}
           />
         </div>
@@ -127,6 +130,7 @@ export function SetupEditor({ machine, recipe, own, effective, hidesBeacons = fa
                   slots={model.moduleSlots}
                   allowed={modulesForBeacon(dataset.modules, model)}
                   value={beacon.modules}
+                  level={moduleLevel}
                   onChange={(modules) => changeBeacon(position, { ...beacon, modules })}
                 />
               </div>

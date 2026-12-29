@@ -140,6 +140,7 @@ export function LabSchemePicker({ plan, onChange }: LabSchemePickerProps) {
             slots={beacon.moduleSlots}
             allowed={modulesForBeacon(index.dataset.modules, beacon)}
             value={modules}
+            level={plan.modules?.tier}
             onChange={(next) => onChange(withBeaconModules(plan, index, next))}
           />
           <p className={styles.note}>

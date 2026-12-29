@@ -1,5 +1,7 @@
 import type { CalculationResult } from '../types/calculation';
-import type { ModuleGoal, ModuleSelection } from '../types/plan';
+import type { MachineSetup, ModuleGoal, ModuleSelection, ProductionPlan } from '../types/plan';
+import { fromSlots, toSlots } from './equipment';
+import type { GameIndex } from './gameIndex';
 
 export const MODULE_GOALS: { id: ModuleGoal; name: string; text: string }[] = [
   {
@@ -23,6 +25,35 @@ export const MODULE_GOALS: { id: ModuleGoal; name: string; text: string }[] = [
     text: 'Najmniej surowców na tę samą produkcję. Maszyny zwalniają i pobierają więcej prądu, więc zwykle jest ich więcej.',
   },
 ];
+
+/**
+ * The player cannot use better modules than those they have. Modules that were set earlier for a machine or a recipe,
+ * those in beacons included, become the best ones of the same kind within the level.
+ */
+export function withinModuleLevel(plan: ProductionPlan, index: GameIndex): ProductionPlan {
+  const level = plan.modules?.tier;
+  if (level === undefined) return plan;
+  const { modules: kinds } = index.dataset;
+  const lowered = (moduleId: string) => {
+    const module = index.modules.get(moduleId);
+    if (!module || module.tier <= level) return moduleId;
+    const owned = kinds.filter(({ category, tier }) => category === module.category && tier <= level);
+    return owned.sort((a, b) => b.tier - a.tier)[0]?.id ?? moduleId;
+  };
+  const limit = (modules: ModuleSelection[]) => fromSlots(toSlots(modules).map((slot) => ({ ...slot, moduleId: lowered(slot.moduleId) })));
+  const limitAll = (setups: Record<string, MachineSetup>) =>
+    Object.fromEntries(
+      Object.entries(setups).map(([id, setup]) => [
+        id,
+        {
+          ...setup,
+          ...(setup.modules && { modules: limit(setup.modules) }),
+          ...(setup.beacons && { beacons: setup.beacons.map((beacon) => ({ ...beacon, modules: limit(beacon.modules) })) }),
+        },
+      ]),
+    );
+  return { ...plan, machineSetups: limitAll(plan.machineSetups), recipeSetups: limitAll(plan.recipeSetups) };
+}
 
 /** Modules of all machines together, as many as the player has to make. */
 export function neededModules(result: CalculationResult): Pick<ModuleSelection, 'moduleId' | 'count'>[] {

@@ -61,7 +61,7 @@ export function ModulePicker({ plan, isUndecided, onChange }: ModulePickerProps)
             <Field label="Jakie moduły już masz">
               <Segmented label="Poziom modułów" value={modules.tier?.toString() ?? ''} options={TIERS} onChange={(tier) => onChange({ ...modules, tier: Number(tier) })} />
             </Field>
-            <p>Moduły, które sam wybierzesz dla pieców, koparek, laboratoriów albo pojedynczej receptury, zostają bez zmian. Stone i Steel furnace oraz Assembling machine 1 nie mają gniazd.</p>
+            <p>Poziom dotyczy całej fabryki. Moduły, które sam wybierzesz dla pieców, koparek, laboratoriów albo pojedynczej receptury, zostają, ale lepsze niż ten poziom zamienią się na ten poziom. Stone i Steel furnace oraz Assembling machine 1 nie mają gniazd.</p>
           </div>
           {modules.tier !== undefined && <Effect plan={plan} />}
         </>
