@@ -97,6 +97,9 @@ public final class FactoryBuilder {
             }
         }
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
+        if (style == FactoryStyle.MAIN_BUS) {
+            reader.addSpareForSimplePacks();
+        }
         reader.addMachines(designer);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();

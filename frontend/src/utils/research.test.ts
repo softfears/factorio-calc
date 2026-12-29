@@ -3,7 +3,7 @@ import type { Beacon, Machine, Recipe } from '../types/gameData';
 import type { FactoryLayout } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { GameIndex } from './gameIndex';
-import { isLab, researchCycles, researchLast, withBeaconModules, withLaboratories, withLaboratoriesOf, withLaboratoryScheme } from './research';
+import { isLab, researchCycles, researchLast, usualCycle, withBeaconModules, withLaboratories, withLaboratoriesOf, withLaboratoryScheme } from './research';
 import { emptyPlan } from './plan';
 import { dataset } from './testData';
 
@@ -40,6 +40,14 @@ describe('laboratories without a technology', () => {
       { seconds: 60, technologies: 4 },
       { seconds: 10, technologies: 3 },
     ]);
+  });
+
+  it('are planned for nearly every technology, not for the slowest few', () => {
+    const cycle = (seconds: number, technologies: number) => ({ seconds, technologies });
+    // Automation, logistic, chemical and production packs in Space Age, then the same with military and utility ones.
+    expect(usualCycle([cycle(60, 106), cycle(45, 99), cycle(35, 96), cycle(30, 95)])).toBe(30);
+    expect(usualCycle([cycle(60, 166), cycle(45, 132), cycle(35, 126), cycle(30, 125)])).toBe(60);
+    expect(usualCycle(cycles(GREEN))).toBe(60);
   });
 
   it('can stand for packs that no technology uses on their own', () => {

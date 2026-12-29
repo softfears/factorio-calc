@@ -25,6 +25,8 @@ export interface SchemeAnswers {
   canUseRobots: boolean;
   hasRobotChoice: boolean;
   hasLabs: boolean | undefined;
+  /** The level of the laboratory speed research is known, even if it is none. */
+  hasLabSpeed: boolean;
   /** False when the factory itself makes parts, or none can be made here. */
   canHavePartsLine: boolean;
   hasPartsLine: boolean | undefined;
@@ -60,6 +62,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [answers.arrangement === undefined, 'Jak ułożyć: zwarta fabryka czy main bus', 'scheme-style'],
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
+    [asksForLabs && answers.hasLabs === true && !answers.hasLabSpeed, 'Laboratoria: Twój poziom Lab research speed', 'scheme-labs'],
     [answers.canHavePartsLine && answers.hasPartsLine === undefined, 'Linia części obok fabryki: z nią czy bez', 'scheme-parts-line'],
     [chooses && !answers.hasParts, 'Części, które ma robić linia', 'scheme-parts-line'],
     [chooses && answers.hasParts && !answers.hasPartRates, 'Ile każdej części na minutę lub sekundę', 'scheme-parts-line'],

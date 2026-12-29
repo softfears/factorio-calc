@@ -105,7 +105,11 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
 
     /** The same work with {@link #SPARE} machines, unless rounding up has already left some. */
     RowTask withSpare() {
-        int count = Math.max(machines, (int) Math.ceil(machines * utilization * (1 + SPARE) - 1e-6));
+        return withSpare(SPARE);
+    }
+
+    RowTask withSpare(double share) {
+        int count = Math.max(machines, (int) Math.ceil(machines * utilization * (1 + share) - 1e-6));
         return part(nodeId, count, utilization * machines / count);
     }
 

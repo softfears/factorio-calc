@@ -36,7 +36,7 @@ W obu oknach nic nie jest zaznaczone z góry, także układ, laboratoria, taśmy
 „Bez laboratoriów” to też wybór, który trzeba kliknąć. Dopóki czegoś brakuje, główny przycisk jest przygaszony: po najechaniu
 wypisuje niezaznaczone rzeczy (`missingChoices`), a kliknięty przewija okno do pierwszej z nich. Liczą się tylko pytania
 widoczne w oknie. Zaznaczone zostają ustawienia zapisane już w projekcie, na przykład taśmy poprzedniej fabryki. Strona main busa oraz miejsce
-i długość cyklu laboratoriów mają wartość domyślną, więc nie trafiają na listę.
+i długość cyklu laboratoriów mają wartość domyślną, więc nie trafiają na listę. Poziom Lab research speed trzeba podać, gdy fabryka ma laboratoria.
 
 ### Roztrzaskana Planeta
 

@@ -295,6 +295,14 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
 - **Koniec busa.** Gdy przedmiot ma na busie już tylko jedną taśmę, pierwszeństwo ma to, co jest za odgałęzieniem, o ile potrzebuje
   nie więcej niż sam obszar. Bez tego po kilku odgałęzieniach do pakietów na końcu dochodziła resztka i czekały, aż inni
   zapełnią swoje taśmy.
+- **Własna taśma dla drobnych odbiorców na końcu.** Czerwone pakiety biorą niecałe 4% miedzi, ale stały za kablami, które przy
+  najciaśniejszym busie mają pierwszeństwo. Gdy w fabryce gracza (100 SPM) zabrakło 30% rudy miedzi, ich maszyny nie dostawały nic i
+  stawały wszystkie laboratoria. Przedmiot, którego koniec busa potrzebuje najwyżej 10%, dostaje więc osobną taśmę, napełnianą
+  przed wszystkimi (`BusBuilder.keepBelt`). Pierwszeństwo ma też każde odgałęzienie, które bierze najwyżej 10% przedmiotu.
+  W Factorio 2.1.28 przy tym samym braku miedzi każdy pakiet osiąga potem 80–84% planu, a przy pełnych taśmach 100%.
+- **Zapas czerwonych pakietów.** Pakiet robiony prosto z płyt ma w main busie 25% maszyn więcej, niż wynika z planu, żeby po przestoju szybko
+  nadrobił. Inne wyroby końcowe zapasu nie mają, bo zabierałyby składniki pozostałym. Zwarta fabryka nie dostaje dodatkowych pieców, więc tam
+  czerwone pakiety z zapasem zabierały żelazo zielonym (97% planu) i zapasu nie ma.
 - **Obie strony taśmy.** Maszyny często opróżniają tylko jedną stronę. Dlatego obszar, który bierze od 0,35 do 0,75 taśmy,
   ma dwa odgałęzienia, które spotykają się czołowo, a mniejszy bierze z boku. Oba sposoby opróżniają obie strony busa
   jednakowo. Wyrób, z którego ktoś jeszcze bierze, obszar oddaje na obie strony.
@@ -506,10 +514,13 @@ Sześć pakietów przy 1000 SPM i czerwonych taśmach to 6 zwartych blueprintów
 #### Ile laboratoriów na ile pakietów
 
 `laboratoria = SPM / 60 × cykl w sekundach / szybkość laboratorium` ([wiki](https://wiki.factorio.com/Lab)). Cykl zależy od technologii i ma
-od 5 do 60 s (jedna w Space Age 120 s). Domyślny jest najdłuższy cykl wśród technologii, na które starczą wybrane pakiety, więc
-laboratoria nadążą przy każdej. Przy dwóch i większej liczbie pakietów to zwykle 60 s i wtedy zwykłe laboratorium bez premii
-zużywa dokładnie jedną sztukę każdego pakietu na minutę. Gracz może wybrać krótszy cykl: 30 s wystarcza na większość
-technologii i potrzebuje połowy laboratoriów, ale przy dłuższych część pakietów poczeka na taśmach.
+od 5 do 60 s (jedna w Space Age 120 s). Domyślny jest najkrótszy cykl, w którym mieści się co najmniej 85% technologii z wybranych
+pakietów (`usualCycle`): 30 s przy pakietach do produkcyjnego włącznie, 60 s przy wszystkich sześciu, bo tam 60 s ma co piąta
+technologia, w tym badania bez końca. Wcześniej domyślny był najdłuższy, choć z czterech pakietów 60 s ma 7 ze 106 technologii, więc
+zwykle połowa laboratoriów stała. Gracz może wybrać dłuższy cykl. Przy technologii dłuższej niż wybrany część pakietów poczeka na taśmach.
+
+Druga przyczyna nadmiaru to premia *Lab research speed*. Okno pyta o zbadany poziom i nie zgaduje go, a przy każdym poziomie i
+cyklu podaje liczbę laboratoriów. Dla 100 SPM z czterech pakietów: 100 przy 60 s bez premii, 50 przy 30 s, 21 przy 30 s i poziomie 4.
 
 | SPM | cykl 60 s | cykl 30 s | 60 s z Lab research speed 6 (+250%) |
 |---|---|---|---|
