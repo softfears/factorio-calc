@@ -22,20 +22,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class StreamDividerTest {
 
+    private static final RowDesigner DESIGNER = new RowDesigner(SPACE_AGE, new LogisticsCalculator(SPACE_AGE, plan(SPACE_AGE).build().logistics()));
+    private static final Pole POLE = Pole.create(SPACE_AGE.content().electricPoles().stream().filter(p -> p.id().equals("medium-electric-pole"))
+            .findFirst().orElseThrow(), SPACE_AGE.findQuality(null).orElseThrow());
+
     /** A furnace too few on one belt once left the last gear machine, and through it chemical science, without iron. */
     @Test
     void everyPartOfTheMakersCoversWhatItsUsersTake() {
-        Plans plans = plan(SPACE_AGE);
-        for (String pack : List.of("automation", "logistic", "military", "chemical", "production", "utility")) {
-            plans = plans.perMinute(pack + "-science-pack", 60);
-        }
-        ProductionPlan plan = plans.build();
-        FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, new ProductionCalculator().calculate(SPACE_AGE, plan), LayoutArrangement.CHAIN);
-        PlanReader reader = new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, false);
-        Pole pole = Pole.create(SPACE_AGE.content().electricPoles().stream().filter(p -> p.id().equals("medium-electric-pole")).findFirst().orElseThrow(),
-                SPACE_AGE.findQuality(null).orElseThrow());
+        PlanReader reader = sixPacks(60);
 
-        StreamDivider streams = new StreamDivider(new RowDesigner(SPACE_AGE, new LogisticsCalculator(SPACE_AGE, plan.logistics())), reader.tasks.values(), reader.nets, pole);
+        StreamDivider streams = divided(reader);
 
         Map<String, RowTask> tasks = streams.tasks().stream().collect(Collectors.toMap(RowTask::nodeId, Function.identity()));
         assertThat(streams.nets()).hasSizeGreaterThan(reader.nets.size());
@@ -44,6 +40,35 @@ class StreamDividerTest {
             double used = sum(net.consumers, tasks, net.item) + net.delivery;
             assertThat(made).as(net.item).isGreaterThanOrEqualTo(used * 0.9999);
         });
+    }
+
+    /** Machines take more than planned until all belts are full. Full belts once left the last plastic machines without coal and red circuits short. */
+    @Test
+    void beltsCarryMoreThanTheirUsersNeed() {
+        StreamDivider streams = divided(sixPacks(200));
+        BlockDivider divider = new BlockDivider(DESIGNER, streams.tasks(), streams.nets(), POLE, true, 300);
+        List<BeltLine> lines = divider.solids().flatMap(n -> BeltLinePlanner.plan(n, divider.blocks()).stream()).toList();
+
+        assertThat(lines).filteredOn(l -> l.users.size() > 1).hasSizeGreaterThan(20)
+                .allSatisfy(line -> assertThat(line.demand).as(line.net.item).isLessThanOrEqualTo(most(line.net)));
+    }
+
+    private static double most(ItemNet net) {
+        return net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE / (1 + RowTask.SPARE) * 1.001;
+    }
+
+    private static PlanReader sixPacks(double perMinute) {
+        Plans plans = plan(SPACE_AGE);
+        for (String pack : List.of("automation", "logistic", "military", "chemical", "production", "utility")) {
+            plans = plans.perMinute(pack + "-science-pack", perMinute);
+        }
+        ProductionPlan plan = plans.build();
+        FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, new ProductionCalculator().calculate(SPACE_AGE, plan), LayoutArrangement.CHAIN);
+        return new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, false);
+    }
+
+    private static StreamDivider divided(PlanReader reader) {
+        return new StreamDivider(DESIGNER, reader.tasks.values(), reader.nets, POLE);
     }
 
     private static double sum(Set<String> users, Map<String, RowTask> tasks, String item) {

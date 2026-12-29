@@ -433,6 +433,12 @@ niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę sam
 a eksport ostrzega, że będą wolniejsze. Gdy jedna maszyna bierze więcej niż jeden pas
 taśmy, `BeltLinePlanner` daje jej całą taśmę.
 
+Zwarta fabryka zostawia ten sam zapas na taśmach: użytkownicy jednej taśmy biorą najwyżej 95% / 1,05 jej przepustowości
+(`StreamDivider.capacity`, `BeltLinePlanner.assignUsers`). Zapas maszyn nic nie daje, gdy taśma z surowcem jest zaplanowana na styk.
+Przy 200 SPM trzy maszyny plastiku na końcu taśmy stały przez to bez węgla, a czerwonych płytek (advanced circuit) powstawało
+82-95% planu. Z zapasem na taśmach powstaje 105-107%, a fabryka zajmuje tyle samo miejsca. Dotyczy to też taśm z zewnątrz, choć te są pełne: ich użytkownicy biorą więcej,
+niż wynika z planu, dopóki wszystkie taśmy się nie zapełnią.
+
 ### Gdzie stoją laboratoria
 
 Gracz wybiera stronę (z lewej, z prawej, u góry, u dołu) przy tworzeniu fabryki albo w oknie eksportu. Na podglądzie eksportu może
