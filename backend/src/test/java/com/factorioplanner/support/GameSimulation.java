@@ -109,6 +109,10 @@ public final class GameSimulation {
         Thing thing;
         Machine machine;
         Process process;
+        /** Of one craft, kept because the process adds them up anew for every question. */
+        Map<String, Double> consumption;
+        Map<String, Double> production;
+        double craftsPerSecond;
         final Map<String, Double> stock = new HashMap<>();
         /** Carried by inserters on their way to the machine. */
         final Map<String, Double> coming = new HashMap<>();
@@ -366,6 +370,9 @@ public final class GameSimulation {
     private void setRecipe(Works w, Recipe recipe) {
         require(w.machine.canRun(recipe), w.machine.id() + " cannot run " + recipe.id());
         w.process = new ProcessFactory(dataset, plan).create(recipe, w.setup, 0);
+        w.consumption = w.process.consumption();
+        w.production = w.process.production();
+        w.craftsPerSecond = w.process.performance().craftsPerSecond();
     }
 
     private void readInserter(Thing thing) {
@@ -1059,12 +1066,12 @@ public final class GameSimulation {
         if (w.process == null) {
             return;
         }
-        double crafts = w.process.performance().craftsPerSecond();
+        double crafts = w.craftsPerSecond;
         if (w.remaining > 0) {
             w.remaining -= 1 / STEPS_PER_SECOND;
         }
         if (w.remaining <= 0 && w.remaining > -1) {
-            for (Map.Entry<String, Double> product : w.process.production().entrySet()) {
+            for (Map.Entry<String, Double> product : w.production.entrySet()) {
                 Pipes network = w.pipesOut.get(product.getKey());
                 if (network != null) {
                     network.amount += product.getValue();
@@ -1088,18 +1095,18 @@ public final class GameSimulation {
 
     /** Fast machines keep more ingredients and products, so that slow inserters do not hold them up. Measured in the game. */
     private static int craftsInAdvance(Works w) {
-        return (int) Math.ceil(LEAST_SUPPLY_SECONDS * w.process.performance().craftsPerSecond()) + 1;
+        return (int) Math.ceil(LEAST_SUPPLY_SECONDS * w.craftsPerSecond) + 1;
     }
 
     private boolean canStart(Works w) {
-        for (Map.Entry<String, Double> need : w.process.consumption().entrySet()) {
+        for (Map.Entry<String, Double> need : w.consumption.entrySet()) {
             Pipes network = w.pipesIn.get(need.getKey());
             double available = network == null ? w.stock.getOrDefault(need.getKey(), 0.0) : network.isEndless ? 1e9 : network.amount;
             if (available < need.getValue() - 1e-9) {
                 return false;
             }
         }
-        for (Map.Entry<String, Double> product : w.process.production().entrySet()) {
+        for (Map.Entry<String, Double> product : w.production.entrySet()) {
             Pipes network = w.pipesOut.get(product.getKey());
             double room = Math.max(4, craftsInAdvance(w) * product.getValue());
             if (network == null ? !product.getKey().equals("rocket-part") && w.products.getOrDefault(product.getKey(), 0.0) >= room
@@ -1113,7 +1120,7 @@ public final class GameSimulation {
     private void start(Works w) {
         w.crafts += isCounting ? 1 : 0;
         w.hasWorked = true;
-        w.process.consumption().forEach((item, amount) -> {
+        w.consumption.forEach((item, amount) -> {
             Pipes network = w.pipesIn.get(item);
             if (network == null) {
                 w.stock.merge(item, -amount, Double::sum);
@@ -1196,7 +1203,7 @@ public final class GameSimulation {
                 return false;
             }
         }
-        Double need = w.process.consumption().get(item);
+        Double need = w.consumption.get(item);
         return need != null && w.stock.getOrDefault(item, 0.0) + w.coming.getOrDefault(item, 0.0) < Math.max(2, craftsInAdvance(w) * need);
     }
 

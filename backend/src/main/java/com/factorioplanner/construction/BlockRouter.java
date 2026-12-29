@@ -429,8 +429,10 @@ final class BlockRouter {
         if (!isJoinedAtStart || !isJoinedAtEnd) {
             return null;
         }
-        return new Path(new Start(first.tile(), first.entering(), 0, leg.source != null ? leg.source : start),
+        Path path = new Path(new Start(first.tile(), first.entering(), 0, leg.source != null ? leg.source : start),
                 new Goal(beyond, last.leaving(), 0, leg.user != null ? leg.user : end), way);
+        // Closer together, the splitter at the end may push items back into the way itself.
+        return isBesideItself(path) || crossing(path) >= 0 ? null : path;
     }
 
     private Joint moved(Joint joint, Job job, Move move, Map<Section, Section> sections, Map<Section, int[]> numbers) {
