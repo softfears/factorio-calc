@@ -10,8 +10,8 @@ import { chosenMachine } from './smelting';
 export const RESEARCH = 'research';
 /** Every technology is a recipe with this prefix. */
 const TECHNOLOGY_PREFIX = `${RESEARCH}:`;
-/** Length of the research cycle when no technology tells more. */
-const USUAL_CYCLE = 60;
+/** Length of the research cycle of most technologies, whatever packs they take. */
+const USUAL_CYCLE = 30;
 /** A cycle that fewer technologies fit in is not worth offering. */
 const LEAST_COVERAGE = 0.5;
 
@@ -47,6 +47,10 @@ export function researchCycles(index: GameIndex, packs: ReadonlySet<string>): Re
     .map((seconds) => ({ seconds, technologies: times.filter((time) => time <= seconds).length }))
     .filter(({ technologies }) => technologies >= times.length * LEAST_COVERAGE);
 }
+
+/** The few slower technologies would need twice as many laboratories, which stand the rest of the time. */
+export const usualCycle = (cycles: readonly ResearchCycle[]): number =>
+  (cycles.find(({ seconds }) => seconds === USUAL_CYCLE) ?? cycles[0])?.seconds ?? USUAL_CYCLE;
 
 /** Laboratories ask for the packs themselves, as many of each as the factory makes. */
 export const withLaboratories = (packs: readonly string[], cycle: number, perMinute: number): ProductionTarget[] =>

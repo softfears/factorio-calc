@@ -1,4 +1,5 @@
-import { Segmented } from '../../components/fields';
+import { ItemIcon } from '../../components/GameIcon';
+import { useGameIndex } from '../../hooks/useGameData';
 import type { ProductionPlan } from '../../types/plan';
 import type { PartGroup, PartRates, PartStock } from '../../utils/buildingParts';
 import { PartPicker } from './PartPicker';
@@ -17,21 +18,61 @@ interface PartsLinePickerProps {
   plan: ProductionPlan;
 }
 
-const OPTIONS = [
-  { value: 'NO', label: 'Bez linii części' },
-  { value: 'YES', label: 'Z linią części' },
-];
+/** Shown on the picture: what players run out of first. */
+const EXAMPLES = ['transport-belt', 'inserter', 'pipe', 'assembling-machine-1'];
+
+/** A factory alone, or with a line beside it whose belt ends in chests. */
+function Sketch({ hasLine }: { hasLine: boolean }) {
+  return (
+    <svg viewBox="0 0 200 76" aria-hidden>
+      {Array.from({ length: 9 }, (_, at) => (
+        <rect key={at} x={(hasLine ? 14 : 71) + (at % 3) * 20} y={10 + Math.floor(at / 3) * 20} width="16" height="16" rx="2" fill="var(--line-strong)" />
+      ))}
+      {hasLine && (
+        <>
+          <path d="M84 8V68" stroke="var(--line-strong)" strokeDasharray="4 4" />
+          {[18, 38, 58].map((y) => (
+            <g key={y}>
+              <rect x="96" y={y - 8} width="16" height="16" rx="2" fill="var(--accent)" />
+              <path d={`M116 ${y}H158l-6 -4m6 4l-6 4`} stroke="var(--accent)" strokeWidth="3" fill="none" />
+              <path d={`M164 ${y - 7}h20v14h-20zM164 ${y - 2}h20`} stroke="var(--text-secondary)" strokeWidth="2" fill="none" />
+            </g>
+          ))}
+        </>
+      )}
+    </svg>
+  );
+}
 
 /** Whether a separate line beside the factory makes parts for the player to take. */
 export function PartsLinePicker({ isOn, onToggle, ...picker }: PartsLinePickerProps) {
+  const index = useGameIndex();
   return (
-    <>
-      <Segmented label="Linia części obok fabryki" value={isOn === undefined ? '' : isOn ? 'YES' : 'NO'} options={OPTIONS} onChange={(value) => onToggle(value === 'YES')} />
-      <p className={styles.note}>
-        Osobna linia obok fabryki robi podajniki, maszyny montażowe, rury, taśmy, splittery i inne części do skrzyń. Podchodzisz i bierzesz. Ma własne wejścia i piece, więc nie zabiera nic fabryce, a jej pełne skrzynie niczego
-        nie zatrzymają.
-      </p>
+    <section className={styles.partsLine} aria-labelledby="scheme-parts-line">
+      <header>
+        <div>
+          <h3 id="scheme-parts-line">Linia części obok fabryki</h3>
+          <p>Taśmy, podajniki, rury i maszyny do dalszej budowy czekają w skrzyniach. Podchodzisz i bierzesz.</p>
+        </div>
+        <div className={styles.partsLineIcons} aria-hidden>
+          {EXAMPLES.filter((id) => index.items.has(id)).map((id) => (
+            <ItemIcon key={id} id={id} size={40} />
+          ))}
+        </div>
+      </header>
+      <div className={styles.schemes} role="group" aria-labelledby="scheme-parts-line">
+        <button type="button" className={styles.scheme} aria-pressed={isOn === false} onClick={() => onToggle(false)}>
+          <Sketch hasLine={false} />
+          <b>Bez linii części</b>
+          <span>Sama fabryka. Części do budowania robisz ręcznie albo gdzie indziej.</span>
+        </button>
+        <button type="button" className={styles.scheme} aria-pressed={isOn === true} onClick={() => onToggle(true)}>
+          <Sketch hasLine />
+          <b>Z linią części</b>
+          <span>Obok staje osobna linia z własnymi wejściami i piecami. Nie zabiera nic fabryce, a jej pełne skrzynie niczego nie zatrzymają.</span>
+        </button>
+      </div>
       {isOn && <PartPicker {...picker} />}
-    </>
+    </section>
   );
 }

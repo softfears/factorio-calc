@@ -41,6 +41,11 @@ final class BusBuilder {
      * others, and areas do not empty both sides of a belt quite alike.
      */
     private static final double SHARED_BELT = 0.85;
+    /**
+     * Part of an item from which on its user can wait. Less than that goes first: science packs are used up in equal numbers, so a
+     * cheap one that gets nothing, such as the automation science pack, holds up the laboratories as much as an expensive one.
+     */
+    private static final double SMALL_SHARE = 0.1;
     /** Where two branches become one belt. */
     private static final int MEETING_POSITION = 1;
     /** Free rows between two bands of a loose factory. The wiki finds six to ten tiles between two builds fitting. */
@@ -85,7 +90,7 @@ final class BusBuilder {
         BusColumns.assign(List.copyOf(items.values()), isLoose ? 1 : dive());
         for (BusItem item : items.values()) {
             for (int i = 0; i < item.suppliedLanes; i++) {
-                item.lanes.add(rows.start(item.net.belt, item.columns[i], 0));
+                item.lanes.add(rows.start(item.net.belt, item.columns[item.firstLane() + i], 0));
             }
             if (item.isFluid()) {
                 rows.reserve(item.columns[0], item.net.isSupplied ? 0 : Integer.MAX_VALUE);
@@ -94,7 +99,10 @@ final class BusBuilder {
                 }
             }
         }
-        items.values().stream().filter(i -> !i.isFluid() && i.joinsLeft == 0).forEach(i -> balance(i, 1));
+        items.values().stream().filter(i -> !i.isFluid() && i.joinsLeft == 0).forEach(i -> {
+            balance(i, 1);
+            keepBelt(i);
+        });
         int westernmost = items.values().stream().flatMapToInt(i -> Arrays.stream(i.columns)).min().orElse(0);
         BusEdge west = new BusEdge(false, westernmost - BusColumns.GAP - 1);
         BusEdge east = new BusEdge(true, 0);
@@ -122,6 +130,7 @@ final class BusBuilder {
             BusItem item = new BusItem(net);
             item.demand = net.delivery + modules.stream().filter(m -> m.touches(net) && m.uses(net)).flatMap(m -> m.ports(true).stream())
                     .filter(p -> p.itemId().equals(net.item)).mapToDouble(Port::perSecond).sum();
+            item.wholeDemand = item.demand;
             item.firstModule = net.isSupplied ? -1 : Integer.MAX_VALUE;
             item.lastModule = net.isDelivered ? Integer.MAX_VALUE : -1;
             for (int i = 0; i < modules.size(); i++) {
@@ -185,7 +194,10 @@ final class BusBuilder {
                 item.laneOf.computeIfAbsent(module, m -> new HashMap<>()).put(port, lane);
             }
         }
-        item.columns = new int[Math.max(item.suppliedLanes + loads.size(), item.net.beltsAtEnd)];
+        int lanes = item.suppliedLanes + loads.size();
+        item.keepsBelt = item.net.isDelivered && item.net.beltsAtEnd <= 1 && item.tapsLeft > 0 && lanes > 1 && item.net.delivery <= belt * SIDE_SHARE
+                && item.net.delivery <= item.wholeDemand * SMALL_SHARE;
+        item.columns = new int[Math.max(lanes, item.net.beltsAtEnd) + item.firstLane()];
     }
 
     private BusItem item(Gate gate) {
@@ -306,6 +318,7 @@ final class BusBuilder {
         for (BusItem item : items.values()) {
             if (!item.isFluid() && band.stream().anyMatch(m -> m.makes(item.net)) && item.joinsLeft == 0 && item.tapsLeft > 0) {
                 balance(item, item.readyRow);
+                keepBelt(item);
                 gather(item, edge, item.readyRow);
             }
         }
@@ -385,7 +398,7 @@ final class BusBuilder {
      */
     private int tap(BusItem item, BusEdge edge, int position, String priority, int firstRow, boolean isRefilled) {
         int column = edge.column(position);
-        if (item.tapsLeft == 1 && item.lanes.size() > 1 && !item.net.isDelivered) {
+        if (item.tapsLeft == 1 && item.lanes.size() > 1 && !item.goesToEnd()) {
             gather(item, edge, Math.max(item.readyRow, firstRow));
         } else if (item.lanes.size() > 1 && item.isFullInEast != edge.isEast()) {
             gather(item, edge, item.readyRow);
@@ -403,7 +416,7 @@ final class BusBuilder {
             }
             BusLane lane = edge.outwards(item.lanes).getLast();
             int beside = lane.x + edge.step();
-            boolean isLast = item.tapsLeft == 0 && !item.net.isDelivered;
+            boolean isLast = item.tapsLeft == 0 && !item.goesToEnd();
             int splitter = row - 1;
             boolean isPossible = isLast ? row >= item.readyRow && lane.isOrdinary(row) && lane.canEnd(row)
                     : splitter >= item.readyRow && lane.isOrdinary(splitter) && rows.canClear(beside, splitter, row);
@@ -443,15 +456,19 @@ final class BusBuilder {
      * once, and more as soon as the others have enough. Only a branch that needs more than that all the time goes first.
      * On a bus of one belt, everything behind the branch goes first if it needs less than the area. Otherwise little would be
      * left after several branches, and the packs at the end of the bus would wait until all others have filled their belts.
+     * An area that needs only a little of the item goes first as well, because the others hardly miss it.
      *
      * @param needed what this branch needs
      * @param whole  what its area needs, maybe through two branches
      */
     private static String priority(BusItem item, BusEdge edge, double needed, double whole) {
-        if (item.lanes.size() == 1) {
-            return item.demand <= whole ? edge.innerSide() : null;
+        if (item.lanes.size() == 1 && item.demand <= whole && !item.keepsBelt) {
+            return edge.innerSide();
         }
-        return needed > item.usableBelt() / 2 ? edge.outerSide() : null;
+        if (whole <= item.wholeDemand * SMALL_SHARE) {
+            return edge.outerSide();
+        }
+        return item.lanes.size() > 1 && needed > item.usableBelt() / 2 ? edge.outerSide() : null;
     }
 
     private void split(Belt belt, BusEdge edge, BusLane lane, int beside, int row) {
@@ -475,9 +492,9 @@ final class BusBuilder {
     private void gather(BusItem item, BusEdge edge, int firstRow) {
         List<BusLane> lanes = edge.outwards(item.lanes);
         int needed = lanes.size();
-        if (item.tapsLeft == 0 && item.net.isDelivered) {
+        if (item.tapsLeft == 0 && item.goesToEnd()) {
             needed = Math.clamp(beltsAtEnd(item), 1, needed);
-        } else if (item.tapsLeft == 1 && !item.net.isDelivered) {
+        } else if (item.tapsLeft == 1 && !item.goesToEnd()) {
             needed = 1;
         }
         int dropped = lanes.size() - needed;
@@ -559,6 +576,27 @@ final class BusBuilder {
         site.prioritySplitter(belt, new Tile(near.x - edge.step(), row + 2), new Tile(near.x, row + 2), Direction.SOUTH,
                 new PlacedEntity.SplitterPriority(edge.outerSide(), edge.outerSide()));
         rows.close(near.x - edge.step(), row + 3);
+    }
+
+    /**
+     * Fills a belt of its own for the machines at the end of the bus before anything else gets the item. They need so little that
+     * nobody misses it. With what the branches leave, they would stand as soon as the item runs short.
+     */
+    private void keepBelt(BusItem item) {
+        if (!item.keepsBelt || item.kept != null) {
+            return;
+        }
+        Belt belt = item.net.belt;
+        int column = item.columns[0];
+        BusLane next = item.lanes.getFirst();
+        int row = item.readyRow;
+        while (!next.isOrdinary(row) || !rows.canClear(column, row, row) || !rows.canStart(belt, column, row + 1)) {
+            row++;
+        }
+        next.split(row);
+        site.splitter(belt, new Tile(column, row), new Tile(next.x, row), Direction.SOUTH, new BusEdge(false, 0).outerSide());
+        item.kept = rows.start(belt, column, row + 1);
+        item.readyRow = used(row + 1);
     }
 
     // --- balancers -------------------------------------------------------------------------------
@@ -704,7 +742,7 @@ final class BusBuilder {
                 }
                 continue;
             }
-            int lane = item.columns[item.suppliedLanes + item.laneOf.get(gate.module).get(gate.port)];
+            int lane = item.columns[item.firstLane() + item.suppliedLanes + item.laneOf.get(gate.module).get(gate.port)];
             BusLane present = item.lanes.stream().filter(l -> l.x == lane).findFirst().orElse(null);
             int target = present == null ? lane : lane + edge.step();
             int busRow = isEvenedOut ? row + 1 : row;
@@ -790,6 +828,10 @@ final class BusBuilder {
 
     private CompactBuilder.Result finish() {
         items.values().stream().filter(i -> !i.isFluid() && i.net.isDelivered).forEach(i -> {
+            if (i.kept != null) {
+                i.lanes.clear();
+                i.lanes.add(i.kept);
+            }
             fitBeltsAtEnd(i);
             balance(i, i.readyRow);
         });
@@ -812,7 +854,7 @@ final class BusBuilder {
                 continue;
             }
             for (int i = 0; i < item.suppliedLanes; i++) {
-                ports.add(new Port(net.item, true, net.supply / item.suppliedLanes, item.columns[i], 0));
+                ports.add(new Port(net.item, true, net.supply / item.suppliedLanes, item.columns[item.firstLane() + i], 0));
             }
             if (net.isDelivered) {
                 for (BusLane lane : item.lanes) {

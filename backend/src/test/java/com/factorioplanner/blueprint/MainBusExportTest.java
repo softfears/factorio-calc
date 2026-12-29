@@ -120,6 +120,27 @@ class MainBusExportTest {
         assertWorks(plan, game(VANILLA_2, plan, exported), 1200);
     }
 
+    /** In the game the machines for cables took all copper that there was, and the automation science packs stopped first. */
+    @ParameterizedTest
+    @EnumSource(value = Compactness.class, names = {"TIGHT", "TIGHTEST"})
+    void simplePacksGoOnWhenCopperRunsShort(Compactness compactness) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 60).perSecond("electronic-circuit", 20).separateSmelting()
+                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null, BusSide.BOTH, compactness, null, null)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS), PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+        GameSimulation game = new GameSimulation(VANILLA_2, plan, json(exported));
+        List<Port> copper = exported.ports().stream().filter(p -> p.itemId().equals("copper-plate")).toList();
+        assertThat(copper).hasSizeGreaterThan(1);
+        for (Port port : exported.ports()) {
+            if (!port.isInput()) {
+                game.collect(port.itemId(), port.x() + game.left(), port.y() + game.top());
+            } else if (!copper.contains(port) || port.equals(copper.getFirst())) {
+                game.supply(port.itemId(), port.x() + game.left(), port.y() + game.top());
+            }
+        }
+
+        assertThat(game.run(900, 600).get("automation-science-pack")).isGreaterThanOrEqualTo(1);
+    }
+
     /** One belt is not enough, so branches take from the last one and the others fill it up. */
     @ParameterizedTest
     @CsvSource({"transport-belt, true", "turbo-transport-belt, false"})
