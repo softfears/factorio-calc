@@ -25,6 +25,7 @@ import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
 import com.factorioplanner.simulation.GameSimulation;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -139,6 +141,36 @@ class MainBusExportTest {
         }
 
         assertThat(game.run(900, 600).get("automation-science-pack")).isGreaterThanOrEqualTo(1);
+    }
+
+    /**
+     * Productivity modules came last on the bus and got no advanced circuits as soon as those ran short. Meanwhile electric furnaces
+     * filled their belts, and there were no production science packs for an hour.
+     */
+    @Test
+    void ingredientsOfAPackShareScarceCircuits() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 60).perMinute("logistic-science-pack", 60)
+                .perMinute("chemical-science-pack", 60).perMinute("production-science-pack", 60).separateSmelting()
+                .logistics(on(BusSide.BOTH, "fast-transport-belt")).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS), PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+        JsonNode blueprint = json(exported);
+        // The slower machine of the same size makes a third less.
+        StreamSupport.stream(blueprint.path("entities").spliterator(), false).filter(e -> e.path("recipe").asText().equals("advanced-circuit"))
+                .forEach(e -> ((ObjectNode) e).put("name", "assembling-machine-1"));
+        GameSimulation game = new GameSimulation(VANILLA_2, plan, blueprint);
+        for (Port port : exported.ports()) {
+            if (port.isInput()) {
+                game.supply(port.itemId(), port.x() + game.left(), port.y() + game.top());
+            } else {
+                game.collect(port.itemId(), port.x() + game.left(), port.y() + game.top());
+            }
+        }
+
+        game.run(600, 900);
+
+        Map<String, Double> made = game.crafts(900);
+        assertThat(made.get("productivity-module")).isGreaterThan(made.get("electric-furnace") * 0.8);
+        assertThat(made.get("production-science-pack")).isPositive();
     }
 
     /** One belt is not enough, so branches take from the last one and the others fill it up. */

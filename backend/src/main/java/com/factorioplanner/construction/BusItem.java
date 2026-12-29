@@ -30,7 +30,7 @@ final class BusItem {
 
     /** Belts in use, from west to east. Branches leave the one that is nearest to their area. */
     final List<BusLane> lanes = new ArrayList<>();
-    /** Whether what little stands at the end of the bus gets a belt that is filled before all others. Its column is the first one. */
+    /** Whether what stands at the end of the bus gets a belt that is filled before all others. Its column is the first one. */
     boolean keepsBelt;
     /** That belt, once it is laid. It has no branches. */
     BusLane kept;

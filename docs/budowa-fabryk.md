@@ -310,6 +310,14 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   stawały wszystkie laboratoria. Przedmiot, którego koniec busa potrzebuje najwyżej 10%, dostaje więc osobną taśmę, napełnianą
   przed wszystkimi (`BusBuilder.keepBelt`). Pierwszeństwo ma też każde odgałęzienie, które bierze najwyżej 10% przedmiotu.
   W Factorio 2.1.28 przy tym samym braku miedzi każdy pakiet osiąga potem 80–84% planu, a przy pełnych taśmach 100%.
+- **Czerwone płytki dla fioletowych pakietów.** Fioletowy pakiet potrzebuje naraz pieca elektrycznego i modułu produktywności, a na oba idzie
+  tyle samo czerwonych płytek. Obszar modułów stał na busie ostatni i pierwszeństwo miały przed nim niebieskie pakiety na końcu. Gdy płytek brakowało
+  (np. 30% mniej rudy miedzi), modułów nie było wcale, a piece powstawały ponad plan i zapychały taśmy. Dlatego przedmiot, który bierze kilka
+  obszarów i koniec busa, a nie powstaje wprost z płyt, dostaje dla końca busa osobną taśmę (`BusBuilder.keepBelt`). Resztą obszary dzielą się
+  po równo. W Factorio 2.1.28 (cztery pakiety po 60/min, 30% mniej miedzi) fioletowe ruszają w 30. zamiast w 50. minucie, a laboratoria robią przez
+  110 minut o 9% więcej badań. Gdy brakuje 30% wszystkiego, badań jest o 17% więcej, a gdy tylko żelaza, o 12% mniej. Przy pełnych taśmach wynik się nie zmienia. Przy sześciu pakietach z płytek korzystają jeszcze jednostki
+  przetwarzające, więc podział nie jest równy: piece dostają dwa razy tyle co moduły.
+  Podobna taśma z węglem i żelazem obok hut się nie sprawdziła: fioletowe ruszały wcześniej, ale badań było w sumie mniej.
 - **Zapas czerwonych pakietów.** Pakiet robiony prosto z płyt ma w main busie 25% maszyn więcej, niż wynika z planu, żeby po przestoju szybko
   nadrobił. Inne wyroby końcowe zapasu nie mają, bo zabierałyby składniki pozostałym. Zwarta fabryka nie dostaje dodatkowych pieców, więc tam
   czerwone pakiety z zapasem zabierały żelazo zielonym (97% planu) i zapasu nie ma.
