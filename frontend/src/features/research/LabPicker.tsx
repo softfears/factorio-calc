@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { ErrorBanner } from '../calculation/Messages';
-import { NumberField, SettingRow } from '../../components/fields';
 import { useCalculationOf } from '../../hooks/useCalculation';
 import { useGameIndex } from '../../hooks/useGameData';
 import type { ProductionPlan } from '../../types/plan';
@@ -97,7 +96,12 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
   const beacons = step?.setup?.beacons?.[0];
   const speed = index.dataset.labResearch;
   const level = speed ? (plan.researchLevels[speed.id] ?? 0) : 0;
+  const isLevelKnown = speed !== undefined && plan.researchLevels[speed.id] !== undefined;
   const all = cycles[0]?.technologies ?? 0;
+  const bonusOf = (at: number) => speed?.speedByLevel[at - 1] ?? 0;
+  /** How many laboratories another choice would take. */
+  const labsFor = (seconds: number, atLevel: number) =>
+    step && Math.ceil((step.machinesRequired * seconds * (1 + bonusOf(level))) / (cycle * (1 + bonusOf(atLevel))) - 1e-6);
   const share = (step?.machineId && index.machines.get(step.machineId)?.ingredientShare) || 1;
   const research = step && perMinute !== undefined ? (perMinute * (1 + step.productivity)) / share : 0;
   return (
@@ -108,6 +112,7 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
             <strong>{formatInteger(step.machinesBuilt)}×</strong> {index.machineName(step.machineId)} ({formatPower(step.power.averageElectricWatts)}) zużyje{' '}
             {formatNumber(perMinute)} sztuk każdego pakietu na minutę. Jedno zużywa {formatNumber(perMinute / step.machinesRequired)} na minutę.
             {beacons && ` Do każdego sięga ${formatInteger(beacons.count)} beaconów.`}
+            {level === 0 && !isLevelKnown && ' To liczba bez premii do szybkości: zaznacz niżej swój poziom, a będzie ich mniej.'}
             {research > perMinute * 1.001 && ` Z premiami produktywności da to badania warte ${formatNumber(research)} SPM.`}
           </>
         ) : (
@@ -115,6 +120,31 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
         )}
       </p>
       {error && <ErrorBanner error={error} />}
+      {speed && (
+        <div className={styles.placement}>
+          <b>Który poziom {speed.name} masz zbadany</b>
+          <div className={styles.cycles} role="group" aria-label={`Poziom: ${speed.name}`}>
+            {[0, ...speed.speedByLevel.map((_, at) => at + 1)].map((at) => {
+              const labs = labsFor(cycle, at);
+              return (
+                <button
+                  key={at}
+                  type="button"
+                  className={styles.cycle}
+                  aria-pressed={isLevelKnown && at === level}
+                  onClick={() => onChange({ ...plan, researchLevels: withEntry(plan.researchLevels, speed.id, at) })}
+                >
+                  <b>{at === 0 ? 'żaden' : `${at} (+${formatPercent(bonusOf(at))})`}</b>
+                  {labs !== undefined && <span>{formatInteger(labs)} lab.</span>}
+                </button>
+              );
+            })}
+          </div>
+          <p className={styles.note}>
+            Każdy poziom przyspiesza laboratoria, więc do tych samych pakietów wystarczy ich mniej. Gdy podasz za niski, część laboratoriów będzie stać bez pakietów.
+          </p>
+        </div>
+      )}
       <div className={styles.placement}>
         <b>Na jak długi cykl badania</b>
         {cycles.length > 1 && (
@@ -122,13 +152,16 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
             {cycles.map(({ seconds, technologies }) => (
               <button key={seconds} type="button" className={styles.cycle} aria-pressed={seconds === cycle} onClick={() => onChooseCycle(seconds)}>
                 <b>{formatNumber(seconds)} s</b>
-                <span>{technologies === all ? 'każda technologia' : `${formatPercent(technologies / all)} technologii`}</span>
+                <span>
+                  {technologies === all ? 'każda technologia' : `${formatPercent(technologies / all)} technologii`}
+                  {step && `, ${formatInteger(labsFor(seconds, level) ?? 0)} lab.`}
+                </span>
               </button>
             ))}
           </div>
         )}
         <p className={styles.note}>
-          Technologię wybierasz dopiero w grze. Każda ma swój czas cyklu, a im jest dłuższy, tym więcej laboratoriów potrzeba, żeby zużyć te same pakiety.
+          Technologię wybierasz dopiero w grze. Każda ma swój czas cyklu, a im jest dłuższy, tym więcej laboratoriów potrzeba, żeby zużyć te same pakiety. Z góry wybrany jest najkrótszy cykl, który pasuje do prawie każdej technologii z tych pakietów.
           {cycles.length > 1
             ? ' Przy technologii z dłuższym cyklem niż wybrany część pakietów poczeka na taśmach.'
             : ` Liczba laboratoriów jest policzona dla cyklu ${formatNumber(cycle)} s.`}
@@ -151,20 +184,6 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
         plan={plan}
         onChange={onChange}
       />
-      {speed && (
-        <SettingRow
-          label={speed.name}
-          hint={`Poziom, który masz już zbadany w grze. Szybkość laboratoriów: +${formatPercent(speed.speedByLevel[level - 1] ?? 0)}`}
-        >
-          <NumberField
-            label={`Poziom: ${speed.name}`}
-            value={level}
-            max={speed.speedByLevel.length}
-            integer
-            onChange={(next) => onChange({ ...plan, researchLevels: withEntry(plan.researchLevels, speed.id, next || undefined) })}
-          />
-        </SettingRow>
-      )}
     </div>
   );
 }

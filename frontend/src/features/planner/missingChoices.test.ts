@@ -13,6 +13,7 @@ const COMPLETE: SchemeAnswers = {
   canUseRobots: true,
   hasRobotChoice: true,
   hasLabs: false,
+  hasLabSpeed: true,
   hasAssembler: true,
   hasInserter: true,
   hasBelt: true,
@@ -42,8 +43,10 @@ describe('missingChoices', () => {
     expect(partsOf(nothing)).toEqual(['scheme-goal', 'scheme-style', 'scheme-robots', 'scheme-labs', 'scheme-assemblers', 'scheme-inserters', 'scheme-belts', 'scheme-smelting', 'scheme-modules', 'scheme-flooring', 'scheme-defence', 'scheme-power']);
   });
 
-  it('asks for nothing more with laboratories', () => {
+  it('asks how fast the laboratories are, but only when there are any', () => {
     expect(partsOf({ hasLabs: true })).toEqual([]);
+    expect(partsOf({ hasLabs: true, hasLabSpeed: false })).toEqual(['scheme-labs']);
+    expect(partsOf({ hasLabs: false, hasLabSpeed: false })).toEqual([]);
   });
 
   it('leaves out questions that the dialog does not show', () => {

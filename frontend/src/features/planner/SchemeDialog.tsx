@@ -11,7 +11,7 @@ import { partGroupsFor, stockTargets, withPipedFluids, type PartStock } from '..
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
-import { researchCycles, withLaboratories } from '../../utils/research';
+import { researchCycles, usualCycle, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
 import { busDirectionOf, needsPacks, turnBus } from '../../utils/bus';
 import { sciencePacksFor } from '../../utils/sciencePacks';
@@ -88,7 +88,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
   const [isModulesDecided, setIsModulesDecided] = useState(plan.modules !== undefined);
   const [isPowerDecided, setIsPowerDecided] = useState(plan.power !== undefined);
-  /** Nothing means the longest one, with which laboratories keep up with every technology. */
+  /** Nothing means the usual one for the chosen packs. */
   const [chosenCycle, setChosenCycle] = useState<number>();
 
   const partGroups = partGroupsFor(plan, index);
@@ -103,7 +103,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const wanted = packs.filter(({ itemId }) => chosenPacks.has(itemId));
   const items = goalId === PACKS ? wanted.map(({ itemId }) => itemId) : (goal?.items ?? []);
   const cycles = researchCycles(index, chosenPacks);
-  const cycle = (cycles.find(({ seconds }) => seconds === chosenCycle) ?? cycles[0])?.seconds ?? 0;
+  const cycle = (cycles.find(({ seconds }) => seconds === chosenCycle) ?? { seconds: usualCycle(cycles) }).seconds;
   const wantsLabs = goalId === PACKS && hasLabs === true;
   const products = perMinute === undefined ? [] : wantsLabs ? withLaboratories(items, cycle, perMinute) : toTargets(items, perMinute);
   const targets = goalId === CALCULATOR ? plan.targets : goalId === PARTS ? stockTargets(parts, fillingMinutes) : products;
@@ -124,6 +124,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     canUseRobots: hasRobots(draft, index),
     hasRobotChoice: draft.robots !== undefined,
     hasLabs,
+    hasLabSpeed: !index.dataset.labResearch || draft.researchLevels[index.dataset.labResearch.id] !== undefined,
     hasAssembler: draft.machineChoices.crafting !== undefined,
     hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,

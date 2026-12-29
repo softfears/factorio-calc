@@ -15,6 +15,7 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.machine.MachineKind;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
 
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Reads from the plan which machines to lay out and which item streams connect them. */
 final class PlanReader {
@@ -37,6 +39,9 @@ final class PlanReader {
 
     /** How many times more machines there may be because of slow belts and inserters. */
     private static final int MOST_GROWTH = 4;
+
+    /** Machines beyond the planned work for a pack that is made straight from plates. */
+    private static final double SPARE_FOR_SIMPLE_PACKS = 0.25;
 
     /** Part of the time that machines get a fluid which is cracked as well, measured in the game. */
     private static final double SHARE_BESIDE_CRACKING = 0.6;
@@ -71,9 +76,29 @@ final class PlanReader {
         this.laboratories = readLaboratories(plan, part, isTurned);
     }
 
-    /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
+    /**
+     * Not for the products themselves: more of them than planned would take ingredients away from the others. A science pack made
+     * straight from plates is the exception. It costs next to nothing, and with it the laboratories catch up after a shortage.
+     */
     private void addSpareMachines() {
-        tasks.replaceAll((id, task) -> isProduct(id) ? task : task.withSpare());
+        Set<String> packs = dataset.content().recipes().stream().filter(r -> r.kind() == RecipeKind.RESEARCH).flatMap(r -> r.ingredients().stream())
+                .map(Ingredient::item).collect(Collectors.toSet());
+        Set<String> simple = tasks.values().stream().filter(t -> t.outputs().keySet().stream().anyMatch(packs::contains) && isMadeFromPlates(t))
+                .map(RowTask::nodeId).collect(Collectors.toSet());
+        tasks.replaceAll((id, task) -> simple.contains(id) ? task.withSpare(SPARE_FOR_SIMPLE_PACKS) : isProduct(id) ? task : task.withSpare());
+    }
+
+    /** Whether everything that it takes is a plate or made of nothing but plates. */
+    private boolean isMadeFromPlates(RowTask task) {
+        return task.fluids().isEmpty() && makers(task).allMatch(part -> isPlate(part) || part.fluids().isEmpty() && makers(part).allMatch(PlanReader::isPlate));
+    }
+
+    private Stream<RowTask> makers(RowTask task) {
+        return nets.stream().filter(n -> n.consumers.contains(task.nodeId())).flatMap(n -> n.producers.stream()).map(tasks::get);
+    }
+
+    private static boolean isPlate(RowTask task) {
+        return task.machine().categories().contains("smelting");
     }
 
     private boolean isProduct(String id) {

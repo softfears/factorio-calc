@@ -22,12 +22,18 @@ final class BusItem {
     int joinsLeft;
     /** Items per second for the areas that have no branch yet and for what stands at the end of the bus. */
     double demand;
+    /** The same for all areas together. */
+    double wholeDemand;
     int uses;
     /** Machines often fill one side of a belt only. What others need is spread over both, so that the bus carries all it can. */
     boolean isEvenedOut;
 
     /** Belts in use, from west to east. Branches leave the one that is nearest to their area. */
     final List<BusLane> lanes = new ArrayList<>();
+    /** Whether what little stands at the end of the bus gets a belt that is filled before all others. Its column is the first one. */
+    boolean keepsBelt;
+    /** That belt, once it is laid. It has no branches. */
+    BusLane kept;
     /** First row in which one of the outer belts is as full as it can be. */
     int readyRow;
     /** Which of them it is. */
@@ -41,6 +47,16 @@ final class BusItem {
 
     BusItem(ItemNet net) {
         this.net = net;
+    }
+
+    /** Whether the belts with branches go on to the end of the bus. */
+    boolean goesToEnd() {
+        return net.isDelivered && !keepsBelt;
+    }
+
+    /** First column of the belts with branches. */
+    int firstLane() {
+        return keepsBelt ? 1 : 0;
     }
 
     boolean isFluid() {

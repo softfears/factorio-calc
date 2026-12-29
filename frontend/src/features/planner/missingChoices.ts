@@ -23,6 +23,8 @@ export interface SchemeAnswers {
   canUseRobots: boolean;
   hasRobotChoice: boolean;
   hasLabs: boolean | undefined;
+  /** The level of the laboratory speed research is known, even if it is none. */
+  hasLabSpeed: boolean;
   hasAssembler: boolean;
   hasInserter: boolean;
   hasBelt: boolean;
@@ -54,6 +56,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [answers.arrangement === undefined, 'Jak ułożyć: zwarta fabryka czy main bus', 'scheme-style'],
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
+    [asksForLabs && answers.hasLabs === true && !answers.hasLabSpeed, 'Laboratoria: Twój poziom Lab research speed', 'scheme-labs'],
     [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
     [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
