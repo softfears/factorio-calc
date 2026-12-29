@@ -57,6 +57,8 @@ public final class WorldAssessor {
     private static final int MANY = 10;
     private static final double MOSTLY = 0.5;
     private static final double ALWAYS = 0.8;
+    /** Written by the export mod, the game has no such state. */
+    private static final String NO_MODULES = "no_modules";
 
     public WorldReview assess(GameDataset dataset, WorldCensus census, List<String> missingMods) {
         List<SurfaceReview> surfaces = IntStream.range(0, census.surfaces().size())
@@ -78,6 +80,7 @@ public final class WorldAssessor {
         private final List<Finding> findings = new ArrayList<>();
         private final List<OreField> ores;
         private final Power power;
+        private final ResearchBalance research;
 
         SurfaceAssessment(GameDataset dataset, WorldCensus census, int index) {
             this.dataset = dataset;
@@ -86,6 +89,7 @@ public final class WorldAssessor {
             this.unlocked = new HashSet<>(census.research().recipes());
             this.ores = OreFields.find(state, census.seconds() / 3600);
             this.power = power();
+            this.research = ResearchBalance.of(state);
         }
 
         SurfaceReview review() {
@@ -95,6 +99,7 @@ public final class WorldAssessor {
             findOreTrouble();
             findFaults();
             findEmptySlots();
+            findEmptyBeacons();
             findings.sort(Comparator.comparing(Finding::severity).thenComparing(f -> !POWER.contains(f.kind())).thenComparing(f -> !f.stopsScience())
                     .thenComparing(Comparator.comparingDouble((Finding f) -> f.lost() == null ? 0 : f.lost()).reversed()));
             List<Mark> marks = marks();
@@ -122,14 +127,25 @@ public final class WorldAssessor {
             causes.forEach((cause, effects) -> {
                 if (cause.kind() == FindingKind.NOT_PRODUCED) {
                     undelivered.put(cause, effects);
-                } else {
+                } else if (cause.kind() != FindingKind.TOO_FEW_MACHINES || !research.isTooFast() || !research.supplied().containsKey(cause.item())) {
                     findings.add(shortage(cause, effects));
                 }
             });
             joinUndelivered();
+            if (research.isTooFast()) {
+                findings.add(tooFastLaboratories());
+            }
             if (!undelivered.isEmpty()) {
                 findings.add(notProduced(undelivered));
             }
+        }
+
+        private Finding tooFastLaboratories() {
+            List<Worker> labs = research.laboratories().workers();
+            int spare = labs.size() - (int) Math.ceil(labs.size() * research.enough() - 1e-6);
+            List<String> packs = research.supplied().entrySet().stream().sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
+            return new Finding(FindingKind.LABS_TOO_FAST, Severity.INFO, packs, null, null, null, labs.size(), (double) spare, state.capacity(packs.getFirst()),
+                    false, List.of(), List.of(), List.of(), null, null, null, null, places(labs, w -> true).stream().limit(PLACES).toList());
         }
 
         private boolean isFluid(String name) {
@@ -157,6 +173,10 @@ public final class WorldAssessor {
             // Nobody waits for what these machines make, so it is only a flaw.
             boolean isHarmless = need <= 0 && !effects.stopsScience;
             double missing = need > 0 ? need : state.shortage(item);
+            // More than the other packs reach would only move the shortage to the next one.
+            if (research.supplied().containsKey(item) && research.lag(item) > 0) {
+                missing = Math.min(missing, research.lag(item));
+            }
             List<Worker> makers = state.producers(item).stream().flatMap(g -> g.workers().stream()).toList();
             List<Step> steps = List.of();
             List<String> spare = List.of();
@@ -364,6 +384,9 @@ public final class WorldAssessor {
         private void findFaults() {
             boolean isDark = findings.stream().anyMatch(f -> f.kind() == FindingKind.LOW_POWER || POWER.contains(f.kind()) && f.count() >= MANY);
             for (Fault fault : census.faults()) {
+                if (fault.status().equals(NO_MODULES)) {
+                    continue;
+                }
                 if (isDark && !Set.of("no_fuel", "no_ammo").contains(fault.status())) {
                     continue; // Inserters beside machines without power are the same trouble.
                 }
@@ -385,10 +408,26 @@ public final class WorldAssessor {
             }
         }
 
-        /** Modules help most where machines never rest. */
+        private void findEmptyBeacons() {
+            for (Fault fault : census.faults()) {
+                if (fault.surface() == state.index && fault.status().equals(NO_MODULES)) {
+                    findings.add(new Finding(FindingKind.EMPTY_BEACONS, Severity.WARNING, List.of(), null, fault.name(), null, fault.count(), null, null, false,
+                            List.of(), List.of(), List.of(), null, null, wattsOf(fault), null, fault.places()));
+                }
+            }
+        }
+
+        /** Electricity taken by these buildings, as a part of what all of the same name take. */
+        private double wattsOf(Fault fault) {
+            double joules = census.networks().stream().filter(n -> n.surface() == state.index).mapToDouble(n -> n.used().getOrDefault(fault.name(), 0.0)).sum();
+            long all = census.drawing().stream().filter(d -> d[0] == state.index && census.names().get((int) d[1]).name().equals(fault.name())).count();
+            return joules / Math.max(1, census.seconds()) * fault.count() / Math.max(fault.count(), all);
+        }
+
+        /** Modules help most where machines never rest. A few busy ones in a line that waits for buyers need no help. */
         private void findEmptySlots() {
             boolean hasModules = dataset.content().modules().stream().anyMatch(m -> m.id().contains("speed") && unlocked.contains(m.id()));
-            List<Worker> busy = state.workers.stream().filter(w -> w.time().working() >= ALWAYS && !w.seen().type().equals("mining-drill") && emptySlots(w) > 0).toList();
+            List<Worker> busy = state.groups.stream().filter(g -> g.share(MachineTime::working) >= ALWAYS).flatMap(g -> g.workers().stream()).filter(w -> w.time().working() >= ALWAYS && !w.seen().type().equals("mining-drill") && emptySlots(w) > 0).toList();
             if (hasModules && !busy.isEmpty()) {
                 List<String> recipes = busy.stream().map(w -> w.seen().recipe()).filter(r -> r != null).distinct().toList();
                 findings.add(new Finding(FindingKind.EMPTY_MODULE_SLOTS, Severity.INFO, List.of(), null, null, null, busy.stream().mapToInt(SurfaceAssessment::emptySlots).sum(),
@@ -412,7 +451,7 @@ public final class WorldAssessor {
                 return marks;
             }
             double working = sum(MachineTime::working);
-            double starved = state.workers.stream().filter(w -> w.time().losesToShortage()).mapToDouble(w -> w.time().starved()).sum();
+            double starved = state.workers.stream().filter(w -> w.time().losesToShortage() && !(research.isTooFast() && w.seen().type().equals("lab"))).mapToDouble(w -> w.time().starved()).sum();
             double noPower = sum(MachineTime::noPower);
             double blocked = sum(MachineTime::blocked);
             // Machines that are full do nothing wrong, but tell nothing about supply either.
@@ -424,7 +463,8 @@ public final class WorldAssessor {
             }
             List<Worker> labs = state.workers.stream().filter(w -> w.seen().type().equals("lab")).toList();
             if (!labs.isEmpty()) {
-                marks.add(mark(Subject.SCIENCE, labs.stream().mapToDouble(w -> w.time().working()).average().orElse(0)));
+                marks.add(mark(Subject.SCIENCE, labs.stream().mapToDouble(w -> w.time().working()).average().orElse(0)
+                        / (research.isTooFast() ? research.enough() : 1)));
             }
             List<OreField> limited = ores.stream().filter(f -> f.hoursLeft() != null).toList();
             double drills = limited.stream().mapToInt(OreField::drills).sum();

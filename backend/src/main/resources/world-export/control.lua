@@ -14,7 +14,7 @@ local NOT_DRAWN = {["character"] = true, ["construction-robot"] = true, ["logist
   ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["infinity-cargo-wagon"] = true}
 -- Entities outside the machines whose state tells about a fault.
 local WATCHED = {"inserter", "ammo-turret", "boiler", "generator", "reactor", "pump", "offshore-pump", "beacon", "roboport"}
-local FAULTS = {no_power = true, not_plugged_in_electric_network = true, no_fuel = true, no_ammo = true, frozen = true, low_power = true}
+local FAULTS = {no_power = true, not_plugged_in_electric_network = true, no_fuel = true, no_ammo = true, frozen = true, low_power = true, no_modules = true}
 local EXAMPLES = 5
 -- Enemies may destroy the pole from which the statistics are read.
 local OTHER_POLES = 20
@@ -553,6 +553,8 @@ local function faults(world)
     for _, force_name in pairs(world.forces) do
       for _, entity in pairs(s.surface.find_entities_filtered{force = force_name, type = WATCHED}) do
         local status = STATUS[entity.status]
+        -- Such a beacon takes electricity for nothing. The game sees no fault in it.
+        if entity.type == "beacon" and not FAULTS[status] and try(function() return entity.get_module_inventory().is_empty() end) then status = "no_modules" end
         if FAULTS[status] then
           local key = entity.name .. "/" .. status
           local fault = known[key]

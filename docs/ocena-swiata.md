@@ -21,7 +21,7 @@ i otwiera taki świat bez ich budynków. Wynik, `world.json`, wgrywa się tak sa
 | --- | --- | --- |
 | Dostawy | 35 | żadna maszyna nie czekała na składniki |
 | Energia | 25 | żadnej nie brakowało prądu |
-| Nauka | 20 | laboratoria pracowały cały czas |
+| Nauka | 20 | laboratoria pracowały cały czas albo zużyły wszystkie pakiety, które fabryka może zrobić |
 | Złoża | 10 | rudy starczy na co najmniej 10 godzin |
 | Porządek | 10 | każda maszyna ma recepturę, paliwo i rudę |
 
@@ -41,6 +41,12 @@ Program idzie od maszyny, która czeka, do źródła braku. Dlatego dziesięć s
 | pełne wyjście, a receptura ma kilka produktów | drugi produkt nie ma odbiorcy |
 | maszyny bez prądu lub paliwa | najpierw energia |
 | każdy czeka na każdego | pusta pętla, trzeba włożyć pierwszą partię |
+| laboratoria czekają, a maszyny każdego pakietu dają mniej niż 90% tego, co one zużyłyby, i różnią się między sobą najwyżej o 25% | laboratoria są szybsze niż fabryka; to nie usterka, a ocena jej za to nie obniża |
+| kraking czeka na olej, ale nikt nie czeka na jego produkt | nic, rafinerie stoją z braku odbiorców |
+
+Gdy jeden pakiet jest wyraźnie słabszy od pozostałych, program radzi dobudować go tylko do poziomu najlepszego z nich.
+Wolne miejsca na moduły liczą się tylko w recepturach, których wszystkie maszyny razem pracują przez co najmniej 80% czasu.
+Beacony bez modułów są osobnym wpisem z mocą, którą pobierają.
 
 Brakująca ilość jest ograniczona do tego, co naprawdę zużyją dalsze etapy, żeby nie doradzać pieców dla maszyn, które
 i tak nie mają pracy. „Zaplanuj w planerze” zakłada projekt z brakującym przedmiotem jako celem, z badaniami i

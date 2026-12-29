@@ -37,6 +37,11 @@ describe('adviceFor', () => {
     expect(text({})).toBe('Maszyny są połączone z elektrownią, która stoi. 2 maszyny stoją.');
   });
 
+  it('says how many laboratories are enough', () => {
+    const { why } = adviceFor(finding({ kind: 'LABS_TOO_FAST', items: ['chemical-science-pack'], count: 50, lost: 21, perMinute: 101.25 }), index);
+    expect(why).toContain('Masz ich 50, a wystarczy 29.');
+  });
+
   it('copes with buildings and states it does not know', () => {
     const { title } = adviceFor(finding({ kind: 'BUILDING_FAULT', buildingId: 'strange-thing', status: 'new_status', count: 3 }), index);
     expect(title).toBe('Nie działa: strange-thing (3)');
