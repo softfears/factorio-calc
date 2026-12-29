@@ -51,6 +51,9 @@ dostawia się do gotowej, więc jej układ się nie zmienia.
 - Gotowe płyty jadą w górę między centrum a fabryką, nad jej górną krawędzią i w dół do wejść. Najniższa linia zasila
   najbliższą taśmę, więc taśmy nigdy się nie krzyżują. Pozostałe wejścia, na przykład ropa i węgiel, sięgają nowej
   krawędzi, a płyty przechodzą pod nimi pod ziemią.
+- Linia ma tyle pieców, żeby starczyło im rudy z jednej strony taśmy (`ItemNet.ORE_SHARE`). Koparki stojące po jednej stronie
+  zapełniają tylko połowę taśmy, a w dłuższej linii ostatnie piece nigdy by nie ruszyły. Tak samo dzieli piece zwarta fabryka
+  (`StreamDivider`, `BeltLinePlanner`). Wejść na rudę jest przez to więcej, ale każde potrzebuje mniej rudy.
 - Długie linie dzielą się na krótsze, połączone rozdzielaczami. Szerokość centrum jest tą, przy której cały prostokąt
   z fabryką jest najmniejszy.
 - Stronę podaje plan (`CENTRE_LEFT`, `CENTRE_RIGHT`), patrząc na main bus z góry na dół. Main bus od lewej do prawej jest
