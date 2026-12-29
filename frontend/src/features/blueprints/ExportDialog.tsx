@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Check, Copy, Download, LoaderCircle, Redo2, TriangleAlert, Undo2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Checkbox, Field, Segmented, Select } from '../../components/fields';
@@ -13,14 +13,17 @@ import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
+import type { PartStock } from '../../utils/buildingParts';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
 import { busDirectionOf, busSideOf, needsPacks, styleOf, turnBus } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
+import { removeElements } from '../../utils/layoutEdit';
 import { isLab } from '../../utils/research';
 import { hasRobots, robotsOf } from '../../utils/robots';
+import { separateFactories } from '../../utils/separateFactories';
 import { CENTRE_SIDES, isCentre } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { DefencePicker } from '../defence/DefencePicker';
@@ -40,6 +43,7 @@ import { RobotPicker } from '../robots/RobotPicker';
 import { RobotSupplies } from '../robots/RobotSupplies';
 import { BlueprintDrawing } from './BlueprintDrawing';
 import { BookGuide } from './BookGuide';
+import { NeededParts } from './NeededParts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
 import styles from './blueprints.module.css';
 
@@ -54,6 +58,7 @@ const previewSize = () => ({
   height: Math.min(900, Math.max(320, window.innerHeight - 400)),
 });
 const NO_RECIPES = {};
+const EVERYTHING = '';
 /** The big pole is for long distances: its supply area hardly reaches beyond the pole itself. */
 const DEFAULT_POLE = 'medium-electric-pole';
 const POLES = [DEFAULT_POLE, 'small-electric-pole', 'substation'];
@@ -102,11 +107,12 @@ interface SummaryProps {
   labs: ReturnType<typeof useLaboratoryPlace>;
   /** Changes when the blueprint has been laid out again. */
   drawnAt: number;
+  onMakeParts: (parts: PartStock) => void;
 }
 
-function Summary({ exported, style, showsParts, labs, drawnAt }: SummaryProps) {
+function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: SummaryProps) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings, flooring, laboratories, defence, robots } = exported;
+  const { content, ports, omissions, warnings, flooring, laboratories, defence, robots, stocks } = exported;
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
@@ -155,6 +161,25 @@ function Summary({ exported, style, showsParts, labs, drawnAt }: SummaryProps) {
           </span>
         </p>
       )}
+      {stocks.length > 0 && (
+        <section>
+          <h3>Odbierz ze skrzyń</h3>
+          <ul className={styles.supplies}>
+            {stocks.map(({ itemId, count, x, y }) => (
+              <li key={`${x} ${y}`}>
+                <ItemIcon id={itemId} size={24} />
+                <span>
+                  do {formatInteger(count)}× {index.itemName(itemId)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={styles.hint}>
+            Każda część ma swoją skrzynię na końcu taśmy. Mieści całe stosy, więc limit może być trochę większy niż wpisany. Gdy skrzynia się napełni, produkcja tej części staje i rusza sama, kiedy coś z niej zabierzesz.
+          </p>
+        </section>
+      )}
+      <NeededParts exported={exported} onMakeParts={onMakeParts} />
       {defence && <DefenceSummary defence={defence} />}
       {warnings.map((warning) => (
         <p key={warning} className={styles.warning}>
@@ -253,11 +278,16 @@ interface ExportDialogProps {
   onChangeBelts: (beltId: string) => void;
   /** The plan with another scheme of the laboratories or other modules in their beacons. */
   onArrangeLaboratories: (plan: ProductionPlan) => void;
+  onMakeParts: (parts: PartStock) => void;
   onClose: () => void;
 }
 
 /** Turns the drawn factory into a blueprint to paste into the game. */
-export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaboratories, onClose }: ExportDialogProps) {
+export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLaboratories, onMakeParts, onClose }: ExportDialogProps) {
+  const factories = useMemo(() => separateFactories(drawn), [drawn]);
+  const [factoryId, setFactoryId] = useState(EVERYTHING);
+  const factory = factories.length > 1 ? factories.find(({ id }) => id === factoryId) : undefined;
+  const layout = useMemo(() => (factory ? removeElements(drawn, drawn.nodes.map(({ id }) => id).filter((id) => !factory.nodeIds.has(id)), []) : drawn), [drawn, factory]);
   const index = useGameIndex();
   const { plan: saved, name, updatePlan } = useProjectStore();
   const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index), robots: robotsOf(saved, index) };
@@ -267,7 +297,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
   /** Follows the drawing until the player chooses. */
   const [chosenStyle, setChosenStyle] = useState<FactoryStyle>();
   const style = chosenStyle ?? styleOf(layout);
-  const partName = name + PARTS[part].suffix;
+  const partName = (factory?.name ?? name) + PARTS[part].suffix;
   const [copied, setCopied] = useState<'done' | 'failed'>();
   const exporting = useQuery({
     queryKey: ['blueprint-export', plan, layout, partName, poles, part, style],
@@ -321,6 +351,20 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
     >
       <div className={styles.workspace}>
         <div className={styles.settings}>
+          {factories.length > 1 && (
+            <section className={styles.factories}>
+              <h3>Co przenieść</h3>
+              <Select
+                label="Co przenieść"
+                value={factory?.id ?? EVERYTHING}
+                options={[{ value: EVERYTHING, label: 'Wszystko z planu' }, ...factories.map(({ id, name }, position) => ({ value: id, label: `${position + 1}. ${name}` }))]}
+                onChange={(id) => {
+                  setFactoryId(id);
+                  setCopied(undefined);
+                }}
+              />
+            </section>
+          )}
           <section className={styles.style}>
             <h3>Jak ułożyć</h3>
             <StylePicker
@@ -529,7 +573,7 @@ export function ExportDialog({ layout, isBusy, onChangeBelts, onArrangeLaborator
                 </p>
               )}
               {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-              <Summary exported={exported} style={style} showsParts={!isWhole} labs={labs} drawnAt={drawnAt} />
+              <Summary exported={exported} style={style} showsParts={!isWhole} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
             </div>
           )}
         </div>

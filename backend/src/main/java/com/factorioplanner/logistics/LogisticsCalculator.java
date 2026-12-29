@@ -31,6 +31,11 @@ public final class LogisticsCalculator {
         return dataset.findInserter("inserter").orElseGet(() -> dataset.content().inserters().getFirst());
     }
 
+    /** The fastest inserter that may stand in for the plan's one; {@code null} for any. */
+    public String bestInserterId() {
+        return settings.bestInserterId();
+    }
+
     /** Items per second on a full belt, item stacking included. */
     public double beltCapacity(Belt belt) {
         return belt.itemsPerSecond() * settings.beltStackSize();

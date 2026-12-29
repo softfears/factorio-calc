@@ -15,6 +15,7 @@ import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.RobotRequest;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterPriority;
+import com.factorioplanner.construction.PlacedEntity.StockChest;
 import com.factorioplanner.construction.PlacedEntity.StockLimit;
 import com.factorioplanner.construction.PlacedEntity.UndergroundEnd;
 import com.factorioplanner.production.BeaconSelection;
@@ -235,6 +236,7 @@ public final class BlueprintWriter {
                     node.put("bar", slots);
                 }
             }
+            case StockChest chest -> node.put("bar", chest.slots());
             case StockLimit(String itemId, int count) -> {
                 ObjectNode behaviour = node.putObject("control_behavior").put("connect_to_logistic_network", true);
                 ObjectNode condition = behaviour.putObject("logistic_condition").put("constant", count).put("comparator", "<");

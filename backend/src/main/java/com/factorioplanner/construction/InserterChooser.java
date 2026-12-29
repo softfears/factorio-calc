@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Picks inserters for one side of a machine: the plan's kind, or a faster one when there is no room for enough of them. */
+/** Picks inserters for one side of a machine: the plan's kind, or a faster one that the player has when there is no room for enough of them. */
 final class InserterChooser {
 
     /**
@@ -44,8 +44,10 @@ final class InserterChooser {
         Inserter planned = logistics.inserter();
         List<Inserter> usable = all.stream().filter(i -> i.reach() == 1 && !i.id().contains("filter") && !i.id().contains("burner")
                 && (!i.beltStacking() || i.equals(planned))).sorted(Comparator.comparingDouble(logistics::inserterCapacity)).toList();
+        String bestId = logistics.bestInserterId();
+        double most = bestId == null ? Double.MAX_VALUE : logistics.inserterCapacity(dataset.inserter(bestId));
         double least = usable.contains(planned) ? logistics.inserterCapacity(planned) : 0;
-        this.ordinary = usable.stream().filter(i -> i.equals(planned) || logistics.inserterCapacity(i) > least).toList();
+        this.ordinary = usable.stream().filter(i -> i.equals(planned) || logistics.inserterCapacity(i) > least && logistics.inserterCapacity(i) <= most).toList();
     }
 
     boolean hasLongHanded() {
@@ -67,23 +69,28 @@ final class InserterChooser {
      * @param filtered whether the nearer inserters must hold a filter
      */
     Choice choose(double nearRate, double farRate, int room, boolean filtered) {
+        return choose(nearRate, farRate, room, filtered, 1);
+    }
+
+    /** @param wanted part of the rates that is enough, because the machine is not planned to work all the time */
+    Choice choose(double nearRate, double farRate, int room, boolean filtered, double wanted) {
         List<Inserter> kinds = filtered && withFilter != null ? List.of(withFilter) : ordinary;
         List<Choice> choices = new ArrayList<>();
         for (int i = 0; i < kinds.size(); i++) {
-            Choice choice = fit(kinds.get(i), nearRate, farRate, room, i);
+            Choice choice = fit(kinds.get(i), nearRate, farRate, room, wanted, i);
             choices.add(choice);
-            if (choice.share() >= 1) {
+            if (choice.share() >= wanted - 1e-9) {
                 return choice;
             }
         }
         return choices.stream().max(Comparator.comparingDouble(Choice::share)).orElseThrow();
     }
 
-    private Choice fit(Inserter kind, double nearRate, double farRate, int room, int upgrade) {
+    private Choice fit(Inserter kind, double nearRate, double farRate, int room, double wanted, int upgrade) {
         double nearCapacity = logistics.inserterCapacity(kind) * BELT_EFFICIENCY;
         double farCapacity = longHanded == null ? 1 : logistics.inserterCapacity(longHanded) * BELT_EFFICIENCY;
-        int near = count(nearRate, nearCapacity);
-        int far = count(farRate, farCapacity);
+        int near = count(nearRate * wanted, nearCapacity);
+        int far = count(farRate * wanted, farCapacity);
         while (near + far > room && near + far > 0) {
             boolean dropNear = far <= (farRate > 0 ? 1 : 0)
                     || near > 1 && (near - 1) * nearCapacity / nearRate >= (far - 1) * farCapacity / farRate;

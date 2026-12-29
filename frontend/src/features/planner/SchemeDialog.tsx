@@ -7,6 +7,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
+import { partGroupsFor, stockTargets, withPipedFluids, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
@@ -22,6 +23,9 @@ import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
+import { AssemblerPicker } from './AssemblerPicker';
+import { InserterPicker } from './InserterPicker';
+import { PartPicker } from './PartPicker';
 import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
 import { BusDirectionPicker } from './BusDirectionPicker';
@@ -39,6 +43,7 @@ import { StylePicker } from './StylePicker';
 
 /** Goals that are not a list of typical products. */
 const PACKS = 'packs';
+const PARTS = 'parts';
 const CALCULATOR = 'calculator';
 const ONLY_POWER = 'power';
 
@@ -54,12 +59,14 @@ interface SchemeDialogProps {
   mode: 'add' | 'replace';
   isEmpty: boolean;
   tabs?: ReactNode;
+  /** Opens with a factory of these parts, as asked for in another window. */
+  wantedParts?: PartStock;
   onChoose: (choice: SchemeChoice) => void;
   onClose: () => void;
 }
 
 /** Chooses what a factory makes and how to draw it. */
-export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeDialogProps) {
+export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClose }: SchemeDialogProps) {
   const index = useGameIndex();
   const plan = useProjectStore((state) => state.plan);
   /** Settings changed here reach the project only with the factory. */
@@ -71,8 +78,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const { power } = draft;
   const setPower = (next: PowerSettings | undefined) => setDraft((current) => ({ ...current, power: next }));
   const hasTargets = plan.targets.length > 0;
-  const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
+  const [goalId, setGoalId] = useState(wantedParts ? PARTS : mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState<number>();
+  const [parts, setParts] = useState<PartStock>(wantedParts ?? new Map());
+  const [fillingMinutes, setFillingMinutes] = useState<number>();
   const [hasLabs, setHasLabs] = useState<boolean>();
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
@@ -82,8 +91,10 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   /** Nothing means the longest one, with which laboratories keep up with every technology. */
   const [chosenCycle, setChosenCycle] = useState<number>();
 
+  const partGroups = partGroupsFor(plan, index);
   const options = [
     { value: PACKS, label: 'Pakiety nauki' },
+    ...(partGroups.length > 0 ? [{ value: PARTS, label: 'Części do budowania: taśmy, podajniki, maszyny' }] : []),
     ...goals.map(({ id, name }) => ({ value: id, label: name })),
     ...(hasTargets ? [{ value: CALCULATOR, label: 'Cele z kalkulatora' }] : []),
     ...(power ? [{ value: ONLY_POWER, label: 'Sama elektrownia' }] : []),
@@ -95,21 +106,26 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const cycle = (cycles.find(({ seconds }) => seconds === chosenCycle) ?? cycles[0])?.seconds ?? 0;
   const wantsLabs = goalId === PACKS && hasLabs === true;
   const products = perMinute === undefined ? [] : wantsLabs ? withLaboratories(items, cycle, perMinute) : toTargets(items, perMinute);
-  const targets = goalId === CALCULATOR ? plan.targets : products;
+  const targets = goalId === CALCULATOR ? plan.targets : goalId === PARTS ? stockTargets(parts, fillingMinutes) : products;
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${wantsLabs ? ' + laboratoria' : ''}`;
-  const name = goalId === PACKS ? packNames : options.find(({ value }) => value === goalId)?.label;
-  const chosen: ProductionPlan = { ...draft, targets };
+  const name = goalId === PACKS ? packNames : goalId === PARTS ? 'Części do budowania' : options.find(({ value }) => value === goalId)?.label;
+  const chosen: ProductionPlan = withPipedFluids({ ...draft, targets });
   const floorings = flooringsFor(draft, index);
   const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
-    goal: goalId === PACKS ? 'PACKS' : goalId === CALCULATOR ? 'CALCULATOR' : goalId === ONLY_POWER ? 'POWER' : 'PRODUCTS',
+    goal: goalId === PACKS ? 'PACKS' : goalId === PARTS ? 'PARTS' : goalId === CALCULATOR ? 'CALCULATOR' : goalId === ONLY_POWER ? 'POWER' : 'PRODUCTS',
     hasPacks: wanted.length > 0,
     perMinute,
+    hasParts: parts.size > 0,
+    hasStocks: ![...parts.values()].includes(undefined),
+    hasFillingTime: fillingMinutes !== undefined,
     hasPowerPlantSize: hasGoals(chosen),
     arrangement,
     canUseRobots: hasRobots(draft, index),
     hasRobotChoice: draft.robots !== undefined,
     hasLabs,
+    hasAssembler: draft.machineChoices.crafting !== undefined,
+    hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
     hasSmelting: draft.smelting !== undefined,
     isModulesDecided,
@@ -177,6 +193,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
                 <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
                 <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} />
               </>
+            ) : goalId === PARTS ? (
+              <PartPicker groups={partGroups} parts={parts} onChange={setParts} minutes={fillingMinutes} onChangeMinutes={setFillingMinutes} plan={chosen} />
             ) : (
               <div className={styles.goalItems}>
                 {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
@@ -192,6 +210,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
             style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
             onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
           />
+          {goalId === PARTS && <p className={styles.note}>Do fabryki części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył w próbach 3–4 razy więcej taśm.</p>}
           {arrangement === 'MAIN_BUS' && (
             <>
               <BusDirectionPicker direction={draft.logistics.busDirection} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
@@ -242,6 +261,17 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
           )}
         </div>
         <div>
+          {goalId !== ONLY_POWER && (
+            <>
+              <h3 id="scheme-assemblers" className={styles.dialogPart}>Maszyny montażowe</h3>
+              <AssemblerPicker plan={draft} onChange={setDraft} />
+              <h3 id="scheme-inserters" className={styles.dialogPart}>Najlepsze podajniki, jakie masz</h3>
+              <InserterPicker
+                inserterId={draft.logistics.bestInserterId}
+                onChange={(bestInserterId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, bestInserterId } }))}
+              />
+            </>
+          )}
           <h3 id="scheme-belts" className={styles.dialogPart}>Jakie taśmy</h3>
           <BeltPicker
             beltId={draft.logistics.beltId}

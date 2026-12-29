@@ -410,3 +410,28 @@ p + .supplies {
     transform: rotate(360deg);
   }
 }
+
+.needed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 8px 18px;
+  margin: 8px 0 12px;
+}
+
+.needed li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 8px;
+}
+
+.needed small {
+  display: block;
+  color: var(--text-muted);
+}
+
+.factories {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+}

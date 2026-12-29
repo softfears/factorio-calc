@@ -227,6 +227,9 @@ public final class PlanValidator {
         if (settings.inserterId() != null && dataset.findInserter(settings.inserterId()).isEmpty()) {
             violations.add(new Violation("logistics.inserterId", "Nieznany podajnik: " + settings.inserterId()));
         }
+        if (settings.bestInserterId() != null && dataset.findInserter(settings.bestInserterId()).isEmpty()) {
+            violations.add(new Violation("logistics.bestInserterId", "Nieznany podajnik: " + settings.bestInserterId()));
+        }
         int maximumStack = dataset.content().maximumBeltStackSize();
         if (settings.beltStackSize() > maximumStack) {
             violations.add(new Violation("logistics.beltStackSize",

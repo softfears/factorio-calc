@@ -1,7 +1,7 @@
 import type { LayoutArrangement } from '../../types/layout';
 
 /** Parts of the dialog, by the ids of their elements. */
-export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
+export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-assemblers' | 'scheme-inserters' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
 
 export interface MissingChoice {
   label: string;
@@ -10,15 +10,21 @@ export interface MissingChoice {
 }
 
 export interface SchemeAnswers {
-  goal: 'PACKS' | 'PRODUCTS' | 'CALCULATOR' | 'POWER';
+  goal: 'PACKS' | 'PARTS' | 'PRODUCTS' | 'CALCULATOR' | 'POWER';
   hasPacks: boolean;
   perMinute: number | undefined;
+  hasParts: boolean;
+  /** Every chosen part has an amount. */
+  hasStocks: boolean;
+  hasFillingTime: boolean;
   hasPowerPlantSize: boolean;
   arrangement: LayoutArrangement | undefined;
   /** False on a space platform. */
   canUseRobots: boolean;
   hasRobotChoice: boolean;
   hasLabs: boolean | undefined;
+  hasAssembler: boolean;
+  hasInserter: boolean;
   hasBelt: boolean;
   hasSmelting: boolean;
   isModulesDecided: boolean;
@@ -42,9 +48,14 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [goal === 'PACKS' && !answers.hasPacks, 'Pakiety nauki', 'scheme-goal'],
     [goal === 'PACKS' && answers.perMinute === undefined, 'Ile nauki na minutę (SPM)', 'scheme-goal'],
     [goal === 'PRODUCTS' && answers.perMinute === undefined, 'Ile każdego produktu na minutę', 'scheme-goal'],
+    [goal === 'PARTS' && !answers.hasParts, 'Części, które ma robić fabryka', 'scheme-goal'],
+    [goal === 'PARTS' && answers.hasParts && !answers.hasStocks, 'Ile sztuk każdej części', 'scheme-goal'],
+    [goal === 'PARTS' && !answers.hasFillingTime, 'W ile minut napełnić skrzynie', 'scheme-goal'],
     [answers.arrangement === undefined, 'Jak ułożyć: zwarta fabryka czy main bus', 'scheme-style'],
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
+    [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
+    [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
     [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką, w centrum obok czy osobno', 'scheme-smelting'],
     [makesProducts && !answers.isModulesDecided, 'Moduły w maszynach: jakie czy bez', 'scheme-modules'],

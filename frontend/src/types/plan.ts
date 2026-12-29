@@ -6,6 +6,8 @@ export interface ProductionTarget {
   itemId: string;
   amount: number;
   unit: RateUnit;
+  /** How many an exported factory keeps in a chest before it stops; without it a belt takes the product away. */
+  stock?: number;
 }
 
 export interface ModuleSelection {
@@ -46,6 +48,8 @@ export interface LogisticsSettings {
   beltId?: string;
   beltStackSize?: number;
   inserterId?: string;
+  /** The fastest one that an exported factory may use; any when missing. Does not change any amounts. */
+  bestInserterId?: string;
   inserterCapacityLevel?: number;
   /** `BOTH` when missing. Does not change any amounts. */
   busSide?: BusSide;

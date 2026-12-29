@@ -165,4 +165,6 @@ export interface ExportedBlueprint {
   laboratories?: LaboratoryBlock;
   /** Missing when the blueprint has none. */
   robots?: RobotService;
+  /** Chests in which finished products wait, each with room for `count` items. */
+  stocks: { itemId: string; count: number; x: number; y: number }[];
 }

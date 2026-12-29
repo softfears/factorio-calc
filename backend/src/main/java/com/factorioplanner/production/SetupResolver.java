@@ -70,16 +70,15 @@ public final class SetupResolver {
     }
 
     private Machine chooseMachine(Recipe recipe) {
+        // The first category is the one that suits the recipe best, so a choice for a later one must not replace its default.
         for (String category : recipe.categories()) {
             String chosen = plan.machineChoices().get(category);
             if (chosen != null && fits(chosen, recipe)) {
                 return dataset.machine(chosen);
             }
-        }
-        for (String category : recipe.categories()) {
-            String preferred = dataset.content().defaults().machines().get(category);
-            if (preferred != null && fits(preferred, recipe)) {
-                return dataset.machine(preferred);
+            String usual = dataset.content().defaults().machines().get(category);
+            if (usual != null && fits(usual, recipe)) {
+                return dataset.machine(usual);
             }
         }
         // A recipe chosen for the wrong planet still gets a machine, and the result says that it does not work there.

@@ -38,20 +38,28 @@ describe('targets after adding a factory', () => {
   const outlet = (id: string, itemId: string, ratePerSecond?: number) => ({ id, type: 'SINK' as const, itemId, ratePerSecond, x: 0, y: 0 });
   const layout: FactoryLayout = { nodes: [outlet('a', 'red', 1), outlet('b', 'red', 0.5), outlet('c', 'blue', 1), outlet('d', 'red')], edges: [] };
 
+  const made = (...ids: string[]) => ids.map((itemId) => ({ itemId, amount: 1, unit: 'PER_MINUTE' as const }));
+
   it('add up what all factories deliver and leave other targets alone', () => {
     const targets = [
       { itemId: 'red', amount: 60, unit: 'PER_MINUTE' as const },
       { itemId: 'plate', amount: 5, unit: 'PER_SECOND' as const },
     ];
-    expect(targetsCovering(targets, layout, ['red', 'blue'])).toEqual([
+    expect(targetsCovering(targets, layout, made('red', 'blue'))).toEqual([
       { itemId: 'red', amount: 90, unit: 'PER_MINUTE' },
       { itemId: 'plate', amount: 5, unit: 'PER_SECOND' },
       { itemId: 'blue', amount: 60, unit: 'PER_MINUTE' },
     ]);
   });
 
+  it('remember how much of a part to keep in chests', () => {
+    const added = [{ itemId: 'red', amount: 90, unit: 'PER_MINUTE' as const, stock: 200 }];
+    expect(targetsCovering([], layout, added)).toEqual([{ itemId: 'red', amount: 90, unit: 'PER_MINUTE', stock: 200 }]);
+    expect(targetsCovering(added, layout, [{ itemId: 'red', amount: 90, unit: 'PER_MINUTE', stock: 100 }])).toEqual(added);
+  });
+
   it('never lower a target set in the calculator', () => {
     const targets = [{ itemId: 'red', amount: 300, unit: 'PER_MINUTE' as const }];
-    expect(targetsCovering(targets, layout, ['red'])).toEqual(targets);
+    expect(targetsCovering(targets, layout, made('red'))).toEqual(targets);
   });
 });

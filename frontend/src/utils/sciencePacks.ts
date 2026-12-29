@@ -43,15 +43,19 @@ export function sciencePacksFor(plan: ProductionPlan, index: GameIndex): Science
   });
 }
 
-/** Raises the targets of the plan to what the drawing is meant to deliver, for the given items only. */
-export function targetsCovering(targets: ProductionTarget[], layout: FactoryLayout, itemIds: string[]): ProductionTarget[] {
+/** Raises the targets of the plan to what the drawing is meant to deliver, for the items of the new factory only. Larger stocks win. */
+export function targetsCovering(targets: ProductionTarget[], layout: FactoryLayout, made: ProductionTarget[]): ProductionTarget[] {
+  const itemIds = made.map(({ itemId }) => itemId);
+  const stocks = new Map(made.map(({ itemId, stock }) => [itemId, stock]));
   const drawn = (itemId: string) =>
     layout.nodes.reduce((sum, node) => sum + (node.type === 'SINK' && node.itemId === itemId ? (node.ratePerSecond ?? 0) : 0), 0);
   const known = new Set(targets.map(({ itemId }) => itemId));
   const added = itemIds.filter((id) => !known.has(id)).map((itemId): ProductionTarget => ({ itemId, amount: 0, unit: 'PER_MINUTE' }));
   return [...targets, ...added].map((target) => {
     const perSecond = itemIds.includes(target.itemId) ? drawn(target.itemId) : 0;
+    const stock = Math.max(target.stock ?? 0, stocks.get(target.itemId) ?? 0) || undefined;
+    const kept = stock === target.stock ? target : { ...target, stock };
     const isCovered = fromUnit(target.amount, target.unit) >= perSecond * (1 - 1e-9);
-    return isCovered ? target : { ...target, amount: Number(toUnit(perSecond, target.unit).toPrecision(10)) };
+    return isCovered ? kept : { ...kept, amount: Number(toUnit(perSecond, target.unit).toPrecision(10)) };
   });
 }
