@@ -347,6 +347,7 @@ Przy każdej innej fabryce okno „Dodaj” pyta, czy postawić obok linię czę
 
 - **Nie dzieli z fabryką niczego poza prądem.** Ma własne wejścia rudy i własne piece, także gdy fabryka dostaje gotowe płyty. Pełne skrzynie nie zatrzymają więc fabryki, a opróżnianie ich jej nie spowalnia.
 - **Maszyny części pracują bez przerwy**, dopóki w skrzyni jest miejsce. Cel z polem `nonstop` podnosi ilość do tego, co robią całe maszyny (`NonstopTargets`), a cały łańcuch przed nimi jest liczony na tę ilość.
+- **Gracz podaje tempo** każdej części, na minutę albo na sekundę, i widzi obok, ile naprawdę wyjdzie, bo stają całe maszyny. Limit w skrzyni jest osobny, a bez niego zapełnia się cała skrzynia.
 - **Podajniki bywają wolniejsze od maszyny.** Części powstają w pół sekundy z wielu składników. `DesignedPace` mówi, ile czasu maszyna przepracuje z podajnikami gracza. Gdy wolniejsza maszyna zrobi co najmniej 80% tego samego, stawiamy ją zamiast szybszej. Pozostałe przypadki, np. maszyny montażowe i rury podziemne, okno wymienia z procentem.
 - Plan zakłada podajniki 1,4 raza szybsze niż w najgorszym razie. Tyle nabierały w grze, a zaplanowane na mniej zabierały składniki maszynom stojącym dalej.
 - Linia jest zawsze ułożona ciasno i stoi 5 pól obok fabryki, w środku jej obrony. Gdy fabryka jest podzielona na kilka kopii, linii w nich nie ma, a ostrzeżenie odsyła do „Co przenieść”, żeby wkleić ją raz.

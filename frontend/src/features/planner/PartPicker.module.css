@@ -49,9 +49,18 @@
   background: var(--accent-soft);
 }
 
-.chosen input {
-  width: calc(100% - 16px);
+.amount {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 110px);
+  align-items: center;
+  gap: 8px;
   margin: 0 8px 8px;
+  color: var(--text-secondary);
+}
+
+.made {
+  margin: 0 10px 8px;
+  text-align: right;
 }
 
 .end {
