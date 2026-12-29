@@ -380,10 +380,17 @@ Przy każdej innej fabryce okno „Dodaj” pyta, czy postawić obok linię czę
 - **Gracz podaje tempo** każdej części, na minutę albo na sekundę, i widzi obok, ile naprawdę wyjdzie, bo stają całe maszyny. Limit w skrzyni jest osobny, a bez niego zapełnia się cała skrzynia.
 - **Podajniki bywają wolniejsze od maszyny.** Części powstają w pół sekundy z wielu składników. `DesignedPace` mówi, ile czasu maszyna przepracuje z podajnikami gracza. Gdy wolniejsza maszyna zrobi co najmniej 80% tego samego, stawiamy ją zamiast szybszej. Pozostałe przypadki, np. maszyny montażowe i rury podziemne, okno wymienia z procentem.
 - Plan zakłada podajniki 1,4 raza szybsze niż w najgorszym razie. Tyle nabierały w grze, a zaplanowane na mniej zabierały składniki maszynom stojącym dalej.
-- Linia jest zawsze ułożona ciasno i stoi 5 pól obok fabryki, w środku jej obrony. Gdy fabryka jest podzielona na kilka kopii, linii w nich nie ma, a ostrzeżenie odsyła do „Co przenieść”, żeby wkleić ją raz.
+- **Każdy rodzaj części ma swoją sekcję**, a wszystkie sekcje tworzą jeden blok: taśmy, przejścia podziemne, splittery, rury, podajniki czerwone z żółtymi, niebieskie, najmocniejsze, maszyny, piece i słupy. Klient liczy i rysuje każdą sekcję osobno (`partsLinePlans`), z własnymi piecami i półproduktami, i wkłada je do jednej grupy. Eksport poznaje sekcje po tym, że nic ich nie łączy (`PartsLine.sections`).
+- **Blok jest niski** (`SectionPacker`). Sekcje stoją w dwóch rzędach, tyłem do siebie, ze skrzyniami po obu stronach przejścia szerokiego na co najmniej 4 pola. Ruda wchodzi z zewnątrz do obu rzędów. Z podziałów na rzędy wygrywa ten, który zajmuje najmniej miejsca i nie jest wyższy niż szerszy. Wcześniej linia ponad 7500 pól maszyn stawała się rzędem identycznych kopii. Teraz dzieli się tak najwyżej pojedyncza sekcja, a jej części układa się jak zwykłe sekcje. To samo spotyka linie narysowane przed podziałem na sekcje.
+- **Wspólne wejścia** (`InputTrunks`): w każdym rzędzie najwyżej dwie taśmy albo rury rozwożą po sekcjach to, co łączy najwięcej wejść. Więcej takich taśm oszczędzało niewiele wejść, a blok rósł o 4 pola na każdą.
+- **Strona jest do wyboru** (`partsLineSide`): z lewej, z prawej, u góry albo u dołu, zawsze na mapie, także gdy fabryka jest obrócona. Blok stoi 5 pól od fabryki, w środku jej obrony, i sam się nie obraca. Taśmy, które wychodziłyby z jednego na drugie, `SideExits` wyprowadza między nimi na boki.
+- Sama linia („Co przenieść”) układa się tak samo, niezależnie od wybranego układu fabryki.
+- Gdy fabryka jest podzielona na kilka kopii, linii w nich nie ma, a ostrzeżenie odsyła do „Co przenieść”, żeby wkleić ją raz.
 - Gdy jeden podajnik nie nadąża z odbiorem części, przy końcu taśmy stoi kilka skrzyń (`StockChests`).
 
 Sprawdzone w Factorio 2.1.28 obok fabryki czerwonych i zielonych pakietów po 60 na minutę, z opróżnianymi skrzyniami: po 40 minutach rozruchu do ośmiu skrzyń trafiało od 91% do 108% planowanej liczby części, a fabryka robiła 100–102% pakietów. Ta sama linia zaplanowana na wolniejsze podajniki dawała żółtych taśm o 23% mniej od planu i ani jednej rury.
+
+Blok z siedmiu sekcji z dwunastoma rodzajami części nad zwartą fabryką, w tej samej wersji i po 40 minutach rozruchu: do skrzyń trafiało od 97% do 107% planu, a pakietów było 100–102%. Mniejszy blok pod main busem i z prawej strony zwartej fabryki dawał 100%. Osiemnaście rodzajów części, wszystkie tiery do niebieskiego: 292 × 175 pól zamiast 322 × 142, a przy większym tempie 318 × 177 zamiast 370 × 133. Sekcje nie dzielą półproduktów, więc blok zajmuje do 15% więcej ziemi, ale jest krótszy.
 
 ### Co trzeba mieć, żeby zbudować fabrykę
 

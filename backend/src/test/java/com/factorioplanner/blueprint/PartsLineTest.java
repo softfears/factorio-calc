@@ -23,6 +23,7 @@ import com.factorioplanner.factory.NodeType;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.DefenceSettings;
+import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
@@ -32,9 +33,11 @@ import com.factorioplanner.simulation.GameSimulation;
 import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -84,14 +87,46 @@ class PartsLineTest {
     }
 
     private static Case create(GameDataset dataset, Plans factory, Plans line, FactoryStyle style) {
+        return create(dataset, factory, List.of(line), style);
+    }
+
+    /** @param sections of the line, each with furnaces of its own */
+    private static Case create(GameDataset dataset, Plans factory, List<Plans> sections, FactoryStyle style) {
         ProductionPlan main = factory.build();
         FactoryLayout drawn = drawn(dataset, main, style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN);
-        ProductionPlan parts = line.build();
-        FactoryLayout own = drawn(dataset, parts, LayoutArrangement.CHAIN);
+        List<ProductionTarget> parts = new ArrayList<>();
+        List<LayoutNode> nodes = new ArrayList<>();
+        List<LayoutEdge> edges = new ArrayList<>();
+        for (int i = 0; i < sections.size(); i++) {
+            ProductionPlan plan = sections.get(i).build();
+            FactoryLayout own = drawn(dataset, plan, LayoutArrangement.CHAIN);
+            String prefix = i == 0 ? "" : "section-" + i + "/";
+            parts.addAll(plan.targets());
+            own.nodes().forEach(n -> nodes.add(new LayoutNode(prefix + n.id(), n.type(), n.recipeId(), n.itemId(), n.machineCount(), n.setup(), n.ratePerSecond(), n.x(), n.y())));
+            own.edges().forEach(e -> edges.add(new LayoutEdge(prefix + e.id(), prefix + e.source(), prefix + e.target(), e.itemId(), e.beltId(), e.lines())));
+        }
+        FactoryLayout own = new FactoryLayout(nodes, edges, List.of());
         // The plan has one target for an item, also when both make it.
-        Set<String> made = parts.targets().stream().map(ProductionTarget::itemId).collect(Collectors.toSet());
-        List<ProductionTarget> targets = Stream.concat(main.targets().stream().filter(t -> !made.contains(t.itemId())), parts.targets().stream()).toList();
+        Set<String> made = parts.stream().map(ProductionTarget::itemId).collect(Collectors.toSet());
+        List<ProductionTarget> targets = Stream.concat(main.targets().stream().filter(t -> !made.contains(t.itemId())), parts.stream()).toList();
         return new Case(main.withTargets(targets), both(drawn, own), drawn, own);
+    }
+
+    private static List<Plans> sections(GameDataset dataset, String[]... kinds) {
+        return Arrays.stream(kinds).map(kind -> {
+            Plans plan = science(dataset);
+            Arrays.stream(kind).forEach(p -> plan.nonstop(p, 1500));
+            return plan;
+        }).toList();
+    }
+
+    private static List<Plans> smallSections() {
+        return sections(VANILLA_2, new String[]{"transport-belt"}, new String[]{"pipe"}, new String[]{"inserter", "burner-inserter"});
+    }
+
+    private static FactoryLayout alone(FactoryLayout layout) {
+        return new FactoryLayout(layout.nodes().stream().filter(n -> n.id().startsWith("part-1/")).toList(),
+                layout.edges().stream().filter(e -> e.id().startsWith("part-1/")).toList(), layout.groups().stream().filter(g -> g.id().startsWith("group/parts-line")).toList());
     }
 
     private static ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, FactoryPart part, FactoryStyle style) {
@@ -127,6 +162,46 @@ class PartsLineTest {
         for (String part : PARTS) {
             assertThat(busy(VANILLA_2, c.plan(), c.line(), game.crafts(300), part)).as(part).isGreaterThan(0.95);
         }
+    }
+
+    /** Every kind of parts has a place of its own, and yet it is one block. */
+    @Test
+    void sectionsFormOneBlockAndAllOfThemWork() {
+        Case c = create(VANILLA_2, twoPacks(VANILLA_2), smallSections(), FactoryStyle.COMPACT);
+        ExportedBlueprint exported = export(VANILLA_2, c.plan(), alone(c.layout()), FactoryPart.ALL, FactoryStyle.COMPACT);
+
+        assertThat(exported.copies()).isEqualTo(1);
+        assertThat(exported.warnings()).isEmpty();
+        assertThat(exported.ports()).allMatch(Port::isInput);
+        assertThat(exported.stocks()).extracting(Stock::itemId).containsOnly("transport-belt", "pipe", "inserter", "burner-inserter");
+        GameSimulation game = game(VANILLA_2, c.plan(), exported);
+        game.emptyChests();
+        game.run(1200, 300);
+        for (String part : List.of("transport-belt", "pipe", "inserter")) {
+            assertThat(busy(VANILLA_2, c.plan(), c.line(), game.crafts(300), part)).as(part).isGreaterThan(0.95);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LEFT, VERTICAL, COMPACT", "RIGHT, VERTICAL, COMPACT", "TOP, VERTICAL, COMPACT", "BOTTOM, VERTICAL, COMPACT", "LEFT, HORIZONTAL, MAIN_BUS",
+            "RIGHT, HORIZONTAL, MAIN_BUS", "TOP, HORIZONTAL, MAIN_BUS", "BOTTOM, VERTICAL, MAIN_BUS"})
+    void standsAtTheChosenSide(LaboratoryPlace.Side side, BusDirection direction, FactoryStyle style) {
+        Plans factory = twoPacks(VANILLA_2).logistics(new LogisticsSettings(null, null, null, null, null, null, null, direction, "fast-inserter")).lineAt(side);
+        Case c = create(VANILLA_2, factory, smallSections(), style);
+        ExportedBlueprint exported = export(VANILLA_2, c.plan(), c.layout(), FactoryPart.ALL, style);
+
+        Set<String> groups = exported.content().machines().stream().filter(m -> m.recipeId() != null && m.recipeId().endsWith("science-pack"))
+                .map(BlueprintContent.MachineGroup::id).collect(Collectors.toSet());
+        List<BlueprintContent.DrawnEntity> packs = exported.content().drawing().stream().filter(e -> groups.contains(e.groupId())).toList();
+        assertThat(packs).isNotEmpty();
+        assertThat(exported.stocks()).isNotEmpty().allSatisfy(chest -> assertThat(packs).allMatch(pack -> switch (side) {
+            case LEFT -> chest.x() < pack.x();
+            case RIGHT -> chest.x() > pack.x();
+            case TOP -> chest.y() < pack.y();
+            case BOTTOM -> chest.y() > pack.y();
+        }));
+        GameSimulation game = game(VANILLA_2, c.plan(), exported);
+        assertThat(game.brokenConnections()).isEmpty();
     }
 
     /** Nobody takes anything out of the chests, and the factory does not notice. */
@@ -190,8 +265,7 @@ class PartsLineTest {
         assertThat(exported.warnings()).anyMatch(w -> w.contains("Linii części nie ma w tym blueprincie"));
 
         // The player picks the line in the dialog, which then sends nothing else.
-        FactoryLayout alone = new FactoryLayout(c.layout().nodes().stream().filter(n -> n.id().startsWith("part-1/")).toList(),
-                c.layout().edges().stream().filter(e -> e.id().startsWith("part-1/")).toList(), c.layout().groups().stream().filter(g -> g.id().startsWith("group/parts-line")).toList());
+        FactoryLayout alone = alone(c.layout());
         ExportedBlueprint line = export(VANILLA_2, c.plan(), alone, FactoryPart.ALL, FactoryStyle.COMPACT);
         assertThat(line.copies()).isEqualTo(1);
         assertThat(line.stocks()).extracting(Stock::itemId).containsAll(PARTS);

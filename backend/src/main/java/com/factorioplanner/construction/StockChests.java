@@ -111,9 +111,9 @@ final class StockChests {
         List<Spot> spots = spots(end);
         int length = spots.stream().mapToInt(Spot::row).max().orElse(0);
         if (length > 0) {
-            PlacedEntity last = site.at(new Tile(port.x(), port.y())).orElseThrow();
+            Belt belt = SideExits.beltAt(dataset, site, port);
             for (int row = 1; row <= length; row++) {
-                site.beltTile(belt(last), port.ahead(row), Direction.values()[port.edge().ordinal()]);
+                site.beltTile(belt, port.ahead(row), Direction.values()[port.edge().ordinal()]);
             }
         }
         List<PlacedEntity> arms = new ArrayList<>();
@@ -129,11 +129,6 @@ final class StockChests {
             warnings.add(dataset.item(port.itemId()).name() + ": podajniki nie nadążą wkładać tylu sztuk do skrzyń, więc zapas zbierze się wolniej.");
         }
         return arms;
-    }
-
-    private Belt belt(PlacedEntity last) {
-        return dataset.content().belts().stream().filter(b -> last.name().equals(b.id()) || last.name().equals(b.undergroundId()) || last.name().equals(b.splitterId()))
-                .findFirst().orElseThrow();
     }
 
     /** The shortest way out that has room for all chests, or for as many as possible. */

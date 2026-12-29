@@ -1001,6 +1001,15 @@
   color: var(--text-secondary);
 }
 
+.partsLineSide {
+  display: grid;
+  gap: 10px;
+}
+
+.partsLineSide h4 {
+  margin: 0;
+}
+
 .partsLineIcons {
   display: flex;
   gap: 10px;
