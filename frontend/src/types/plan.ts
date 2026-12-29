@@ -77,7 +77,8 @@ export interface PowerSettings {
 
 /** Furnaces at the head of the factory, or as a part and a blueprint of their own. */
 /** A centre has all furnaces beside the factory. Its side is seen with the main bus running down. */
-export type Smelting = 'INCLUDED' | 'SEPARATE' | 'CENTRE_LEFT' | 'CENTRE_RIGHT';
+/** `CENTRE_LEFT` and `CENTRE_RIGHT` come only from older projects: seen along the main bus, not on the map. */
+export type Smelting = 'INCLUDED' | 'SEPARATE' | 'CENTRE_WEST' | 'CENTRE_EAST' | 'CENTRE_NORTH' | 'CENTRE_SOUTH' | 'CENTRE_LEFT' | 'CENTRE_RIGHT';
 
 export type LaboratorySide = 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
 

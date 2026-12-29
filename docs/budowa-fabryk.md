@@ -25,8 +25,8 @@ niż w kalkulatorze.
 Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smelting`) i nie zmienia żadnej liczby:
 
 - **Razem z fabryką** (domyślnie): gracz doprowadza rudę, a piece są w tym samym blueprincie co reszta.
-- **Centrum obok fabryki**: gracz doprowadza rudę, a wszystkie piece stoją razem po jednej stronie fabryki i nie wydłużają
-  jej. Ich zasady opisuje następny rozdział.
+- **Centrum obok fabryki**: gracz doprowadza rudę, a wszystkie piece stoją razem po wybranej stronie fabryki:
+  z lewej, z prawej, nad nią albo pod nią. Ich zasady opisuje następny rozdział.
 - **Osobno**: schemat nie pokazuje pieców ani kopalń, które pracują tylko dla nich. Płyty wchodzą do fabryki gotowe, a
   podsumowanie i kosztorys liczą je jako dostawę. W projekcie piece zostają jako grupa „Przepalanie” połączona z resztą,
   więc „Optymalizuj” nadal je dobiera, a moc całej fabryki je obejmuje. Znikają z projektu dopiero wtedy, gdy ze schematu
@@ -48,7 +48,7 @@ dostawia się do gotowej, więc jej układ się nie zmienia.
 - Każda taśma z płytami, której oczekuje fabryka, ma własne piece. Niczego nie trzeba dzielić ani wyrównywać.
 - Piece stoją w liniach po obu stronach jednej taśmy. Rudę doprowadza się od zewnętrznej strony, a paliwo jedzie drugą
   stroną tej samej taśmy. W linii stali najpierw stoją piece żelaza, a ich płyty jadą prosto do pieców stali.
-- Gotowe płyty jadą w górę między centrum a fabryką, nad jej górną krawędzią i w dół do wejść. Najniższa linia zasila
+- Przy piecach z boku gotowe płyty jadą w górę między centrum a fabryką, nad jej górną krawędzią i w dół do wejść. Najniższa linia zasila
   najbliższą taśmę, więc taśmy nigdy się nie krzyżują. Pozostałe wejścia, na przykład ropa i węgiel, sięgają nowej
   krawędzi, a płyty przechodzą pod nimi pod ziemią.
 - Linia ma tyle pieców, żeby starczyło im rudy z jednej strony taśmy (`ItemNet.ORE_SHARE`). Koparki stojące po jednej stronie
@@ -56,8 +56,18 @@ dostawia się do gotowej, więc jej układ się nie zmienia.
   (`StreamDivider`, `BeltLinePlanner`). Wejść na rudę jest przez to więcej, ale każde potrzebuje mniej rudy.
 - Długie linie dzielą się na krótsze, połączone rozdzielaczami. Szerokość centrum jest tą, przy której cały prostokąt
   z fabryką jest najmniejszy.
-- Stronę podaje plan (`CENTRE_LEFT`, `CENTRE_RIGHT`), patrząc na main bus z góry na dół. Main bus od lewej do prawej jest
-  obracany razem z centrum, więc lewa strona znajduje się wtedy pod nim, a prawa nad nim.
+- Stronę podaje plan (`CENTRE_WEST`, `CENTRE_EAST`, `CENTRE_NORTH`, `CENTRE_SOUTH`) i liczy się ona na mapie, w gotowej fabryce.
+  Starsze projekty mają `CENTRE_LEFT` i `CENTRE_RIGHT`, liczone wzdłuż main busa: przy poziomym busie lewa strona jest pod nim.
+  Program nadal je czyta, a po zmianie strony zapisuje nowe.
+- Gdy piece stoją z boku fabryki (z lewej lub prawej przy pionowym busie i zwartej fabryce, nad lub pod przy poziomym busie),
+  płyty objeżdżają ją i wchodzą od początku, jak opisano wyżej.
+- Gdy piece stoją na osi fabryki (z lewej lub prawej przy poziomym busie, nad lub pod przy pionowym i zwartej), linie pieców stoją
+  równolegle do busa, jedna obok drugiej, zaraz przed jego początkiem (`SmeltingFront`). Ruda wchodzi z zewnątrz, płyty wychodzą
+  prosto na wejścia fabryki. Pozostałe surowce przechodzą między liniami. Wszystko zachowuje kolejność wejść, więc nic się nie
+  krzyżuje.
+- Fabryka zawsze zaczyna się przy piecach. Main bus z piecami z prawej biegnie więc od prawej do lewej, a z piecami na dole od dołu
+  do góry (`Orientation`). Strona bloków produkcji i miejsce laboratoriów nadal liczą się na mapie. Okno przenosi laboratoria
+  na nowy koniec busa, jeśli stały na poprzednim.
 - Laboratoria nad fabryką zajęłyby drogę płytom, dlatego stają nad fabryką i centrum razem.
 - „Same piece” to centrum z taśmami, które do niego należą. Kończą się tam, gdzie blueprint „Bez pieców” ma wejścia.
 - Odlewnie potrzebują rur z płynnym metalem i nie stoją w liniach. Wtedy centrum stoi obok fabryki, ale gracz łączy je

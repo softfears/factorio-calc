@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutNode } from '../types/layout';
 import type { BusSide } from '../types/plan';
 import { autoLayout } from './autoLayout';
-import { branchPath, branchTracks, isBus, laneHeight, laneLengths, styleOf, turnBus, withoutBusChoices } from './bus';
+import { branchPath, branchTracks, isBus, laneHeight, laneLengths, moveFurnaces, styleOf, turnBus, withoutBusChoices } from './bus';
 import { connect, insertFragment } from './layoutEdit';
 import { emptyPlan } from './plan';
 
@@ -149,5 +149,24 @@ describe('turnBus', () => {
   it('leaves them where the player has put them', () => {
     expect(turnBus({ ...upright, laboratoryPlace: { side: 'TOP' } }, 'HORIZONTAL').laboratoryPlace).toEqual({ side: 'TOP' });
     expect(turnBus({ ...upright, laboratoryPlace: { x: 5, y: 7 } }, 'HORIZONTAL').laboratoryPlace).toEqual({ x: 5, y: 7 });
+  });
+});
+
+describe('moveFurnaces', () => {
+  const sideways = turnBus(emptyPlan('space-age'), 'HORIZONTAL');
+
+  it('keeps laboratories at the end of a bus that begins at its furnaces', () => {
+    const right = moveFurnaces(sideways, 'CENTRE_EAST', 'HORIZONTAL');
+    expect(right).toMatchObject({ smelting: 'CENTRE_EAST', laboratoryPlace: { side: 'LEFT' } });
+    expect(moveFurnaces(right, 'CENTRE_WEST', 'HORIZONTAL').laboratoryPlace).toEqual({ side: 'RIGHT' });
+    expect(turnBus(right, 'VERTICAL')).toMatchObject({ smelting: 'CENTRE_EAST', laboratoryPlace: { side: 'BOTTOM' } });
+  });
+
+  it('turns a compact factory towards furnaces below it', () => {
+    expect(moveFurnaces(emptyPlan('space-age'), 'CENTRE_SOUTH', undefined).laboratoryPlace).toEqual({ side: 'TOP' });
+  });
+
+  it('leaves the furnaces of an older project where they were on the map', () => {
+    expect(turnBus({ ...sideways, smelting: 'CENTRE_LEFT' }, 'VERTICAL').smelting).toBe('CENTRE_SOUTH');
   });
 });
