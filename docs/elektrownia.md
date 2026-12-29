@@ -1,0 +1,51 @@
+# Projektowanie elektrowni
+
+Zakładka „Elektrownia” mówi, ile prądu potrzebuje fabryka z wgranego zapisu gry, i układa elektrownię tej wielkości
+do wklejenia w grze. Bez zapisu można wpisać moc ręcznie.
+
+## Ile prądu potrzebuje fabryka
+
+Zapis czyta ten sam mod co przy ocenie świata ([ocena-swiata.md](ocena-swiata.md)).
+
+- **Potrzebuje**: suma mocy wszystkich podłączonych budynków z ich modułami i beaconami, gdy pracują naraz.
+- Wieżyczki laserowe, roboporty i podajniki biorą prąd zrywami. Dla nich liczy się najwyższy pobór z ostatniej godziny
+  przed zapisem, bo suma ich mocy byłaby kilka razy za duża. Zmierzone w grze: 240 podajników przy maszynach pracujących
+  bez przerwy brało 20% swojej mocy, więc to jest najmniejsza przyjmowana wartość. Gdy w sieci brakuje prądu, pobór
+  podajników jest powiększany o tyle, o ile były spowolnione.
+- **Masz w elektrowniach**: średnia moc przez całą dobę. Panel daje średnio 70% swojej mocy (na Nauvis).
+- Światy wgrane przed tą funkcją nie mają spisu budynków. Dla nich liczone są maszyny z danych gry, a reszta z poboru
+  podczas obserwacji, i strona o tym mówi.
+
+„Dołóż do tego, co mam” to cała potrzeba z zapasem minus moc obecnych elektrowni. „Zastąp wszystko” to cała potrzeba z zapasem.
+
+## Układy
+
+| Źródło | Układ |
+| --- | --- |
+| Para z kotłów | taśma z paliwem w środku, po obu stronach boilery i po 2 silniki; woda z lewej |
+| Reaktory nuklearne | 1, 2 lub 4 reaktory, wymienniki na podwójnej linii rur cieplnych, po 2 turbiny; ogniwa ze skrzyń |
+| Wieże grzewcze | jak wyżej, z 2-8 wieżami i taśmą z paliwem |
+| Para z kwasu | Vulcanus: chemical plant i turbiny; kwas rurą, kalcyt taśmą |
+| Panele | rzędy paneli i akumulatorów w proporcji dla długości dnia i nasłonecznienia planety |
+| Pioruny | siatka kolektorów lub piorunochronów, między nimi akumulatory |
+| Fuzja | 2 reaktory, 8 generatorów i 2 cryogenic planty chłodzące fluoroketon |
+
+Większa elektrownia to kilka takich samych bloków. Powyżej 15 000 budynków blueprint wkleja się kilka razy.
+
+- Paliwo podają podajniki na paliwo, jeśli nadążą, więc elektrownia rusza też w sieci bez prądu. Gdy nie nadążą albo
+  źródło potrzebuje prądu na start, strona każe podłączyć ją do działającej sieci.
+- Moc jest podana po odjęciu własnego zużycia.
+- Kolektory piorunów stoją gęściej, niż wynika z ich zasięgu przyciągania. Przy rzadszych pioruny niszczyły budynki
+  pomiędzy nimi. Pojedynczy kolektor czekał czasem na piorun dłużej, niż starczało akumulatorów, dlatego najmniejsza
+  elektrownia ma 2 kolektory albo 9 piorunochronów, a na słabsze burze jest 35% zapasu. Panele mają 3% zapasu na świt.
+
+Każdy układ wklejono do prawdziwego Factorio 2.1.28, a parę z kotłów, panele i reaktory także do 1.1.110. Pod
+obciążeniem 99,7% obiecanej mocy zasilanie było pełne przez cały pomiar.
+
+## Ograniczenia
+
+- Na Aquilo i platformach strona podaje tylko liczby. Na Aquilo każdy budynek trzeba ogrzewać, a na platformie kształt
+  zależy od platformy.
+- Pompy, kopalnie i dowóz paliwa buduje gracz. Strona podaje ich ilość na minutę i liczbę pomp.
+- Pobór z ostatniej godziny nie przewidzi większego ataku niż te, które już były.
+- Obecne elektrownie liczą się pełną mocą, nawet gdy stoją bez paliwa. Strona ostrzega, gdy na to wygląda.

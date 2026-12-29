@@ -65,6 +65,7 @@ final class Signs {
     private static String text(Port port, boolean isFluid) {
         double perMinute = port.perSecond() * 60;
         String amount = perMinute < 10 ? String.format(Locale.ROOT, "%.1f", perMinute).replace('.', ',') : String.valueOf((long) Math.ceil(perMinute - 1e-6));
-        return (port.isInput() ? "Wejście" : "Wyjście") + " [" + (isFluid ? "fluid" : "item") + "=" + port.itemId() + "] " + amount + "/min";
+        String what = (port.isInput() ? "Wejście" : "Wyjście") + " [" + (isFluid ? "fluid" : "item") + "=" + port.itemId() + "]";
+        return port.perSecond() == 0 ? what : what + " " + amount + "/min";
     }
 }

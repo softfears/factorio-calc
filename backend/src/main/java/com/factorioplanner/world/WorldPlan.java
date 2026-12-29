@@ -82,13 +82,15 @@ public final class WorldPlan {
     }
 
     private static ProductionPlan plan(GameDataset dataset, WorldCensus census, int surface) {
-        WorldCensus.Surface place = census.surfaces().get(surface);
-        String ground = place.platform() ? "space-platform" : place.planet() == null ? place.name() : place.planet();
-        // Games with a single planet do not mention it.
-        String planetId = dataset.content().planets().size() < 2 ? null
-                : dataset.content().planets().stream().filter(p -> ground.equals(p.surface())).map(Planet::id).findFirst().orElse(null);
         return new ProductionPlan(dataset.id(), List.of(), null, null, null, null, null, null, null, true, research(dataset, census), null,
-                logistics(dataset, census), planetId, null, null, null, null, null, null, null, null);
+                logistics(dataset, census), planet(dataset, census.surfaces().get(surface)), null, null, null, null, null, null, null, null);
+    }
+
+    /** Planet of the dataset; {@code null} in games with a single planet and for places that the dataset does not know. */
+    static String planet(GameDataset dataset, WorldCensus.Surface place) {
+        String ground = place.platform() ? "space-platform" : place.planet() == null ? place.name() : place.planet();
+        return dataset.content().planets().size() < 2 ? null
+                : dataset.content().planets().stream().filter(p -> ground.equals(p.surface())).map(Planet::id).findFirst().orElse(null);
     }
 
     private static Map<String, Integer> research(GameDataset dataset, WorldCensus census) {
@@ -127,7 +129,7 @@ public final class WorldPlan {
         return setups.entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
     }
 
-    private static MachineSetup setup(GameDataset dataset, SeenMachine machine) {
+    static MachineSetup setup(GameDataset dataset, SeenMachine machine) {
         List<BeaconSelection> beacons = machine.beacons().stream().filter(b -> dataset.findBeacon(b.name()).isPresent())
                 .map(b -> new BeaconSelection(b.name(), quality(dataset, b.quality()), Math.min(100, b.count()), null, modules(dataset, b.modules()))).toList();
         return new MachineSetup(machine.name(), quality(dataset, machine.quality()), modules(dataset, machine.modules()), beacons);

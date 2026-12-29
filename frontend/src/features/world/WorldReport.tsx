@@ -1,4 +1,4 @@
-import { ArrowLeft, Workflow } from 'lucide-react';
+import { ArrowLeft, Workflow, Zap } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Segmented } from '../../components/fields';
@@ -106,6 +106,9 @@ function Report({ worldId, worldName, review }: { worldId: string; worldName: st
         </a>
         <h1>{worldName}</h1>
         <p className={styles.muted}>{facts.join(', ')}</p>
+        <a href={routeHref('power', worldId)}>
+          <Zap size={16} aria-hidden /> Zobacz, ile prądu potrzebuje, i zaprojektuj elektrownię
+        </a>
         {surfaces.length > 1 && surface && (
           <Segmented
             label="Miejsce"

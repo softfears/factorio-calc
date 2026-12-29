@@ -1,4 +1,4 @@
-import { BookOpen, Boxes, Calculator, Cog, Factory, FolderOpen, Globe, LayoutDashboard, Pencil, Save, Settings, Workflow } from 'lucide-react';
+import { BookOpen, Boxes, Calculator, Cog, Factory, FolderOpen, Globe, LayoutDashboard, Pencil, Save, Settings, Workflow, Zap } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Toasts } from '../../components/Toasts';
@@ -16,6 +16,7 @@ const TABS: { route: Route; label: string; icon: typeof Factory }[] = [
   { route: 'calculator', label: 'Kalkulator produkcji', icon: Calculator },
   { route: 'planner', label: 'Planer fabryki', icon: Workflow },
   { route: 'world', label: 'Ocena świata', icon: Globe },
+  { route: 'power', label: 'Elektrownia', icon: Zap },
   { route: 'resources', label: 'Zasoby', icon: Boxes },
   { route: 'machines', label: 'Maszyny', icon: Cog },
   { route: 'guide', label: 'Poradnik', icon: BookOpen },

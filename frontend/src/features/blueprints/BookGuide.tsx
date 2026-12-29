@@ -19,13 +19,13 @@ function PartMap({ parts }: { parts: BlueprintBook['parts'] }) {
 }
 
 /** How to put a factory together from the parts in a blueprint book. */
-export function BookGuide({ book: { parts, size } }: { book: BlueprintBook }) {
+export function BookGuide({ book: { parts, size }, what = 'fabryka' }: { book: BlueprintBook; what?: 'fabryka' | 'elektrownia' }) {
   return (
     <div className={styles.guide}>
       <PartMap parts={parts} />
       <div>
         <p>
-          Factorio stawia budynki tylko na terenie, który widzisz, a ta fabryka jest na to za duża. Dlatego jest pocięta jak
+          Factorio stawia budynki tylko na terenie, który widzisz, a ta {what} jest na to za duża. Dlatego jest pocięta jak
           puzzle na {parts.length} {plural(parts.length, 'kwadrat', 'kwadraty', 'kwadratów')} po {size} × {size} pól.
         </p>
         <ol>
@@ -35,7 +35,7 @@ export function BookGuide({ book: { parts, size } }: { book: BlueprintBook }) {
             książkę schematów (Blueprint book). Weź ją do ręki.
           </li>
           <li>
-            Najedź na miejsce, gdzie ma stać lewa górna część fabryki, i kliknij. Wklei się <strong>część 1</strong>.
+            Najedź na miejsce, gdzie ma stać lewa górna część, i kliknij. Wklei się <strong>część 1</strong>.
           </li>
           <li>
             Przytrzymaj <kbd>Shift</kbd> i przekręć kółko myszy, a w ręce pojawi się następna część. Kliknij obok poprzedniej, w

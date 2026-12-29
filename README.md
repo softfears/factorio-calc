@@ -103,6 +103,7 @@ npm run typecheck && npm run lint && npm test
 - [Wytyczne planowania fabryk](docs/wytyczne-fabryk.md)
 - [Planety i zasilanie](docs/planety-i-zasilanie.md)
 - [Ocena świata z gry](docs/ocena-swiata.md)
+- [Projektowanie elektrowni](docs/elektrownia.md)
 - [Dane gry i mody](docs/dane-gry.md)
 - API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`
 

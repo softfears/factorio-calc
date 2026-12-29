@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export const ROUTES = ['dashboard', 'calculator', 'planner', 'world', 'resources', 'machines', 'guide', 'settings'] as const;
+export const ROUTES = ['dashboard', 'calculator', 'planner', 'world', 'power', 'resources', 'machines', 'guide', 'settings'] as const;
 export type Route = (typeof ROUTES)[number];
 
 /** Address of a tab, optionally with one of its elements open, e.g. `#/resources/iron-ore`. */

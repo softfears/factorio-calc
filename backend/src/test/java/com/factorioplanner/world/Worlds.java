@@ -70,7 +70,12 @@ final class Worlds {
 
     Worlds power(double usedWatts, String plant, double plantWatts, int count) {
         network = new Network(0, 1L, 0, 0, 1, Map.of("assembling-machine-1", usedWatts * 600), Map.of(plant, usedWatts * 600),
-                Map.of(plant, new Capacity("generator", count, plantWatts * count, 0)), 0);
+                Map.of(plant, new Capacity("generator", count, plantWatts * count, 0)), 0, Map.of(), 0);
+        return this;
+    }
+
+    Worlds network(Network seen) {
+        network = seen;
         return this;
     }
 

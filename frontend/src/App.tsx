@@ -10,6 +10,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { GuidePage } from './pages/GuidePage';
 import { MachinesPage } from './pages/MachinesPage';
 import { PlannerPage } from './pages/PlannerPage';
+import { PowerPlantPage } from './pages/PowerPlantPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorldPage } from './pages/WorldPage';
@@ -21,6 +22,7 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   calculator: CalculatorPage,
   planner: PlannerPage,
   world: WorldPage,
+  power: PowerPlantPage,
   resources: ResourcesPage,
   machines: MachinesPage,
   guide: GuidePage,

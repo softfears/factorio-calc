@@ -84,15 +84,24 @@ public final class BlueprintExporter {
     ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part,
                              FactoryStyle style) {
         ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part, style);
+        return write(dataset, factory, plan.flooringId(), name, icons(dataset, factory));
+    }
+
+    /** Writes a factory that has been laid out without a drawing. @param icons items shown on the blueprint */
+    public ExportedBlueprint write(GameDataset dataset, ConstructedFactory factory, String name, List<String> icons) {
+        return write(dataset, factory, null, name, icons);
+    }
+
+    private ExportedBlueprint write(GameDataset dataset, ConstructedFactory factory, String flooringId, String name, List<String> icons) {
         List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());
         int left = written.stream().mapToInt(e -> e.left()).min().orElse(0);
         int top = written.stream().mapToInt(e -> e.top()).min().orElse(0);
         // It ends at the outermost buildings, so the blueprint takes no more room than without it. A defence stands on bare ground.
         Area paved = factory.defence() == null ? new Area(left, top, written.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0) - left,
                 written.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0) - top) : factory.defence().factory();
-        Ground ground = dataset.findFlooring(plan.flooringId())
+        Ground ground = dataset.findFlooring(flooringId)
                 .map(f -> new Ground(f.tile(), paved.x(), paved.y(), paved.width(), paved.height())).orElse(null);
-        Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons(dataset, factory));
+        Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons);
         String text = writer.write(factory, ground, title);
         BlueprintCut cut = BlueprintCut.of(written, left, top);
         return new ExportedBlueprint(text, cut == null ? null : new BlueprintBook(writer.writeBook(factory, ground, title, cut), cut.size(),
@@ -100,7 +109,7 @@ public final class BlueprintExporter {
                 importer.read(dataset, decoder.decode(text)).getFirst(),
                 factory.ports().stream().map(p -> p.moved(-left, -top)).toList(),
                 factory.omissions(), factory.warnings(), factory.copies(),
-                ground == null ? null : new LaidFlooring(plan.flooringId(), ground.width() * ground.height()),
+                ground == null ? null : new LaidFlooring(flooringId, ground.width() * ground.height()),
                 factory.block() == null ? null : factory.block().moved(-left, -top),
                 factory.defence() == null ? null : factory.defence().moved(-left, -top),
                 factory.robots() == null ? null : factory.robots().moved(-left, -top),

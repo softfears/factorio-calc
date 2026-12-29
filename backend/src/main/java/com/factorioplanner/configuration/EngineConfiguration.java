@@ -7,12 +7,14 @@ import com.factorioplanner.blueprint.BlueprintWriter;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.DesignedPace;
 import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.construction.PlantBuilder;
 import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutBalancer;
 import com.factorioplanner.factory.LayoutCompleter;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.factory.LayoutOptimizer;
+import com.factorioplanner.world.PowerSurvey;
 import com.factorioplanner.world.WorldAssessor;
 import com.factorioplanner.world.WorldPlan;
 import org.springframework.context.annotation.Bean;
@@ -72,6 +74,16 @@ class EngineConfiguration {
     @Bean
     BlueprintExporter blueprintExporter(LayoutAnalyzer analyzer, BlueprintDecoder decoder, BlueprintImporter importer) {
         return new BlueprintExporter(new FactoryBuilder(analyzer), new BlueprintWriter(), decoder, importer);
+    }
+
+    @Bean
+    PlantBuilder plantBuilder() {
+        return new PlantBuilder();
+    }
+
+    @Bean
+    PowerSurvey powerSurvey() {
+        return new PowerSurvey();
     }
 
     @Bean

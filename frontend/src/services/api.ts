@@ -3,6 +3,7 @@ import type { CalculationResult } from '../types/calculation';
 import type { DatasetSummary, GameDataset } from '../types/gameData';
 import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
+import type { DesignedPlant, PlantChoices, PlantOrder, PowerNeed } from '../types/powerPlant';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
 import type { PlannedWorld, WorldMap, WorldReview, WorldStatus } from '../types/world';
 import { request, send } from './http';
@@ -77,6 +78,7 @@ export const worldApi = {
   },
   review: (id: string, signal?: AbortSignal) => request<WorldReview>(`/worlds/${id}/review`, { signal }),
   map: (id: string, signal?: AbortSignal) => request<WorldMap>(`/worlds/${id}/map`, { signal }),
+  power: (id: string, signal?: AbortSignal) => request<PowerNeed>(`/worlds/${id}/power`, { signal }),
   /** @param withLayout `false` gives only the settings: research, belts and the planet */
   plan: (id: string, surface: number, withLayout: boolean) =>
     request<PlannedWorld>(`/worlds/${id}/plan?surface=${surface}&layout=${withLayout}`),
@@ -84,4 +86,10 @@ export const worldApi = {
     await send(`/worlds/${id}`, { method: 'DELETE' });
   },
   exportModUrl: (series: string) => `/api/v1/worlds/export-mod?series=${series}`,
+};
+
+export const powerPlantApi = {
+  choices: (datasetId: string, signal?: AbortSignal) =>
+    request<PlantChoices[]>(`/power-plants/choices?datasetId=${encodeURIComponent(datasetId)}`, { signal }),
+  design: (order: PlantOrder, signal?: AbortSignal) => request<DesignedPlant>('/power-plants', { method: 'POST', body: order, signal }),
 };
