@@ -12,6 +12,8 @@ import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.factory.LayoutBalancer;
+import com.factorioplanner.factory.LayoutCompleter;
 import com.factorioplanner.factory.LayoutEdge;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.factory.LayoutGroup;
@@ -196,12 +198,17 @@ class PartsLineTest {
     }
 
     @Test
-    void optimizingTheDrawingLeavesTheLineAsItIs() {
+    void optimizingTheDrawingKeepsTheLineSupplied() {
         Case c = create(VANILLA_2, twoPacks(VANILLA_2), parts(science(VANILLA_2)), FactoryStyle.COMPACT);
-        FactoryLayout optimized = new LayoutOptimizer().optimize(VANILLA_2, c.plan(), c.layout()).layout();
+        LayoutBalancer balancer = new LayoutBalancer();
+        LayoutCompleter completer = new LayoutCompleter(new ProductionCalculator(new DesignedPace()), new LayoutGenerator(), balancer);
+        FactoryLayout optimized = new LayoutOptimizer(balancer, completer).optimize(VANILLA_2, c.plan(), c.layout()).layout();
 
         Map<String, Integer> before = machines(c.layout());
-        assertThat(machines(optimized)).containsAllEntriesOf(before);
+        Map<String, Integer> after = machines(optimized);
+        // It may add furnaces and drills, but takes nothing away.
+        assertThat(before).allSatisfy((id, count) -> assertThat(after.get(id)).as(id).isGreaterThanOrEqualTo(count));
+        PARTS.forEach(p -> assertThat(after).as(p).containsEntry("part-1/recipe/" + p, before.get("part-1/recipe/" + p)));
         assertThat(optimized.groups()).isEqualTo(c.layout().groups());
     }
 
