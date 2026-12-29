@@ -20,17 +20,25 @@ import java.util.Set;
  * their size unless a fixed value forces a change, and then all of them change by the same factor. Everything between
  * raw materials and final products follows from the recipes. Machine numbers and belts are results here, not limits.
  *
- * <p>Solved in two steps: first how closely the fixed values can be met, then the best factory that meets them so.
+ * <p>Solved in three steps: first how closely the fixed values can be met, then the products and what is left over, and
+ * then the shortest way there. The last step must not touch the ones before. In one sum, a large factory would save
+ * more on the way by making nothing than its products are worth.
  */
 final class BalanceSolver {
 
-    /** Costs of the second step, each far below the previous one. */
-    private static final double MISSED = 1000;
+    private enum Step { FIXED_VALUES, PRODUCTS, WAY }
+
+    /** Costs of the second step. Making less only to leave nothing over is never worth it, making more is. */
+    private static final double UNEVENLY_LESS = 1e4;
+    private static final double LESS = 100;
     private static final double SURPLUS = 1;
     private static final double UNEVEN = 1e-2;
     private static final double RESIZED = 1e-4;
-    private static final double LOAD = 1e-5;
-    private static final double MOVEMENT = 1e-8;
+
+    /** Costs of the third step. */
+    private static final double LOAD = 1;
+    private static final double MOVEMENT = 1e-3;
+
     private static final double TOLERANCE = 1e-7;
 
     /**
@@ -63,8 +71,10 @@ final class BalanceSolver {
     }
 
     Balance solve() {
-        double unavoidable = new Attempt(null).solve().missed().values().stream().mapToDouble(Double::doubleValue).sum();
-        return new Attempt(unavoidable).solve();
+        double unavoidable = new Attempt(Step.FIXED_VALUES, 0, 0).solve().missed().values().stream().mapToDouble(Double::doubleValue).sum();
+        Attempt products = new Attempt(Step.PRODUCTS, unavoidable, 0);
+        products.solve();
+        return new Attempt(Step.WAY, unavoidable, products.productCost).solve();
     }
 
     private boolean isFixed(String id) {
@@ -97,29 +107,46 @@ final class BalanceSolver {
         private final Map<String, Integer> flows = new LinkedHashMap<>();
         /** Two variables per fixed value: too little and too much. */
         private final Map<String, List<Integer>> misses = new LinkedHashMap<>();
-        private final boolean onlyFixedValues;
+        private final Map<Integer, Double> productCosts = new HashMap<>();
+        private final Step step;
+        private double productCost;
 
-        Attempt(Double allowedMisses) {
-            onlyFixedValues = allowedMisses == null;
-            part.stream().filter(model.processes::containsKey).forEach(id -> crafts.put(id, program.addVariable(cost(MOVEMENT))));
-            connections.forEach(c -> flows.put(c.edge().id(), program.addVariable(cost(MOVEMENT))));
+        Attempt(Step step, double allowedMisses, double allowedProductCost) {
+            this.step = step;
+            part.stream().filter(model.processes::containsKey).forEach(id -> crafts.put(id, program.addVariable(wayCost(MOVEMENT))));
+            connections.forEach(c -> flows.put(c.edge().id(), program.addVariable(wayCost(MOVEMENT))));
             crafts.keySet().forEach(this::addMachines);
             part.stream().map(model.nodes::get).forEach(this::addEndpoint);
             crafts.keySet().stream().filter(BalanceSolver.this::isFixed)
                     .forEach(id -> addFixed(id, new HashMap<>(Map.of(crafts.get(id), 1.0)), model.intendedCrafts(id), true));
-            if (!onlyFixedValues) {
-                keepFinalProducts();
+            if (step == Step.FIXED_VALUES) {
+                return;
+            }
+            keepFinalProducts();
+            Map<Integer, Double> all = new HashMap<>();
+            misses.values().forEach(variables -> variables.forEach(v -> all.put(v, -1.0)));
+            if (!all.isEmpty()) {
+                program.addAtLeast(all, -allowedMisses - TOLERANCE);
+            }
+            if (step == Step.WAY) {
                 shareLoad();
-                Map<Integer, Double> all = new HashMap<>();
-                misses.values().forEach(variables -> variables.forEach(v -> all.put(v, -1.0)));
-                if (!all.isEmpty()) {
-                    program.addAtLeast(all, -allowedMisses - TOLERANCE);
+                if (!productCosts.isEmpty()) {
+                    // In shares of the smallest cost, so that the tolerance is far below it.
+                    Map<Integer, Double> costs = new HashMap<>();
+                    productCosts.forEach((v, c) -> costs.put(v, -c / RESIZED));
+                    program.addAtLeast(costs, -allowedProductCost / RESIZED * (1 + TOLERANCE) - TOLERANCE);
                 }
             }
         }
 
-        private double cost(double secondStep) {
-            return onlyFixedValues ? 0 : secondStep;
+        private double wayCost(double cost) {
+            return step == Step.WAY ? cost : 0;
+        }
+
+        private int productVariable(double cost) {
+            int variable = program.addVariable(step == Step.PRODUCTS ? cost : 0);
+            productCosts.put(variable, cost);
+            return variable;
         }
 
         private void addMachines(String id) {
@@ -135,7 +162,7 @@ final class BalanceSolver {
                 row.put(variable, -Math.abs(net));
                 if (net > 0) {
                     double usual = hasFiniteSize(id) ? net * model.intendedCrafts(id) : net;
-                    row.put(program.addVariable(cost(SURPLUS / usual)), 1.0);
+                    row.put(productVariable(SURPLUS / usual), 1.0);
                 }
                 addEquality(row, 0);
             }
@@ -164,10 +191,10 @@ final class BalanceSolver {
 
         private void addFixed(String id, Map<Integer, Double> amount, double value, boolean mayExceed) {
             amount.replaceAll((k, v) -> v / value);
-            List<Integer> variables = new ArrayList<>(List.of(program.addVariable(onlyFixedValues ? 1 : MISSED)));
+            List<Integer> variables = new ArrayList<>(List.of(program.addVariable(step == Step.FIXED_VALUES ? 1 : 0)));
             amount.put(variables.getFirst(), 1.0);
             if (mayExceed) {
-                variables.add(program.addVariable(onlyFixedValues ? 1 : MISSED));
+                variables.add(program.addVariable(step == Step.FIXED_VALUES ? 1 : 0));
                 amount.put(variables.getLast(), -1.0);
             }
             misses.put(id, variables);
@@ -181,9 +208,9 @@ final class BalanceSolver {
                 return;
             }
             int factor = program.addVariable(0);
-            addSoftEquality(new HashMap<>(Map.of(factor, 1.0)), 1, RESIZED);
+            addSoftEquality(new HashMap<>(Map.of(factor, 1.0)), 1, LESS, RESIZED);
             loose.forEach(id -> addSoftEquality(
-                    new HashMap<>(Map.of(crafts.get(id), 1 / model.intendedCrafts(id), factor, -1.0)), 0, UNEVEN));
+                    new HashMap<>(Map.of(crafts.get(id), 1 / model.intendedCrafts(id), factor, -1.0)), 0, UNEVENLY_LESS, UNEVEN));
         }
 
         /** Several groups that make the same item work equally hard instead of one doing everything. */
@@ -202,9 +229,9 @@ final class BalanceSolver {
             });
         }
 
-        private void addSoftEquality(Map<Integer, Double> row, double value, double cost) {
-            row.put(program.addVariable(cost), 1.0);
-            row.put(program.addVariable(cost), -1.0);
+        private void addSoftEquality(Map<Integer, Double> row, double value, double lessCost, double moreCost) {
+            row.put(productVariable(lessCost), 1.0);
+            row.put(productVariable(moreCost), -1.0);
             addEquality(row, value);
         }
 
@@ -235,6 +262,7 @@ final class BalanceSolver {
                 throw new IllegalStateException("Missing every fixed value must always be a valid balance");
             }
             double[] values = solution.values();
+            productCost = productCosts.entrySet().stream().mapToDouble(e -> e.getValue() * values[e.getKey()]).sum();
             Map<String, Double> craftRates = new LinkedHashMap<>();
             crafts.forEach((id, v) -> craftRates.put(id, values[v]));
             Map<String, Double> flowRates = new LinkedHashMap<>();

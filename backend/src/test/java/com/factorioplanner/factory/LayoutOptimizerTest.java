@@ -201,4 +201,71 @@ class LayoutOptimizerTest {
             }
         }
     }
+
+    /** In one sum with the way that everything has to go, making nothing was cheaper for such a large factory. */
+    @ParameterizedTest
+    @CsvSource({"200, true", "200, false", "400, true"})
+    void largeFactoryWithoutTargetsKeepsItsSize(double perMinute, boolean isWithoutElement) {
+        FactoryLayout drawn = withoutTargets(plan(SPACE_AGE).on("nauvis"), perMinute, isWithoutElement, "automation-science-pack", "logistic-science-pack",
+                "military-science-pack", "chemical-science-pack", "production-science-pack", "utility-science-pack");
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").build();
+
+        for (FactoryLayout after : List.of(balancer.balance(SPACE_AGE, plan, drawn).layout(), optimizer.optimize(SPACE_AGE, plan, drawn).layout())) {
+            drawn.nodes().stream().filter(n -> n.id().endsWith("science-pack") && n.type() == NodeType.MACHINES)
+                    .forEach(n -> assertThat(count(after, n.id())).as(n.id()).isEqualTo(n.machineCount()));
+        }
+    }
+
+    /** One small supplier next to the others must not pull the whole factory down to its size. */
+    @Test
+    void smallSupplierGrowsInsteadOfItsUsersShrinking() {
+        FactoryLayout generated = withoutTargets(plan(VANILLA_2), 100, false, "chemical-science-pack");
+        FactoryLayout drawn = new FactoryLayout(generated.nodes().stream()
+                .map(n -> n.id().equals("recipe/advanced-oil-processing") ? n.withMachineCount(1) : n).toList(), generated.edges());
+
+        FactoryLayout after = balancer.balance(VANILLA_2, plan(VANILLA_2).build(), drawn).layout();
+
+        assertThat(count(after, "recipe/chemical-science-pack")).isEqualTo(count(drawn, "recipe/chemical-science-pack"));
+        assertThat(count(after, "recipe/advanced-oil-processing")).isGreaterThan(1);
+    }
+
+    /** Oil that nobody cracks stops the refineries, so with too little cracking even enough refineries are not enough. */
+    @ParameterizedTest
+    @CsvSource({"nauvis, 45, utility-science-pack", "nauvis, 100, production-science-pack", "nauvis, 75, chemical-science-pack",
+            "vulcanus, 224, metallurgic-science-pack"})
+    void finalProductsCanWorkWithoutABreak(String planet, double perMinute, String pack) {
+        ProductionPlan plan = plan(SPACE_AGE).on(planet).perMinute(pack, perMinute).build();
+        FactoryLayout drawn = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+
+        FactoryLayout optimized = optimizer.optimize(SPACE_AGE, plan, drawn).layout();
+        // Without the target the packs are the open end of the drawing and take all they can get.
+        FactoryLayout open = new FactoryLayout(optimized.nodes().stream().filter(n -> !n.id().equals("target/" + pack)).toList(),
+                optimized.edges().stream().filter(e -> !e.target().equals("target/" + pack)).toList());
+
+        assertThat(analyze(SPACE_AGE, plan, open).nodes()).filteredOn(n -> n.id().equals("recipe/" + pack))
+                .singleElement().satisfies(n -> assertThat(n.utilization()).isGreaterThan(0.999));
+    }
+
+    @Test
+    void lockedCrackingIsNamed() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("chemical-science-pack", 100).build();
+        FactoryLayout generated = generator.generate(VANILLA_2, plan, calculator.calculate(VANILLA_2, plan));
+        FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().map(n -> n.id().equals("recipe/light-oil-cracking")
+                ? machines(n.id(), n.recipeId(), 1, COUNT) : n).toList(), generated.edges());
+
+        assertThat(optimizer.optimize(VANILLA_2, plan, drawn).conflicts()).isNotEmpty();
+    }
+
+    private FactoryLayout withoutTargets(Plans goals, double perMinute, boolean isWithoutElement, String... packs) {
+        Stream.of(packs).forEach(pack -> goals.perMinute(pack, perMinute));
+        ProductionPlan plan = goals.build();
+        GameDataset dataset = plan.datasetId().equals(SPACE_AGE.id()) ? SPACE_AGE : VANILLA_2;
+        FactoryLayout drawn = generator.generate(dataset, plan, calculator.calculate(dataset, plan));
+        Set<String> targets = new HashSet<>();
+        drawn.nodes().stream().filter(n -> n.type() == NodeType.SINK && n.ratePerSecond() != null).forEach(n -> targets.add(n.id()));
+        return isWithoutElement
+                ? new FactoryLayout(drawn.nodes().stream().filter(n -> !targets.contains(n.id())).toList(),
+                        drawn.edges().stream().filter(e -> !targets.contains(e.target())).toList())
+                : new FactoryLayout(drawn.nodes().stream().map(n -> targets.contains(n.id()) ? end(n.id(), n.type(), n.itemId(), null) : n).toList(), drawn.edges());
+    }
 }

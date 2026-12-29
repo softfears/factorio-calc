@@ -40,18 +40,17 @@ public final class LayoutOptimizer {
         LayoutChange balanced = balancer.balance(dataset, plan, completed.layout());
 
         FactoryLayout current = balanced.layout();
-        Map<Need, Double> missing = Map.of();
+        FullLoad load = null;
         for (int i = 0; i < MAXIMUM_PASSES; i++) {
             LayoutModel model = new LayoutModel(dataset, plan, current);
-            FullLoad load = new FullLoadSolver(model).solve();
-            missing = load.missing();
+            load = new FullLoadSolver(model).solve();
             FactoryLayout grown = LayoutBalancer.withPowerDemand(dataset, plan, grow(model, load, current));
             if (grown.equals(current)) {
                 break;
             }
             current = grown;
         }
-        return new LayoutChange(current, completed.addedNodeIds(), conflicts(dataset, current, balanced.conflicts(), missing));
+        return new LayoutChange(current, completed.addedNodeIds(), conflicts(dataset, plan, current, balanced.conflicts(), load));
     }
 
     private static FactoryLayout grow(LayoutModel model, FullLoad load, FactoryLayout layout) {
@@ -81,9 +80,9 @@ public final class LayoutOptimizer {
 
     /** One message per element. What balancing already reported explains more than the missing ingredient. */
     private static List<Violation> conflicts(
-            GameDataset dataset, FactoryLayout layout, List<Violation> known, Map<Need, Double> missing) {
+            GameDataset dataset, ProductionPlan plan, FactoryLayout layout, List<Violation> known, FullLoad load) {
         Map<String, List<String>> items = new LinkedHashMap<>();
-        missing.forEach((need, share) -> {
+        load.missing().forEach((need, share) -> {
             if (share > NOTICEABLE && known.stream().noneMatch(c -> c.path().equals(need.nodeId()))) {
                 items.computeIfAbsent(need.nodeId(), k -> new ArrayList<>()).add(dataset.item(need.itemId()).name());
             }
@@ -97,6 +96,25 @@ public final class LayoutOptimizer {
             conflicts.add(new Violation(id, name + ": przy pełnej pracy nadal zabraknie (" + String.join(", ", names)
                     + "). Odblokuj dostawcę albo zwiększ limit dostawy."));
         });
+        if (conflicts.isEmpty()) {
+            LayoutModel model = new LayoutModel(dataset, plan, layout);
+            load.idle().forEach((id, share) -> {
+                if (share > NOTICEABLE && !reachesTargets(model, id, 1 - share)) {
+                    conflicts.add(new Violation(id, dataset.recipe(nodes.get(id).recipeId()).name() + ": dostawcy staną, bo zostaje im "
+                            + "produkt uboczny, którego nikt w całości nie odbiera. Podłącz dla niego odbiorcę lub kraking i sprawdź blokady."));
+                }
+            });
+        }
         return conflicts;
+    }
+
+    /** Machines that wait now and then are no problem as long as they deliver what was asked for. */
+    private static boolean reachesTargets(LayoutModel model, String id, double working) {
+        double made = model.capacity(id) * working;
+        List<LayoutModel.Connection> outlets = model.connections.stream().filter(c -> c.edge().source().equals(id)).toList();
+        return !outlets.isEmpty() && outlets.stream().allMatch(c -> {
+            Double demanded = model.nodes.get(c.edge().target()).ratePerSecond();
+            return demanded != null && model.processes.get(id).net(c.edge().itemId()) * made >= demanded * (1 - NOTICEABLE);
+        });
     }
 }
