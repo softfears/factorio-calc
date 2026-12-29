@@ -31,7 +31,7 @@ class RushSupplyTest {
 
         assertThat(List.of("advanced-circuit", "electronic-circuit", "copper-cable", "plastic-bar", "iron-plate", "copper-plate", "steel-plate"))
                 .allSatisfy(item -> assertThat(made(task, item)).as(item).isGreaterThanOrEqualTo(taken(task, item) * 0.999));
-        assertThat(made(task, "petroleum-gas")).as("gas for more plastic").isGreaterThan(made(planned, "petroleum-gas") * 1.05);
+        assertThat(made(task, "petroleum-gas")).as("gas for more plastic").isGreaterThan(made(planned, "petroleum-gas") * 1.04);
         assertThat(task.tasks()).allSatisfy((id, t) -> assertThat(t.machines() * t.utilization()).as(id)
                 .isCloseTo(planned.tasks().get(id).machines() * planned.tasks().get(id).utilization(), within(1e-6)));
     }

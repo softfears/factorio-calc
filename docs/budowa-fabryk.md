@@ -428,9 +428,10 @@ celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszy
 W main busie maszyny półproduktów i piece nadążają za wszystkimi postawionymi odbiorcami, a nie tylko za planem (`RushSupply`). Dopóki
 długie taśmy się zapełniają, co trwa godzinami, każda maszyna pracuje bez przerwy. Maszyny są w całości, więc razem biorą więcej, niż wynika z planu.
 Przy 200 SPM maszyny jednostek przetwarzających (processing unit) i pieców elektrycznych brały o 11-12% więcej czerwonych płytek, a na końcu szyny
-brakowało ich na moduły produktywności: fioletowych pakietów powstawało 92% planu. Piece rosną bez ograniczeń, inne maszyny najwyżej o 15%
-ponad plan, bo w małej fabryce jedna maszyna zajęta przez dziesiątą część czasu żądałaby dziesięć razy za dużo. Liczy się to osobno
-dla każdego z równych blueprintów, bo podział planu jeszcze raz zaokrągla maszyny w górę.
+brakowało ich na moduły produktywności: fioletowych pakietów powstawało 92% planu. Maszyn jest najwyżej o 15% więcej, niż wymaga plan, bo
+w małej fabryce jedna maszyna zajęta przez dziesiątą część czasu żądałaby dziesięć razy za dużo. Rafinerie i kraking też rosną, inaczej
+brakuje gazu na plastik, a przez to znowu czerwonych płytek. Liczy się to osobno dla każdego z równych blueprintów, bo podział planu jeszcze
+raz zaokrągla maszyny w górę. Piece mają swój zapas wcześniej, dla całego planu i bez tego ograniczenia (`PlanReader.addFurnaces`), bo płyty idą do wszystkiego.
 
 Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
 niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn, najwyżej cztery razy więcej. Przepisy, które biorą setki sztuk naraz (np. reaktor jądrowy), zostają przy liczbie z planu,

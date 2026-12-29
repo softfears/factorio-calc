@@ -9,12 +9,12 @@ import java.util.Objects;
 /**
  * More machines for what others on a main bus use. Until its long belts are full, which takes hours, every machine works
  * without a break. Because machines come whole, together they take more than planned, and those last on the way get too
- * little. So the makers feed all their users at full speed: furnaces always, because plates go into everything, and
- * others up to {@link #MOST_ABOVE_PLAN}.
+ * little. So the makers feed all their users at full speed, up to {@link #MOST_ABOVE_PLAN}. Furnaces have more already,
+ * see {@link PlanReader#addFurnaces}.
  */
 final class RushSupply {
 
-    /** A single machine that hardly works would otherwise ask for many times what the plan needs. */
+    /** A single machine that hardly works would otherwise ask for many times what the plan needs, and one more of a few many more furnaces. */
     private static final double MOST_ABOVE_PLAN = 0.15;
 
     private final BuildTask planned;
@@ -54,16 +54,16 @@ final class RushSupply {
     }
 
     private int needed(RowTask task, ItemNet net) {
-        boolean isFurnace = task.machine().categories().contains("smelting");
         double own = PlanReader.rate(task, net.item, true);
         // More of a finished product, or of the second one of a recipe, would only be in the way. What is left of oil gets cracked.
-        if (own == 0 || !isFurnace && (net.isDelivered || net.belt != null && task.process().production().size() > 1)) {
+        if (own == 0 || net.isDelivered || net.belt != null && task.process().production().size() > 1) {
             return 0;
         }
-        double taken = tasksOf(net.consumers).stream().mapToDouble(t -> atFullSpeed(t, net.item, false)).sum() + net.delivery;
+        double taken = tasksOf(net.consumers).stream().mapToDouble(t -> atFullSpeed(t, net.item, false)).sum();
         double made = tasksOf(net.producers).stream().mapToDouble(t -> PlanReader.rate(t, net.item, true)).sum();
-        double most = isFurnace ? Double.MAX_VALUE : 1 + MOST_ABOVE_PLAN;
-        return (int) Math.ceil(Math.min(taken / made, most) * own * task.machines() / atFullSpeed(task, net.item, true) - 1e-6);
+        double working = task.machines() * task.utilization();
+        int needed = (int) Math.ceil(taken / made * working - 1e-6);
+        return Math.min(needed, (int) Math.round(working * (1 + MOST_ABOVE_PLAN)));
     }
 
     /** Of all machines together, for fluids as well. */

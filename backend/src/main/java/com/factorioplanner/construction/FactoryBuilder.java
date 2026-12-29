@@ -81,6 +81,9 @@ public final class FactoryBuilder {
         }
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
         reader.addMachines(designer);
+        if (style == FactoryStyle.MAIN_BUS) {
+            reader.addFurnaces();
+        }
         BuildTask whole = reader.task();
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
