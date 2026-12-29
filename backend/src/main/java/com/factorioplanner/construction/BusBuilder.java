@@ -46,6 +46,13 @@ final class BusBuilder {
      * cheap one that gets nothing, such as the automation science pack, holds up the laboratories as much as an expensive one.
      */
     private static final double SMALL_SHARE = 0.1;
+    /**
+     * Part of what is left on a belt below which a branch gets a quarter of it instead of half. Half would starve the areas behind it
+     * until the machines and belts of the branch are full, which takes most of an hour for slow products such as engine units.
+     */
+    private static final double QUARTER_SHARE = 0.3;
+    /** Rows in which a branch looks for the place that three splitters need. */
+    private static final int QUARTER_DELAY = 12;
     /** Where two branches become one belt. */
     private static final int MEETING_POSITION = 1;
     /** Free rows between two bands of a loose factory. The wiki finds six to ten tiles between two builds fitting. */
@@ -274,8 +281,12 @@ final class BusBuilder {
                 row = entries[i] + 2;
             } else {
                 boolean isFromSide = isFromSide(port, item);
-                entries[i] = tap(item, edge, inputs.get(i).position,
-                        item.isFluid() ? null : priority(item, edge, port.perSecond(), port.perSecond()), isFromSide ? row + 1 : row, true);
+                int firstRow = isFromSide ? row + 1 : row;
+                entries[i] = needsQuarter(item, port.perSecond()) ? tapQuarter(item, edge, inputs.get(i).position, firstRow) : -1;
+                if (entries[i] < 0) {
+                    entries[i] = tap(item, edge, inputs.get(i).position,
+                            item.isFluid() ? null : priority(item, edge, port.perSecond(), port.perSecond()), firstRow, true);
+                }
                 if (isFromSide) {
                     site.beltTile(item.net.belt, new Tile(edge.column(inputs.get(i).position), entries[i] - 1), Direction.SOUTH);
                 }
@@ -455,6 +466,58 @@ final class BusBuilder {
             return row;
         }
         throw new IllegalStateException("No room on the main bus for a branch of " + item.net.item);
+    }
+
+    /** Whether half of the only belt is far more than a branch needs, while what is behind it needs far more than the other half. */
+    private static boolean needsQuarter(BusItem item, double needed) {
+        if (item.isFluid() || item.lanes.size() != 1 || item.tapsLeft == 1 && !item.goesToEnd()) {
+            return false;
+        }
+        double behind = item.demand - (item.keepsBelt ? item.net.delivery : 0);
+        return needed > item.wholeDemand * SMALL_SHARE && needed <= (needed + behind) * QUARTER_SHARE;
+    }
+
+    /**
+     * A branch that gets a quarter of the belt: a second splitter halves its half, and a third one gives the rest back. As without
+     * priority, each side gets more as soon as the other one has enough.
+     *
+     * @return row of the branch, or -1 when there is no room nearby
+     */
+    private int tapQuarter(BusItem item, BusEdge edge, int position, int firstRow) {
+        Belt belt = item.net.belt;
+        BusLane lane = item.lanes.getFirst();
+        int beside = lane.x + edge.step();
+        int beyond = beside + edge.step();
+        int column = edge.column(position);
+        if ((column - beyond) * edge.step() <= 0) {
+            return -1;
+        }
+        for (int row = Math.max(firstRow, item.readyRow + 2); row < firstRow + QUARTER_DELAY; row++) {
+            if (!lane.isOrdinary(row - 2) || !lane.isOrdinary(row - 1) || !lane.isOrdinary(row)
+                    || !rows.canClear(beside, row - 2, row + 1) || !rows.canClear(beyond, row - 1, row)) {
+                continue;
+            }
+            BusRows.Way way = rows.beltWay(belt, row, beyond, column);
+            if (way == null) {
+                continue;
+            }
+            // Nothing may take items from the free side of the last splitter.
+            rows.clear(beside, row - 2, row + 1);
+            rows.close(beside, row + 1);
+            rows.clear(beyond, row - 1, row);
+            lane.split(row - 2);
+            lane.split(row);
+            site.splitter(belt, new Tile(lane.x, row - 2), new Tile(beside, row - 2), Direction.SOUTH, null);
+            site.splitter(belt, new Tile(beside, row - 1), new Tile(beyond, row - 1), Direction.SOUTH, null);
+            site.splitter(belt, new Tile(lane.x, row), new Tile(beside, row), Direction.SOUTH, null);
+            site.beltTile(belt, new Tile(beyond, row), edge.outwards());
+            rows.build(way, belt);
+            item.tapsLeft--;
+            item.readyRow = used(row + 1);
+            item.isFullInEast = edge.isEast();
+            return row;
+        }
+        return -1;
     }
 
     private int used(int row) {
