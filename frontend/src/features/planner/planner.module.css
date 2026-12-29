@@ -965,3 +965,37 @@
 [id^='scheme-'] {
   scroll-margin-top: 24px;
 }
+
+/* Stands out among the questions about the factory, because it adds something beside it. */
+.partsLine {
+  display: grid;
+  gap: 16px;
+  margin-top: 26px;
+  padding: 20px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-large);
+  background: var(--raised);
+}
+
+.partsLine > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.partsLine h3 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.partsLine header p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+}
+
+.partsLineIcons {
+  display: flex;
+  gap: 10px;
+}
