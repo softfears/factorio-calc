@@ -108,6 +108,17 @@ class SmeltingCentreExportTest {
                 .forEach((item, needed) -> assertThat(made.get(item)).as(item).isGreaterThan(0.95 * needed));
     }
 
+    /** The belt with plates is nearly full, so the last few furnaces need a line of their own. */
+    @Test
+    void makesMorePlatesThanPlanned() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("copper-cable", 1620).machine("smelting", "electric-furnace").smelting(Smelting.CENTRE_LEFT).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
+
+        double furnaces = exported.content().machines().stream().filter(m -> m.machineId().equals("electric-furnace")).mapToDouble(MachineGroup::count).sum();
+        double platesPerFurnace = 2 / 3.2;
+        assertThat(furnaces * platesPerFurnace).isGreaterThan(1.049 * 1620 / 60 / 2);
+    }
+
     @Test
     void platesCanAlsoLeave() {
         ProductionPlan plan = plan(VANILLA_2).perMinute("iron-gear-wheel", 120).perMinute("iron-plate", 600).machine("smelting", "electric-furnace")

@@ -425,13 +425,38 @@ zabierałby składniki pozostałym. Bez zapasu maszyny zajęte przez cały czas 
 magazynów innych maszyn. Zwarta fabryka z sześcioma pakietami przez kilka godzin gry robiła wtedy 90% planu, a przy 10 SPM nie doszła do
 celu nawet po ośmiu godzinach. Kalkulator i schemat podają dalej liczbę maszyn bez zapasu.
 
-W main busie piece nadążają za wszystkimi postawionymi maszynami, a nie tylko za planem (`PlanReader.addFurnaces`), bo dopóki długie
-taśmy się zapełniają, każda maszyna pracuje bez przerwy i bierze więcej płyt, niż wynika z planu.
+Maszyny, które biorą ten sam płyn co kraking (np. smar z ciężkiego oleju), są planowane na najwyżej 60% czasu (`PlanReader.addMachinesBesideCracking`).
+Kraking zabiera płyn od razu, więc reszta dostaje tylko część. Bez tego brakowało smaru na silniki elektryczne, żółtych
+pakietów było 72% planu, a rafinerie stawały, bo nikt nie brał gazu.
+
+W main busie maszyny półproduktów i piece nadążają za wszystkimi postawionymi odbiorcami, a nie tylko za planem (`RushSupply`). Dopóki
+długie taśmy się zapełniają, co trwa godzinami, każda maszyna pracuje bez przerwy. Maszyny są w całości, więc razem biorą więcej, niż wynika z planu.
+Przy 200 SPM maszyny jednostek przetwarzających (processing unit) i pieców elektrycznych brały o 11-12% więcej czerwonych płytek, a na końcu szyny
+brakowało ich na moduły produktywności: fioletowych pakietów powstawało 92% planu. Maszyn jest najwyżej o 15% więcej, niż wymaga plan, bo
+w małej fabryce jedna maszyna zajęta przez dziesiątą część czasu żądałaby dziesięć razy za dużo. Rafinerie i kraking też rosną, inaczej
+brakuje gazu na plastik, a przez to znowu czerwonych płytek. Liczba maszyn jest zaokrąglana w górę: z trzema zamiast czterech
+maszyn kół zębatych silniki, a za nimi niebieskie pakiety, stały jedną trzecią czasu. Liczy się to osobno dla każdego z równych blueprintów, bo podział planu jeszcze
+raz zaokrągla maszyny w górę. Piece mają swój zapas wcześniej, dla całego planu i bez tego ograniczenia (`PlanReader.addFurnaces`), bo płyty idą do wszystkiego.
+
+Duża zwarta fabryka składa się z kilku równych części i w każdej maszyny zaokrąglają się w górę. Gdy odbiorcy biorą przez to o ponad 5% więcej, niż
+robią producenci, producentów jest więcej także tu (`RushSupply.inParts`). Dotyczy to tylko półproduktów z co najmniej 10 maszyn, bo piece, olej i pojedyncze
+maszyny (np. koła zębate) w pomiarach nadążały, a zwarta fabryka ma nie rosnąć. Bez tego przy 200 SPM z modułami wydajności energetycznej ostatnie maszyny
+czerwonych płytek stały bez zielonych, a fioletowych pakietów było 88% planu.
 
 Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
 niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn, najwyżej cztery razy więcej. Przepisy, które biorą setki sztuk naraz (np. reaktor jądrowy), zostają przy liczbie z planu,
 a eksport ostrzega, że będą wolniejsze. Gdy jedna maszyna bierze więcej niż jeden pas
 taśmy, `BeltLinePlanner` daje jej całą taśmę.
+
+Zwarta fabryka zostawia ten sam zapas na taśmach: użytkownicy jednej taśmy biorą najwyżej 95% / 1,05 jej przepustowości
+(`StreamDivider.capacity`, `BeltLinePlanner.assignUsers`). Zapas maszyn nic nie daje, gdy taśma z surowcem jest zaplanowana na styk.
+Przy 200 SPM trzy maszyny plastiku na końcu taśmy stały przez to bez węgla, a czerwonych płytek (advanced circuit) powstawało
+82-95% planu. Z zapasem na taśmach powstaje 105-107%, a fabryka zajmuje tyle samo miejsca. Dotyczy to też taśm z zewnątrz, choć te są pełne: ich użytkownicy biorą więcej,
+niż wynika z planu, dopóki wszystkie taśmy się nie zapełnią.
+
+Centrum pieców też liczy płyty dla wszystkich postawionych odbiorców (`SmeltingCentre.headroom`), a taśma z płytami do fabryki dostaje tyle
+pieców, żeby była pełna, nie tylko w 95%. Zaplanowany zapas na taśmie zostaje wtedy naprawdę do użycia. Bez tego maszyny na
+końcu taśmy (rury, silniki) czekały na żelazo, a niebieskich pakietów było 68% planu.
 
 ### Gdzie stoją laboratoria
 

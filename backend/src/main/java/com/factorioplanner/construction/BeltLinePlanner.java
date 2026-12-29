@@ -139,7 +139,10 @@ final class BeltLinePlanner {
                 }
             }
             BeltLine line = lines.get(i);
-            double available = Math.min(capacity, line.supply + carried);
+            // With the spare machines, or the last user would move on to a belt that brings items for it on one lane only.
+            double brought = Math.min(capacity, line.supply + spare(line) + carried);
+            // Nothing evens out what a belt from outside lacks, and machines take more than planned until all belts are full.
+            double available = net.isSupplied ? Math.min(brought, capacity / (1 + RowTask.SPARE)) : brought;
             for (Pin user : List.copyOf(waiting)) {
                 if (user.rate() <= available + tolerance) {
                     assign(line, user);
@@ -147,8 +150,8 @@ final class BeltLinePlanner {
                     available -= user.rate();
                 }
             }
-            if (line.users.isEmpty() && available >= capacity * 0.999 && !waiting.isEmpty()) {
-                // More than any belt brings, so this machine gets a whole one.
+            if (line.users.isEmpty() && brought >= capacity * 0.999 && !waiting.isEmpty()) {
+                // Too much to share a belt, so this machine gets a whole one.
                 assign(line, waiting.removeFirst());
                 available = 0;
             }
@@ -156,6 +159,10 @@ final class BeltLinePlanner {
         }
         // Not enough for everyone: the shortage is shared by the users of the last belt, to which the others pass on what they have left.
         waiting.forEach(u -> assign(lines.getLast(), u));
+    }
+
+    private static double spare(BeltLine line) {
+        return line.sources.stream().mapToDouble(s -> s.rate() * Math.min(RowTask.SPARE, 1 / s.lane().task.utilization() - 1)).sum();
     }
 
     /** Machines on a belt that nobody takes from work for the users that lack most. A belt of their own would lead out of the factory. */

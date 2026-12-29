@@ -205,8 +205,9 @@ final class CompactBuilder {
 
     /** Builds a part of the factory and repeats it. Each part needs whole machines, so there may be a few more than planned. */
     private Result modules(int count) {
-        List<RowTask> parts = tasks.stream().map(t -> t.share(count)).toList();
-        Result module = new CompactBuilder(designer, parts, nets.stream().map(n -> n.part(count)).toList(), pole, pipeReach, width, compactness, robots, isWhole).build();
+        List<ItemNet> shares = nets.stream().map(n -> n.part(count)).toList();
+        List<RowTask> parts = RushSupply.inParts(tasks.stream().map(t -> t.share(count)).toList(), shares);
+        Result module = new CompactBuilder(designer, parts, shares, pole, pipeReach, width, compactness, robots, isWhole).build();
         if (module == null) {
             return null;
         }

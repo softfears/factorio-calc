@@ -429,8 +429,10 @@ final class BlockRouter {
         if (!isJoinedAtStart || !isJoinedAtEnd) {
             return null;
         }
-        return new Path(new Start(first.tile(), first.entering(), 0, leg.source != null ? leg.source : start),
+        Path path = new Path(new Start(first.tile(), first.entering(), 0, leg.source != null ? leg.source : start),
                 new Goal(beyond, last.leaving(), 0, leg.user != null ? leg.user : end), way);
+        // Closer together, the splitter at the end may push items back into the way itself.
+        return isBesideItself(path) || crossing(path) >= 0 ? null : path;
     }
 
     private Joint moved(Joint joint, Job job, Move move, Map<Section, Section> sections, Map<Section, int[]> numbers) {
@@ -631,7 +633,7 @@ final class BlockRouter {
     }
 
     /** @return a tile that the way needs twice, or -1 */
-    private int crossing(Path path) {
+    int crossing(Path path) {
         Set<Integer> used = new HashSet<>();
         if (path.start().origin() instanceof Joint joint) {
             used.add(joint.beside());
@@ -640,12 +642,24 @@ final class BlockRouter {
             used.add(joint.beside());
             used.add(grid.next(joint.beside(), joint.step().leaving()));
         }
+        Set<Integer> belowRow = new HashSet<>();
+        Set<Integer> belowColumn = new HashSet<>();
         for (Step step : path.steps()) {
             if (!used.add(step.tile())) {
                 return step.tile();
             }
             if (step.isUnderground() && !used.add(step.exit())) {
                 return step.exit();
+            }
+            // Two underground belts in one line that overlap would not find their ends, not even when one runs back.
+            Set<Integer> below = step.leaving().dx != 0 ? belowRow : belowColumn;
+            for (int tile = step.tile(); step.isUnderground(); tile = grid.next(tile, step.leaving())) {
+                if (!below.add(tile)) {
+                    return step.tile();
+                }
+                if (tile == step.exit()) {
+                    break;
+                }
             }
         }
         return -1;

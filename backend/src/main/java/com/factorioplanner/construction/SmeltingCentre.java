@@ -40,7 +40,7 @@ final class SmeltingCentre {
     /** Furnaces beyond the planned stream of a belt, like the spare machines of the factory. */
     private static final double SPARE = 1 + RowTask.SPARE;
     /** So much of another line of furnaces is not worth building. */
-    private static final double NEGLIGIBLE_LINE = 0.1;
+    private static final double NEGLIGIBLE_LINE = 0.02;
     /** A long line can be folded into so many shorter ones. */
     private static final int MOST_FOLDS = 6;
     private static final double NOTICEABLE = 0.01;
@@ -84,18 +84,15 @@ final class SmeltingCentre {
     private final BuildTask furnaces;
     private final List<ItemNet> factoryNets;
     private final Map<String, RowTask> factoryTasks;
-    /** Until the belts of a main bus are full, all machines work without a break and take more plates than planned. */
-    private final boolean feedsRush;
 
     /** @param factory without furnaces */
-    SmeltingCentre(RowDesigner designer, Pole pole, int pipeReach, BuildTask furnaces, BuildTask factory, boolean feedsRush) {
+    SmeltingCentre(RowDesigner designer, Pole pole, int pipeReach, BuildTask furnaces, BuildTask factory) {
         this.designer = designer;
         this.pole = pole;
         this.pipeReach = pipeReach;
         this.furnaces = furnaces;
         this.factoryNets = factory.nets();
         this.factoryTasks = factory.tasks();
-        this.feedsRush = feedsRush;
     }
 
     /** @return {@code null} when there is no way to power it with these poles */
@@ -147,15 +144,14 @@ final class SmeltingCentre {
         if (before.size() > 1 || !before.isEmpty() && before.getFirst().task().inputs().keySet().stream().anyMatch(plans::containsKey)) {
             return false;
         }
-        double most = plan.task().belts().get(item).itemsPerSecond() * TrackPlanner.USABLE_SHARE;
+        // Planned with some room, a belt to the factory still has to be full until all others are.
+        double most = plan.task().belts().get(item).itemsPerSecond() * (port == null ? TrackPlanner.USABLE_SHARE : 1);
         wants.add(new Want(plan, before.isEmpty() ? null : before.getFirst(), Math.min(most, perSecond), port));
         return true;
     }
 
+    /** Until all belts are full, the machines work without a break and take more plates than planned. */
     private double headroom(String item) {
-        if (!feedsRush) {
-            return SPARE;
-        }
         List<ItemNet> nets = factoryNets.stream().filter(n -> n.item.equals(item)).toList();
         double planned = nets.stream().flatMap(n -> n.consumers.stream()).map(factoryTasks::get).mapToDouble(t -> t.plannedRate(item, false) * t.machines()).sum();
         double peak = nets.stream().flatMap(n -> n.consumers.stream()).map(factoryTasks::get).mapToDouble(t -> t.peakRate(item, false)).sum();
