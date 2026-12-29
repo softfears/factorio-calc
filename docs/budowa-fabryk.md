@@ -297,8 +297,9 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   stawały wszystkie laboratoria. Przedmiot, którego koniec busa potrzebuje najwyżej 10%, dostaje więc osobną taśmę, napełnianą
   przed wszystkimi (`BusBuilder.keepBelt`). Pierwszeństwo ma też każde odgałęzienie, które bierze najwyżej 10% przedmiotu.
   W Factorio 2.1.28 przy tym samym braku miedzi każdy pakiet osiąga potem 80–84% planu, a przy pełnych taśmach 100%.
-- **Zapas czerwonych pakietów.** Pakiet robiony prosto z płyt ma 25% maszyn więcej, niż wynika z planu, żeby po przestoju szybko
-  nadrobił. Inne wyroby końcowe zapasu nie mają, bo zabierałyby składniki pozostałym.
+- **Zapas czerwonych pakietów.** Pakiet robiony prosto z płyt ma w main busie 25% maszyn więcej, niż wynika z planu, żeby po przestoju szybko
+  nadrobił. Inne wyroby końcowe zapasu nie mają, bo zabierałyby składniki pozostałym. Zwarta fabryka nie dostaje dodatkowych pieców, więc tam
+  czerwone pakiety z zapasem zabierały żelazo zielonym (97% planu) i zapasu nie ma.
 - **Obie strony taśmy.** Maszyny często opróżniają tylko jedną stronę. Dlatego obszar, który bierze od 0,35 do 0,75 taśmy,
   ma dwa odgałęzienia, które spotykają się czołowo, a mniejszy bierze z boku. Oba sposoby opróżniają obie strony busa
   jednakowo. Wyrób, z którego ktoś jeszcze bierze, obszar oddaje na obie strony.

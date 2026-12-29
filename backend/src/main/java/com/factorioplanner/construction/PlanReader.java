@@ -78,16 +78,22 @@ final class PlanReader {
         this.laboratories = readLaboratories(plan, part, isTurned);
     }
 
-    /**
-     * Not for the products themselves: more of them than planned would take ingredients away from the others. A science pack made
-     * straight from plates is the exception. It costs next to nothing, and with it the laboratories catch up after a shortage.
-     */
+    /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
     private void addSpareMachines() {
+        tasks.replaceAll((id, task) -> isProduct(id) ? task : task.withSpare());
+    }
+
+    /**
+     * A science pack made straight from plates costs next to nothing, and with spare machines the laboratories catch up after a
+     * shortage. Only for a main bus, which gets furnaces for them as well: in a compact factory they would take the iron of the
+     * other packs.
+     */
+    void addSpareForSimplePacks() {
         Set<String> packs = dataset.content().recipes().stream().filter(r -> r.kind() == RecipeKind.RESEARCH).flatMap(r -> r.ingredients().stream())
                 .map(Ingredient::item).collect(Collectors.toSet());
         Set<String> simple = tasks.values().stream().filter(t -> t.outputs().keySet().stream().anyMatch(packs::contains) && isMadeFromPlates(t))
                 .map(RowTask::nodeId).collect(Collectors.toSet());
-        tasks.replaceAll((id, task) -> simple.contains(id) ? task.withSpare(SPARE_FOR_SIMPLE_PACKS) : isProduct(id) ? task : task.withSpare());
+        tasks.replaceAll((id, task) -> simple.contains(id) ? task.withSpare(SPARE_FOR_SIMPLE_PACKS) : task);
     }
 
     /** Whether everything that it takes is a plate or made of nothing but plates. */
