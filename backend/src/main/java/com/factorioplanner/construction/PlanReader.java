@@ -86,7 +86,8 @@ final class PlanReader {
      */
     private void addMachinesBesideCracking() {
         for (ItemNet net : nets) {
-            if (net.belt != null || net.consumers.stream().noneMatch(this::isCracking)) {
+            // Water from outside is enough for all.
+            if (net.belt != null || net.isSupplied || net.consumers.stream().noneMatch(this::isCracking)) {
                 continue;
             }
             for (String id : net.consumers) {
