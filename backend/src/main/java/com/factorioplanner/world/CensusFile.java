@@ -22,7 +22,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 /** Reads the file of the export mod and packs it for storage. */
-final class CensusFile {
+public final class CensusFile {
 
     static final int FORMAT = 1;
     private static final int LONGEST_TEXT = 256 * 1024 * 1024;
@@ -55,7 +55,7 @@ final class CensusFile {
     private CensusFile() {
     }
 
-    static WorldCensus read(InputStream input) {
+    public static WorldCensus read(InputStream input) {
         WorldCensus census;
         try {
             census = JSON.readValue(input, WorldCensus.class);

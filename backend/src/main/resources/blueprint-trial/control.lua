@@ -1,0 +1,332 @@
+-- Builds a blueprint in an empty world, brings the ingredients to its inputs, takes what comes out and writes down how
+-- much it was. When the factory stays below its plan, the export mod then watches every machine to find the reason.
+local case = require("case")
+local v2 = script.active_mods["base"]:sub(1, 2) ~= "1."
+
+local WINDOW = 5 * 60 * 60
+-- Products are taken a little faster than planned: without any limit the quick ones would starve the slow ones.
+local TAKEN = 1.02
+local ENOUGH = 0.95
+local GOOD_WINDOWS = 2
+-- A factory that has not changed by more than this for so long has settled, and will not get faster.
+local SETTLED = 0.02
+local SETTLED_WINDOWS = 6
+local BELTS = {"transport-belt", "underground-belt", "splitter"}
+local PIPES = {"pipe", "pipe-to-ground"}
+local ENDS = {"transport-belt", "underground-belt", "splitter", "pipe", "pipe-to-ground"}
+local TECHNOLOGY = "factory-planner-trial"
+
+local function state() if v2 then return storage end return global end
+-- Names of fields differ between versions of the game.
+local function try(call, ...)
+  local ok, value = pcall(call, ...)
+  if ok then return value end
+end
+local function add(counts, key, amount) counts[key] = (counts[key] or 0) + (amount or 1) end
+local function write(file, content)
+  if v2 then helpers.write_file("trial/" .. file, helpers.table_to_json(content)) else game.write_file("trial/" .. file, game.table_to_json(content)) end
+end
+
+local function size_of(entity)
+  local width, height = entity.prototype.tile_width, entity.prototype.tile_height
+  if entity.direction % (v2 and 8 or 4) ~= 0 then width, height = height, width end
+  return width, height
+end
+
+-- Some recipes and buildings work only on certain planets.
+local function add_conditions(prototype, properties)
+  for _, c in pairs(try(function() return prototype.surface_conditions end) or {}) do
+    properties[c.property] = math.max(c.min, properties[c.property] or c.min)
+  end
+end
+
+local function make_surface(entities)
+  local reach, properties = 0, {}
+  for _, e in pairs(entities) do
+    reach = math.max(reach, math.abs(e.position.x), math.abs(e.position.y))
+    if v2 then
+      add_conditions(prototypes.entity[e.name], properties)
+      if e.recipe then add_conditions(prototypes.recipe[e.recipe], properties) end
+    end
+  end
+  local chunks = math.ceil(2 * reach / 32) + 2
+  local surface = game.create_surface("factory", {default_enable_all_autoplace_controls = false})
+  surface.always_day = true
+  for property, value in pairs(properties) do surface.set_property(property, value) end
+  if v2 then
+    surface.generate_with_lab_tiles = true
+    surface.request_to_generate_chunks({0, 0}, chunks)
+    surface.force_generate_chunk_requests()
+  else
+    for x = -chunks, chunks do for y = -chunks, chunks do
+      surface.set_chunk_generated_status({x, y}, defines.chunk_generated_status.entities)
+      local tiles = {}
+      for a = 0, 31 do for b = 0, 31 do tiles[#tiles + 1] = {name = "lab-dark-1", position = {x * 32 + a, y * 32 + b}} end end
+      surface.set_tiles(tiles, false)
+    end end
+  end
+  return surface
+end
+
+local function prepare_force(force)
+  for _, recipe in pairs(force.recipes) do recipe.enabled = true end
+  try(function() force.inserter_stack_size_bonus = case.hand - 1 end)
+  if v2 then force.bulk_inserter_capacity_bonus = case.bulkHand - 1 else force.stack_inserter_capacity_bonus = case.bulkHand - 1 end
+  if case.beltStack > 1 then try(function() force.belt_stack_size_bonus = case.beltStack - 1 end) end
+  force.laboratory_speed_modifier = case.labSpeed
+  force.laboratory_productivity_bonus = case.labProductivity
+  for name, bonus in pairs(case.recipeProductivity) do try(function() force.recipes[name].productivity_bonus = bonus end) end
+  if force.technologies[TECHNOLOGY] then
+    force.add_research(TECHNOLOGY)
+  end
+end
+
+local function insert_modules(surface)
+  for _, proxy in pairs(surface.find_entities_filtered{type = "item-request-proxy"}) do
+    local inventory = proxy.proxy_target.get_module_inventory()
+    if inventory then
+      if v2 then
+        for _, plan in pairs(proxy.insert_plan) do
+          for _, place in pairs(plan.items.in_inventory or {}) do
+            local name, quality = plan.id.name, plan.id.quality
+            inventory.insert{name = type(name) == "string" and name or name.name, quality = quality and (type(quality) == "string" and quality or quality.name) or nil, count = place.count or 1}
+          end
+        end
+      else
+        for name, count in pairs(proxy.item_requests) do inventory.insert{name = name, count = count} end
+      end
+    end
+    proxy.destroy()
+  end
+end
+
+-- What a player does by hand once: the first batch for recipes that use their own product, and robots.
+local function start_up(surface)
+  for _, machine in pairs(surface.find_entities_filtered{type = {"assembling-machine", "furnace"}}) do
+    local recipe = machine.get_recipe()
+    local made = {}
+    if recipe then for _, p in pairs(recipe.products) do made[p.name or ""] = true end end
+    for _, i in pairs(recipe and recipe.ingredients or {}) do
+      if made[i.name] then
+        if i.type == "fluid" then try(function() machine.insert_fluid{name = i.name, amount = 2 * i.amount} end)
+        else machine.insert{name = i.name, count = 2 * i.amount} end
+      end
+    end
+    -- Machines that burn nutrients usually make them too.
+    try(function() if machine.burner and machine.burner.fuel_categories["nutrients"] then machine.burner.inventory.insert{name = "nutrients", count = 20} end end)
+  end
+  local wants_items = false
+  for _, chest in pairs(surface.find_entities_filtered{type = "logistic-container"}) do
+    local mode = chest.prototype.logistic_mode
+    wants_items = wants_items or mode == "requester" or mode == "buffer"
+  end
+  if wants_items then
+    for _, port in pairs(surface.find_entities_filtered{type = "roboport"}) do port.get_inventory(defines.inventory.roboport_robot).insert{name = "logistic-robot", count = 25} end
+  end
+end
+
+-- One source of electricity for every network of poles.
+local function add_power(surface, force)
+  local networks, count = {}, 0
+  for _, pole in pairs(surface.find_entities_filtered{type = "electric-pole"}) do
+    if not networks[pole.electric_network_id] then
+      surface.create_entity{name = "factory-planner-trial-power", position = pole.position, force = force}
+      networks[pole.electric_network_id] = true
+      count = count + 1
+    end
+  end
+  return count
+end
+
+local function build()
+  local inventory = game.create_inventory(1)
+  local stack = inventory[1]
+  stack.set_stack("blueprint")
+  if stack.import_stack(case.text) ~= 0 then return {problem = "import"} end
+  local entities = stack.get_blueprint_entities() or {}
+  local surface, force = make_surface(entities), game.forces["player"]
+  prepare_force(force)
+  local arguments = {surface = surface, force = force, position = {0, 0}}
+  if v2 then arguments.build_mode = defines.build_mode.forced else arguments.force_build = true end
+  local wanted, built, failed = {}, {}, {}
+  for _, e in pairs(entities) do add(wanted, e.name) end
+  for _, ghost in pairs(stack.build_blueprint(arguments)) do
+    if ghost.valid and ghost.type == "entity-ghost" then
+      local _, entity = ghost.revive()
+      if entity then built[#built + 1] = entity; add(wanted, entity.name, -1) end
+    end
+  end
+  for name, count in pairs(wanted) do if count > 0 then failed[name] = count end end
+  inventory.destroy()
+  insert_modules(surface)
+
+  local left, top = math.huge, math.huge
+  for _, entity in pairs(built) do
+    if entity.valid then
+      local width, height = size_of(entity)
+      left = math.min(left, math.floor(entity.position.x - width / 2 + 0.01))
+      top = math.min(top, math.floor(entity.position.y - height / 2 + 0.01))
+    end
+  end
+  local networks = add_power(surface, force)
+  start_up(surface)
+
+  local function at(x, y, kinds)
+    return surface.find_entities_filtered{area = {{left + x + 0.1, top + y + 0.1}, {left + x + 0.9, top + y + 0.9}}, type = kinds}[1]
+  end
+  local ports, lost = {}, 0
+  for _, p in pairs(case.ports) do
+    local entity = at(p.x, p.y, p.fluid and PIPES or BELTS)
+    if entity then ports[#ports + 1] = {entity = entity, item = p.item, input = p.input, fluid = p.fluid, rate = p.rate / 60, limited = p.limited, one_side = p.oneSide, credit = {0, 0}}
+    else lost = lost + 1 end
+  end
+  local chests = {}
+  for _, c in pairs(case.chests) do
+    local entity = at(c.x, c.y, {"container", "logistic-container"})
+    if entity then chests[#chests + 1] = {entity = entity, item = c.item, rate = c.rate / 60, credit = 0} else lost = lost + 1 end
+  end
+  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, good = 0, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
+    facts = {wanted = #entities, built = #built, failed = failed, networks = networks, lostPorts = lost, left = left, top = top}}
+end
+
+local function statistics_of(factory)
+  return v2 and factory.force.get_item_production_statistics(factory.surface) or factory.force.item_production_statistics
+end
+
+local function used_packs(factory)
+  local result = {}
+  local statistics = statistics_of(factory)
+  for _, pack in pairs(case.packs) do result[pack] = statistics.get_output_count(pack) end
+  return result
+end
+
+local function put_fluid(entity, name, amount) return entity.insert_fluid{name = name, amount = amount} end
+local function take_fluid(entity, name, amount)
+  return try(function() return entity.extract_fluid{name = name, amount = amount} end) or try(function() return entity.remove_fluid{name = name, amount = amount} end) or 0
+end
+
+local function put_item(line, name)
+  if case.beltStack == 1 then return line.insert_at_back({name = name, count = 1}) end
+  return line.insert_at_back({name = name, count = case.beltStack}, case.beltStack)
+end
+
+local function serve_input(factory, port)
+  local entity, moved = port.entity, 0
+  if port.fluid then
+    moved = put_fluid(entity, port.item, port.limited and port.rate or 1000)
+  else
+    local sides = port.one_side and 1 or 2
+    for side = 1, sides do
+      if port.limited then port.credit[side] = math.min(port.credit[side] + port.rate / sides, 4 * case.beltStack) end
+      if (not port.limited or port.credit[side] >= case.beltStack) and put_item(entity.get_transport_line(side), port.item) then
+        port.credit[side] = port.credit[side] - case.beltStack
+        moved = moved + case.beltStack
+      end
+    end
+  end
+  if moved > 0 then add(factory.moved, "in:" .. port.item, moved) end
+end
+
+local function serve_output(factory, port)
+  if port.fluid then
+    port.credit[1] = port.limited and math.min(port.credit[1] + port.rate * TAKEN, math.max(100, 60 * port.rate)) or 1000
+    local moved = take_fluid(port.entity, port.item, port.credit[1])
+    port.credit[1] = port.credit[1] - moved
+    if moved > 0 then add(factory.moved, "out:" .. port.item, moved) end
+    return
+  end
+  if port.limited then port.credit[1] = math.min(port.credit[1] + port.rate * TAKEN, 8) else port.credit[1] = 8 end
+  for side = 1, 2 do
+    local line = port.entity.get_transport_line(side)
+    local count = math.min(line.get_item_count(port.item), math.floor(port.credit[1]))
+    if count > 0 then
+      local moved = line.remove_item{name = port.item, count = count}
+      port.credit[1] = port.credit[1] - moved
+      add(factory.moved, "out:" .. port.item, moved)
+    end
+  end
+end
+
+local function serve_chest(factory, chest)
+  chest.credit = math.min(chest.credit + chest.rate * TAKEN * 60, math.max(8, 120 * chest.rate))
+  local count = math.floor(chest.credit)
+  if count > 0 then
+    local moved = chest.entity.remove_item{name = chest.item, count = count}
+    chest.credit = chest.credit - moved
+    if moved > 0 then add(factory.moved, "out:" .. chest.item, moved) end
+  end
+end
+
+-- Everything that machines made since the last window. While belts fill, it changes even if nothing comes out yet.
+local function activity(factory)
+  local total = 0
+  for _, count in pairs(statistics_of(factory).input_counts) do total = total + count end
+  local fresh = total - (factory.total or 0)
+  factory.total = total
+  return fresh
+end
+
+local function is_steady(history, key)
+  local latest = history[#history][key]
+  for i = #history - SETTLED_WINDOWS + 1, #history - 1 do
+    -- Whole items come and go at the ends of a window.
+    if math.abs(history[i][key] - latest) > math.max(SETTLED * latest, 3) then return false end
+  end
+  return true
+end
+
+local function has_settled(factory)
+  local history = factory.history
+  if #history < SETTLED_WINDOWS then return false end
+  for key in pairs(case.goals) do
+    if not is_steady(history, key) then return false end
+    -- As long as a product has not come out, it may still be on its way.
+    if history[#history][key] == 0 and not is_steady(history, "activity") then return false end
+  end
+  return true
+end
+
+-- Whether every product reached its plan in the last window.
+local function close_window(factory, passed)
+  local packs = used_packs(factory)
+  for pack, count in pairs(packs) do factory.moved["used:" .. pack] = count - (factory.used[pack] or 0) end
+  factory.used = packs
+  local is_good = next(case.goals) ~= nil
+  for key, rate in pairs(case.goals) do
+    local planned = rate * WINDOW / 60
+    -- A slow product comes in whole items, so one of them may miss the end of the window.
+    if (factory.moved[key] or 0) < math.min(ENOUGH * planned, planned - 1) then is_good = false end
+  end
+  factory.good = is_good and factory.good + 1 or 0
+  local seen = {activity = activity(factory)}
+  for key in pairs(case.goals) do seen[key] = factory.moved[key] or 0 end
+  factory.history[#factory.history + 1] = seen
+  local minutes = math.floor(passed / 3600 + 0.5)
+  local moved = {}
+  for key, count in pairs(factory.moved) do moved[key] = count / (WINDOW / 60) end
+  write("window-" .. minutes .. ".json", {minutes = minutes, moved = moved, facts = factory.facts})
+  factory.moved = {}
+end
+
+script.on_init(function()
+  local factory = build()
+  if factory.problem then write("done.json", factory) else state().factory = factory; write("built.json", factory.facts) end
+end)
+
+script.on_event(defines.events.on_tick, function()
+  local factory = state().factory
+  if not factory then return end
+  local passed = game.tick - factory.start
+  for _, port in pairs(factory.ports) do if port.input then serve_input(factory, port) else serve_output(factory, port) end end
+  if passed % 60 == 0 then for _, chest in pairs(factory.chests) do serve_chest(factory, chest) end end
+  if passed == 0 or passed % WINDOW ~= 0 then return end
+  close_window(factory, passed)
+  if factory.good >= GOOD_WINDOWS or game.tick >= factory.finish then
+    write("done.json", {works = factory.good >= GOOD_WINDOWS})
+    state().factory = nil
+  elseif not factory.is_watched and (game.tick == factory.finish - WINDOW or has_settled(factory)) then
+    factory.is_watched = true
+    factory.finish = game.tick + WINDOW
+    remote.call("factory-planner-export", "start")
+  end
+end)

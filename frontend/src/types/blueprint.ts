@@ -146,6 +146,28 @@ export interface BlueprintBook {
   parts: { column: number; row: number }[];
 }
 
+/** A place that can never work, however long the factory runs. */
+export interface ConnectionFault {
+  kind: 'LACKS_INGREDIENTS' | 'GETS_NOTHING' | 'GETS_A_MIXTURE' | 'BLOCKS_THE_BELT';
+  recipeId?: string;
+  /** Missing when it is about a belt. */
+  machineId?: string;
+  /** What never arrives, or for a belt first the item that blocks and then those that wait behind it. */
+  items: string[];
+  x: number;
+  y: number;
+}
+
+/** Whether everything gets where it is needed, worked out without playing. */
+export interface ConnectionCheck {
+  state: 'FINE' | 'FAULTY' | 'UNKNOWN';
+  machines: number;
+  /** The first of them. */
+  faults: ConnectionFault[];
+  faultCount: number;
+  emptyBeacons: number;
+}
+
 export interface ExportedBlueprint {
   /** What the player pastes into the game. */
   text: string;
@@ -167,4 +189,5 @@ export interface ExportedBlueprint {
   robots?: RobotService;
   /** Chests in which finished products wait, each with room for `count` items. */
   stocks: { itemId: string; count: number; x: number; y: number }[];
+  check: ConnectionCheck;
 }

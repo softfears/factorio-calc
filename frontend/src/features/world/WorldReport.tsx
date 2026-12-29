@@ -44,7 +44,8 @@ function SurfacePart({ worldId, worldName, surface }: { worldId: string; worldNa
       <div className={styles.columns}>
         <Section title="Co poprawić, od najważniejszego">
           <FindingList
-            surface={surface}
+            findings={surface.findings}
+            surfaceName={surface.name}
             shown={shown}
             onShow={(finding) => {
               setShown(finding);

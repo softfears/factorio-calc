@@ -15,6 +15,7 @@ import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle,
 import type { FactoryLayout } from '../../types/layout';
 import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
 import type { BaseReference } from '../../types/project';
+import type { Place } from '../../types/world';
 import type { PartStock } from '../../utils/buildingParts';
 import { groupPorts } from '../../utils/blueprintPorts';
 import { busDirectionOf, busSideOf, moveFurnaces, needsPacks, styleOf, turnBus } from '../../utils/bus';
@@ -45,6 +46,7 @@ import { LabSchemePicker } from '../research/LabSchemePicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { RobotSupplies } from '../robots/RobotSupplies';
 import { BlueprintDrawing } from './BlueprintDrawing';
+import { BlueprintTest } from './BlueprintTest';
 import { BesideBase, PlacedGuide } from './BesideBase';
 import { BookGuide } from './BookGuide';
 import { NeededParts } from './NeededParts';
@@ -106,6 +108,7 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
 }
 
 interface SummaryProps {
+  plan: ProductionPlan;
   exported: ExportedBlueprint;
   style: FactoryStyle;
   /** Whether the parts of the book are marked on the drawing. */
@@ -116,7 +119,7 @@ interface SummaryProps {
   onMakeParts: (parts: PartStock) => void;
 }
 
-function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: SummaryProps) {
+function Summary({ plan, exported, style, showsParts, labs, drawnAt, onMakeParts }: SummaryProps) {
   const index = useGameIndex();
   const { content, ports, omissions, warnings, flooring, laboratories, defence, robots, stocks } = exported;
   const collected = [...new Set(stocks.map(({ itemId }) => itemId))].map((itemId) => {
@@ -127,6 +130,9 @@ function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: Su
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
   const [showsReach, setShowsReach] = useState(true);
+  const [marked, setMarked] = useState<{ on: ExportedBlueprint; places: readonly Place[] }>();
+  /** Those of another blueprint lie somewhere else. */
+  const marks = marked?.on === exported ? marked.places : undefined;
   return (
     <div className={styles.preview}>
       <BlueprintDrawing
@@ -139,6 +145,7 @@ function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: Su
         largest={largest}
         book={showsParts ? exported.book : undefined}
         laboratories={laboratories}
+        marks={marks}
         laboratoriesKey={`${drawnAt} ${labs.steps}`}
         onMoveLaboratories={(x, y) => labs.move({ x, y })}
       />
@@ -159,6 +166,7 @@ function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: Su
       <p className={styles.hint}>
         Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {hasSidePorts ? 'Taśmy i rury wchodzą i wychodzą tam, gdzie na podglądzie stoją ikony.' : STYLES[style].ports}
       </p>
+      <BlueprintTest exported={exported} plan={plan} marks={marks} onMark={(places) => setMarked(places && { on: exported, places })} />
       {flooring && floor && (
         <p className={styles.group}>
           <ItemIcon id={flooring.itemId} size={28} />
@@ -613,7 +621,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 </p>
               )}
               {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-              <Summary exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
+              <Summary plan={plan} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
             </div>
           )}
         </div>

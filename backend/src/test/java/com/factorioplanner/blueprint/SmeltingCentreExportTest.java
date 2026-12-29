@@ -16,7 +16,7 @@ import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.production.Smelting;
-import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.simulation.GameSimulation;
 import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

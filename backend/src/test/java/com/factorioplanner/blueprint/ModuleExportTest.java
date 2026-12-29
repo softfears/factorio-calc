@@ -7,7 +7,7 @@ import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.production.ModuleGoal;
 import com.factorioplanner.production.ProductionPlan;
-import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.simulation.GameSimulation;
 import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

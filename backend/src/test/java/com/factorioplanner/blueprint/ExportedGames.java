@@ -5,13 +5,16 @@ import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
+import com.factorioplanner.construction.FactoryPart;
+import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutAnalyzer;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
-import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.simulation.GameSimulation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -26,7 +29,7 @@ import java.util.zip.InflaterInputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Exports plans and plays the blueprints in {@link GameSimulation}. */
-final class ExportedGames {
+public final class ExportedGames {
 
     private ExportedGames() {
     }
@@ -34,6 +37,11 @@ final class ExportedGames {
     static BlueprintExporter exporter() {
         LayoutAnalyzer analyzer = new LayoutAnalyzer();
         return new BlueprintExporter(new FactoryBuilder(analyzer), new BlueprintWriter(), new BlueprintDecoder(), new BlueprintImporter(analyzer));
+    }
+
+    /** A compact factory with everything in it. */
+    public static ExportedBlueprint compact(GameDataset dataset, ProductionPlan plan) {
+        return exporter().export(dataset, plan, layout(dataset, plan, LayoutArrangement.CHAIN), "Test", PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT);
     }
 
     static FactoryLayout layout(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {

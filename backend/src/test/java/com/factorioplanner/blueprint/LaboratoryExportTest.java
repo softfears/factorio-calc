@@ -20,7 +20,7 @@ import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.MachineSetup;
 import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
-import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.simulation.GameSimulation;
 import com.factorioplanner.support.Plans;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;

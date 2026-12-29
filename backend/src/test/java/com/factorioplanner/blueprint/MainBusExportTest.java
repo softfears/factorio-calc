@@ -23,7 +23,7 @@ import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Product;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
-import com.factorioplanner.support.GameSimulation;
+import com.factorioplanner.simulation.GameSimulation;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.Test;

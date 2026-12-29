@@ -5,6 +5,7 @@ import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } f
 import type { ProductionPlan } from '../types/plan';
 import type { DesignedPlant, PlantChoices, PlantOrder, PowerNeed } from '../types/powerPlant';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
+import type { Supply, TrialStatus } from '../types/trial';
 import type { BaseBlueprint, BaseSummary, Placement, PlacementRequest, PlannedWorld, WorldMap, WorldReview, WorldStatus } from '../types/world';
 import { request, send } from './http';
 
@@ -52,6 +53,16 @@ export const blueprintApi = {
     choices: { poles: PoleChoice; part: FactoryPart; style: FactoryStyle },
     signal?: AbortSignal,
   ) => request<ExportedBlueprint>('/blueprints/export', { method: 'POST', body: { plan, layout, name, ...choices }, signal }),
+};
+
+export const trialApi = {
+  /** Builds a blueprint in the real game and plays it in the background. */
+  start: (plan: ProductionPlan, { text, ports, stocks, copies, laboratories }: ExportedBlueprint, supply: Supply) =>
+    request<TrialStatus>('/trials', { method: 'POST', body: { plan, text, ports, stocks, copies, hasLaboratories: laboratories !== undefined, supply } }),
+  get: (id: string, signal?: AbortSignal) => request<TrialStatus>(`/trials/${id}`, { signal }),
+  stop: async (id: string) => {
+    await send(`/trials/${id}`, { method: 'DELETE' });
+  },
 };
 
 export const projectApi = {

@@ -1,4 +1,4 @@
-package com.factorioplanner.support;
+package com.factorioplanner.simulation;
 
 import com.factorioplanner.calculation.Process;
 import com.factorioplanner.calculation.ProcessFactory;
@@ -15,6 +15,7 @@ import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
+import com.factorioplanner.simulation.ConnectionFault.Kind;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
@@ -237,7 +238,7 @@ public final class GameSimulation {
 
     private static void require(boolean condition, String message) {
         if (!condition) {
-            throw new AssertionError(message);
+            throw new BrokenBlueprintException(message);
         }
     }
 
@@ -336,7 +337,7 @@ public final class GameSimulation {
                 return other;
             }
         }
-        throw new AssertionError("underground belt without an exit at " + entrance.at);
+        throw new BrokenBlueprintException("underground belt without an exit at " + entrance.at);
     }
 
     private void readMachine(Thing thing) {
@@ -488,7 +489,7 @@ public final class GameSimulation {
                         : new Point(facing == 1 ? thing.left : thing.left + thing.width - 1, thing.top - 1);
                 Point right = facing % 2 == 0 ? new Point(thing.left + thing.width, left.y) : new Point(left.x, thing.top + thing.height);
                 fuelled.add(Stream.of(left, right).filter(p -> opens(p, facing % 2 == 0 ? p == left ? 1 : 3 : p == left ? 2 : 0)).map(pipes::get)
-                        .findFirst().orElseThrow(() -> new AssertionError("no fuel for the turret at " + thing.left + "," + thing.top)));
+                        .findFirst().orElseThrow(() -> new BrokenBlueprintException("no fuel for the turret at " + thing.left + "," + thing.top)));
             }
         }
         require(fuelled.size() <= 1, "turrets get fuel from different pipes");
@@ -567,7 +568,7 @@ public final class GameSimulation {
                     return;
                 }
             }
-            throw new AssertionError("underground pipe without another end at " + at);
+            throw new BrokenBlueprintException("underground pipe without another end at " + at);
         }
     }
 
@@ -808,8 +809,13 @@ public final class GameSimulation {
      * @return what can never work: machines that an ingredient does not reach, and items that block others on a belt because
      * nothing further on takes them
      */
-    public List<String> brokenConnections() {
+    public List<ConnectionFault> brokenConnections() {
+        checkDeadEnds();
         return new Connections().faults();
+    }
+
+    public int machines() {
+        return works.size();
     }
 
     /** What can lie on each side of each belt tile and get into each machine. */
@@ -911,17 +917,14 @@ public final class GameSimulation {
                     .filter(i -> w.pipesIn.containsKey(i) ? !filled.contains(w.pipesIn.get(i)) : !received.getOrDefault(w, Set.of()).contains(i)).distinct().sorted().toList();
         }
 
-        List<String> faults() {
-            List<String> faults = new ArrayList<>();
+        List<ConnectionFault> faults() {
+            List<ConnectionFault> faults = new ArrayList<>();
             for (Works w : works.stream().filter(w -> !servedByRobots.contains(w)).toList()) {
                 Set<Recipe> own = recipes.getOrDefault(w, Set.of());
-                String place = (own.isEmpty() ? w.machine.id() : own.stream().map(Recipe::id).sorted().collect(Collectors.joining("+"))) + " at " + w.thing.left + "," + w.thing.top;
-                if (own.size() > 1) {
-                    faults.add(place + " gets ingredients of several recipes");
-                } else if (own.isEmpty()) {
-                    faults.add(place + " gets nothing");
-                } else if (!missing(w).isEmpty()) {
-                    faults.add(place + " never gets " + missing(w));
+                List<String> missing = missing(w);
+                ConnectionFault.Kind kind = own.size() > 1 ? Kind.GETS_A_MIXTURE : own.isEmpty() ? Kind.GETS_NOTHING : missing.isEmpty() ? null : Kind.LACKS_INGREDIENTS;
+                if (kind != null) {
+                    faults.add(new ConnectionFault(kind, own.size() == 1 ? own.iterator().next().id() : null, w.machine.id(), missing, w.thing.left, w.thing.top));
                 }
             }
             carried.forEach((tile, sides) -> {
@@ -929,7 +932,8 @@ public final class GameSimulation {
                     if (sides.get(side).size() > 1) {
                         for (String item : sides.get(side)) {
                             if (!isTakenFurtherOn(tile, side, item)) {
-                                faults.add(item + " blocks " + sides.get(side) + " at " + tile.at.x + "," + tile.at.y);
+                                faults.add(new ConnectionFault(Kind.BLOCKS_THE_BELT, null, null,
+                                        Stream.concat(Stream.of(item), sides.get(side).stream().filter(i -> !i.equals(item)).sorted()).toList(), tile.at.x, tile.at.y));
                             }
                         }
                     }

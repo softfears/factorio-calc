@@ -1,0 +1,149 @@
+package com.factorioplanner.trial;
+
+import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.blueprint.BlueprintExporter.Stock;
+import com.factorioplanner.blueprint.ExportedGames;
+import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.DesignedPace;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.support.Plans;
+import com.factorioplanner.trial.TrialController.TrialRequest;
+import com.factorioplanner.trial.TrialStatus.Product;
+import com.factorioplanner.trial.TrialStatus.ProductKind;
+import com.factorioplanner.trial.TrialStatus.Report;
+import com.factorioplanner.trial.TrialStatus.Stage;
+import com.factorioplanner.world.GameVersion;
+import com.factorioplanner.world.WorldAssessor;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static com.factorioplanner.support.Datasets.SPACE_AGE;
+import static com.factorioplanner.support.Datasets.VANILLA_2;
+import static com.factorioplanner.support.Plans.plan;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+class TrialTest {
+
+    private static final String RED = "automation-science-pack";
+    private static final String GREEN = "logistic-science-pack";
+    private static final Port ORE = new Port("iron-ore", true, 10, 3, 0, Edge.NORTH);
+
+    private static Port output(String item, double perSecond) {
+        return new Port(item, false, perSecond, 5, 20, Edge.SOUTH);
+    }
+
+    private static TrialCase trial(GameDataset dataset, Plans plan, List<Port> ports, List<Stock> stocks, int copies, boolean hasLaboratories, Supply supply) {
+        ProductionPlan built = plan.build();
+        return new TrialCase(dataset, new TrialRequest(built, "0abc", ports, stocks, copies, hasLaboratories, supply),
+                new ProductionCalculator(new DesignedPace()).calculate(dataset, built));
+    }
+
+    @Test
+    void theFactoryIsJudgedByItsTargetsAndNotByWhatIsLeftOver() {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 0.6), output(RED, 0.4), output("stone", 1)), List.of(), 1, false, Supply.FULL);
+
+        assertThat(trial.goals()).containsExactly(new Product(RED, ProductKind.MADE, 1, 0, null));
+        assertThat(trial.inputs()).containsExactly("iron-ore");
+    }
+
+    @Test
+    void furnacesAloneAreJudgedByTheirPlates() {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output("iron-plate", 2)), List.of(), 1, false, Supply.FULL);
+
+        assertThat(trial.goals()).extracting(Product::itemId).containsExactly("iron-plate");
+    }
+
+    @Test
+    void laboratoriesAreJudgedByThePacksThatOneBlueprintUses() {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute("laboratories:30:automation+logistic", 120), List.of(ORE), List.of(), 2, true, Supply.FULL);
+
+        assertThat(trial.goals()).extracting(Product::itemId).containsExactlyInAnyOrder(RED, GREEN);
+        assertThat(trial.goals()).allSatisfy(g -> {
+            assertThat(g.kind()).isEqualTo(ProductKind.RESEARCHED);
+            assertThat(g.planned()).isCloseTo(1, within(1e-6));
+        });
+        assertThat(trial.lua(10)).contains("[\"cycle\"]=30").contains("[\"totalTicks\"]=36000");
+    }
+
+    @Test
+    void chestsShareThePlannedAmount() {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).stocked("pipe", 60, 100), List.of(ORE),
+                List.of(new Stock("pipe", 100, 7, 8), new Stock("pipe", 100, 9, 8)), 1, false, Supply.FULL);
+
+        assertThat(trial.goals()).containsExactly(new Product("pipe", ProductKind.MADE, 1, 0, null));
+        assertThat(trial.lua(10)).contains("[\"rate\"]=0.5");
+    }
+
+    @Test
+    void suppliesAreGivenAsChosen() {
+        Plans plan = plan(VANILLA_2).perMinute(RED, 60);
+        List<Port> ports = List.of(ORE, output(RED, 1));
+
+        assertThat(trial(VANILLA_2, plan, ports, List.of(), 1, false, Supply.REDUCED).lua(10)).contains("[\"rate\"]=7.0,[\"limited\"]=true,[\"oneSide\"]=false");
+        assertThat(trial(VANILLA_2, plan, ports, List.of(), 1, false, Supply.ONE_LANE).lua(10)).contains("[\"limited\"]=false,[\"oneSide\"]=true");
+    }
+
+    @Test
+    void researchOfThePlayerIsSetInTheGame() {
+        TrialCase trial = trial(SPACE_AGE, plan(SPACE_AGE).perMinute(RED, 60).research("low-density-structure-productivity", 3).research("lab-research-speed", 2),
+                List.of(ORE, output(RED, 1)), List.of(), 1, false, Supply.FULL);
+
+        assertThat(trial.lua(10)).contains("[\"labSpeed\"]=0.5").containsPattern("\\[\"casting-low-density-structure\"]=0\\.30*");
+    }
+
+    /** Text of the player must not become a program. */
+    @Test
+    void quotesAreEscaped() {
+        assertThat(LuaTable.write(List.of("a\"..os.exit()..\"\\\n", 1, true))).isEqualTo("{\"a\\\"..os.exit()..\\\"\\\\\\010\",1,true}");
+    }
+
+    @Test
+    void aProductCountsFromTheMinuteSinceWhichItKeepsToThePlan() throws Exception {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 1)), List.of(), 1, false, Supply.FULL);
+        ObjectMapper json = new ObjectMapper();
+        List<JsonNode> windows = Stream.of("5:1.0", "10:0.5", "15:0.96", "20:1.01").map(w -> w.split(":"))
+                .map(w -> (JsonNode) json.createObjectNode().put("minutes", Integer.parseInt(w[0])).set("moved", json.createObjectNode().put("out:" + RED, Double.parseDouble(w[1])))).toList();
+
+        assertThat(TrialRunner.measured(trial, windows)).containsExactly(new Product(RED, ProductKind.MADE, 1, 1.01, 15));
+        assertThat(TrialRunner.measured(trial, windows.subList(0, 2)).getFirst().reachedAt()).isNull();
+    }
+
+    @Test
+    void buildingsThatDidNotFitAreReported() throws Exception {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 1)), List.of(), 1, false, Supply.FULL);
+
+        Report report = TrialRunner.report(trial, new ObjectMapper().readTree("{\"failed\": {\"pipe\": 2}, \"lostPorts\": 1}"), false, true, GameVersion.find("2.1.28").orElseThrow(), null);
+
+        assertThat(report.notBuilt()).containsEntry("pipe", 2);
+        assertThat(report.lostPorts()).isEqualTo(1);
+    }
+
+    /** Needs an installed game, so it is skipped without {@code FACTORIO_EXECUTABLE}. */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "FACTORIO_EXECUTABLE", matches = ".+")
+    void aBlueprintIsPlayedInTheRealGame() throws Exception {
+        ProductionPlan plan = plan(VANILLA_2).machine("crafting", "assembling-machine-2").perMinute(RED, 30).build();
+        ExportedBlueprint exported = ExportedGames.compact(VANILLA_2, plan);
+        TrialCase trial = new TrialCase(VANILLA_2, new TrialRequest(plan, exported.text(), exported.ports(), exported.stocks(), 1, false, Supply.FULL),
+                new ProductionCalculator(new DesignedPace()).calculate(VANILLA_2, plan));
+
+        TrialStatus status = new TrialRunner(new TrialProperties(60, Duration.ofMinutes(5)), new WorldAssessor()).run(Path.of(System.getenv("FACTORIO_EXECUTABLE")),
+                VANILLA_2, trial, new TrialStatus(UUID.randomUUID(), Stage.WAITING, 0, 60, trial.goals(), null, null), s -> { });
+
+        assertThat(status.report().works()).as(status.toString()).isTrue();
+        assertThat(status.report().notBuilt()).isEmpty();
+        assertThat(status.report().lostPorts()).isZero();
+    }
+}

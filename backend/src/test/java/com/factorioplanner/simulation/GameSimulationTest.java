@@ -1,4 +1,4 @@
-package com.factorioplanner.support;
+package com.factorioplanner.simulation;
 
 import com.factorioplanner.production.ProductionPlan;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -194,7 +194,7 @@ class GameSimulationTest {
         underground(2, 1, "input");
         underground(2, 7, "output");
 
-        assertThatThrownBy(this::game).isInstanceOf(AssertionError.class).hasMessageContaining("without an exit");
+        assertThatThrownBy(this::game).isInstanceOf(BrokenBlueprintException.class).hasMessageContaining("without an exit");
     }
 
     /** A bus belt has to end where its last user takes the rest. */
@@ -205,6 +205,6 @@ class GameSimulationTest {
         game.supply("iron-plate", 0, 0);
         game.collect("iron-plate", 0, 8);
 
-        assertThatThrownBy(() -> game.run(0, 1)).isInstanceOf(AssertionError.class).hasMessageContaining("nowhere at Point[x=1, y=8]");
+        assertThatThrownBy(() -> game.run(0, 1)).isInstanceOf(BrokenBlueprintException.class).hasMessageContaining("nowhere at Point[x=1, y=8]");
     }
 }

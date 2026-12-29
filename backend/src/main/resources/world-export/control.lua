@@ -455,7 +455,7 @@ local function start()
   local closed = try(closed_tiles) or {}
   for _, surface in pairs(game.surfaces) do
     local buildings = 0
-    for _, force in pairs(forces) do buildings = buildings + surface.count_entities_filtered{force = force, type = "character", invert = true, limit = 1} end
+    for _, force in pairs(forces) do buildings = buildings + surface.count_entities_filtered{force = force} - surface.count_entities_filtered{force = force, type = "character"} end
     if buildings > 0 then
       index = index + 1
       local made, used = totals(forces, surface)
@@ -635,7 +635,9 @@ local function report(world)
     blueprints = world.blueprints, terrains = world.terrains}
 end
 
-script.on_init(start)
+-- In a trial of a blueprint the watching begins when the factory has had time to fill its belts.
+if options.waits then remote.add_interface("factory-planner-export", {start = start})
+else script.on_init(start) end
 
 script.on_event(defines.events.on_tick, function()
   local world = state().world
