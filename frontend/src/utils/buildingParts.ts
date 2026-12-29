@@ -1,5 +1,5 @@
 import type { Inserter } from '../types/gameData';
-import type { ProductionPlan, ProductionTarget } from '../types/plan';
+import type { ProductionPlan, ProductionTarget, RateUnit } from '../types/plan';
 import { beltTiers } from './belts';
 import type { GameIndex } from './gameIndex';
 import { recipeWorks } from './plan';
@@ -42,13 +42,23 @@ export function stockTargets(parts: PartStock, minutes: number | undefined): Pro
   );
 }
 
-/** The slowest pace for a line beside a factory. Its machines work without a break, so in truth they are always faster. */
-const LONGEST_FILLING_MINUTES = 60;
+/** How fast a line makes each chosen part, in one unit for all; `undefined` until the user says it. */
+export interface PartRates {
+  unit: RateUnit;
+  amounts: ReadonlyMap<string, number | undefined>;
+}
+
+/** What the line has to make at least. A chest without a limit is one that fills up completely. */
+function lineTargets(parts: PartStock, { unit, amounts }: PartRates, index: GameIndex): ProductionTarget[] {
+  return [...parts].flatMap(([itemId, stock]) => {
+    const amount = amounts.get(itemId);
+    return amount === undefined ? [] : [{ itemId, amount, unit, stock: stock ?? mostInChest(itemId, index), nonstop: true }];
+  });
+}
 
 /** A line beside another factory: furnaces of its own, power from outside, and machines that never wait for ingredients. */
-export function partsLinePlan(plan: ProductionPlan, parts: PartStock): ProductionPlan {
-  const targets = stockTargets(parts, LONGEST_FILLING_MINUTES).map((target) => ({ ...target, nonstop: true }));
-  return withPipedFluids({ ...plan, targets, smelting: 'INCLUDED', power: undefined });
+export function partsLinePlan(plan: ProductionPlan, parts: PartStock, rates: PartRates, index: GameIndex): ProductionPlan {
+  return withPipedFluids({ ...plan, targets: lineTargets(parts, rates, index), smelting: 'INCLUDED', power: undefined });
 }
 
 /** Every refinery stops once one of its products has nowhere to go, and with full chests that is always so. */

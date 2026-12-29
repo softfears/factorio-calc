@@ -1,6 +1,6 @@
 import { Segmented } from '../../components/fields';
 import type { ProductionPlan } from '../../types/plan';
-import type { PartGroup, PartStock } from '../../utils/buildingParts';
+import type { PartGroup, PartRates, PartStock } from '../../utils/buildingParts';
 import { PartPicker } from './PartPicker';
 import styles from './planner.module.css';
 
@@ -11,6 +11,8 @@ interface PartsLinePickerProps {
   groups: PartGroup[];
   parts: PartStock;
   onChange: (parts: PartStock) => void;
+  rates: PartRates;
+  onChangeRates: (rates: PartRates) => void;
   /** Of the line alone. */
   plan: ProductionPlan;
 }

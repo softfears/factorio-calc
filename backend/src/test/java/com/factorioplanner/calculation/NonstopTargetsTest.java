@@ -3,9 +3,12 @@ package com.factorioplanner.calculation;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
+import com.factorioplanner.production.RateUnit;
 import com.factorioplanner.support.Plans;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
@@ -43,6 +46,14 @@ class NonstopTargetsTest {
 
         assertThat(perSecond(plan, "pipe")).isCloseTo(1, TOLERANCE);
         assertThat(plan.targets().getFirst().stock()).isEqualTo(100);
+    }
+
+    @Test
+    void asManyMachinesAsThePlayersRateNeeds() {
+        List<ProductionTarget> targets = List.of(new ProductionTarget("pipe", 1.5, RateUnit.PER_SECOND, 100, true));
+        ProductionPlan plan = raised(VANILLA_2, parts("assembling-machine-1").build().withTargets(targets), MachinePace.FULL);
+
+        assertThat(perSecond(plan, "pipe")).isCloseTo(2, TOLERANCE);
     }
 
     /** Machines of underground belts take belts, and some have to be left for the chest. */
