@@ -438,6 +438,11 @@ brakuje gazu na plastik, a przez to znowu czerwonych płytek. Liczba maszyn jest
 maszyn kół zębatych silniki, a za nimi niebieskie pakiety, stały jedną trzecią czasu. Liczy się to osobno dla każdego z równych blueprintów, bo podział planu jeszcze
 raz zaokrągla maszyny w górę. Piece mają swój zapas wcześniej, dla całego planu i bez tego ograniczenia (`PlanReader.addFurnaces`), bo płyty idą do wszystkiego.
 
+Duża zwarta fabryka składa się z kilku równych części i w każdej maszyny zaokrąglają się w górę. Gdy odbiorcy biorą przez to o ponad 5% więcej, niż
+robią producenci, producentów jest więcej także tu (`RushSupply.inParts`). Dotyczy to tylko półproduktów z co najmniej 10 maszyn, bo piece, olej i pojedyncze
+maszyny (np. koła zębate) w pomiarach nadążały, a zwarta fabryka ma nie rosnąć. Bez tego przy 200 SPM z modułami wydajności energetycznej ostatnie maszyny
+czerwonych płytek stały bez zielonych, a fioletowych pakietów było 88% planu.
+
 Maszyna z modułami szybkości potrzebuje czasem więcej, niż zdążą podać podajniki, które się obok niej mieszczą, albo robi więcej,
 niż zabierze jeden pas taśmy. Wtedy `PlanReader.addMachines` rozkłada tę samą pracę na więcej maszyn, najwyżej cztery razy więcej. Przepisy, które biorą setki sztuk naraz (np. reaktor jądrowy), zostają przy liczbie z planu,
 a eksport ostrzega, że będą wolniejsze. Gdy jedna maszyna bierze więcej niż jeden pas

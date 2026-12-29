@@ -10,6 +10,8 @@ import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static com.factorioplanner.support.Datasets.SPACE_AGE;
 import static com.factorioplanner.support.Plans.plan;
@@ -27,7 +29,7 @@ class RushSupplyTest {
         BuildTask planned = sixPacks(200).divided(3);
         assertThat(made(planned, "advanced-circuit")).isLessThan(taken(planned, "advanced-circuit"));
 
-        BuildTask task = new RushSupply(planned).task();
+        BuildTask task = RushSupply.onBus(planned);
 
         assertThat(List.of("advanced-circuit", "electronic-circuit", "copper-cable", "plastic-bar", "copper-plate", "steel-plate"))
                 .allSatisfy(item -> assertThat(made(task, item)).as(item).isGreaterThanOrEqualTo(taken(task, item) * 0.999));
@@ -36,11 +38,25 @@ class RushSupplyTest {
                 .isCloseTo(planned.tasks().get(id).machines() * planned.tasks().get(id).utilization(), within(1e-6)));
     }
 
+    /** A compact factory of three equal parts rounds the users up in each of them, but must not grow more than it has to. */
+    @Test
+    void redCircuitsSufficeInEachPartOfACompactFactory() {
+        BuildTask planned = sixPacks(500).divided(3).divided(3);
+        assertThat(made(planned, "advanced-circuit") * 1.05).isLessThan(taken(planned, "advanced-circuit"));
+
+        Map<String, RowTask> parts = RushSupply.inParts(List.copyOf(planned.tasks().values()), planned.nets()).stream().collect(Collectors.toMap(RowTask::nodeId, t -> t));
+        BuildTask task = new BuildTask(parts, planned.nets(), planned.laboratories(), planned.omissions(), planned.copies());
+
+        assertThat(made(task, "advanced-circuit") * 1.05).isGreaterThanOrEqualTo(taken(task, "advanced-circuit") * 0.999);
+        assertThat(parts.values()).filteredOn(t -> t.machine().categories().contains("smelting"))
+                .allSatisfy(t -> assertThat(t.machines()).isEqualTo(planned.tasks().get(t.nodeId()).machines()));
+    }
+
     /** A machine that works a tenth of the time does not need ten times as many makers. */
     @Test
     void smallFactoriesStaySmall() {
         BuildTask planned = sixPacks(10);
-        BuildTask task = new RushSupply(planned).task();
+        BuildTask task = RushSupply.onBus(planned);
 
         assertThat(task.tasks()).allSatisfy((id, t) -> {
             RowTask before = planned.tasks().get(id);

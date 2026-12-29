@@ -103,7 +103,7 @@ public final class FactoryBuilder {
         int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
             BuildTask share = whole.divided(copies);
-            ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? new RushSupply(share).task() : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, plan);
+            ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, plan);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
                 return Signs.add(dataset, isTurned ? factory.turned() : factory);
