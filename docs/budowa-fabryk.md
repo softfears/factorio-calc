@@ -514,10 +514,23 @@ Sześć pakietów przy 1000 SPM i czerwonych taśmach to 6 zwartych blueprintów
 #### Ile laboratoriów na ile pakietów
 
 `laboratoria = SPM / 60 × cykl w sekundach / szybkość laboratorium` ([wiki](https://wiki.factorio.com/Lab)). Cykl zależy od technologii i ma
-od 5 do 60 s (jedna w Space Age 120 s). Domyślny jest najkrótszy cykl, w którym mieści się co najmniej 85% technologii z wybranych
-pakietów (`usualCycle`): 30 s przy pakietach do produkcyjnego włącznie, 60 s przy wszystkich sześciu, bo tam 60 s ma co piąta
-technologia, w tym badania bez końca. Wcześniej domyślny był najdłuższy, choć z czterech pakietów 60 s ma 7 ze 106 technologii, więc
-zwykle połowa laboratoriów stała. Gracz może wybrać dłuższy cykl. Przy technologii dłuższej niż wybrany część pakietów poczeka na taśmach.
+od 5 do 60 s (jedna w Space Age 120 s). Domyślnie liczymy 30 s (`usualCycle`), na życzenie gracza: tyle ma większość technologii, przy
+każdym zestawie pakietów. Wcześniej domyślny był najdłuższy cykl, więc zwykle połowa laboratoriów stała. Gracz może wybrać dłuższy.
+Przy technologii dłuższej niż wybrany cykl część pakietów poczeka na taśmach. Dotyczy to najbardziej sześciu pakietów, bo 60 s ma tam co
+piąta technologia, w tym badania bez końca.
+
+*Lab research speed* skraca cykl: `30 s / (1 + premia)`, a premia modułów szybkości mnoży się osobno. Liczby z
+[wiki](https://wiki.factorio.com/Lab_research_speed_(research)) i danych gry, bez modułów:
+
+| Poziom | premia łącznie | cykl 30 s trwa | laboratoria na 100 SPM |
+|---|---|---|---|
+| żaden | 0% | 30 s | 50 |
+| 1 | 20% | 25 s | 42 |
+| 2 | 50% | 20 s | 34 |
+| 3 | 90% | 15,8 s | 27 |
+| 4 | 140% | 12,5 s | 21 |
+| 5 | 190% | 10,3 s | 18 |
+| 6 | 250% | 8,6 s | 15 |
 
 Druga przyczyna nadmiaru to premia *Lab research speed*. Okno pyta o zbadany poziom i nie zgaduje go, a przy każdym poziomie i
 cyklu podaje liczbę laboratoriów. Dla 100 SPM z czterech pakietów: 100 przy 60 s bez premii, 50 przy 30 s, 21 przy 30 s i poziomie 4.
