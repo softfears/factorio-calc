@@ -84,18 +84,15 @@ final class SmeltingCentre {
     private final BuildTask furnaces;
     private final List<ItemNet> factoryNets;
     private final Map<String, RowTask> factoryTasks;
-    /** Until the belts of a main bus are full, all machines work without a break and take more plates than planned. */
-    private final boolean feedsRush;
 
     /** @param factory without furnaces */
-    SmeltingCentre(RowDesigner designer, Pole pole, int pipeReach, BuildTask furnaces, BuildTask factory, boolean feedsRush) {
+    SmeltingCentre(RowDesigner designer, Pole pole, int pipeReach, BuildTask furnaces, BuildTask factory) {
         this.designer = designer;
         this.pole = pole;
         this.pipeReach = pipeReach;
         this.furnaces = furnaces;
         this.factoryNets = factory.nets();
         this.factoryTasks = factory.tasks();
-        this.feedsRush = feedsRush;
     }
 
     /** @return {@code null} when there is no way to power it with these poles */
@@ -152,10 +149,8 @@ final class SmeltingCentre {
         return true;
     }
 
+    /** Until all belts are full, the machines work without a break and take more plates than planned. */
     private double headroom(String item) {
-        if (!feedsRush) {
-            return SPARE;
-        }
         List<ItemNet> nets = factoryNets.stream().filter(n -> n.item.equals(item)).toList();
         double planned = nets.stream().flatMap(n -> n.consumers.stream()).map(factoryTasks::get).mapToDouble(t -> t.plannedRate(item, false) * t.machines()).sum();
         double peak = nets.stream().flatMap(n -> n.consumers.stream()).map(factoryTasks::get).mapToDouble(t -> t.peakRate(item, false)).sum();

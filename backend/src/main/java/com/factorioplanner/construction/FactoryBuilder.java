@@ -76,7 +76,7 @@ public final class FactoryBuilder {
             BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, isTurned).task();
             BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, isTurned).task();
             if (!rest.tasks().isEmpty() && !furnaces.tasks().isEmpty()) {
-                centre = new Centre(furnaces, plan.smelting() == Smelting.CENTRE_RIGHT, part == FactoryPart.SMELTING, style == FactoryStyle.MAIN_BUS);
+                centre = new Centre(furnaces, plan.smelting() == Smelting.CENTRE_RIGHT, part == FactoryPart.SMELTING);
             }
         }
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
@@ -118,13 +118,12 @@ public final class FactoryBuilder {
     /**
      * Furnaces that stand beside the factory instead of in it.
      *
-     * @param isAlone   whether the blueprint has only them
-     * @param feedsRush see {@link SmeltingCentre}
+     * @param isAlone whether the blueprint has only them
      */
-    private record Centre(BuildTask furnaces, boolean isEast, boolean isAlone, boolean feedsRush) {
+    private record Centre(BuildTask furnaces, boolean isEast, boolean isAlone) {
 
         Centre divided(int parts) {
-            return new Centre(furnaces.divided(parts), isEast, isAlone, feedsRush);
+            return new Centre(furnaces.divided(parts), isEast, isAlone);
         }
     }
 
@@ -188,7 +187,7 @@ public final class FactoryBuilder {
         BuildTask furnaces = centre.furnaces();
         BuildTask both = new BuildTask(task.tasks(), Stream.concat(task.nets().stream(), furnaces.nets().stream()).toList(), task.laboratories(),
                 Stream.concat(task.omissions().stream(), furnaces.omissions().stream()).toList(), task.copies());
-        SmeltingCentre builder = new SmeltingCentre(designer, pole, dataset.content().pipeline().undergroundDistance(), furnaces, task, centre.feedsRush());
+        SmeltingCentre builder = new SmeltingCentre(designer, pole, dataset.content().pipeline().undergroundDistance(), furnaces, task);
         SmeltingCentre.Attached joined = builder.attach(attached.factory(), centre.isEast());
         ConstructedFactory.LaboratoryBlock block = attached.block();
         CompactBuilder.Result whole = joined == null ? null : joined.whole();
