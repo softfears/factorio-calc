@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { IconButton } from '../../components/Button';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { useOwnedPlan } from '../../hooks/useOwnedPlan';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
 import type { Amount, Step } from '../../types/calculation';
@@ -81,7 +82,7 @@ function StepFacts({ step }: { step: Step }) {
 /** Everything about one production stage, with its settings. */
 export function StepInspector({ step, onClose }: { step: Step; onClose: () => void }) {
   const index = useGameIndex();
-  const recipeSetups = useProjectStore((state) => state.plan.recipeSetups);
+  const { recipeSetups, modules } = useOwnedPlan();
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const recipe = index.recipes.get(step.recipeId);
   const machine = step.machineId ? index.machines.get(step.machineId) : undefined;
@@ -114,6 +115,7 @@ export function StepInspector({ step, onClose }: { step: Step; onClose: () => vo
           recipe={recipe}
           own={recipeSetups[recipe.id] ?? {}}
           effective={step.setup ?? {}}
+          moduleLevel={modules?.tier}
           onChange={(setup) => updatePlan({ recipeSetups: withEntry(recipeSetups, recipe.id, setup) })}
         />
       )}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
@@ -10,6 +10,7 @@ import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } f
 import { partGroupsFor, partsLinePlan, stockTargets, withPipedFluids, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
+import { withinModuleLevel } from '../../utils/moduleChoice';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
@@ -73,7 +74,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const index = useGameIndex();
   const plan = useProjectStore((state) => state.plan);
   /** Settings changed here reach the project only with the factory. */
-  const [draft, setDraft] = useState(plan);
+  const [settings, setDraft] = useState(plan);
+  /** Derived, so that better modules chosen earlier come back when the player only tries a lower level. */
+  const draft = useMemo(() => withinModuleLevel(settings, index), [settings, index]);
   const [arrangement, setArrangement] = useState<LayoutArrangement>();
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
