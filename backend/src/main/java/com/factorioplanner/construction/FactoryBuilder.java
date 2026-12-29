@@ -3,6 +3,7 @@ package com.factorioplanner.construction;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
 import com.factorioplanner.construction.ConstructedFactory.Edge;
+import com.factorioplanner.construction.ConstructedFactory.Omission;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.RobotService;
 import com.factorioplanner.construction.ConstructedFactory.RobotSupplies;
@@ -23,6 +24,7 @@ import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.RecipeKind;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -71,13 +73,22 @@ public final class FactoryBuilder {
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         PartsLine.Split split = PartsLine.split(layout);
         if (split.line() != null && hasNothingBut(dataset, plan, split, analysis, part)) {
+            if (part == FactoryPart.ALL) {
+                ConstructedFactory alone = lineAlone(dataset, plan, split.line(), analysis, poles);
+                if (alone != null) {
+                    return alone;
+                }
+            }
             return build(dataset, plan, layout, analysis, new PartsLine.Split(layout, null), poles, part, style);
         }
         return build(dataset, plan, split.factory(), analysis, split, poles, part, style);
     }
 
-    /** Beside a drawing of mines or a power plant alone, a line of parts is a factory like any other. */
+    /** Whether there is no factory, only the line, perhaps with mines or a power plant that are built by hand. */
     private static boolean hasNothingBut(GameDataset dataset, ProductionPlan plan, PartsLine.Split split, LayoutAnalysis analysis, FactoryPart part) {
+        if (split.factory().nodes().isEmpty()) {
+            return true;
+        }
         BuildTask rest = new PlanReader(dataset, plan, split.factory(), analysis, FactoryPart.ALL, 0).task();
         return part != FactoryPart.SMELTING && rest.tasks().isEmpty() && rest.laboratories().isEmpty();
     }
@@ -127,7 +138,7 @@ public final class FactoryBuilder {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
             boolean hasLine = split.line() != null && part != FactoryPart.SMELTING && copies == 1 && fitsLine;
-            Extras extras = new Extras(plan, hasLine ? partsLine(dataset, plan, split.line(), analysis, pole) : null, split, part);
+            Extras extras = new Extras(plan, hasLine ? partsLine(dataset, plan, split.line(), analysis, pole) : null, split, part, turns);
             ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, extras);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
@@ -148,7 +159,7 @@ public final class FactoryBuilder {
     }
 
     /** @param line of building parts; {@code null} when this blueprint has none */
-    private record Extras(ProductionPlan plan, PartsLine line, PartsLine.Split split, FactoryPart part) {
+    private record Extras(ProductionPlan plan, PartsLine line, PartsLine.Split split, FactoryPart part, int turns) {
 
         boolean lacksLine() {
             return line == null && split.line() != null && part != FactoryPart.SMELTING;
@@ -161,25 +172,62 @@ public final class FactoryBuilder {
         }
     }
 
-    /** The line keeps its furnaces whatever part of the factory is built, and it is always packed tightly. */
+    /** @return {@code null} when it is not possible in one blueprint, so that an ordinary factory should be tried */
+    private static ConstructedFactory lineAlone(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, PoleChoice poles) {
+        Pole pole = pole(dataset, poles);
+        PartsLine line;
+        try {
+            line = partsLine(dataset, plan, layout, analysis, pole);
+        } catch (InvalidRequestException e) {
+            return null;
+        }
+        if (line == null || line.line().site().entities().size() > LARGEST_FACTORY) {
+            return null;
+        }
+        return Signs.add(dataset, surrounded(dataset, line.line(), pole, plan, line.omissions(), new ArrayList<>(line.warnings()), 1, null));
+    }
+
+    /**
+     * The line keeps its furnaces whatever part of the factory is built, and it is always packed tightly. A section that is
+     * too large to arrange at once is made of equal parts, which count as sections here.
+     */
     private static PartsLine partsLine(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, Pole pole) {
         LogisticsCalculator logistics = new LogisticsCalculator(dataset, plan.logistics());
         RowDesigner designer = new RowDesigner(dataset, logistics);
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, FactoryPart.ALL, 0);
-        reader.addMachines(designer);
-        BuildTask task = reader.task();
-        if (task.tasks().isEmpty()) {
+        List<CompactBuilder.Result> sections = new ArrayList<>();
+        List<Omission> omissions = new ArrayList<>();
+        Set<String> warnings = new LinkedHashSet<>();
+        for (FactoryLayout drawing : PartsLine.sections(layout)) {
+            PlanReader reader = new PlanReader(dataset, plan, drawing, analysis, FactoryPart.ALL, 0);
+            reader.addMachines(designer);
+            BuildTask task = reader.task();
+            omissions.addAll(task.omissions());
+            if (task.tasks().isEmpty()) {
+                continue;
+            }
+            checkDataset(dataset, task.nets());
+            CompactBuilder builder = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
+                    dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, plan.logistics().compactness(), null);
+            int parts = builder.modules();
+            CompactBuilder.Result bare = builder.part(parts);
+            if (bare == null) {
+                throw invalid("Linii części nie da się ułożyć z wybranymi słupami. Wybierz średnie słupy albo mniej rodzajów części.");
+            }
+            List<String> notes = new BuildWarnings(dataset, bare.stations(), task.nets(), bare.scarce()).listSupplies();
+            List<ProductionTarget> stocks = plan.targets().stream()
+                    .map(t -> t.stock() == null ? t : new ProductionTarget(t.itemId(), t.amount(), t.unit(), Math.ceilDiv(t.stock(), parts), t.nonstop())).toList();
+            List<Port> ports = new StockChests(dataset, bare.site(), pole, new InserterChooser(dataset, logistics)).build(bare.ports(), stocks, notes);
+            warnings.addAll(notes);
+            sections.addAll(Collections.nCopies(parts, new CompactBuilder.Result(bare.site(), ports, bare.stations(), bare.scarce())));
+        }
+        if (sections.isEmpty()) {
             return null;
         }
-        checkDataset(dataset, task.nets());
-        CompactBuilder.Result result = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
-                dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, plan.logistics().compactness(), null).build();
-        if (result == null) {
-            throw invalid("Linii części nie da się ułożyć z wybranymi słupami. Wybierz średnie słupy albo mniej rodzajów części.");
+        CompactBuilder.Result block = new SectionPacker(dataset, pole).pack(sections);
+        if (block == null) {
+            throw invalid("Wybrane słupy nie połączą sekcji linii części. Wybierz słupy o większym zasięgu.");
         }
-        List<String> warnings = new BuildWarnings(dataset, result.stations(), task.nets(), result.scarce()).listSupplies();
-        List<Port> ports = new StockChests(dataset, result.site(), pole, new InserterChooser(dataset, logistics)).build(result.ports(), plan.targets(), warnings);
-        return new PartsLine(new CompactBuilder.Result(result.site(), ports, result.stations(), result.scarce()), task.nets(), task.omissions(), warnings);
+        return new PartsLine(block, omissions, new ArrayList<>(warnings));
     }
 
     /**
@@ -296,25 +344,31 @@ public final class FactoryBuilder {
         InserterChooser inserters = new InserterChooser(dataset, new LogisticsCalculator(dataset, extras.plan().logistics()));
         CompactBuilder.Result result = new CompactBuilder.Result(bare.site(),
                 new StockChests(dataset, bare.site(), pole, inserters).build(bare.ports(), extras.targets(), warnings), bare.stations(), bare.scarce());
-        List<ConstructedFactory.Omission> omissions = new ArrayList<>(task.omissions());
+        List<Omission> omissions = new ArrayList<>(task.omissions());
         if (extras.line() != null) {
-            result = extras.line().beside(result, pole, warnings);
+            result = extras.line().beside(dataset, result, extras.plan().partsLineSide(), extras.turns(), pole, warnings);
             warnings.addAll(extras.line().warnings());
             omissions.addAll(extras.line().omissions());
         } else if (extras.lacksLine()) {
             warnings.add("Linii części nie ma w tym blueprincie, bo fabryka jest na to za duża. "
                     + "Wybierz linię w „Co przenieść” i wklej ją osobno, raz.");
         }
+        return surrounded(dataset, result, pole, extras.plan(), omissions, warnings, task.copies(), attached.block());
+    }
+
+    /** Everything that is built around machines: the workshop for robots, the defence and roboports. */
+    private static ConstructedFactory surrounded(GameDataset dataset, CompactBuilder.Result result, Pole pole, ProductionPlan plan, List<Omission> omissions,
+                                                 List<String> warnings, int copies, ConstructedFactory.LaboratoryBlock laboratories) {
         RobotSupplies supplies = null;
-        if (extras.plan().robots() == RobotNetwork.WORKSHOP) {
+        if (plan.robots() == RobotNetwork.WORKSHOP) {
             // What has to be in stock depends on the defence and the roboports, so those are tried out first.
-            List<SparePart> parts = surround(dataset, result.site().copy(), result.ports(), pole, extras.plan(), null, new ArrayList<>()).robots().spareParts();
+            List<SparePart> parts = surround(dataset, result.site().copy(), result.ports(), pole, plan, null, new ArrayList<>()).robots().spareParts();
             List<String> offers = new ItemOffers(dataset, result.site(), pole).build(result.ports());
-            supplies = new Workshop(dataset, result.site(), pole, extras.plan().planetId(), offers).build(parts, result.ports());
+            supplies = new Workshop(dataset, result.site(), pole, plan.planetId(), offers).build(parts, result.ports());
         }
-        Surroundings around = surround(dataset, result.site(), result.ports(), pole, extras.plan(), supplies, warnings);
+        Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
-                List.copyOf(omissions), List.copyOf(warnings), task.copies(), attached.block(), around.defence(), around.robots());
+                List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots());
     }
 
     /** @param ports of the factory, from now on outside the defence */

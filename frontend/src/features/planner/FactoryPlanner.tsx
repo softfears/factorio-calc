@@ -110,7 +110,7 @@ const ADDITIONS: { value: Addition; label: string }[] = [
 ];
 
 /** What the dialog decides besides goals and power. */
-const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, machineChoices, machineSetups, recipeSetups, modules, researchLevels, logistics }: ProductionPlan) => ({
+const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, machineChoices, machineSetups, recipeSetups, modules, researchLevels, logistics, partsLineSide }: ProductionPlan) => ({
   smelting,
   flooringId,
   laboratoryPlace,
@@ -123,21 +123,26 @@ const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryScheme, 
   modules,
   researchLevels,
   logistics,
+  partsLineSide,
 });
 
 interface Generated {
   drawn: FactoryLayout;
-  line?: { drawn: FactoryLayout; plan: ProductionPlan };
+  /** Sections of the line. */
+  line: { drawn: FactoryLayout; plan: ProductionPlan }[];
 }
 
 /** Draws the factory and its line of parts. A power plant that covers the factory gets the line's demand as well. */
-async function generate({ plan, arrangement, line }: SchemeChoice): Promise<Generated> {
-  if (!line) return { drawn: await layoutApi.generate(plan, arrangement) };
+async function generate({ plan, arrangement, line = [] }: SchemeChoice): Promise<Generated> {
   const { power } = plan;
-  const extra = power?.coverFactory ? (await calculationApi.calculate(line)).power.peakElectricWatts / 1e6 : 0;
+  const results = power?.coverFactory ? await Promise.all(line.map((section) => calculationApi.calculate(section))) : [];
+  const extra = results.reduce((sum, result) => sum + result.power.peakElectricWatts, 0) / 1e6;
   const supplied = power ? { ...plan, power: { ...power, extraMegawatts: power.extraMegawatts + extra } } : plan;
-  const [drawn, drawnLine] = await Promise.all([layoutApi.generate(supplied, arrangement), layoutApi.generate(line, 'CHAIN')]);
-  return { drawn, line: { drawn: drawnLine, plan: line } };
+  const [drawn, sections] = await Promise.all([
+    layoutApi.generate(supplied, arrangement),
+    Promise.all(line.map(async (section) => ({ drawn: await layoutApi.generate(section, 'CHAIN'), plan: section }))),
+  ]);
+  return { drawn, line: sections };
 }
 
 /** Between factories that were added one after another. */
@@ -206,9 +211,14 @@ export function FactoryPlanner() {
     return insertFragment(before, fragment, at, { joinBus: false, sizeOf });
   };
   const withLine = (drawn: FactoryLayout, { line }: Generated) => {
-    if (!line) return { layout: drawn, ids: [] };
-    const inserted = below(drawn, tidy(line.drawn, line.plan));
-    return { layout: addGroup(inserted.layout, inserted.ids, 'Linia części', PARTS_LINE).layout, ids: inserted.ids };
+    let layout = drawn;
+    const ids: string[] = [];
+    for (const section of line) {
+      const inserted = below(layout, tidy(section.drawn, section.plan));
+      layout = inserted.layout;
+      ids.push(...inserted.ids);
+    }
+    return ids.length === 0 ? { layout, ids } : { layout: addGroup(layout, ids, 'Linia części', PARTS_LINE).layout, ids };
   };
   /** Puts a generated factory below everything drawn so far, as a group of its own. */
   const addFactory = (generated: Generated, choice: SchemeChoice) => {
@@ -224,7 +234,7 @@ export function FactoryPlanner() {
     const { layout: extended, ids: lineIds } = withLine(grouped.layout, generated);
     const covered = targetsCovering(current.targets, extended, choice.plan.targets);
     // Without a plant of its own the new factory is powered by the one that is already there.
-    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(covered, extended, choice.line?.targets ?? []), power: choice.plan.power ?? current.power });
+    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(covered, extended, choice.line?.flatMap((section) => section.targets) ?? []), power: choice.plan.power ?? current.power });
     setLayout(extended);
     view.select();
     showSoon([...inserted.ids, ...lineIds]);
@@ -244,7 +254,7 @@ export function FactoryPlanner() {
       if (isAdded) addFactory(generated, choice);
       else {
         const { layout: complete } = withLine(tidy(drawn, choice.plan), generated);
-        if (choice.line) updatePlan({ targets: targetsCovering(choice.plan.targets, complete, choice.line.targets) });
+        if (choice.line) updatePlan({ targets: targetsCovering(choice.plan.targets, complete, choice.line.flatMap((section) => section.targets)) });
         setLayout(complete);
         showAll();
       }

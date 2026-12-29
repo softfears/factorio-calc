@@ -56,9 +56,31 @@ function lineTargets(parts: PartStock, { unit, amounts }: PartRates, index: Game
   });
 }
 
-/** A line beside another factory: furnaces of its own, power from outside, and machines that never wait for ingredients. */
-export function partsLinePlan(plan: ProductionPlan, parts: PartStock, rates: PartRates, index: GameIndex): ProductionPlan {
-  return withPipedFluids({ ...plan, targets: lineTargets(parts, rates, index), smelting: 'INCLUDED', power: undefined });
+/** Players look for red and yellow inserters in one place, for blue ones in another. All others are the strongest ones. */
+const INSERTER_SECTIONS = [
+  ['burner-inserter', 'inserter', 'long-handed-inserter'],
+  ['fast-inserter', 'filter-inserter'],
+];
+
+/** Kinds of parts that a line keeps apart. */
+function sectionsOf(groups: PartGroup[]): string[][] {
+  const known = new Set(INSERTER_SECTIONS.flat());
+  return groups.flatMap(({ itemIds }) => {
+    if (!itemIds.some((id) => known.has(id))) return [itemIds];
+    return [...INSERTER_SECTIONS.map((section) => itemIds.filter((id) => section.includes(id))), itemIds.filter((id) => !known.has(id))];
+  });
+}
+
+/**
+ * A line beside another factory: furnaces of its own, power from outside, and machines that never wait for ingredients.
+ * Every kind of parts is a plan of its own, so it becomes a separate section with everything that it needs.
+ */
+export function partsLinePlans(plan: ProductionPlan, parts: PartStock, rates: PartRates, index: GameIndex): ProductionPlan[] {
+  const targets = lineTargets(parts, rates, index);
+  return sectionsOf(partGroupsFor(plan, index))
+    .map((section) => targets.filter(({ itemId }) => section.includes(itemId)))
+    .filter((own) => own.length > 0)
+    .map((own) => withPipedFluids({ ...plan, targets: own, smelting: 'INCLUDED', power: undefined }));
 }
 
 /** Every refinery stops once one of its products has nowhere to go, and with full chests that is always so. */

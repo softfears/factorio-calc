@@ -149,4 +149,6 @@ export interface ProductionPlan {
   robots?: RobotNetwork;
   /** Fills the slots about which the player has not decided; they stay empty when missing. */
   modules?: ModuleStrategy;
+  /** Side of the exported factory with a separate line of building parts; the left or the right one when missing. */
+  partsLineSide?: LaboratorySide;
 }

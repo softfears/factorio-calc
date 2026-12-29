@@ -1,8 +1,9 @@
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
-import type { ProductionPlan } from '../../types/plan';
+import type { LaboratorySide, ProductionPlan } from '../../types/plan';
 import type { PartGroup, PartRates, PartStock } from '../../utils/buildingParts';
 import { PartPicker } from './PartPicker';
+import { PartsLineSidePicker } from './PartsLineSidePicker';
 import styles from './planner.module.css';
 
 interface PartsLinePickerProps {
@@ -14,8 +15,11 @@ interface PartsLinePickerProps {
   onChange: (parts: PartStock) => void;
   rates: PartRates;
   onChangeRates: (rates: PartRates) => void;
-  /** Of the line alone. */
-  plan: ProductionPlan;
+  /** Of the line alone, one for every section. */
+  plans: ProductionPlan[];
+  /** Nothing until the user decides. */
+  side: LaboratorySide | undefined;
+  onChangeSide: (side: LaboratorySide) => void;
 }
 
 /** Shown on the picture: what players run out of first. */
@@ -45,7 +49,7 @@ function Sketch({ hasLine }: { hasLine: boolean }) {
 }
 
 /** Whether a separate line beside the factory makes parts for the player to take. */
-export function PartsLinePicker({ isOn, onToggle, ...picker }: PartsLinePickerProps) {
+export function PartsLinePicker({ isOn, onToggle, side, onChangeSide, ...picker }: PartsLinePickerProps) {
   const index = useGameIndex();
   return (
     <section className={styles.partsLine} aria-labelledby="scheme-parts-line">
@@ -72,7 +76,15 @@ export function PartsLinePicker({ isOn, onToggle, ...picker }: PartsLinePickerPr
           <span>Obok staje osobna linia z własnymi wejściami i piecami. Nie zabiera nic fabryce, a jej pełne skrzynie niczego nie zatrzymają.</span>
         </button>
       </div>
-      {isOn && <PartPicker {...picker} />}
+      {isOn && (
+        <>
+          <PartPicker {...picker} />
+          <div className={styles.partsLineSide}>
+            <h4>Po której stronie fabryki ma stać</h4>
+            <PartsLineSidePicker side={side} onChange={onChangeSide} />
+          </div>
+        </>
+      )}
     </section>
   );
 }

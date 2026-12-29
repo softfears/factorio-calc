@@ -137,15 +137,22 @@ final class CompactBuilder {
 
     /** @return {@code null} when no arrangement could be connected */
     Result build() {
+        int count = modules();
+        return count > 1 ? modules(count) : buildOne();
+    }
+
+    /** How many equal parts this factory is made of. */
+    int modules() {
         long area = tasks.stream().mapToLong(t -> (long) t.machines() * t.width() * t.height()).sum();
         if (area > LARGEST_MODULE_AREA) {
-            return modules((int) Math.ceilDiv(area, LARGEST_MODULE_AREA));
+            return (int) Math.ceilDiv(area, LARGEST_MODULE_AREA);
         }
+        return Math.ceilDiv(dividers().getFirst().blocks().size(), LARGEST_MODULE);
+    }
+
+    private Result buildOne() {
         List<BlockDivider> dividers = dividers();
         int count = dividers.getFirst().blocks().size();
-        if (count > LARGEST_MODULE) {
-            return modules(Math.ceilDiv(count, LARGEST_MODULE));
-        }
         Effort effort = count > VERY_MANY_BLOCKS ? Effort.HUGE : count > MANY_BLOCKS ? Effort.LARGE : Effort.SMALL;
         if (compactness.compareTo(Compactness.TIGHT) < 0) {
             return buildFirst(dividers, compactness == Compactness.LOOSE ? effort.roomy() : effort);
@@ -203,11 +210,19 @@ final class CompactBuilder {
         return (long) area.width() * area.height();
     }
 
-    /** Builds a part of the factory and repeats it. Each part needs whole machines, so there may be a few more than planned. */
-    private Result modules(int count) {
+    /** One of several equal parts. Each needs whole machines, so together there may be a few more than planned. */
+    Result part(int count) {
+        if (count == 1) {
+            return buildOne();
+        }
         List<ItemNet> shares = nets.stream().map(n -> n.part(count)).toList();
         List<RowTask> parts = RushSupply.inParts(tasks.stream().map(t -> t.share(count)).toList(), shares);
-        Result module = new CompactBuilder(designer, parts, shares, pole, pipeReach, width, compactness, robots, isWhole).build();
+        return new CompactBuilder(designer, parts, shares, pole, pipeReach, width, compactness, robots, isWhole).build();
+    }
+
+    /** Builds a part of the factory and repeats it. */
+    private Result modules(int count) {
+        Result module = part(count);
         if (module == null) {
             return null;
         }

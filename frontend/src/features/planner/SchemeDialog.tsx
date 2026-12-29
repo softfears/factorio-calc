@@ -9,7 +9,7 @@ import { useBase } from '../../hooks/useWorlds';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
-import { partGroupsFor, partsLinePlan, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
+import { partGroupsFor, partsLinePlans, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { withinModuleLevel } from '../../utils/moduleChoice';
@@ -58,8 +58,8 @@ export interface SchemeChoice {
   plan: ProductionPlan;
   arrangement: LayoutArrangement;
   name: string;
-  /** Settings of a separate line of building parts beside it. */
-  line?: ProductionPlan;
+  /** Sections of a separate line of building parts beside it, each with its own settings. */
+  line?: ProductionPlan[];
   /** The factory takes the place of the player's base, so the base leaves the drawing. */
   replacesBase?: boolean;
 }
@@ -137,7 +137,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const ownMade: ProductionPlan = withPipedFluids({ ...draft, targets, importedItems: [...new Set([...draft.importedItems, ...imports])] });
   const chosen: ProductionPlan = extended && fromBase.size > 0 ? { ...ownMade, importedItems: [...new Set([...ownMade.importedItems, ...fromBase])] } : ownMade;
   const canHaveLine = partGroups.length > 0 && goalId !== PARTS && goalId !== ONLY_POWER;
-  const linePlan = partsLinePlan(draft, parts, partRates, index);
+  const linePlans = partsLinePlans(draft, parts, partRates, index);
   const floorings = flooringsFor(draft, index);
   const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
@@ -157,6 +157,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     hasLabSpeed: !index.dataset.labResearch || draft.researchLevels[index.dataset.labResearch.id] !== undefined,
     canHavePartsLine: canHaveLine,
     hasPartsLine: hasLine,
+    hasPartsLineSide: draft.partsLineSide !== undefined,
     hasAssembler: draft.machineChoices.crafting !== undefined,
     hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
@@ -192,7 +193,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   };
   const draw = () => {
     if (!arrangement) return;
-    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlan : undefined, replacesBase: base !== undefined && baseUse === 'REBUILD' });
+    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlans : undefined, replacesBase: base !== undefined && baseUse === 'REBUILD' });
     onClose();
   };
 
@@ -235,7 +236,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
                 {extended && extension && <ExtensionSummary extension={extension} base={extended} canUse={laboratories ?? 0} spm={perMinute} hasPacks={wanted.length > 0} hasLabs={hasLabs} />}
               </>
             ) : goalId === PARTS ? (
-              <PartPicker groups={partGroups} parts={parts} onChange={setParts} minutes={fillingMinutes} onChangeMinutes={setFillingMinutes} plan={chosen} />
+              <PartPicker groups={partGroups} parts={parts} onChange={setParts} minutes={fillingMinutes} onChangeMinutes={setFillingMinutes} plans={targets.length > 0 ? [chosen] : []} />
             ) : (
               <div className={styles.goalItems}>
                 {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
@@ -309,7 +310,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
       )}
       {extended && goalId !== ONLY_POWER && <SparePicker base={extended} plan={ownMade} chosen={fromBase} onChange={setFromBase} />}
       {canHaveLine && (
-        <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plan={linePlan} />
+        <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plans={linePlans} side={draft.partsLineSide} onChangeSide={(partsLineSide) => setDraft((current) => ({ ...current, partsLineSide }))} />
       )}
       {goalId !== ONLY_POWER && (
         <div className={styles.schemeRow}>
