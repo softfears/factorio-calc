@@ -56,14 +56,19 @@ final class RushSupply {
     private int needed(RowTask task, ItemNet net) {
         boolean isFurnace = task.machine().categories().contains("smelting");
         double own = PlanReader.rate(task, net.item, true);
-        // More of a finished product, or of the second one of a recipe, would only be in the way.
-        if (own == 0 || !isFurnace && (net.isDelivered || task.process().production().size() > 1)) {
+        // More of a finished product, or of the second one of a recipe, would only be in the way. What is left of oil gets cracked.
+        if (own == 0 || !isFurnace && (net.isDelivered || net.belt != null && task.process().production().size() > 1)) {
             return 0;
         }
-        double taken = tasksOf(net.consumers).stream().mapToDouble(t -> t.peakRate(net.item, false)).sum() + net.delivery;
+        double taken = tasksOf(net.consumers).stream().mapToDouble(t -> atFullSpeed(t, net.item, false)).sum() + net.delivery;
         double made = tasksOf(net.producers).stream().mapToDouble(t -> PlanReader.rate(t, net.item, true)).sum();
         double most = isFurnace ? Double.MAX_VALUE : 1 + MOST_ABOVE_PLAN;
-        return (int) Math.ceil(Math.min(taken / made, most) * own / task.fullRate(net.item, true) - 1e-6);
+        return (int) Math.ceil(Math.min(taken / made, most) * own * task.machines() / atFullSpeed(task, net.item, true) - 1e-6);
+    }
+
+    /** Of all machines together, for fluids as well. */
+    private static double atFullSpeed(RowTask task, String item, boolean isOutput) {
+        return PlanReader.rate(task, item, isOutput) / task.utilization();
     }
 
     private List<RowTask> tasksOf(Collection<String> ids) {

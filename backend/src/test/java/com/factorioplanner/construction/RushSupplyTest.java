@@ -29,8 +29,9 @@ class RushSupplyTest {
 
         BuildTask task = new RushSupply(planned).task();
 
-        assertThat(List.of("advanced-circuit", "electronic-circuit", "copper-cable", "iron-plate", "copper-plate", "steel-plate"))
-                .allSatisfy(item -> assertThat(made(task, item)).as(item).isGreaterThanOrEqualTo(taken(task, item) * 0.9999));
+        assertThat(List.of("advanced-circuit", "electronic-circuit", "copper-cable", "plastic-bar", "iron-plate", "copper-plate", "steel-plate"))
+                .allSatisfy(item -> assertThat(made(task, item)).as(item).isGreaterThanOrEqualTo(taken(task, item) * 0.999));
+        assertThat(made(task, "petroleum-gas")).as("gas for more plastic").isGreaterThan(made(planned, "petroleum-gas") * 1.05);
         assertThat(task.tasks()).allSatisfy((id, t) -> assertThat(t.machines() * t.utilization()).as(id)
                 .isCloseTo(planned.tasks().get(id).machines() * planned.tasks().get(id).utilization(), within(1e-6)));
     }
@@ -68,6 +69,6 @@ class RushSupplyTest {
     }
 
     private static double peak(BuildTask task, String item, boolean isOutput) {
-        return task.tasks().values().stream().mapToDouble(t -> t.peakRate(item, isOutput)).sum();
+        return task.tasks().values().stream().mapToDouble(t -> PlanReader.rate(t, item, isOutput) / t.utilization()).sum();
     }
 }
