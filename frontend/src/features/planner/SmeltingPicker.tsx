@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Field, Segmented } from '../../components/fields';
 import type { BusDirection, Smelting } from '../../types/plan';
-import { CENTRE_SIDES, isCentre } from '../../utils/smeltingGroup';
+import { CENTRE_SIDES, centreHint, centreSide, isCentre } from '../../utils/smeltingGroup';
 import styles from './planner.module.css';
 
 /** Furnaces, then the belts they feed, then the blocks that use the plates. */
@@ -58,9 +58,9 @@ const CHOICES: { id: Smelting; name: string; text: string; start: string; sketch
     ),
   },
   {
-    id: 'CENTRE_LEFT',
+    id: 'CENTRE_WEST',
     name: 'Centrum obok fabryki',
-    text: 'Doprowadzasz rudę. Wszystkie piece stoją razem po jednej stronie fabryki i nie wydłużają jej. Gotowe płyty wchodzą do niej taśmami. Centrum skopiujesz razem z fabryką albo jako osobny blueprint.',
+    text: 'Doprowadzasz rudę. Wszystkie piece stoją razem po wybranej stronie fabryki: z lewej, z prawej, nad nią albo pod nią. Gotowe płyty wchodzą do niej taśmami. Centrum skopiujesz razem z fabryką albo jako osobny blueprint.',
     start: 'Najpierw zapełniają się taśmy między centrum a fabryką, a dopiero potem płyty docierają do maszyn. Podłącz całą rudę od razu.',
     sketch: <CentreSketch />,
   },
@@ -87,8 +87,8 @@ interface SmeltingPickerProps {
 }
 
 /** Whether the furnaces are designed into the factory or stand on their own. */
-export function SmeltingPicker({ smelting, direction = 'VERTICAL', onChange }: SmeltingPickerProps) {
-  const centre = smelting && isCentre(smelting) ? smelting : undefined;
+export function SmeltingPicker({ smelting, direction, onChange }: SmeltingPickerProps) {
+  const centre = centreSide(smelting, direction);
   const start = CHOICES.find(({ id }) => id === smelting || (centre !== undefined && isCentre(id)))?.start;
   return (
     <>
@@ -104,8 +104,9 @@ export function SmeltingPicker({ smelting, direction = 'VERTICAL', onChange }: S
     {centre && (
       <div className={styles.busSide}>
         <Field label="Gdzie ma stać centrum przepalania">
-          <Segmented label="Gdzie ma stać centrum przepalania" value={centre} options={CENTRE_SIDES[direction]} onChange={onChange} />
+          <Segmented label="Gdzie ma stać centrum przepalania" value={centre} options={CENTRE_SIDES} onChange={onChange} />
         </Field>
+        <p className={styles.note}>{centreHint(centre, direction)}</p>
       </div>
     )}
     {start && (

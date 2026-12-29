@@ -3,7 +3,7 @@ import type { FactoryLayout, LayoutNode } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { groupBox } from './groups';
 import { insertFragment } from './layoutEdit';
-import { hiddenSmelting, removeShown, separateSmelting, shownLayout, shownUsers } from './smeltingGroup';
+import { centreSide, hiddenSmelting, removeShown, separateSmelting, shownLayout, shownUsers, runsBackwards } from './smeltingGroup';
 
 const size = { width: 200, height: 100 };
 const machines = (id: string): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, machineCount: 1, x: 0, y: 0 });
@@ -91,5 +91,22 @@ describe('plan without separate furnaces', () => {
     const centre = { ...bus, groups: [{ id: 'group/smelting-centre', name: 'Centrum przepalania', nodeIds: ['ore', 'furnace'] }] };
     expect(shownLayout(centre)).toBe(centre);
     expect([...separateSmelting(centre)]).toEqual(['ore', 'furnace']);
+  });
+});
+
+describe('centreSide', () => {
+  it('reads the sides of older projects along the main bus', () => {
+    expect(centreSide('CENTRE_LEFT', 'HORIZONTAL')).toBe('CENTRE_SOUTH');
+    expect(centreSide('CENTRE_RIGHT', 'HORIZONTAL')).toBe('CENTRE_NORTH');
+    expect(centreSide('CENTRE_LEFT')).toBe('CENTRE_WEST');
+    expect(centreSide('CENTRE_WEST', 'HORIZONTAL')).toBe('CENTRE_WEST');
+    expect(centreSide('SEPARATE')).toBeUndefined();
+  });
+
+  it('turns only a factory with its furnaces at the far end', () => {
+    expect(runsBackwards('CENTRE_EAST', 'HORIZONTAL')).toBe(true);
+    expect(runsBackwards('CENTRE_EAST', 'VERTICAL')).toBe(false);
+    expect(runsBackwards('CENTRE_SOUTH')).toBe(true);
+    expect(runsBackwards('CENTRE_SOUTH', 'HORIZONTAL')).toBe(false);
   });
 });

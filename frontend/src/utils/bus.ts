@@ -1,7 +1,8 @@
 import type { FactoryStyle } from '../types/blueprint';
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
-import type { BusDirection, BusSide, Compactness, PackBlockStyle, ProductionPlan } from '../types/plan';
+import type { BusDirection, BusSide, Compactness, LaboratoryPlace, LaboratorySide, PackBlockStyle, ProductionPlan, Smelting } from '../types/plan';
 import { factoriesOf } from './factories';
+import { centreSide, runsBackwards } from './smeltingGroup';
 
 /** Geometry of a main bus on the canvas. */
 
@@ -27,12 +28,28 @@ export const packBlockStyleOf = (style: PackBlockStyle | undefined): PackBlockSt
 /** Whether an item is a science pack, or research that needs some. */
 export const needsPacks = (itemId: string): boolean => /-science-pack$|^research:|^laboratories:/.test(itemId);
 
-/** Laboratories at the end of the bus stay there when it turns. */
-export function turnBus<P extends Pick<ProductionPlan, 'logistics' | 'laboratoryPlace'>>(plan: P, busDirection: BusDirection): P {
-  const ends = { VERTICAL: 'BOTTOM', HORIZONTAL: 'RIGHT' } as const;
-  const place = plan.laboratoryPlace;
-  const isAtEnd = place?.x === undefined && (place?.side ?? 'BOTTOM') === ends[busDirectionOf(plan.logistics.busDirection)];
-  return { ...plan, logistics: { ...plan.logistics, busDirection }, laboratoryPlace: isAtEnd ? { side: ends[busDirection] } : place };
+type Placed = Pick<ProductionPlan, 'logistics' | 'laboratoryPlace' | 'smelting'>;
+
+/** Side of the map where the finished products leave. @param direction of the main bus; `undefined` for a compact factory */
+const endOf = (smelting: Smelting | undefined, direction: BusDirection | undefined): LaboratorySide =>
+  direction === 'HORIZONTAL' ? (runsBackwards(smelting, direction) ? 'LEFT' : 'RIGHT') : runsBackwards(smelting, direction) ? 'TOP' : 'BOTTOM';
+
+/** Laboratories at the end of the factory stay there when it turns. */
+function withLaboratoriesAtEnd(place: LaboratoryPlace | undefined, before: LaboratorySide, after: LaboratorySide): LaboratoryPlace | undefined {
+  return before !== after && place?.x === undefined && (place?.side ?? 'BOTTOM') === before ? { side: after } : place;
+}
+
+export function turnBus<P extends Placed>(plan: P, busDirection: BusDirection): P {
+  const before = busDirectionOf(plan.logistics.busDirection);
+  // What older projects call the left side depends on the direction, but the furnaces should stay where the player sees them.
+  const smelting = centreSide(plan.smelting, before) ?? plan.smelting;
+  const laboratoryPlace = withLaboratoriesAtEnd(plan.laboratoryPlace, endOf(smelting, before), endOf(smelting, busDirection));
+  return { ...plan, smelting, logistics: { ...plan.logistics, busDirection }, laboratoryPlace };
+}
+
+/** @param direction of the main bus; `undefined` for a compact factory */
+export function moveFurnaces<P extends Placed>(plan: P, smelting: Smelting, direction: BusDirection | undefined): P {
+  return { ...plan, smelting, laboratoryPlace: withLaboratoriesAtEnd(plan.laboratoryPlace, endOf(plan.smelting, direction), endOf(smelting, direction)) };
 }
 
 /** These choices only decide where blocks and furnaces stand and what moves items between them, so changing them must not start new calculations. */

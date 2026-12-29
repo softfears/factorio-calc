@@ -94,6 +94,12 @@ public record ProductionPlan(
                 planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
     }
 
+    public ProductionPlan withLogistics(LogisticsSettings changed) {
+        return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
+                machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, changed,
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
+    }
+
     /** The same plan with other equipment of single production steps. */
     public ProductionPlan withRecipeSetups(Map<String, MachineSetup> setups) {
         return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,

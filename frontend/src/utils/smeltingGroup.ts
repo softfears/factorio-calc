@@ -2,21 +2,47 @@ import type { FactoryLayout } from '../types/layout';
 import type { BusDirection, Smelting } from '../types/plan';
 import { removeElements } from './layoutEdit';
 
-type Centre = Extract<Smelting, 'CENTRE_LEFT' | 'CENTRE_RIGHT'>;
+export type CentreSide = Extract<Smelting, 'CENTRE_WEST' | 'CENTRE_EAST' | 'CENTRE_NORTH' | 'CENTRE_SOUTH'>;
 
-/** A main bus that runs to the right is one that runs down, turned to the left, so its left side is below it. */
-export const CENTRE_SIDES: Record<BusDirection, { value: Centre; label: string }[]> = {
-  VERTICAL: [
-    { value: 'CENTRE_LEFT', label: 'Po lewej' },
-    { value: 'CENTRE_RIGHT', label: 'Po prawej' },
-  ],
-  HORIZONTAL: [
-    { value: 'CENTRE_LEFT', label: 'Pod fabryką' },
-    { value: 'CENTRE_RIGHT', label: 'Nad fabryką' },
-  ],
+/** Sides of the finished factory on the map. */
+export const CENTRE_SIDES: { value: CentreSide; label: string }[] = [
+  { value: 'CENTRE_WEST', label: 'Z lewej' },
+  { value: 'CENTRE_EAST', label: 'Z prawej' },
+  { value: 'CENTRE_NORTH', label: 'Nad fabryką' },
+  { value: 'CENTRE_SOUTH', label: 'Pod fabryką' },
+];
+
+/** A main bus that runs to the right is one that runs down, turned to the left, so what older projects call its left side is below it. */
+const OLDER_SIDES: Record<BusDirection, Record<Exclude<Smelting, CentreSide | 'INCLUDED' | 'SEPARATE'>, CentreSide>> = {
+  VERTICAL: { CENTRE_LEFT: 'CENTRE_WEST', CENTRE_RIGHT: 'CENTRE_EAST' },
+  HORIZONTAL: { CENTRE_LEFT: 'CENTRE_SOUTH', CENTRE_RIGHT: 'CENTRE_NORTH' },
 };
 
-export const isCentre = (smelting: Smelting | undefined): smelting is Centre => smelting === 'CENTRE_LEFT' || smelting === 'CENTRE_RIGHT';
+/** @param direction of the main bus; `undefined` for a compact factory */
+export function centreSide(smelting: Smelting | undefined, direction: BusDirection = 'VERTICAL'): CentreSide | undefined {
+  if (smelting === undefined || smelting === 'INCLUDED' || smelting === 'SEPARATE') return undefined;
+  return smelting === 'CENTRE_LEFT' || smelting === 'CENTRE_RIGHT' ? OLDER_SIDES[direction][smelting] : smelting;
+}
+
+export const isCentre = (smelting: Smelting | undefined): boolean => centreSide(smelting) !== undefined;
+
+/** The inputs of a factory face its furnaces, so with those to the right or below it runs to the left or up. */
+export const runsBackwards = (smelting: Smelting | undefined, direction: BusDirection = 'VERTICAL'): boolean =>
+  centreSide(smelting, direction) === (direction === 'HORIZONTAL' ? 'CENTRE_EAST' : 'CENTRE_SOUTH');
+
+/** What the side means for the rest of the factory. @param direction of the main bus; `undefined` for a compact factory */
+export function centreHint(side: CentreSide, direction: BusDirection | undefined): string {
+  const isHorizontal = direction === 'HORIZONTAL';
+  const isAtEnd = isHorizontal === (side === 'CENTRE_WEST' || side === 'CENTRE_EAST');
+  const from = { CENTRE_WEST: 'z lewej', CENTRE_EAST: 'z prawej', CENTRE_NORTH: 'od góry', CENTRE_SOUTH: 'od dołu' };
+  if (!isAtEnd) {
+    const edge = isHorizontal ? 'z lewej' : 'od góry';
+    return `Ruda wchodzi ${from[side]}, a reszta surowców ${edge}. Taśmy z płytami omijają fabrykę i wchodzą do niej ${edge}.`;
+  }
+  return direction === undefined
+    ? `Wszystkie surowce wchodzą ${from[side]}. Fabryka ustawia się wejściami do pieców, więc płyty mają najkrótszą drogę.`
+    : `Wszystkie surowce wchodzą ${from[side]}. Main bus zaczyna się przy piecach i biegnie w przeciwną stronę, więc płyty mają najkrótszą drogę.`;
+}
 
 /** The backend gives these ids to the group of furnaces; factories added later put their own prefix before them. */
 const SEPARATE = /(^|\/)group\/smelting$/;

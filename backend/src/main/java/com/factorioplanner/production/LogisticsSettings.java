@@ -39,4 +39,8 @@ public record LogisticsSettings(
         packBlockStyle = packBlockStyle == null ? PackBlockStyle.PUZZLE : packBlockStyle;
         busDirection = busDirection == null ? BusDirection.VERTICAL : busDirection;
     }
+
+    public LogisticsSettings withBusSide(BusSide side) {
+        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, side, compactness, packBlockStyle, busDirection, bestInserterId);
+    }
 }

@@ -1,6 +1,8 @@
 import { Field } from '../../components/fields';
-import type { BusDirection, PackBlockStyle } from '../../types/plan';
+import type { BusDirection, PackBlockStyle, Smelting } from '../../types/plan';
 import { busDirectionOf, packBlockStyleOf } from '../../utils/bus';
+import { cx } from '../../utils/classNames';
+import { runsBackwards } from '../../utils/smeltingGroup';
 import research from '../research/research.module.css';
 import styles from './planner.module.css';
 
@@ -34,8 +36,8 @@ const STYLES: Style[] = [
   {
     id: 'STACK',
     name: 'Jeden pod drugim',
-    text: 'Każdy pakiet ma swoje rzędy w poprzek busa, kolejny pakiet stoi niżej. Wąski, wysoki i najłatwiejszy do czytania.',
-    turned: { name: 'Jeden za drugim', text: 'Każdy pakiet ma swoje kolumny w poprzek busa, kolejny pakiet stoi dalej na prawo. Niski, długi i najłatwiejszy do czytania.' },
+    text: 'Każdy pakiet ma swoje rzędy w poprzek busa, kolejny pakiet stoi za poprzednim. Wąski, wysoki i najłatwiejszy do czytania.',
+    turned: { name: 'Jeden za drugim', text: 'Każdy pakiet ma swoje kolumny w poprzek busa, kolejny pakiet stoi za poprzednim. Niski, długi i najłatwiejszy do czytania.' },
     bus: 4,
     places: [[52, 6, 24], [52, 17, 24], [52, 28, 24], [52, 39, 24], [52, 50, 24], [52, 61, 24]],
   },
@@ -77,10 +79,10 @@ function Rows({ place: [x, y, width], color }: { place: Place; color: string | u
   );
 }
 
-function Sketch({ bus, places, parts = [], isTurned }: Pick<Style, 'bus' | 'places' | 'parts'> & { isTurned: boolean }) {
+function Sketch({ bus, places, parts = [], isTurned, isBackwards }: Pick<Style, 'bus' | 'places' | 'parts'> & { isTurned: boolean; isBackwards: boolean }) {
   return (
     <svg viewBox="0 0 128 72" aria-hidden>
-      <g transform={isTurned ? TURNED : undefined}>
+      <g transform={cx(isBackwards && 'rotate(180 64 36)', isTurned && TURNED) || undefined}>
         {[56, 60, 64, 68, 72].map((x) => (
           <path key={x} d={`M${x} 0V${bus}`} stroke="var(--accent)" strokeWidth="2.5" />
         ))}
@@ -98,20 +100,22 @@ function Sketch({ bus, places, parts = [], isTurned }: Pick<Style, 'bus' | 'plac
 interface PackBlockPickerProps {
   style: PackBlockStyle | undefined;
   direction: BusDirection | undefined;
+  smelting: Smelting | undefined;
   onChange: (style: PackBlockStyle) => void;
 }
 
 /** How the machines for science packs stand: in a block at the end of the main bus or in factories beside it. */
-export function PackBlockPicker({ style, direction, onChange }: PackBlockPickerProps) {
+export function PackBlockPicker({ style, direction, smelting, onChange }: PackBlockPickerProps) {
   const chosen = packBlockStyleOf(style);
   const isTurned = busDirectionOf(direction) === 'HORIZONTAL';
+  const isBackwards = runsBackwards(smelting, busDirectionOf(direction));
   return (
     <div className={styles.packBlock}>
       <Field label="Jak ułożyć pakiety naukowe">
         <div className={research.labSchemes} role="group" aria-label="Jak ułożyć pakiety naukowe">
           {STYLES.map(({ id, name, text, turned, bus, places, parts }) => (
             <button key={id} type="button" className={research.place} aria-pressed={id === chosen} onClick={() => onChange(id)}>
-              <Sketch bus={bus} places={places} parts={parts} isTurned={isTurned} />
+              <Sketch bus={bus} places={places} parts={parts} isTurned={isTurned} isBackwards={isBackwards} />
               <b>{(isTurned && turned?.name) || name}</b>
               <span>{(isTurned && turned?.text) || text}</span>
             </button>

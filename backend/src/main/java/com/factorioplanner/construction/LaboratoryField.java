@@ -58,7 +58,7 @@ final class LaboratoryField {
         Area area = Area.around(factory.site().entities());
         LaboratoryLayout layout = LaboratoryLayout.create(dataset, laboratories, inserters, pole, area.width(), room);
         Area size = new Area(0, 0, layout.width(), layout.height());
-        LaboratoryPlace place = laboratories.place(area, size.width());
+        LaboratoryPlace place = laboratories.place(area, size);
         Side side = PackRoute.side(place, area, size.width(), size.height());
         Area wanted = place.hasOwnPlace() ? size.at(area.x() + place.x(), area.y() + place.y()) : size;
         if (side != Side.LEFT) {

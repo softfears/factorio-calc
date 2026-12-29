@@ -71,7 +71,7 @@ class StreamDividerTest {
         }
         ProductionPlan plan = plans.build();
         FactoryLayout layout = new LayoutGenerator().generate(SPACE_AGE, plan, new ProductionCalculator().calculate(SPACE_AGE, plan), LayoutArrangement.CHAIN);
-        return new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, false);
+        return new PlanReader(SPACE_AGE, plan, layout, new LayoutAnalyzer().analyze(SPACE_AGE, plan, layout), FactoryPart.ALL, 0);
     }
 
     private static StreamDivider divided(PlanReader reader) {
