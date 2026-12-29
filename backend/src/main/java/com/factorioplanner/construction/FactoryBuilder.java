@@ -2,6 +2,7 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.BuiltDefence;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.ConstructedFactory.RobotService;
 import com.factorioplanner.construction.ConstructedFactory.RobotSupplies;
@@ -15,11 +16,9 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.ElectricPole;
 import com.factorioplanner.production.DefenceSettings;
-import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RobotNetwork;
-import com.factorioplanner.production.Smelting;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.RecipeKind;
 
@@ -79,24 +78,26 @@ public final class FactoryBuilder {
 
     /** Beside a drawing of mines or a power plant alone, a line of parts is a factory like any other. */
     private static boolean hasNothingBut(GameDataset dataset, ProductionPlan plan, PartsLine.Split split, LayoutAnalysis analysis, FactoryPart part) {
-        BuildTask rest = new PlanReader(dataset, plan, split.factory(), analysis, FactoryPart.ALL, false).task();
+        BuildTask rest = new PlanReader(dataset, plan, split.factory(), analysis, FactoryPart.ALL, 0).task();
         return part != FactoryPart.SMELTING && rest.tasks().isEmpty() && rest.laboratories().isEmpty();
     }
 
     /** @param layout without the line of building parts */
-    private static ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, PartsLine.Split split,
+    private static ConstructedFactory build(GameDataset dataset, ProductionPlan planned, FactoryLayout layout, LayoutAnalysis analysis, PartsLine.Split split,
                                             PoleChoice poles, FactoryPart part, FactoryStyle style) {
-        boolean isTurned = style == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
+        Orientation orientation = Orientation.of(planned, style);
+        int turns = orientation.turns();
+        ProductionPlan plan = orientation.beforeTurns(planned);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Centre centre = null;
         if (plan.smelting().isCentre() && part != FactoryPart.WITHOUT_SMELTING) {
-            BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, isTurned).task();
-            BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, isTurned).task();
+            BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, turns).task();
+            BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, turns).task();
             if (!rest.tasks().isEmpty() && !furnaces.tasks().isEmpty()) {
-                centre = new Centre(furnaces, plan.smelting() == Smelting.CENTRE_RIGHT, part == FactoryPart.SMELTING);
+                centre = new Centre(furnaces, orientation.centre(), part == FactoryPart.SMELTING);
             }
         }
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, turns);
         reader.addMachines(designer);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addFurnaces();
@@ -127,7 +128,10 @@ public final class FactoryBuilder {
             ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, extras);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
-                return Signs.add(dataset, isTurned ? factory.turned() : factory);
+                for (int turn = 0; turn < turns; turn++) {
+                    factory = factory.turned();
+                }
+                return Signs.add(dataset, factory);
             }
             if (hasLine) {
                 fitsLine = false;
@@ -158,7 +162,7 @@ public final class FactoryBuilder {
     private static PartsLine partsLine(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, Pole pole) {
         LogisticsCalculator logistics = new LogisticsCalculator(dataset, plan.logistics());
         RowDesigner designer = new RowDesigner(dataset, logistics);
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, FactoryPart.ALL, false);
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, FactoryPart.ALL, 0);
         reader.addMachines(designer);
         BuildTask task = reader.task();
         if (task.tasks().isEmpty()) {
@@ -178,12 +182,13 @@ public final class FactoryBuilder {
     /**
      * Furnaces that stand beside the factory instead of in it.
      *
+     * @param side    before the factory is turned
      * @param isAlone whether the blueprint has only them
      */
-    private record Centre(BuildTask furnaces, boolean isEast, boolean isAlone) {
+    private record Centre(BuildTask furnaces, Edge side, boolean isAlone) {
 
         Centre divided(int parts) {
-            return new Centre(furnaces.divided(parts), isEast, isAlone);
+            return new Centre(furnaces.divided(parts), side, isAlone);
         }
     }
 
@@ -248,12 +253,12 @@ public final class FactoryBuilder {
         BuildTask both = new BuildTask(task.tasks(), Stream.concat(task.nets().stream(), furnaces.nets().stream()).toList(), task.laboratories(),
                 Stream.concat(task.omissions().stream(), furnaces.omissions().stream()).toList(), task.copies());
         SmeltingCentre builder = new SmeltingCentre(designer, pole, dataset.content().pipeline().undergroundDistance(), furnaces, task);
-        SmeltingCentre.Attached joined = builder.attach(attached.factory(), centre.isEast());
+        SmeltingCentre.Attached joined = builder.attach(attached.factory(), centre.side());
         ConstructedFactory.LaboratoryBlock block = attached.block();
         CompactBuilder.Result whole = joined == null ? null : joined.whole();
         if (joined != null && !joined.isJoined() && !centre.isAlone() && block != null && !task.laboratories().place().hasOwnPlace()) {
             // Laboratories above the factory are in the way of its plates, so they go above both.
-            SmeltingCentre.Attached first = builder.attach(bare, centre.isEast());
+            SmeltingCentre.Attached first = builder.attach(bare, centre.side());
             if (first != null && first.isJoined()) {
                 LaboratoryField.Attached above = withLaboratories(dataset, both, designer, pole, first.whole());
                 joined = first;

@@ -22,18 +22,18 @@ import java.util.stream.Stream;
  * @param lines belts for the packs, from the lowest tier
  * @param place where they stand
  * @param scheme how they are arranged
- * @param isTurned whether the finished factory is turned, see {@link ConstructedFactory#turned}. The place counts from then.
+ * @param turns quarter turns of the finished factory, see {@link ConstructedFactory#turned}. The place counts from then.
  */
-record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place, LaboratoryScheme scheme, boolean isTurned) {
+record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace place, LaboratoryScheme scheme, int turns) {
 
     /** An inserter and a long-handed one on both sides of a laboratory reach four belts. */
     static final int MOST_PACKS = 8;
 
-    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT, false);
+    static final Laboratories NONE = new Laboratories(List.of(), List.of(), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT, 0);
 
     /** Every pack that leaves the machines goes to the laboratories, so that the player can also research something else. */
     static Laboratories create(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets, Belt planned, LaboratoryPlace place,
-                               LaboratoryScheme scheme, boolean isTurned) {
+                               LaboratoryScheme scheme, int turns) {
         if (tasks.isEmpty()) {
             return NONE;
         }
@@ -46,7 +46,7 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
                     .max(Comparator.comparingDouble(Belt::itemsPerSecond)).orElse(planned);
             lines.add(new PackLine(west, east, belt));
         }
-        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place, scheme, isTurned);
+        return new Laboratories(List.copyOf(tasks), List.copyOf(lines), place, scheme, turns);
     }
 
     static List<String> packs(GameDataset dataset, Collection<RowTask> tasks, List<ItemNet> nets) {
@@ -61,14 +61,20 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
      * Where they stand before the factory is turned.
      *
      * @param factory everything else
-     * @param width   what the laboratories take before the turn
+     * @param field   what the laboratories take before the turn
      */
-    LaboratoryPlace place(Area factory, int width) {
-        if (!isTurned) {
-            return place;
+    LaboratoryPlace place(Area factory, Area field) {
+        LaboratoryPlace before = place;
+        for (int turn = turns; turn > 0; turn--) {
+            boolean isUpright = turn % 2 == 1;
+            before = beforeTurn(before, isUpright ? factory.width() : factory.height(), isUpright ? field.width() : field.height());
         }
+        return before;
+    }
+
+    private static LaboratoryPlace beforeTurn(LaboratoryPlace place, int factoryWidth, int width) {
         if (place.hasOwnPlace()) {
-            return new LaboratoryPlace(place.side(), factory.width() - place.y() - width, place.x());
+            return new LaboratoryPlace(place.side(), factoryWidth - place.y() - width, place.x());
         }
         return new LaboratoryPlace(switch (place.side()) {
             case LEFT -> LaboratoryPlace.Side.TOP;
@@ -80,11 +86,11 @@ record Laboratories(List<RowTask> tasks, List<PackLine> lines, LaboratoryPlace p
 
     /** Those of one of several equal factories. */
     Laboratories part(int parts) {
-        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place, scheme, isTurned);
+        return new Laboratories(tasks.stream().map(t -> t.share(parts)).toList(), lines, place, scheme, turns);
     }
 
     Laboratories mirrored() {
-        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place, scheme, isTurned);
+        return new Laboratories(tasks, lines.stream().map(PackLine::mirrored).toList(), place, scheme, turns);
     }
 
     boolean isEmpty() {

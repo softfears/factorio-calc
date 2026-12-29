@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -34,9 +35,9 @@ final class SmeltingCentre {
     /** Free columns between the centre and the factory. */
     private static final int GAP = 3;
     /** Free rows between lines of furnaces, also for poles. */
-    private static final int LINE_GAP = 1;
+    static final int LINE_GAP = 1;
     /** Columns west of the furnaces for the belts with ore. */
-    private static final int ENTRY = 3;
+    static final int ENTRY = 3;
     /** Furnaces beyond the planned stream of a belt, like the spare machines of the factory. */
     private static final double SPARE = 1 + RowTask.SPARE;
     /** So much of another line of furnaces is not worth building. */
@@ -58,7 +59,7 @@ final class SmeltingCentre {
     }
 
     /** A belt with plates. @param port of the factory; {@code null} when they leave the blueprint */
-    private record Want(Plan plan, Plan before, double perSecond, Port port) {
+    record Want(Plan plan, Plan before, double perSecond, Port port) {
 
         Belt belt() {
             return plan.task().belts().get(plan.made());
@@ -66,7 +67,7 @@ final class SmeltingCentre {
     }
 
     /** @param lines from the lowest */
-    private record Bundle(Want want, List<SmeltingLine> lines) {
+    record Bundle(Want want, List<SmeltingLine> lines) {
 
         /** Lines that join a belt come up beside it. */
         int columns() {
@@ -95,15 +96,18 @@ final class SmeltingCentre {
         this.factoryTasks = factory.tasks();
     }
 
-    /** @return {@code null} when there is no way to power it with these poles */
-    Attached attach(Result factory, boolean isEast) {
-        if (isEast) {
-            Attached mirrored = attach(factory.mirrored(), false);
+    /**
+     * @param side of the factory where the centre stands, not the south
+     * @return {@code null} when there is no way to power it with these poles
+     */
+    Attached attach(Result factory, Edge side) {
+        if (side == Edge.EAST) {
+            Attached mirrored = attach(factory.mirrored(), Edge.WEST);
             return mirrored == null ? null : mirrored.mirrored();
         }
         List<Want> wants = wants(factory.ports());
-        Attached joined = wants == null ? null : join(factory, wants);
-        return joined != null ? joined : besides(factory);
+        Attached joined = wants == null ? null : side == Edge.NORTH ? joinAbove(factory, wants) : join(factory, wants);
+        return joined != null ? joined : besides(factory, side);
     }
 
     // --- what is needed --------------------------------------------------------------------------
@@ -188,11 +192,11 @@ final class SmeltingCentre {
      * Steel needs twice as many furnaces in a line as iron. So lines are folded until all of them fit into the same width,
      * the one with which the factory and its centre take the least ground together.
      */
-    private List<Bundle> bundles(List<Want> wants, Area factory) {
+    private List<Bundle> bundles(List<Want> wants, ToLongFunction<List<Bundle>> ground) {
         List<List<Bundle>> choices = wants.stream().map(w -> IntStream.rangeClosed(1, MOST_FOLDS).mapToObj(folds -> bundle(w, folds)).toList()).toList();
         return choices.stream().flatMap(List::stream).map(Bundle::width).distinct().sorted()
                 .map(width -> choices.stream().map(c -> c.stream().filter(b -> b.width() <= width).findFirst().orElse(c.getLast())).toList())
-                .min(Comparator.comparingLong(b -> (long) (factory.width() + width(b)) * Math.max(factory.height(), height(b)))).orElseThrow();
+                .min(Comparator.comparingLong(ground)).orElseThrow();
     }
 
     private static int width(List<Bundle> bundles) {
@@ -209,7 +213,7 @@ final class SmeltingCentre {
         BuildingSite site = factory.site().copy();
         int before = site.entities().size();
         Area area = Area.around(site.entities());
-        List<Bundle> bundles = bundles(wants, area);
+        List<Bundle> bundles = bundles(wants, b -> (long) (area.width() + width(b)) * Math.max(area.height(), height(b)));
         List<Bundle> joined = bundles.stream().filter(b -> b.want().port() != null).toList();
         // The first belt turns above the factory, each of the others one row higher.
         int first = area.y() - 2;
@@ -268,6 +272,16 @@ final class SmeltingCentre {
         return result(factory, site, before, ports, own, stations, true);
     }
 
+    /** The lines stand upright side by side above the factory, in the order of its inputs. */
+    private Attached joinAbove(Result factory, List<Want> wants) {
+        BuildingSite site = factory.site().copy();
+        int before = site.entities().size();
+        Area area = Area.around(site.entities());
+        List<Bundle> bundles = bundles(wants, b -> (long) Math.max(area.width(), height(b)) * (area.height() + width(b)));
+        SmeltingFront front = new SmeltingFront(site, area, pipeReach, this::beltOf);
+        return front.build(factory.ports(), bundles) ? result(factory, site, before, front.ports(), front.own(), front.stations(), true) : null;
+    }
+
     private Attached result(Result factory, BuildingSite site, int before, List<Port> ports, List<Port> own, List<BuildWarnings.Station> stations, boolean isJoined) {
         BuildingSite centre = new BuildingSite();
         site.entities().subList(before, site.entities().size()).forEach(centre::add);
@@ -300,18 +314,27 @@ final class SmeltingCentre {
             }
             return true;
         }
-        for (int y = edge; y <= above.y(); ) {
-            int length = Math.min(pipeReach, above.y() - y);
-            // The next pair may not leave a single tile over.
-            length -= above.y() - y - length == 1 ? 1 : 0;
-            if (length == 0) {
-                site.pipe(new Tile(port.x(), y));
-            } else {
-                site.undergroundPipe(new Tile(port.x(), y), new Tile(port.x(), y + length));
-            }
-            y += length + 1;
-        }
+        pipe(site, new Tile(port.x(), edge), above, pipeReach);
         return true;
+    }
+
+    /** Underground as far as possible, so that it joins no other pipes beside it. Nothing when the end lies before the start. */
+    static void pipe(BuildingSite site, Tile from, Tile to, int reach) {
+        Direction direction = from.towards(to);
+        int left = Math.abs(to.x() - from.x()) + Math.abs(to.y() - from.y());
+        for (Tile tile = from; left >= 0; ) {
+            int length = Math.min(reach, left);
+            // The next pair may not leave a single tile over.
+            length -= left - length == 1 ? 1 : 0;
+            Tile end = new Tile(tile.x() + direction.dx * length, tile.y() + direction.dy * length);
+            if (length == 0) {
+                site.pipe(tile);
+            } else {
+                site.undergroundPipe(tile, end);
+            }
+            tile = end.next(direction);
+            left -= length + 1;
+        }
     }
 
     private Belt beltOf(String item) {
@@ -324,7 +347,7 @@ final class SmeltingCentre {
     }
 
     /** The common belt of some lines, up to the given row. */
-    private static void rise(BuildingSite site, Bundle bundle, int column, int top) {
+    static void rise(BuildingSite site, Bundle bundle, int column, int top) {
         Belt belt = bundle.want().belt();
         List<SmeltingLine> lines = bundle.lines();
         Set<Integer> splitters = new HashSet<>();
@@ -392,7 +415,7 @@ final class SmeltingCentre {
     }
 
     /** The furnaces packed like a factory of their own, for the player to connect. */
-    private Attached besides(Result factory) {
+    private Attached besides(Result factory, Edge side) {
         Result packed = new CompactBuilder(designer, furnaces.tasks().values(), furnaces.nets(), pole, pipeReach, CompactBuilder.NARROWEST,
                 Compactness.NORMAL, null).build();
         if (packed == null) {
@@ -402,8 +425,10 @@ final class SmeltingCentre {
         int before = site.entities().size();
         Area area = Area.around(site.entities());
         Area centre = Area.around(packed.site().entities());
-        int byX = area.x() - GAP - centre.right();
-        int byY = area.y() - centre.y();
+        // Above the factory there has to be room for the belts that the player adds.
+        int room = GAP + (int) factory.ports().stream().filter(p -> p.edge() == Edge.NORTH).count();
+        int byX = area.x() - (side == Edge.NORTH ? centre.x() : GAP + centre.right());
+        int byY = area.y() - (side == Edge.NORTH ? room + centre.bottom() : centre.y());
         packed.site().entities().forEach(e -> site.add(e.moved(byX, byY)));
         List<Port> own = packed.ports().stream().map(p -> p.moved(byX, byY)).toList();
         return result(factory, site, before, Stream.concat(factory.ports().stream(), own.stream()).toList(), own, packed.stations(), false);

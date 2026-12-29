@@ -26,7 +26,7 @@ class PackChannelTest {
 
     private final Belt belt = SPACE_AGE.content().belts().getFirst();
     private final Laboratories laboratories = new Laboratories(List.of(), List.of(new PackLine(PACKS.get(0), PACKS.get(1), belt),
-            new PackLine(PACKS.get(2), PACKS.get(3), belt)), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT, false);
+            new PackLine(PACKS.get(2), PACKS.get(3), belt)), LaboratoryPlace.DEFAULT, LaboratoryScheme.DIRECT, 0);
     private final BuildingSite site = new BuildingSite();
 
     /** Three equal parts of a factory with an output for each pack. */

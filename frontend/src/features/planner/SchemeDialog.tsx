@@ -14,7 +14,7 @@ import { withinModuleLevel } from '../../utils/moduleChoice';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
-import { busDirectionOf, needsPacks, turnBus } from '../../utils/bus';
+import { busDirectionOf, moveFurnaces, needsPacks, turnBus } from '../../utils/bus';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { DefencePicker } from '../defence/DefencePicker';
 import { ModulePicker } from '../equipment/ModulePicker';
@@ -150,6 +150,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     isDefenceDecided,
     isPowerDecided,
   });
+  const busDirection = arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined;
   const hasPackBlock = goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId));
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
@@ -233,7 +234,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
         <div className={styles.arrangementOptions}>
           {arrangement === 'MAIN_BUS' && (
             <>
-              <BusDirectionPicker direction={draft.logistics.busDirection} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
+              <BusDirectionPicker direction={draft.logistics.busDirection} smelting={draft.smelting} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
               <BusSidePicker
                 side={draft.logistics.busSide}
                 direction={draft.logistics.busDirection}
@@ -252,6 +253,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
         <PackBlockPicker
           style={draft.logistics.packBlockStyle}
           direction={draft.logistics.busDirection}
+          smelting={draft.smelting}
           onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
         />
       )}
@@ -310,8 +312,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
           <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
           <SmeltingPicker
             smelting={draft.smelting}
-            direction={arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined}
-            onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))}
+            direction={busDirection}
+            onChange={(smelting) => setDraft((current) => moveFurnaces(current, smelting, busDirection))}
           />
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
           <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
