@@ -1,5 +1,6 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.blueprint.BlueprintContent.DrawnEntity;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.blueprint.BlueprintExporter.Stock;
 import com.factorioplanner.construction.ConstructedFactory.Port;
@@ -9,6 +10,7 @@ import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.DefenceSettings;
+import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.support.GameSimulation;
@@ -52,6 +54,10 @@ class PartsExportTest {
         assertThat(exported.ports()).allMatch(Port::isInput);
         assertThat(exported.stocks()).extracting(Stock::itemId)
                 .containsExactlyInAnyOrder("transport-belt", "underground-belt", "splitter", "inserter", "pipe", "assembling-machine-1");
+        assertFills(plan, exported);
+    }
+
+    private static void assertFills(ProductionPlan plan, ExportedBlueprint exported) {
         GameSimulation game = game(VANILLA_2, plan, exported);
         game.run(3600, 60);
         for (Stock stock : exported.stocks()) {
@@ -72,6 +78,19 @@ class PartsExportTest {
         List<JsonNode> chests = json(exported).path("entities").valueStream().filter(e -> e.path("name").asText().equals("iron-chest")).toList();
         assertThat(chests).hasSize(7).allMatch(c -> c.path("bar").asInt() > 0);
         assertThat(json(exported).path("description").asText()).contains("Skrzynie na gotowe części", "Fast inserter");
+    }
+
+    /** A player at the start of the game has no fast inserters, so slower machines share the work. */
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void usesOnlyInsertersThatThePlayerHas(FactoryStyle style) {
+        ProductionPlan plan = firstParts(VANILLA_2).logistics(new LogisticsSettings(null, null, null, null, null, null, null, null, "inserter")).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style);
+
+        assertThat(exported.content().drawing()).extracting(DrawnEntity::name).contains("inserter", "long-handed-inserter")
+                .doesNotContain("fast-inserter", "bulk-inserter");
+        assertThat(exported.warnings()).isEmpty();
+        assertFills(plan, exported);
     }
 
     /** A product without a stock still leaves on a belt. */

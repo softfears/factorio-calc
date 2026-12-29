@@ -1,7 +1,7 @@
 import type { LayoutArrangement } from '../../types/layout';
 
 /** Parts of the dialog, by the ids of their elements. */
-export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-assemblers' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
+export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-assemblers' | 'scheme-inserters' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
 
 export interface MissingChoice {
   label: string;
@@ -24,6 +24,7 @@ export interface SchemeAnswers {
   hasRobotChoice: boolean;
   hasLabs: boolean | undefined;
   hasAssembler: boolean;
+  hasInserter: boolean;
   hasBelt: boolean;
   hasSmelting: boolean;
   isModulesDecided: boolean;
@@ -54,6 +55,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
     [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
+    [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
     [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką, w centrum obok czy osobno', 'scheme-smelting'],
     [makesProducts && !answers.isModulesDecided, 'Moduły w maszynach: jakie czy bez', 'scheme-modules'],

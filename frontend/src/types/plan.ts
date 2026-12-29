@@ -48,6 +48,8 @@ export interface LogisticsSettings {
   beltId?: string;
   beltStackSize?: number;
   inserterId?: string;
+  /** The fastest one that an exported factory may use; any when missing. Does not change any amounts. */
+  bestInserterId?: string;
   inserterCapacityLevel?: number;
   /** `BOTH` when missing. Does not change any amounts. */
   busSide?: BusSide;

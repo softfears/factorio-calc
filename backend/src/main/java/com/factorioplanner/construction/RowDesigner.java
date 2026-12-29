@@ -40,6 +40,9 @@ final class RowDesigner {
     private record Candidate(int turns, Map<RowSide, SideLoads> sides, Map<RowSide, Choice> choices, double cost) {
     }
 
+    /** Lets inserters catch up after a break, for example while belts fill up. */
+    private static final double INSERTER_MARGIN = 1.25;
+
     private final InserterChooser inserters;
 
     RowDesigner(GameDataset dataset, LogisticsCalculator logistics) {
@@ -170,6 +173,11 @@ final class RowDesigner {
                 List.of(), share));
     }
 
+    /** Machines that mostly wait do not need inserters for their full speed. Faster and more inserters only cost the player more. */
+    private static double wantedShare(RowTask task) {
+        return Math.min(1, task.utilization() * INSERTER_MARGIN);
+    }
+
     static BlockDesign.Line line(RowTask task, Load load, int row, List<Integer> lanes, int served) {
         return new BlockDesign.Line(row, load.items(), load.isOutput(), beltFor(task, load), lanes, served);
     }
@@ -180,7 +188,7 @@ final class RowDesigner {
             return Optional.empty();
         }
         return Optional.of(inserters.choose(loads.near() == null ? 0 : loads.near().rate(task), loads.far() == null ? 0 : loads.far().rate(task),
-                freeOffsets(task, 0, RowSide.TOP).size(), filters && loads.near() != null && loads.near().isOutput()));
+                freeOffsets(task, 0, RowSide.TOP).size(), filters && loads.near() != null && loads.near().isOutput(), wantedShare(task)));
     }
 
     List<BlockDesign.Arm> arms(RowTask task, RowSide side, SideLoads loads, Choice choice, int top) {
@@ -289,9 +297,9 @@ final class RowDesigner {
             }
             Choice choice = inserters.choose(loads.near() == null ? 0 : loads.near().rate(task),
                     loads.far() == null ? 0 : loads.far().rate(task), freeOffsets(task, turns, side).size(),
-                    filters && loads.near() != null && loads.near().isOutput());
+                    filters && loads.near() != null && loads.near().isOutput(), wantedShare(task));
             choices.put(side, choice);
-            cost += 1e6 * Math.max(0, task.utilization() - choice.share()) + 1e3 * (1 - choice.share()) + choice.upgrade()
+            cost += 1e6 * Math.max(0, task.utilization() - choice.share()) + 1e3 * Math.max(0, wantedShare(task) - choice.share()) + choice.upgrade()
                     + 0.1 * choice.farCount() + (loads.far() == null ? 0 : 0.01 * loads.far().rate(task));
         }
         if (!task.outputs().isEmpty()) {

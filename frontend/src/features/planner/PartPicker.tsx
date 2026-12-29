@@ -27,6 +27,7 @@ export function PartPicker({ groups, parts, onChange, minutes, onChangeMinutes, 
   const set = (itemId: string, stock: number | undefined) => onChange(new Map(parts).set(itemId, stock));
   const toggle = (itemId: string) => (parts.has(itemId) ? onChange(new Map([...parts].filter(([id]) => id !== itemId))) : set(itemId, undefined));
   const fillStacks = () => onChange(new Map([...parts].map(([id, stock]) => [id, stock ?? index.items.get(id)?.stackSize ?? 1])));
+  const piped = (result?.items ?? []).filter(({ itemId, imported }) => imported > 0 && plan.importedItems.includes(itemId)).map(({ itemId }) => index.itemName(itemId));
   const isIncomplete = [...parts.values()].includes(undefined);
   return (
     <div className={styles.picker}>
@@ -73,6 +74,11 @@ export function PartPicker({ groups, parts, onChange, minutes, onChangeMinutes, 
           ? `Ta fabryka ma ${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')} razem z piecami i koparkami. Im więcej minut, tym mniejsza i tańsza.`
           : 'Im więcej minut, tym mniejsza i tańsza fabryka.'}
       </p>
+      {piped.length > 0 && (
+        <p className={styles.note}>
+          Do tych części potrzebujesz rurociągu z rafinerii: {piped.join(' i ')}. Rafinerii tu nie ma, bo przy pełnych skrzyniach stanęłaby na nadmiarze innych produktów ropy.
+        </p>
+      )}
     </div>
   );
 }

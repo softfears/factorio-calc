@@ -327,6 +327,17 @@ Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się t
 Tyle przechodzi tam, gdzie dwie taśmy wchodzą w trzecią z boków.
 Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem.
 
+### Fabryka części do budowania
+
+W „Dodaj” cel „Części do budowania” robi to, z czego buduje się resztę: taśmy, przejścia podziemne, splittery, rury, podajniki, maszyny montażowe, piece i słupy. Gracz zaznacza poziomy, wpisuje, ile sztuk ma czekać w skrzyni i w ile minut skrzynie mają się napełnić. Niczego nie zaznaczamy ani nie podpowiadamy za niego.
+
+- Cel z polem `stock` kończy się podajnikiem i żelazną skrzynią z ograniczeniem slotów (`bar`), a nie taśmą. Pełna skrzynia zatrzymuje produkcję. Limit jest zaokrąglony do pełnych stosów, najwyżej 32 sloty.
+- Gracz mówi, jakie ma maszyny montażowe i najlepsze podajniki (`logistics.bestInserterId`). Lepszych eksport nie użyje. Gdzie podajnik nie nadąża, stawiamy więcej maszyn. Podajniki dobieramy do planowanego obciążenia z zapasem 25%, a nie do pełnej szybkości maszyny, bo inaczej wolna fabryka dostawała szybkie podajniki bez potrzeby.
+- Petroleum gas i lubricant wchodzą rurą z zewnątrz (`importedItems`). Rafineria robi kilka cieczy naraz i staje, gdy choć jedna nie ma gdzie płynąć. W próbie w grze zapełniona skrzynia niebieskich taśm zatrzymała odbiór lubricantu, przez to petroleum i bulk insertery.
+- Do części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył 1432 zamiast 384 taśm, 4181 zamiast 1069 i 9663 zamiast 3038.
+
+Sprawdzone w Factorio 2.1.28 na skrzyniach planowanych na 10 minut: przy żółtych i czerwonych częściach wszystkie były pełne po 30 minutach i zatrzymały się na limicie. Fabryka wszystkich 18 części, z niebieskimi włącznie, miała pełne skrzynie po 50 minutach.
+
 ### Laboratoria
 
 Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabryki, w obu układach tak samo:

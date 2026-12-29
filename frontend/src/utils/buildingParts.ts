@@ -1,3 +1,4 @@
+import type { Inserter } from '../types/gameData';
 import type { ProductionPlan, ProductionTarget } from '../types/plan';
 import { beltTiers } from './belts';
 import type { GameIndex } from './gameIndex';
@@ -41,10 +42,25 @@ export function stockTargets(parts: PartStock, minutes: number | undefined): Pro
   );
 }
 
+/** Every refinery stops once one of its products has nowhere to go, and with full chests that is always so. */
+const PIPED_IN = ['petroleum-gas', 'lubricant'];
+
+/** A factory that fills chests gets fluids made of oil through a pipe, because its own refineries would block each other. */
+export function withPipedFluids(plan: ProductionPlan): ProductionPlan {
+  if (!plan.targets.some(({ stock }) => stock !== undefined)) return plan;
+  return { ...plan, importedItems: [...new Set([...plan.importedItems, ...PIPED_IN])] };
+}
+
 /** Slots of an iron chest, in which the parts wait. */
 const CHEST_SLOTS = 32;
 
 export const mostInChest = (itemId: string, index: GameIndex): number => CHEST_SLOTS * (index.items.get(itemId)?.stackSize ?? 1);
+
+/** Ordinary inserters from the slowest. Before 2.0 the bulk one was called a stack inserter. */
+export function inserterTiers({ inserters }: GameIndex): Inserter[] {
+  const best = inserters.has('bulk-inserter') ? 'bulk-inserter' : 'stack-inserter';
+  return ['inserter', 'fast-inserter', best].flatMap((id) => inserters.get(id) ?? []);
+}
 
 /** Gives crafting recipes this machine. Those that it cannot run, such as ones with fluids, keep the usual one. */
 export function chooseAssembler(plan: ProductionPlan, index: GameIndex, machineId: string): ProductionPlan {

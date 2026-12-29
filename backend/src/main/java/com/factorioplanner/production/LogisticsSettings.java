@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Min;
 /**
  * Chosen infrastructure; {@code null} ids mean the slowest belt and the basic inserter of the dataset.
  *
+ * @param bestInserterId the fastest inserter that the player has. An exported factory uses faster ones than the chosen one
+ *                       where those cannot keep up, but none better than this; {@code null} for no limit
  * @param busSide        matters only for a factory with a main bus; {@code null} means both sides
  * @param compactness    how much empty space an exported factory may have; {@code null} means {@link Compactness#TIGHT}
  * @param packBlockStyle matters only for science packs at a main bus; {@code null} means {@link PackBlockStyle#PUZZLE}
@@ -19,9 +21,15 @@ public record LogisticsSettings(
         BusSide busSide,
         Compactness compactness,
         PackBlockStyle packBlockStyle,
-        BusDirection busDirection) {
+        BusDirection busDirection,
+        String bestInserterId) {
 
     public static final LogisticsSettings DEFAULT = new LogisticsSettings(null, null, null, null, null, null, null, null);
+
+    public LogisticsSettings(String beltId, Integer beltStackSize, String inserterId, Integer inserterCapacityLevel, BusSide busSide, Compactness compactness,
+                             PackBlockStyle packBlockStyle, BusDirection busDirection) {
+        this(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, null);
+    }
 
     public LogisticsSettings {
         beltStackSize = beltStackSize == null ? 1 : beltStackSize;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { GameDataset } from '../types/gameData';
-import { chooseAssembler, mostInChest, partGroupsFor, stockTargets } from './buildingParts';
+import { chooseAssembler, inserterTiers, mostInChest, partGroupsFor, stockTargets, withPipedFluids } from './buildingParts';
 import { GameIndex } from './gameIndex';
 import { emptyPlan } from './plan';
 
@@ -28,6 +28,11 @@ describe('building parts', () => {
     expect(partsOn(undefined, real('vanilla-1.1')).get('Podajniki')).toContain('stack-filter-inserter');
   });
 
+  it('names the tiers of inserters in every version', () => {
+    expect(inserterTiers(index).map(({ id }) => id)).toEqual(['inserter', 'fast-inserter', 'bulk-inserter']);
+    expect(inserterTiers(real('vanilla-1.1')).map(({ id }) => id)).toEqual(['inserter', 'fast-inserter', 'stack-inserter']);
+  });
+
   it('spreads the stock over the time in which the chests fill', () => {
     const parts = new Map([['transport-belt', 200], ['splitter', undefined]]);
     expect(stockTargets(parts, 10)).toEqual([{ itemId: 'transport-belt', amount: 20, unit: 'PER_MINUTE', stock: 200 }]);
@@ -42,5 +47,11 @@ describe('building parts', () => {
     const first = chooseAssembler(best, index, 'assembling-machine-1').machineChoices;
     expect(first.crafting).toBe('assembling-machine-1');
     expect(first).not.toHaveProperty('crafting-with-fluid');
+  });
+
+  it('brings fluids made of oil through a pipe only when the factory fills chests', () => {
+    const plan = { ...emptyPlan('test'), importedItems: ['lubricant', 'coal'] };
+    expect(withPipedFluids({ ...plan, targets: stockTargets(new Map([['splitter', 50]]), 10) }).importedItems).toEqual(['lubricant', 'coal', 'petroleum-gas']);
+    expect(withPipedFluids({ ...plan, targets: [{ itemId: 'splitter', amount: 5, unit: 'PER_MINUTE' }] }).importedItems).toEqual(['lubricant', 'coal']);
   });
 });

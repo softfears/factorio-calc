@@ -7,7 +7,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
-import { partGroupsFor, stockTargets, type PartStock } from '../../utils/buildingParts';
+import { partGroupsFor, stockTargets, withPipedFluids, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { hasGoals } from '../../utils/plan';
@@ -24,6 +24,7 @@ import { LabPicker } from '../research/LabPicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
 import { AssemblerPicker } from './AssemblerPicker';
+import { InserterPicker } from './InserterPicker';
 import { PartPicker } from './PartPicker';
 import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
@@ -106,7 +107,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const targets = goalId === CALCULATOR ? plan.targets : goalId === PARTS ? stockTargets(parts, fillingMinutes) : products;
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${wantsLabs ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : goalId === PARTS ? 'Części do budowania' : options.find(({ value }) => value === goalId)?.label;
-  const chosen: ProductionPlan = { ...draft, targets };
+  const chosen: ProductionPlan = withPipedFluids({ ...draft, targets });
   const floorings = flooringsFor(draft, index);
   const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
@@ -122,6 +123,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     hasRobotChoice: draft.robots !== undefined,
     hasLabs,
     hasAssembler: draft.machineChoices.crafting !== undefined,
+    hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
     hasSmelting: draft.smelting !== undefined,
     isModulesDecided,
@@ -206,6 +208,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
             style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
             onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
           />
+          {goalId === PARTS && <p className={styles.note}>Do fabryki części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył w próbach 3–4 razy więcej taśm.</p>}
           {arrangement === 'MAIN_BUS' && (
             <>
               <BusDirectionPicker direction={draft.logistics.busDirection} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
@@ -260,6 +263,11 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
             <>
               <h3 id="scheme-assemblers" className={styles.dialogPart}>Maszyny montażowe</h3>
               <AssemblerPicker plan={draft} onChange={setDraft} />
+              <h3 id="scheme-inserters" className={styles.dialogPart}>Najlepsze podajniki, jakie masz</h3>
+              <InserterPicker
+                inserterId={draft.logistics.bestInserterId}
+                onChange={(bestInserterId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, bestInserterId } }))}
+              />
             </>
           )}
           <h3 id="scheme-belts" className={styles.dialogPart}>Jakie taśmy</h3>
