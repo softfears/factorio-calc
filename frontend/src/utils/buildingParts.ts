@@ -42,6 +42,15 @@ export function stockTargets(parts: PartStock, minutes: number | undefined): Pro
   );
 }
 
+/** The slowest pace for a line beside a factory. Its machines work without a break, so in truth they are always faster. */
+const LONGEST_FILLING_MINUTES = 60;
+
+/** A line beside another factory: furnaces of its own, power from outside, and machines that never wait for ingredients. */
+export function partsLinePlan(plan: ProductionPlan, parts: PartStock): ProductionPlan {
+  const targets = stockTargets(parts, LONGEST_FILLING_MINUTES).map((target) => ({ ...target, nonstop: true }));
+  return withPipedFluids({ ...plan, targets, smelting: 'INCLUDED', power: undefined });
+}
+
 /** Every refinery stops once one of its products has nowhere to go, and with full chests that is always so. */
 const PIPED_IN = ['petroleum-gas', 'lubricant'];
 

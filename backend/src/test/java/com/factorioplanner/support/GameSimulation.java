@@ -427,6 +427,11 @@ public final class GameSimulation {
         });
     }
 
+    /** As if the player took everything out of the chests again and again. */
+    public void emptyChests() {
+        chests.values().forEach(c -> c.room = Integer.MAX_VALUE);
+    }
+
     /** Items in the ordinary chest at this tile. */
     public int stored(int x, int y) {
         return chests.get(things.get(new Point(x, y))).items;

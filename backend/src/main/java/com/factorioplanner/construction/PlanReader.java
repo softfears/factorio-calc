@@ -47,6 +47,7 @@ final class PlanReader {
     private final Map<String, NodeState> states;
     private final Map<String, EdgeState> flows;
     private final List<LayoutEdge> edges;
+    private final Set<String> partsLine;
 
     final Map<String, RowTask> tasks = new LinkedHashMap<>();
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
@@ -59,6 +60,7 @@ final class PlanReader {
         this.dataset = dataset;
         this.logistics = new LogisticsCalculator(dataset, plan.logistics());
         this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+        this.partsLine = PartsLine.members(layout);
         this.states = analysis.nodes().stream().collect(Collectors.toMap(NodeState::id, Function.identity()));
         this.flows = analysis.edges().stream().collect(Collectors.toMap(EdgeState::id, Function.identity()));
         // An edge without a state is not a real connection.
@@ -108,11 +110,12 @@ final class PlanReader {
     /**
      * Inserters and belts cannot always keep up with a fast machine. Then more machines share the work. A few recipes, such as
      * the nuclear reactor, take hundreds of items at once. Machines for them would fill the whole map with belts, so they stay
-     * as planned and the factory warns that they are slower.
+     * as planned and the factory warns that they are slower. Machines of a line of parts were planned for slow inserters, and one
+     * more of them would only make all of them stand still.
      */
     void addMachines(RowDesigner designer) {
         tasks.replaceAll((id, task) -> {
-            double share = designer.largestShare(task);
+            double share = designer.largestShare(task) * (nets.stream().anyMatch(n -> n.isNonstop(id)) ? DesignedPace.FASTEST_INSERTERS : 1);
             int machines = (int) Math.ceil(task.machines() * task.utilization() / share - 1e-6);
             return machines <= task.machines() || machines > task.machines() * MOST_GROWTH ? task : task.part(id, machines, task.utilization() * task.machines() / machines);
         });
@@ -270,6 +273,7 @@ final class PlanReader {
             }
             if (isOutside(edge.target())) {
                 net.isDelivered = true;
+                net.isNonstop |= partsLine.contains(edge.source());
                 net.delivery += flow;
             }
             if (dataset.item(net.item).isSolid()) {

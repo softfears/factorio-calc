@@ -21,6 +21,8 @@ final class ItemNet {
     double delivery;
     boolean isSupplied;
     boolean isDelivered;
+    /** A product of a line of building parts, whose machines work as fast as inserters let them. */
+    boolean isNonstop;
     /** Belts of a main bus that have to be left at its end; 0 for as many as the delivery needs. */
     int beltsAtEnd;
     /** The plan draws it as part of a main bus. */
@@ -45,6 +47,7 @@ final class ItemNet {
         this.delivery = other.delivery;
         this.isSupplied = other.isSupplied;
         this.isDelivered = other.isDelivered;
+        this.isNonstop = other.isNonstop;
         this.beltsAtEnd = other.beltsAtEnd;
     }
 
@@ -55,6 +58,11 @@ final class ItemNet {
         part.delivery /= parts;
         part.isOnBus = isOnBus;
         return part;
+    }
+
+    /** Whether this element makes it for the line's chests. */
+    boolean isNonstop(String producer) {
+        return isNonstop && producers.contains(producer);
     }
 
     ItemNet copy() {

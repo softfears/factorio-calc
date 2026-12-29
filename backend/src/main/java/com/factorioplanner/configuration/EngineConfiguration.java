@@ -5,6 +5,7 @@ import com.factorioplanner.blueprint.BlueprintExporter;
 import com.factorioplanner.blueprint.BlueprintImporter;
 import com.factorioplanner.blueprint.BlueprintWriter;
 import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.construction.DesignedPace;
 import com.factorioplanner.construction.FactoryBuilder;
 import com.factorioplanner.factory.BeltChanger;
 import com.factorioplanner.factory.LayoutAnalyzer;
@@ -25,7 +26,7 @@ class EngineConfiguration {
 
     @Bean
     ProductionCalculator productionCalculator() {
-        return new ProductionCalculator();
+        return new ProductionCalculator(new DesignedPace());
     }
 
     @Bean

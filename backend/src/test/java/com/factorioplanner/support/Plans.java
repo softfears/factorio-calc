@@ -66,6 +66,12 @@ public final class Plans {
         return this;
     }
 
+    /** The product ends in a chest, and its machines never wait for ingredients. */
+    public Plans nonstop(String item, int stock) {
+        targets.add(new ProductionTarget(item, 1, RateUnit.PER_MINUTE, stock, true));
+        return this;
+    }
+
     public Plans perSecond(String item, double amount) {
         targets.add(new ProductionTarget(item, amount, RateUnit.PER_SECOND));
         return this;

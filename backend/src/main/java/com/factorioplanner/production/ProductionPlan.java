@@ -87,6 +87,13 @@ public record ProductionPlan(
                 planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
     }
 
+    /** The same plan with other amounts of its goals. */
+    public ProductionPlan withTargets(List<ProductionTarget> changed) {
+        return new ProductionPlan(datasetId, changed, recipeChoices, importedItems, conversionRecipes, machineChoices,
+                machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
+    }
+
     /** The same plan with other equipment of single production steps. */
     public ProductionPlan withRecipeSetups(Map<String, MachineSetup> setups) {
         return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,

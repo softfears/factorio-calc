@@ -57,6 +57,18 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
             return IntStream.rangeClosed(0, length).boxed().flatMap(i -> IntStream.rangeClosed(-1, 1).mapToObj(side -> beside(i, side)));
         }
 
+        /** @param margin free tiles that the way of the belt needs around the area */
+        boolean isBlockedBy(Area area, int margin) {
+            boolean isInColumn = x >= area.x() - margin && x < area.right() + margin;
+            boolean isInRow = y >= area.y() - margin && y < area.bottom() + margin;
+            return switch (edge) {
+                case NORTH -> isInColumn && area.y() < y;
+                case SOUTH -> isInColumn && area.bottom() > y;
+                case WEST -> isInRow && area.x() < x;
+                case EAST -> isInRow && area.right() > x;
+            };
+        }
+
         Tile ahead(int steps) {
             return beside(steps, 0);
         }
