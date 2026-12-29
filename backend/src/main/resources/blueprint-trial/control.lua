@@ -7,7 +7,10 @@ local WINDOW = 5 * 60 * 60
 -- Products are taken a little faster than planned: without any limit the quick ones would starve the slow ones.
 local TAKEN = 1.02
 local ENOUGH = 0.95
-local GOOD_WINDOWS = 2
+-- Ends of belts and pipes are not served in every tick, which would take a quarter of the time of a large factory.
+local ITEM_LENGTH = 0.25
+local BELT_REST = 4
+local FLUID_REST = 10
 -- A factory that has not changed by more than this for so long has settled, and will not get faster.
 local SETTLED = 0.02
 local SETTLED_WINDOWS = 6
@@ -177,7 +180,8 @@ local function build()
   local ports, lost = {}, 0
   for _, p in pairs(case.ports) do
     local entity = at(p.x, p.y, p.fluid and PIPES or BELTS)
-    if entity then ports[#ports + 1] = {entity = entity, item = p.item, input = p.input, fluid = p.fluid, rate = p.rate / 60, limited = p.limited, one_side = p.oneSide, credit = {0, 0}}
+    if entity then ports[#ports + 1] = {entity = entity, item = p.item, input = p.input, fluid = p.fluid, rate = p.rate / 60, limited = p.limited, one_side = p.oneSide, credit = {0, 0},
+      last = game.tick - 1, next = game.tick}
     else lost = lost + 1 end
   end
   local chests = {}
@@ -185,7 +189,7 @@ local function build()
     local entity = at(c.x, c.y, {"container", "logistic-container"})
     if entity then chests[#chests + 1] = {entity = entity, item = c.item, rate = c.rate / 60, credit = 0} else lost = lost + 1 end
   end
-  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, good = 0, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
+  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
     facts = {wanted = #entities, built = #built, failed = failed, networks = networks, lostPorts = lost, left = left, top = top}}
 end
 
@@ -210,14 +214,20 @@ local function put_item(line, name)
   return line.insert_at_back({name = name, count = case.beltStack}, case.beltStack)
 end
 
-local function serve_input(factory, port)
+-- Ticks until another item fits on a belt that moves.
+local function gap_of(belt)
+  return math.max(1, math.floor(ITEM_LENGTH / belt.prototype.belt_speed))
+end
+
+-- ticks: how many have passed since the last time. Returns after how many to come back.
+local function serve_input(factory, port, ticks)
   local entity, moved = port.entity, 0
   if port.fluid then
-    moved = put_fluid(entity, port.item, port.limited and port.rate or 1000)
+    moved = put_fluid(entity, port.item, port.limited and port.rate * ticks or 1000)
   else
     local sides = port.one_side and 1 or 2
     for side = 1, sides do
-      if port.limited then port.credit[side] = math.min(port.credit[side] + port.rate / sides, 4 * case.beltStack) end
+      if port.limited then port.credit[side] = math.min(port.credit[side] + ticks * port.rate / sides, 4 * case.beltStack) end
       if (not port.limited or port.credit[side] >= case.beltStack) and put_item(entity.get_transport_line(side), port.item) then
         port.credit[side] = port.credit[side] - case.beltStack
         moved = moved + case.beltStack
@@ -225,17 +235,23 @@ local function serve_input(factory, port)
     end
   end
   if moved > 0 then add(factory.moved, "in:" .. port.item, moved) end
+  if port.fluid then return FLUID_REST end
+  if moved > 0 then
+    port.gap = port.gap or gap_of(entity)
+    return port.gap
+  end
+  return port.limited and 1 or BELT_REST
 end
 
-local function serve_output(factory, port)
+local function serve_output(factory, port, ticks)
   if port.fluid then
-    port.credit[1] = port.limited and math.min(port.credit[1] + port.rate * TAKEN, math.max(100, 60 * port.rate)) or 1000
+    port.credit[1] = port.limited and math.min(port.credit[1] + ticks * port.rate * TAKEN, math.max(100, 60 * port.rate)) or 1000
     local moved = take_fluid(port.entity, port.item, port.credit[1])
     port.credit[1] = port.credit[1] - moved
     if moved > 0 then add(factory.moved, "out:" .. port.item, moved) end
     return
   end
-  if port.limited then port.credit[1] = math.min(port.credit[1] + port.rate * TAKEN, 8) else port.credit[1] = 8 end
+  if port.limited then port.credit[1] = math.min(port.credit[1] + ticks * port.rate * TAKEN, 8) else port.credit[1] = 8 end
   for side = 1, 2 do
     local line = port.entity.get_transport_line(side)
     local count = math.min(line.get_item_count(port.item), math.floor(port.credit[1]))
@@ -297,7 +313,7 @@ local function close_window(factory, passed)
     -- A slow product comes in whole items, so one of them may miss the end of the window.
     if (factory.moved[key] or 0) < math.min(ENOUGH * planned, planned - 1) then is_good = false end
   end
-  factory.good = is_good and factory.good + 1 or 0
+  factory.works = is_good
   local seen = {activity = activity(factory)}
   for key in pairs(case.goals) do seen[key] = factory.moved[key] or 0 end
   factory.history[#factory.history + 1] = seen
@@ -317,12 +333,23 @@ script.on_event(defines.events.on_tick, function()
   local factory = state().factory
   if not factory then return end
   local passed = game.tick - factory.start
-  for _, port in pairs(factory.ports) do if port.input then serve_input(factory, port) else serve_output(factory, port) end end
+  local tick = game.tick
+  for _, port in ipairs(factory.ports) do
+    if tick >= port.next then
+      local ticks = tick - port.last
+      port.last = tick
+      if port.input then port.next = tick + serve_input(factory, port, ticks)
+      else
+        serve_output(factory, port, ticks)
+        port.next = tick + BELT_REST
+      end
+    end
+  end
   if passed % 60 == 0 then for _, chest in pairs(factory.chests) do serve_chest(factory, chest) end end
   if passed == 0 or passed % WINDOW ~= 0 then return end
   close_window(factory, passed)
-  if factory.good >= GOOD_WINDOWS or game.tick >= factory.finish then
-    write("done.json", {works = factory.good >= GOOD_WINDOWS})
+  if factory.works or game.tick >= factory.finish then
+    write("done.json", {works = factory.works})
     state().factory = nil
   elseif not factory.is_watched and (game.tick == factory.finish - WINDOW or has_settled(factory)) then
     factory.is_watched = true

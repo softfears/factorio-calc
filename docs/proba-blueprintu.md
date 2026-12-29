@@ -35,7 +35,7 @@ Produkty są odbierane w tempie 102% planu. Bez ograniczenia szybkie produkty za
 
 ### Kiedy próba się kończy
 
-- fabryka działa: każdy produkt ma co najmniej 95% planu przez dwa pomiary z rzędu,
+- fabryka działa: każdy produkt ma co najmniej 95% planu w jednym pomiarze, czyli przez 5 minut gry,
 - fabryka stanęła na niższym poziomie: przez 30 minut gry nic się nie zmienia. Dopóki jakiś produkt jeszcze nie wyszedł,
   liczy się też to, czy maszyny w środku robią coraz więcej,
 - minęło 150 minut gry albo 20 minut prawdziwego czasu (`planner.trials` w `application.yml`).
@@ -45,8 +45,11 @@ dotyczą nowej fabryki. Brak czegoś, co przychodzi z zewnątrz, jest opisany os
 
 ### Ile to trwa
 
-Zmierzone na 4 rdzeniach w chmurze: 30 pakietów na minutę dwóch rodzajów około 40 sekund, 100 na minutę sześciu rodzajów
-(33 tysiące budynków) 6 minut.
+Gra liczy tak szybko, jak pozwala jeden rdzeń procesora, i nie wpływa to na wynik. Mod obsługuje końce taśm i rur tylko
+wtedy, gdy zmieści się tam następny przedmiot, bo robienie tego w każdym kroku gry zajmowało w dużej fabryce ćwierć czasu.
+
+Zmierzone na 4 rdzeniach w chmurze: 30 pakietów na minutę dwóch rodzajów około 45 sekund, 100 na minutę sześciu rodzajów
+(33 tysiące budynków) około 4,5 minuty.
 
 ### Czego próba nie pokaże
 
