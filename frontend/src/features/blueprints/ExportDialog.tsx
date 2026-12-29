@@ -7,23 +7,26 @@ import { Checkbox, Field, Segmented, Select } from '../../components/fields';
 import { ItemIcon, MachineIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
+import { useWorldReview } from '../../hooks/useWorlds';
 import { blueprintApi } from '../../services/api';
 import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
 import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
+import type { BaseReference } from '../../types/project';
 import type { PartStock } from '../../utils/buildingParts';
 import { groupPorts, isSideways } from '../../utils/blueprintPorts';
 import { busDirectionOf, busSideOf, needsPacks, styleOf, turnBus } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
+import { baseNodes } from '../../utils/extension';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { removeElements } from '../../utils/layoutEdit';
 import { isLab } from '../../utils/research';
 import { hasRobots, robotsOf } from '../../utils/robots';
-import { separateFactories } from '../../utils/separateFactories';
+import { separateFactories, type SeparateFactory } from '../../utils/separateFactories';
 import { CENTRE_SIDES, isCentre } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
 import { DefencePicker } from '../defence/DefencePicker';
@@ -42,9 +45,11 @@ import { LabSchemePicker } from '../research/LabSchemePicker';
 import { RobotPicker } from '../robots/RobotPicker';
 import { RobotSupplies } from '../robots/RobotSupplies';
 import { BlueprintDrawing } from './BlueprintDrawing';
+import { BesideBase, PlacedGuide } from './BesideBase';
 import { BookGuide } from './BookGuide';
 import { NeededParts } from './NeededParts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
+import { useSite } from './useSite';
 import styles from './blueprints.module.css';
 
 const WIDTH = 1560;
@@ -277,6 +282,12 @@ const TRANSFERS = [
   { value: 'WHOLE' as const, label: 'W całości' },
 ];
 
+/** Name of the surface in the game, for links on its chat. */
+function useSurfaceName(base: BaseReference | undefined): string {
+  const review = useWorldReview(base?.worldId);
+  return review.data?.surfaces.find(({ index }) => index === base?.surface)?.name ?? 'nauvis';
+}
+
 interface ExportDialogProps {
   layout: FactoryLayout;
   isBusy: boolean;
@@ -290,11 +301,14 @@ interface ExportDialogProps {
 /** Turns the drawn factory into a blueprint to paste into the game. */
 export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLaboratories, onMakeParts, onClose }: ExportDialogProps) {
   const factories = useMemo(() => separateFactories(drawn), [drawn]);
-  const [factoryId, setFactoryId] = useState(EVERYTHING);
+  const present = useMemo(() => baseNodes(drawn), [drawn]);
+  const isPresent = ({ nodeIds }: SeparateFactory) => [...nodeIds].some((id) => present.has(id));
+  /** What already stands in the game is not what the player came for. */
+  const [factoryId, setFactoryId] = useState(() => (present.size > 0 ? factories.findLast((candidate) => !isPresent(candidate))?.id : undefined) ?? EVERYTHING);
   const factory = factories.length > 1 ? factories.find(({ id }) => id === factoryId) : undefined;
   const layout = useMemo(() => (factory ? removeElements(drawn, drawn.nodes.map(({ id }) => id).filter((id) => !factory.nodeIds.has(id)), []) : drawn), [drawn, factory]);
   const index = useGameIndex();
-  const { plan: saved, name, updatePlan } = useProjectStore();
+  const { plan: saved, name, updatePlan, settings } = useProjectStore();
   const plan = { ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index), robots: robotsOf(saved, index) };
   const { busSide, busDirection } = plan.logistics;
   const [poles, setPoles] = useState<PoleChoice>({});
@@ -314,10 +328,15 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   });
   const exported = exporting.data;
   const [isWhole, setIsWhole] = useState(false);
-  const book = isWhole ? undefined : exported?.book;
-  const text = book?.text ?? exported?.text ?? '';
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
+  const { base } = settings;
+  const surfaceName = useSurfaceName(base);
+  const site = useSite({ base, exported: isStale ? undefined : exported, exportedAt: exporting.dataUpdatedAt, name: partName, flooringId: plan.flooringId });
+  const placed = site.placement?.blueprint;
+  const book = isWhole ? undefined : placed ? placed.book : exported?.book?.text;
+  const text = book ?? placed?.text ?? exported?.text ?? '';
+  const hasBook = placed ? placed.book !== undefined : exported?.book !== undefined;
   const hasLabs = layout.nodes.some(isLab) && part !== 'SMELTING';
   const hasPackBlock = plan.targets.some(({ itemId }) => needsPacks(itemId));
   const labs = useLaboratoryPlace(hasLabs, () => setCopied(undefined));
@@ -337,7 +356,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
       isTall
       footer={
         exported &&
-        !isStale && (
+        !isStale &&
+        !site.isWaiting && (
           <>
             <Button
               variant="ghost"
@@ -362,7 +382,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               <Select
                 label="Co przenieść"
                 value={factory?.id ?? EVERYTHING}
-                options={[{ value: EVERYTHING, label: 'Wszystko z planu' }, ...factories.map(({ id, name }, position) => ({ value: id, label: `${position + 1}. ${name}` }))]}
+                options={[{ value: EVERYTHING, label: present.size > 0 ? 'Wszystko, razem z obecną bazą ułożoną od nowa' : 'Wszystko z planu' }, ...factories.map((one, position) => ({ value: one.id, label: `${position + 1}. ${one.name}${isPresent(one) ? ', ułożona od nowa' : ''}` }))]}
                 onChange={(id) => {
                   setFactoryId(id);
                   setCopied(undefined);
@@ -537,12 +557,14 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
           {exported && (
             <div className={cx(isStale && styles.stale)} inert={isStale}>
               <p className={styles.steps}>
-                {!book && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
+                {!book && !placed && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
                 Układ na
                 siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
                 takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
               </p>
-              {exported.book && (
+              {base && site.isPossible && <BesideBase base={base} site={site} surfaceName={surfaceName} />}
+              {placed && !hasBook && <PlacedGuide parts={1} />}
+              {hasBook && (
                 <div className={styles.part}>
                   <Segmented
                     label="Jak przenieść do gry"
@@ -557,8 +579,10 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                     <p className={styles.hint}>
                       Factorio stawia budynki tylko tam, gdzie teren jest odkryty i właśnie widoczny, na przykład przez radar. Tak duży blueprint może się więc nie wkleić.
                     </p>
+                  ) : placed ? (
+                    <PlacedGuide parts={placed.parts.length} />
                   ) : (
-                    <BookGuide book={exported.book} />
+                    exported.book && <BookGuide book={exported.book} />
                   )}
                 </div>
               )}
@@ -578,7 +602,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 </p>
               )}
               {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-              <Summary exported={exported} style={style} showsParts={!isWhole} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
+              <Summary exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
             </div>
           )}
         </div>

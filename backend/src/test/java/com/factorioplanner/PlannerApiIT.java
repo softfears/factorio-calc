@@ -15,6 +15,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.nio.charset.StandardCharsets;
 
+import static com.factorioplanner.blueprint.BlueprintTextTest.blueprint;
+import static com.factorioplanner.blueprint.BlueprintTextTest.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.containsString;
@@ -122,11 +124,14 @@ class PlannerApiIT {
         change.put("version", created.get("version").asLong()).put("name", "Nowa nazwa").put("description", "opis");
         change.set("plan", created.get("plan"));
         change.set("layout", read(send(post("/api/v1/factory-layouts/generate"), PLAN)));
-        change.putObject("settings").put("rateUnit", "PER_SECOND");
+        ObjectNode settings = change.putObject("settings").put("rateUnit", "PER_SECOND");
+        settings.putObject("base").put("worldId", created.get("id").asText()).put("surface", 1);
         send(put(url), change.toString()).andExpect(status().isOk());
         mvc.perform(get(url)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Nowa nazwa"))
                 .andExpect(jsonPath("$.settings.rateUnit").value("PER_SECOND"))
+                .andExpect(jsonPath("$.settings.base.worldId").value(created.get("id").asText()))
+                .andExpect(jsonPath("$.settings.base.surface").value(1))
                 .andExpect(jsonPath("$.layout.nodes[0].recipeId").value("electronic-circuit"));
 
         send(put(url), change.toString()).andExpect(status().isConflict());
@@ -243,12 +248,14 @@ class PlannerApiIT {
 
     @Test
     void reviewsAWorldFromTheExportMod() throws Exception {
+        String lamp = blueprint(entity(1, "small-lamp", 0.5, 0.5), "");
         String census = """
-                {"format": 1, "gameVersion": "2.1.28", "mods": {"base": "2.1.28"}, "seconds": 600, "playedSeconds": 3600, "samples": 10,
+                {"blueprints": [{"surface": 0, "x": 10, "y": 10, "text": "%s", "vehicles": {}}],
+                 "terrains": [{"surface": 0, "x": 0, "y": 0, "cell": 8, "rows": ["......", "......", "......", "......", "......", "......"]}], "format": 1, "gameVersion": "2.1.28", "mods": {"base": "2.1.28"}, "seconds": 600, "playedSeconds": 3600, "samples": 10,
                  "surfaces": [{"name": "nauvis", "planet": "nauvis"}], "names": {}, "drawing": {},
                  "recipes": {"iron-gear-wheel": {"seconds": 0.5, "ingredients": [{"name": "iron-plate", "amount": 2}], "products": [{"name": "iron-gear-wheel", "amount": 1}]}},
                  "machines": [{"surface": 0, "name": "assembling-machine-1", "type": "assembling-machine", "recipe": "iron-gear-wheel", "speed": 0.5,
-                   "width": 3, "height": 3, "status": {"item_ingredient_shortage": 10}, "missing": {"iron-plate": 10}}]}""";
+                   "width": 3, "height": 3, "status": {"item_ingredient_shortage": 10}, "missing": {"iron-plate": 10}}]}""".formatted(lamp);
         JsonNode world = read(mvc.perform(multipart("/api/v1/worlds").file(new MockMultipartFile("file", "Mój świat.json", null, census.getBytes(StandardCharsets.UTF_8))))
                 .andExpect(status().isAccepted()).andExpect(jsonPath("$.stage").value("DONE")).andExpect(jsonPath("$.name").value("Mój świat")));
         String path = "/api/v1/worlds/" + world.get("id").asText();
@@ -259,6 +266,12 @@ class PlannerApiIT {
         mvc.perform(get(path + "/map")).andExpect(jsonPath("$.machines[0].state").value("starved"));
         mvc.perform(get(path + "/plan?surface=0")).andExpect(jsonPath("$.layout.nodes[*].recipeId", hasItem("iron-gear-wheel")));
         mvc.perform(get(path + "/plan?surface=1")).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/base?surface=0")).andExpect(jsonPath("$.hasBlueprint").value(true)).andExpect(jsonPath("$.hasTerrain").value(true));
+        mvc.perform(get(path + "/base?surface=1")).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/blueprint?surface=0&flooring=concrete")).andExpect(jsonPath("$.buildings").value(1));
+        String factory = json.createObjectNode().put("surface", 0).put("name", "Nowa").put("text", lamp).put("withBase", true).toString();
+        send(post(path + "/placement"), factory).andExpect(status().isOk()).andExpect(jsonPath("$.isFree").value(true)).andExpect(jsonPath("$.blueprint.buildings").value(2));
+        send(post(path + "/placement"), factory.replace(lamp, "broken")).andExpect(status().isUnprocessableEntity());
         mvc.perform(delete(path)).andExpect(status().isNoContent());
         mvc.perform(get(path + "/review")).andExpect(status().isNotFound());
         mvc.perform(multipart("/api/v1/worlds").file(new MockMultipartFile("file", "photo.zip", null, new byte[]{1, 2, 3})))

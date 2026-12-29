@@ -12,6 +12,8 @@ export interface MissingChoice {
 export interface SchemeAnswers {
   goal: 'PACKS' | 'PARTS' | 'PRODUCTS' | 'CALCULATOR' | 'POWER';
   hasPacks: boolean;
+  /** The base alone already makes what is asked for. */
+  hasEnough: boolean;
   perMinute: number | undefined;
   hasParts: boolean;
   /** Every chosen part has an amount. */
@@ -55,6 +57,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
   const questions: [isMissing: boolean, label: string, part: SchemePart][] = [
     [goal === 'PACKS' && !answers.hasPacks, 'Pakiety nauki', 'scheme-goal'],
     [goal === 'PACKS' && answers.perMinute === undefined, 'Ile nauki na minutę (SPM)', 'scheme-goal'],
+    [goal === 'PACKS' && answers.hasPacks && answers.hasEnough, 'Pakiety, których baza robi za mało', 'scheme-goal'],
     [goal === 'PRODUCTS' && answers.perMinute === undefined, 'Ile każdego produktu na minutę', 'scheme-goal'],
     [goal === 'PARTS' && !answers.hasParts, 'Części, które ma robić fabryka', 'scheme-goal'],
     [goal === 'PARTS' && answers.hasParts && !answers.hasStocks, 'Ile sztuk każdej części', 'scheme-goal'],

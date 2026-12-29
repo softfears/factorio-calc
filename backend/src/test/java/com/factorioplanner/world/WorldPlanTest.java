@@ -19,7 +19,7 @@ class WorldPlanTest {
     private final WorldPlan planner = new WorldPlan(new BlueprintImporter(new LayoutAnalyzer()));
     private final WorldCensus census = new Worlds().machines(3, "assembling-machine-2", "iron-gear-wheel", WORKS, Map.of())
             .machines(8, "stone-furnace", "iron-plate", WORKS, Map.of()).machines(2, "assembling-machine-2", "from-a-mod", WORKS, Map.of())
-            .unlocked("transport-belt", "fast-transport-belt", "inserter").level("mining-productivity-2", 2).build();
+            .unlocked("transport-belt", "fast-transport-belt", "inserter", "assembling-machine-1", "assembling-machine-2").level("mining-productivity-2", 2).build();
 
     @Test
     void takesWhatThePlayerHasUnlocked() {
@@ -27,6 +27,8 @@ class WorldPlanTest {
         assertThat(planned.plan().logistics().beltId()).isEqualTo("fast-transport-belt");
         assertThat(planned.plan().logistics().inserterId()).isEqualTo("inserter");
         assertThat(planned.plan().researchLevels()).containsEntry("mining-productivity", 2);
+        assertThat(planned.plan().researchLevels()).as("not researched").containsEntry("lab-research-speed", 0);
+        assertThat(planned.plan().machineChoices()).containsEntry("crafting", "assembling-machine-2");
         assertThat(planned.layout()).isNull();
     }
 

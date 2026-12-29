@@ -15,6 +15,9 @@ export const laboratoryWorkId = (packs: readonly string[], cycle: number) =>
 
 export const isLaboratoryWork = (id: string) => id.startsWith(WORK_PREFIX);
 
+/** Packs that such laboratories use up. */
+export const packsOfWork = (id: string): string[] => (id.split(':')[2] ?? '').split('+').map((pack) => `${pack}${PACK_SUFFIX}`);
+
 export function laboratoryRecipe(dataset: GameDataset, id: string): Recipe | undefined {
   const [, seconds, packs] = /^laboratories:([1-9]\d*):(.+)$/.exec(id) ?? [];
   if (!seconds || !packs) return undefined;

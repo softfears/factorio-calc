@@ -3,6 +3,7 @@ package com.factorioplanner.world;
 import com.factorioplanner.common.InvalidRequestException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
@@ -24,12 +25,18 @@ import java.util.zip.GZIPOutputStream;
 final class CensusFile {
 
     static final int FORMAT = 1;
+    private static final int LONGEST_TEXT = 256 * 1024 * 1024;
     private static final String NOT_A_CENSUS = "To nie jest plik z moda eksportującego fabrykę.";
 
     private static final ObjectMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .addHandler(new EmptyTables()).build();
+
+    static {
+        // The blueprint of a very large factory is a single text.
+        JSON.getFactory().setStreamReadConstraints(StreamReadConstraints.builder().maxStringLength(LONGEST_TEXT).build());
+    }
 
     /** Lua has one kind of table, so the game writes an empty list as an empty object. */
     private static final class EmptyTables extends DeserializationProblemHandler {
@@ -64,7 +71,10 @@ final class CensusFile {
         boolean isConsistent = census.machines().stream().allMatch(m -> isKnown(census, m.surface()) && m.name() != null && m.type() != null)
                 && census.networks().stream().allMatch(n -> isKnown(census, n.surface()))
                 && census.faults().stream().allMatch(f -> isKnown(census, f.surface()))
-                && census.drawing().stream().allMatch(d -> d.length == 7 && isKnown(census, (int) d[0]) && d[1] >= 0 && d[1] < census.names().size());
+                && census.drawing().stream().allMatch(d -> d.length == 7 && isKnown(census, (int) d[0]) && d[1] >= 0 && d[1] < census.names().size())
+                && census.blueprints().stream().allMatch(b -> isKnown(census, b.surface()) && b.text() != null)
+                && census.terrains().stream().allMatch(t -> isKnown(census, t.surface()) && t.cell() > 0
+                && t.rows().stream().allMatch(r -> r != null && r.length() == t.rows().getFirst().length()));
         if (!isConsistent) {
             throw new InvalidRequestException(NOT_A_CENSUS, List.of());
         }
