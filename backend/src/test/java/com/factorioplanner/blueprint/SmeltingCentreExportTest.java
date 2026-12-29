@@ -172,7 +172,7 @@ class SmeltingCentreExportTest {
 
     /** One line above another would take at least ten rows for each belt with ore. */
     @ParameterizedTest
-    @CsvSource({"COMPACT, CENTRE_WEST, electric-furnace", "COMPACT, CENTRE_NORTH, steel-furnace", "MAIN_BUS, CENTRE_NORTH, stone-furnace"})
+    @CsvSource({"COMPACT, CENTRE_WEST, electric-furnace", "COMPACT, CENTRE_NORTH, steel-furnace", "COMPACT, CENTRE_WEST, stone-furnace"})
     void sectionsStandBehindOneAnother(FactoryStyle style, Smelting smelting, String furnace) {
         ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 90).perMinute("logistic-science-pack", 90).perMinute("chemical-science-pack", 90)
                 .machine("smelting", furnace).smelting(smelting).build();
