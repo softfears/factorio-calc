@@ -281,10 +281,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
         </>
       )}
       {canHaveLine && (
-        <>
-          <h3 id="scheme-parts-line" className={styles.dialogPart}>Linia części obok fabryki</h3>
-          <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plan={linePlan} />
-        </>
+        <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plan={linePlan} />
       )}
       {goalId !== ONLY_POWER && (
         <div className={styles.schemeRow}>
