@@ -24,6 +24,10 @@ const ZOOM_STEP = 1.5;
 /** From here on single machines are outlined instead of circled. */
 const OUTLINE_SCALE = 6;
 const MARKER = '#ffffff';
+const AREA = '#f0a53a';
+const BAD_AREA = '#f2695c';
+/** A pointer that moved farther has dragged the map. */
+const CLICK_TOLERANCE = 4;
 const EMPTY: Box = { left: -10, top: -10, right: 10, bottom: 10 };
 
 interface WorldMapViewProps {
@@ -31,10 +35,22 @@ interface WorldMapViewProps {
   surface: number;
   /** Places to point at; the view moves there when they change. */
   places?: Place[];
+  /** Where a new factory would stand. The view shows it together with the factory. */
+  area?: Rectangle;
+  isAreaBad?: boolean;
+  /** Called with the tile under a click. */
+  onPick?: (place: Place) => void;
+}
+
+interface Rectangle {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** All buildings of one surface from above, with machines coloured by what they do most of the time. */
-export function WorldMapView({ map, surface, places }: WorldMapViewProps) {
+export function WorldMapView({ map, surface, places, area, isAreaBad = false, onPick }: WorldMapViewProps) {
   const index = useGameIndex();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState<Frame>();
@@ -43,13 +59,14 @@ export function WorldMapView({ map, surface, places }: WorldMapViewProps) {
   const [hidden, setHidden] = useState<ReadonlySet<MachineState>>(new Set());
   const [hovered, setHovered] = useState<{ machine: MapMachine; x: number; y: number }>();
   const drag = useRef<Place>(undefined);
+  const pressed = useRef<Place>(undefined);
 
   const layers = useMemo(() => layersOf(map, surface), [map, surface]);
   const machines = useMemo(() => map.machines.filter((machine) => machine.surface === surface), [map, surface]);
   const everything = useMemo(() => {
     const drawn = map.drawing.flatMap(([on, , x, y, width, height]) => (on === surface ? [{ x, y, width, height }] : []));
-    return boundsOf([...drawn, ...machines]) ?? EMPTY;
-  }, [map, surface, machines]);
+    return boundsOf([...drawn, ...machines, ...(area ? [area] : [])]) ?? EMPTY;
+  }, [map, surface, machines, area]);
   const counts = useMemo(() => {
     const found = new Map<MachineState, number>();
     machines.forEach(({ state }) => found.set(state, (found.get(state) ?? 0) + 1));
@@ -100,6 +117,15 @@ export function WorldMapView({ map, surface, places }: WorldMapViewProps) {
         context.fillStyle = hidden.has(state) ? '#2b2e32' : STATES[state].color;
         for (const machine of machines) if (machine.state === state) draw(machine.x, machine.y, machine.width, machine.height);
       }
+      if (area) {
+        const color = isAreaBad ? BAD_AREA : AREA;
+        const box = [(area.x - left) * scale, (area.y - top) * scale, area.width * scale, area.height * scale] as const;
+        context.fillStyle = `${color}40`;
+        context.fillRect(...box);
+        context.strokeStyle = color;
+        context.lineWidth = 2;
+        context.strokeRect(...box);
+      }
       context.strokeStyle = MARKER;
       context.lineWidth = 2;
       for (const place of places ?? []) {
@@ -111,7 +137,7 @@ export function WorldMapView({ map, surface, places }: WorldMapViewProps) {
       }
     });
     return () => cancelAnimationFrame(request);
-  }, [frame, view, layers, machines, hidden, places]);
+  }, [frame, view, layers, machines, hidden, places, area, isAreaBad]);
 
   // React listens to the wheel passively, which would also scroll the page.
   useEffect(() => {
@@ -170,9 +196,14 @@ export function WorldMapView({ map, surface, places }: WorldMapViewProps) {
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = { x: event.nativeEvent.offsetX, y: event.nativeEvent.offsetY };
+            pressed.current = drag.current;
           }}
           onPointerMove={onPointerMove}
-          onPointerUp={() => (drag.current = undefined)}
+          onPointerUp={({ nativeEvent: { offsetX: x, offsetY: y } }) => {
+            const from = pressed.current;
+            drag.current = undefined;
+            if (onPick && view && frame && from && Math.hypot(x - from.x, y - from.y) <= CLICK_TOLERANCE) onPick(toTile(view, frame, { x, y }));
+          }}
           onPointerCancel={() => (drag.current = undefined)}
           onPointerLeave={() => setHovered(undefined)}
         />

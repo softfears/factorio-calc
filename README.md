@@ -61,9 +61,10 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    skrzynie z jej produktami i warsztat, który robi z nich części zapasowe.
    Dookoła może postawić obronę: mur z bramami, miny i wybrane wieżyczki z amunicją, paliwem i prądem.
    Gniazda na moduły może wypełnić sama: najlepiej dla każdej maszyny, pod mniej maszyn, mniej prądu albo mniej surowców.
-4. **Ocena świata**: wgraj zapis gry, a program otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy na
+4. **Moja baza**: wgraj zapis gry, a program otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy na
    każdą maszynę i oceni fabrykę. Pokaże przyczyny przestojów od najważniejszej, co i ile dobudować, mapę ze stanem maszyn
-   i przeniesie fabrykę albo jej rozbudowę do planera.
+   i przeniesie fabrykę albo jej rozbudowę do planera. Da też blueprint całej bazy i dobuduje do niej kolejne pakiety nauki
+   albo większą produkcję: policzy, czego brakuje, znajdzie wolne miejsce obok i ustawi tam blueprint co do pola.
 5. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
 6. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
 7. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.
@@ -104,6 +105,7 @@ npm run typecheck && npm run lint && npm test
 - [Planety i zasilanie](docs/planety-i-zasilanie.md)
 - [Ocena świata z gry](docs/ocena-swiata.md)
 - [Projektowanie elektrowni](docs/elektrownia.md)
+- [Rozbudowa własnej bazy](docs/rozbudowa-bazy.md)
 - [Dane gry i mody](docs/dane-gry.md)
 - API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`
 

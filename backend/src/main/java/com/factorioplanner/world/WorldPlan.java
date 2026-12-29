@@ -82,7 +82,7 @@ public final class WorldPlan {
     }
 
     private static ProductionPlan plan(GameDataset dataset, WorldCensus census, int surface) {
-        return new ProductionPlan(dataset.id(), List.of(), null, null, null, null, null, null, null, true, research(dataset, census), null,
+        return new ProductionPlan(dataset.id(), List.of(), null, null, null, assemblers(dataset, census), null, null, null, true, research(dataset, census), null,
                 logistics(dataset, census), planet(dataset, census.surfaces().get(surface)), null, null, null, null, null, null, null, null);
     }
 
@@ -93,11 +93,20 @@ public final class WorldPlan {
                 : dataset.content().planets().stream().filter(p -> ground.equals(p.surface())).map(Planet::id).findFirst().orElse(null);
     }
 
+    /** The best assembling machine that the player can make, for everything that it can craft. */
+    private static Map<String, String> assemblers(GameDataset dataset, WorldCensus census) {
+        Map<String, String> choices = new HashMap<>();
+        WorldBase.assembler(census).flatMap(dataset::findMachine)
+                .ifPresent(machine -> machine.categories().forEach(category -> choices.put(category, machine.id())));
+        return choices;
+    }
+
     private static Map<String, Integer> research(GameDataset dataset, WorldCensus census) {
         Map<String, Integer> levels = new HashMap<>();
         dataset.content().productivityResearch().forEach(r -> level(census, r.id()).ifPresent(l -> levels.put(r.id(), l)));
         String laboratories = dataset.content().labResearch().id();
-        level(census, laboratories).ifPresent(l -> levels.put(laboratories, l));
+        // Without a level the plan would count with laboratories as fast as they can get.
+        levels.put(laboratories, level(census, laboratories).orElse(0));
         return levels;
     }
 

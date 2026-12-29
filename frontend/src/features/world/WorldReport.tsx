@@ -9,6 +9,7 @@ import { useWorldMap, useWorldReview, useWorlds } from '../../hooks/useWorlds';
 import type { Finding, SurfaceReview, WorldReview } from '../../types/world';
 import { formatInteger, formatNumber, formatPercent, plural } from '../../utils/format';
 import { ErrorBanner } from '../calculation/Messages';
+import { BaseSection } from './BaseSection';
 import { ExportModHelp } from './ExportModHelp';
 import { FindingList } from './FindingList';
 import { ScoreSummary } from './ScoreSummary';
@@ -38,6 +39,7 @@ function SurfacePart({ worldId, worldName, surface }: { worldId: string; worldNa
   const isKnown = surface.planetId !== undefined || dataset.planets.length < 2;
   return (
     <>
+      {isKnown && surface.machines > 0 && <BaseSection worldId={worldId} worldName={worldName} surface={surface} planner={planner} />}
       <ScoreSummary score={surface.score} marks={surface.marks} />
       <div className={styles.columns}>
         <Section title="Co poprawić, od najważniejszego">

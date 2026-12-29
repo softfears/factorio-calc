@@ -65,6 +65,7 @@ import { AddElement, type AddRequest } from './AddElement';
 import { BusNode } from './BusNode';
 import { Catalog, type CatalogChoice } from './Catalog';
 import { ContextMenu, type MenuAction } from './ContextMenu';
+import { EXPORT, EXTENSION, SCHEME } from './dialogs';
 import { FactoryNode } from './FactoryNode';
 import { FlowEdge } from './FlowEdge';
 import { NODE_WIDTH, nodeSize, type CanvasNode, type FactoryFlowEdge } from './flowTypes';
@@ -230,7 +231,7 @@ export function FactoryPlanner() {
   };
   const generation = useMutation({
     mutationFn: (choice: SchemeChoice & { isAdded: boolean }) => generate(choice),
-    onSuccess: (generated, { isAdded, ...choice }) => {
+    onSuccess: (generated, { isAdded: isWanted, ...choice }) => {
       const { drawn } = generated;
       const { arrangement } = choice;
       if (useProjectStore.getState().plan.planetId !== choice.plan.planetId) {
@@ -238,6 +239,8 @@ export function FactoryPlanner() {
         useToastStore.getState().show({ tone: 'info', message });
         return;
       }
+      const isAdded = isWanted && !choice.replacesBase;
+      if (isWanted && !isAdded) updatePlan({ ...equipmentOf(choice.plan), targets: choice.plan.targets, power: choice.plan.power });
       if (isAdded) addFactory(generated, choice);
       else {
         const { layout: complete } = withLine(tidy(drawn, choice.plan), generated);
@@ -429,9 +432,9 @@ export function FactoryPlanner() {
         canUndo={undoStack.length > 0}
         canRedo={redoStack.length > 0}
         selectedCount={view.selectedCount}
-        onGenerate={() => setOpened('schemat')}
+        onGenerate={() => setOpened(SCHEME)}
         onImport={() => importInTheMiddle('')}
-        onExport={() => setOpened('eksport')}
+        onExport={() => setOpened(EXPORT)}
         onArrange={() => arrange(layout)}
         onAdd={() => openAddition('FACTORY', middle())}
         onOptimize={changes.optimize}
@@ -498,7 +501,7 @@ export function FactoryPlanner() {
               {isPartial && <p>Płyty wchodzą tu gotowe. Pieców nie ma na schemacie, ich blueprint znajdziesz w „Przenieś do gry”.</p>}
               <p>
                 To schemat połączeń. Prawdziwy układ taśm i maszyn pokaże{' '}
-                <button type="button" onClick={() => setOpened('eksport')}>
+                <button type="button" onClick={() => setOpened(EXPORT)}>
                   Przenieś do gry
                 </button>
               </p>
@@ -511,7 +514,7 @@ export function FactoryPlanner() {
               title="Narysuj swoją fabrykę"
               action={
                 <div className={styles.starts}>
-                  <Button variant="primary" icon={WandSparkles} disabled={generation.isPending} onClick={() => setOpened('schemat')}>
+                  <Button variant="primary" icon={WandSparkles} disabled={generation.isPending} onClick={() => setOpened(SCHEME)}>
                     Wybierz schemat fabryki
                   </Button>
                   <Button icon={ClipboardPaste} onClick={() => importInTheMiddle('')}>
@@ -557,7 +560,7 @@ export function FactoryPlanner() {
           {!selected && selectedIds.size === 0 && <PlannerHelp />}
         </aside>
       )}
-      {opened === 'schemat' && (
+      {opened === SCHEME && (
         <SchemeDialog
           mode="replace"
           isEmpty={isEmpty}
@@ -568,7 +571,7 @@ export function FactoryPlanner() {
           onClose={() => setOpened(undefined)}
         />
       )}
-      {opened === 'eksport' && !isEmpty && (
+      {opened === EXPORT && !isEmpty && (
         <ExportDialog
           layout={layout}
           isBusy={changes.isBusy}
@@ -604,6 +607,14 @@ export function FactoryPlanner() {
             setCatalogAt(undefined);
             setWantedParts(undefined);
           }}
+        />
+      )}
+      {opened === EXTENSION && (
+        <SchemeDialog
+          mode="add"
+          isEmpty={isEmpty}
+          onChoose={(choice) => generation.mutate({ ...choice, isAdded: true })}
+          onClose={() => setOpened(undefined)}
         />
       )}
       {menuAt && (

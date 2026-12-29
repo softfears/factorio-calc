@@ -235,7 +235,7 @@
 
 .map {
   position: relative;
-  height: min(62vh, 640px);
+  height: var(--map-height, min(62vh, 640px));
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -334,4 +334,31 @@
   .marks li > :last-child {
     grid-column: 1 / -1;
   }
+}
+
+.base {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 24px 40px;
+  padding-bottom: 12px;
+}
+
+.basePart {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.basePacks,
+.baseActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+
+.basePacks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
 }

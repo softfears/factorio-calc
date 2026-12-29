@@ -1,8 +1,16 @@
 import type { FactoryLayout } from './layout';
 import type { ProductionPlan, ProductionTarget, RateUnit } from './plan';
 
+/** Factory of an uploaded world. The world may be deleted in the meantime. */
+export interface BaseReference {
+  worldId: string;
+  surface: number;
+}
+
 export interface ProjectSettings {
   rateUnit: RateUnit;
+  /** What the project extends. */
+  base?: BaseReference;
 }
 
 /** A factory of the project on another planet than the open one. The planet is in the plan. */

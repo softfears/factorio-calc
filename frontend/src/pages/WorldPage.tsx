@@ -9,9 +9,9 @@ export function WorldPage() {
   return (
     <div className={page.page}>
       {worldId === undefined ? (
-        <WorldUpload title="Oceń swoją fabrykę" route="world">
-          Wgraj zapis gry. Aplikacja otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy, co robi każda maszyna, i powie, co
-          hamuje fabrykę i co dobudować.
+        <WorldUpload title="Wgraj swoją bazę, oceń ją i rozbuduj" route="world">
+          Aplikacja otworzy kopię zapisu w prawdziwym Factorio i przez 10 minut gry popatrzy, co robi każda maszyna. Potem powie, co hamuje
+          fabrykę, da Ci blueprint całej bazy i pomoże ją rozbudować: o kolejne pakiety nauki albo o większą produkcję.
         </WorldUpload>
       ) : (
         <WorldReport key={worldId} worldId={worldId} />

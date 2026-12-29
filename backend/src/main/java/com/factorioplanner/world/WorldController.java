@@ -1,11 +1,19 @@
 package com.factorioplanner.world;
 
 import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.world.WorldBase.BaseBlueprint;
+import com.factorioplanner.world.WorldBase.BaseSummary;
+import com.factorioplanner.world.WorldBase.Placement;
 import com.factorioplanner.world.WorldPlan.PlannedWorld;
 import com.factorioplanner.world.WorldService.WorldMap;
 import com.factorioplanner.world.WorldService.WorldStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -15,6 +23,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -33,6 +42,18 @@ import java.util.UUID;
 class WorldController {
 
     private static final List<String> SERIES = List.of("2.1", "2.0", "1.1");
+
+    private static final int LONGEST_BLUEPRINT = 64_000_000;
+
+    /**
+     * @param text       blueprint of the new factory
+     * @param withBase   whether the answer has the base as well
+     * @param flooringId floor under the base; {@code null} to leave it as it is
+     * @param x          left edge chosen by the player; {@code null}, like {@code y}, for the nearest free place
+     */
+    record PlacementRequest(@Min(0) int surface, @NotBlank @Size(max = 200) String name, @NotBlank @Size(max = LONGEST_BLUEPRINT) String text,
+                            boolean withBase, String flooringId, @Min(-2_000_000) @Max(2_000_000) Integer x, @Min(-2_000_000) @Max(2_000_000) Integer y) {
+    }
 
     private final WorldService service;
     private final WorldProperties properties;
@@ -83,6 +104,25 @@ class WorldController {
     @Operation(summary = "Fabryka ze świata jako plan i schemat", description = "Z layout=false zwraca same ustawienia: badania, taśmy i planetę.")
     PlannedWorld plan(@PathVariable UUID id, @RequestParam int surface, @RequestParam(defaultValue = "true") boolean layout) {
         return service.plan(id, surface, layout);
+    }
+
+    @GetMapping("/{id}/base")
+    @Operation(summary = "Co baza daje teraz i czego ma zapas", description = "Punkt wyjścia do rozbudowy.")
+    BaseSummary base(@PathVariable UUID id, @RequestParam int surface) {
+        return service.base(id, surface);
+    }
+
+    @GetMapping("/{id}/blueprint")
+    @Operation(summary = "Blueprint całej bazy", description = "Duża baza jest też pocięta na kwadraty w księdze blueprintów.")
+    BaseBlueprint blueprint(@PathVariable UUID id, @RequestParam int surface, @RequestParam(required = false) String flooring) {
+        return service.blueprint(id, surface, flooring);
+    }
+
+    @PostMapping("/{id}/placement")
+    @Operation(summary = "Znajduje wolne miejsce obok bazy i ustawia tam nową fabrykę",
+            description = "Zwrócony blueprint sam trafia w to miejsce mapy.")
+    Placement place(@PathVariable UUID id, @Valid @RequestBody PlacementRequest request) {
+        return service.place(id, request);
     }
 
     @DeleteMapping("/{id}")

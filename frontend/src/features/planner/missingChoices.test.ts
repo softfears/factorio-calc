@@ -4,6 +4,7 @@ import { missingChoices, type SchemeAnswers } from './missingChoices';
 const COMPLETE: SchemeAnswers = {
   goal: 'PACKS',
   hasPacks: true,
+  hasEnough: false,
   perMinute: 60,
   hasParts: false,
   hasStocks: false,
@@ -34,6 +35,11 @@ const partsOf = (changes: Partial<SchemeAnswers>) => missingChoices({ ...COMPLET
 describe('missingChoices', () => {
   it('is empty once everything is chosen, also when the choice is to go without', () => {
     expect(partsOf({})).toEqual([]);
+  });
+
+  it('asks for more than the base already makes', () => {
+    expect(partsOf({ hasEnough: true })).toEqual(['scheme-goal']);
+    expect(partsOf({ goal: 'PRODUCTS', hasEnough: true })).toEqual([]);
   });
 
   it('names a single skipped choice', () => {
