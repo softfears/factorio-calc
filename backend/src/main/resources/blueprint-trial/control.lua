@@ -7,6 +7,13 @@ local WINDOW = 5 * 60 * 60
 -- Products are taken a little faster than planned: without any limit the quick ones would starve the slow ones.
 local TAKEN = 1.02
 local ENOUGH = 0.95
+-- What lies on the belts at the start lasts for so long. With less, large factories lose their balance; with more, machines
+-- wait until it is gone.
+local STOCK_SECONDS = 400
+-- How often machines are looked at, in ticks.
+local LOOK_EVERY = 300
+-- Of the time that machines wait for room for their products. Above it, they could make more than they do.
+local BLOCKED = 0.02
 -- Ends of belts and pipes are not served in every tick, which would take a quarter of the time of a large factory.
 local ITEM_LENGTH = 0.25
 local BELT_REST = 4
@@ -14,6 +21,9 @@ local FLUID_REST = 10
 -- A factory that has not changed by more than this for so long has settled, and will not get faster.
 local SETTLED = 0.02
 local SETTLED_WINDOWS = 6
+local STEADY_WINDOWS = 3
+-- Full belts of ore hide for a while that too little of it comes.
+local EARLIEST = 2 * WINDOW
 local BELTS = {"transport-belt", "underground-belt", "splitter"}
 local PIPES = {"pipe", "pipe-to-ground"}
 local ENDS = {"transport-belt", "underground-belt", "splitter", "pipe", "pipe-to-ground"}
@@ -28,6 +38,11 @@ end
 local function add(counts, key, amount) counts[key] = (counts[key] or 0) + (amount or 1) end
 local function write(file, content)
   if v2 then helpers.write_file("trial/" .. file, helpers.table_to_json(content)) else game.write_file("trial/" .. file, game.table_to_json(content)) end
+end
+
+local function put_item_at(line, position, name)
+  if case.beltStack == 1 then return line.insert_at(position, {name = name, count = 1}) end
+  return line.insert_at(position, {name = name, count = case.beltStack}, case.beltStack)
 end
 
 local function size_of(entity)
@@ -103,18 +118,18 @@ local function insert_modules(surface)
   end
 end
 
+local function give(machine, ingredient, crafts)
+  if ingredient.type == "fluid" then try(function() machine.insert_fluid{name = ingredient.name, amount = crafts * ingredient.amount} end)
+  else machine.insert{name = ingredient.name, count = crafts * ingredient.amount} end
+end
+
 -- What a player does by hand once: the first batch for recipes that use their own product, and robots.
 local function start_up(surface)
   for _, machine in pairs(surface.find_entities_filtered{type = {"assembling-machine", "furnace"}}) do
     local recipe = machine.get_recipe()
     local made = {}
     if recipe then for _, p in pairs(recipe.products) do made[p.name or ""] = true end end
-    for _, i in pairs(recipe and recipe.ingredients or {}) do
-      if made[i.name] then
-        if i.type == "fluid" then try(function() machine.insert_fluid{name = i.name, amount = 2 * i.amount} end)
-        else machine.insert{name = i.name, count = 2 * i.amount} end
-      end
-    end
+    for _, i in pairs(recipe and recipe.ingredients or {}) do if made[i.name] then give(machine, i, 2) end end
     -- Machines that burn nutrients usually make them too.
     try(function() if machine.burner and machine.burner.fuel_categories["nutrients"] then machine.burner.inventory.insert{name = "nutrients", count = 20} end end)
   end
@@ -126,6 +141,70 @@ local function start_up(surface)
   if wants_items then
     for _, port in pairs(surface.find_entities_filtered{type = "roboport"}) do port.get_inventory(defines.inventory.roboport_robot).insert{name = "logistic-robot", count = 25} end
   end
+end
+
+local function length_of(belt, line, number)
+  if v2 then return line.line_length end
+  if number <= 2 then return 1 end
+  local other = belt.neighbours
+  return other and math.abs(other.position.x - belt.position.x) + math.abs(other.position.y - belt.position.y) or 0
+end
+
+-- A new factory spends most of its time on filling its belts and machines, so it starts with something in them. Belts of
+-- what comes from outside are full. The rest gets what is used in a few minutes: as long as more lies there, machines have
+-- to wait, and the factory lives on it.
+local function stock_up(surface, belt_at)
+  local supplied = {}
+  for _, port in pairs(case.ports) do if port.input then supplied[port.item] = true end end
+  for item, places in pairs(case.belts) do
+    -- Items on every quarter of a tile.
+    local share = supplied[item] and 1 or math.min(1, STOCK_SECONDS * (case.needs[item] or 0) / (#places / 3) * ITEM_LENGTH)
+    local credit = 0.5
+    for i = 1, #places, 3 do
+      local belt, side = belt_at(places[i], places[i + 1]), places[i + 2]
+      if belt then
+        -- The part of an underground belt below the ground has its own two sides.
+        for number = side, belt.type == "underground-belt" and 4 or 2, 2 do
+          local line = belt.get_transport_line(number)
+          for position = 0, length_of(belt, line, number), ITEM_LENGTH do
+            credit = credit + share
+            if credit >= 1 then
+              credit = credit - 1
+              put_item_at(line, position, item)
+            end
+          end
+        end
+      end
+    end
+  end
+  for _, machine in pairs(surface.find_entities_filtered{type = {"assembling-machine", "furnace"}}) do
+    local recipe = machine.get_recipe()
+    for _, i in pairs(recipe and recipe.ingredients or {}) do give(machine, i, 2) end
+  end
+  for _, lab in pairs(surface.find_entities_filtered{type = "lab"}) do
+    for _, pack in pairs(case.packs) do lab.insert{name = pack, count = 2} end
+  end
+end
+
+-- The most of every item that one craft takes or gives.
+local function batches_of(surface)
+  local result = {}
+  for _, machine in pairs(surface.find_entities_filtered{type = {"assembling-machine", "furnace"}}) do
+    local recipe = machine.get_recipe()
+    for _, list in pairs(recipe and {recipe.ingredients, recipe.products} or {}) do
+      for _, part in pairs(list) do if part.name then result[part.name] = math.max(result[part.name] or 1, part.amount or part.amount_max or 1) end end
+    end
+  end
+  return result
+end
+
+-- How machines spend their time is counted by what they make.
+local function machines_of(surface)
+  local result = {}
+  for _, entity in pairs(surface.find_entities_filtered{type = {"assembling-machine", "furnace"}}) do
+    result[#result + 1] = {entity = entity}
+  end
+  return result
 end
 
 -- One source of electricity for every network of poles.
@@ -173,10 +252,12 @@ local function build()
   end
   local networks = add_power(surface, force)
   start_up(surface)
+  local is_stocked = next(case.belts) ~= nil
 
   local function at(x, y, kinds)
     return surface.find_entities_filtered{area = {{left + x + 0.1, top + y + 0.1}, {left + x + 0.9, top + y + 0.9}}, type = kinds}[1]
   end
+  if is_stocked then stock_up(surface, function(x, y) return at(x, y, {"transport-belt", "underground-belt"}) end) end
   local ports, lost = {}, 0
   for _, p in pairs(case.ports) do
     local entity = at(p.x, p.y, p.fluid and PIPES or BELTS)
@@ -189,7 +270,7 @@ local function build()
     local entity = at(c.x, c.y, {"container", "logistic-container"})
     if entity then chests[#chests + 1] = {entity = entity, item = c.item, rate = c.rate / 60, credit = 0} else lost = lost + 1 end
   end
-  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
+  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, came = {}, went = {}, batches = batches_of(surface), machines = machines_of(surface), is_stocked = is_stocked, short = {}, looks = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
     facts = {wanted = #entities, built = #built, failed = failed, networks = networks, lostPorts = lost, left = left, top = top}}
 end
 
@@ -273,6 +354,26 @@ local function serve_chest(factory, chest)
   end
 end
 
+local function look_at_machines(factory)
+  for _, machine in pairs(factory.machines) do
+    local entity = machine.entity
+    if entity.valid then
+      -- A furnace has no recipe while it is empty.
+      local recipe = entity.get_recipe()
+      if recipe and recipe.name ~= machine.recipe then
+        machine.recipe, machine.items = recipe.name, {}
+        for _, product in pairs(recipe.products) do if product.name then table.insert(machine.items, product.name) end end
+      end
+      for _, item in pairs(machine.items or {}) do
+        local looks = factory.looks[item] or {all = 0, blocked = 0}
+        factory.looks[item] = looks
+        looks.all = looks.all + 1
+        if entity.status == defines.entity_status.full_output then looks.blocked = looks.blocked + 1 end
+      end
+    end
+  end
+end
+
 -- Everything that machines made since the last window. While belts fill, it changes even if nothing comes out yet.
 local function activity(factory)
   local total = 0
@@ -280,6 +381,65 @@ local function activity(factory)
   local fresh = total - (factory.total or 0)
   factory.total = total
   return fresh
+end
+
+local function waiting_share(factory, item)
+  local looks = factory.looks[item]
+  return looks and looks.blocked / looks.all or 0
+end
+
+-- Items that the factory cannot make as fast as planned, with how much it made. Machines that waited for room could have made
+-- more. Without this check a factory that lives on what lay on its belts at the start would seem to work.
+local function find_short(factory)
+  local statistics = statistics_of(factory)
+  local came, went, used, short = {}, {}, {}, {}
+  for item, count in pairs(statistics.input_counts) do came[item] = count end
+  for item, count in pairs(statistics.output_counts) do
+    went[item] = count
+    used[item] = count - (factory.went[item] or 0)
+  end
+  for key in pairs(case.goals) do
+    local item = key:match(":(.+)")
+    if came[item] then used[item] = math.max(used[item] or 0, factory.moved["out:" .. item] or 0) end
+  end
+  -- What comes from outside shows in what is made of it.
+  for _, port in pairs(factory.ports) do if port.input then used[port.item] = nil end end
+  factory.is_draining = false
+  for item, count in pairs(used) do
+    local planned = (case.needs[item] or 0) * WINDOW / 60
+    local made = (came[item] or 0) - (factory.came[item] or 0)
+    local possible = made / math.max(1 - waiting_share(factory, item), 0.01)
+    -- A batch may miss the end of a measurement.
+    local batch = 2 * (factory.batches[item] or 1)
+    if possible < math.min(ENOUGH * planned, planned - batch) then short[item] = made end
+    if made < math.min(ENOUGH * count, count - batch) then factory.is_draining = true end
+  end
+  factory.came, factory.went = came, went
+  return short
+end
+
+-- An item stays short when all its machines do what they can, and that is not getting any better. Returns the scarcest one.
+local function find_proof(factory, short)
+  local proof, least = nil, math.huge
+  for item, made in pairs(short) do
+    local before = factory.short[item]
+    if before and made <= math.max(before * (1 + SETTLED), before + 2 * (factory.batches[item] or 1)) and waiting_share(factory, item) <= BLOCKED then
+      local share = made / (case.needs[item] * WINDOW / 60)
+      if share < least then proof, least = item, share end
+    end
+  end
+  return proof
+end
+
+-- Whether the makers of a target wait for room, but it does not get to where it is needed.
+local function is_stuck(factory)
+  local before = factory.history[#factory.history]
+  for key, rate in pairs(case.goals) do
+    local now = factory.moved[key] or 0
+    if before and now < ENOUGH * rate * WINDOW / 60 - 1 and now <= math.max(before[key] * (1 + SETTLED), before[key] + 3)
+      and waiting_share(factory, key:match(":(.+)")) > 0.5 then return true end
+  end
+  return false
 end
 
 local function is_steady(history, key)
@@ -293,7 +453,7 @@ end
 
 local function has_settled(factory)
   local history = factory.history
-  if #history < SETTLED_WINDOWS then return false end
+  if #history < SETTLED_WINDOWS or next(factory.short) then return false end
   for key in pairs(case.goals) do
     if not is_steady(history, key) then return false end
     -- As long as a product has not come out, it may still be on its way.
@@ -313,15 +473,33 @@ local function close_window(factory, passed)
     -- A slow product comes in whole items, so one of them may miss the end of the window.
     if (factory.moved[key] or 0) < math.min(ENOUGH * planned, planned - 1) then is_good = false end
   end
-  factory.works = is_good
+  local short = factory.is_stocked and find_short(factory) or {}
+  -- The plan may ask for more of an item than is used in the end. What holds for long enough does not come from the belts.
+  factory.steady = is_good and not factory.is_draining and (factory.steady or 0) + 1 or 0
+  factory.works = is_good and (not factory.is_stocked or passed >= EARLIEST) and (not next(short) or factory.steady >= STEADY_WINDOWS)
+  factory.proof = find_proof(factory, short)
+  factory.is_hopeless = factory.is_stocked and not factory.works and (factory.proof ~= nil or is_stuck(factory))
+  factory.short, factory.looks = short, {}
+  -- What comes from the stock does not count.
+  for key in pairs(case.goals) do
+    local made = short[key:match(":(.+)")]
+    if made then factory.moved[key] = math.min(made, factory.moved[key] or 0) end
+  end
   local seen = {activity = activity(factory)}
   for key in pairs(case.goals) do seen[key] = factory.moved[key] or 0 end
   factory.history[#factory.history + 1] = seen
   local minutes = math.floor(passed / 3600 + 0.5)
   local moved = {}
   for key, count in pairs(factory.moved) do moved[key] = count / (WINDOW / 60) end
-  write("window-" .. minutes .. ".json", {minutes = minutes, moved = moved, facts = factory.facts})
+  write("window-" .. minutes .. ".json", {minutes = minutes, moved = moved, short = short, facts = factory.facts})
   factory.moved = {}
+end
+
+local function watch(factory)
+  factory.is_watched = true
+  -- An earlier look at a factory that got better must not be taken for the last one.
+  if v2 then helpers.remove_path("factory-planner/world.json") else game.remove_path("factory-planner/world.json") end
+  remote.call("factory-planner-export", "start")
 end
 
 script.on_init(function()
@@ -346,14 +524,16 @@ script.on_event(defines.events.on_tick, function()
     end
   end
   if passed % 60 == 0 then for _, chest in pairs(factory.chests) do serve_chest(factory, chest) end end
+  if factory.is_stocked and passed % LOOK_EVERY == 0 then look_at_machines(factory) end
   if passed == 0 or passed % WINDOW ~= 0 then return end
   close_window(factory, passed)
-  if factory.works or game.tick >= factory.finish then
-    write("done.json", {works = factory.works})
+  -- The factory is watched while the proof is still being confirmed, so that nobody waits for the reasons.
+  if factory.works or game.tick >= factory.finish or factory.is_watched and factory.is_hopeless then
+    write("done.json", {works = factory.works, lacking = not factory.works and factory.proof or nil})
     state().factory = nil
-  elseif not factory.is_watched and (game.tick == factory.finish - WINDOW or has_settled(factory)) then
-    factory.is_watched = true
+  elseif game.tick == factory.finish - WINDOW or has_settled(factory) then
     factory.finish = game.tick + WINDOW
-    remote.call("factory-planner-export", "start")
-  end
+    watch(factory)
+  elseif factory.is_stocked then watch(factory)
+  else factory.is_watched = false end
 end)

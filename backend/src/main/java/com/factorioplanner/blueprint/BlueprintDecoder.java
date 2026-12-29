@@ -40,7 +40,7 @@ public final class BlueprintDecoder {
     }
 
     /** The first blueprint of a text that this program wrote, with everything that the game reads. */
-    JsonNode raw(String text) {
+    public JsonNode raw(String text) {
         return parse(text).path("blueprint");
     }
 
