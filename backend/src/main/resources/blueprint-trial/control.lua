@@ -10,6 +10,9 @@ local ENOUGH = 0.95
 -- What lies on the belts at the start lasts for so long. With less, large factories lose their balance; with more, machines
 -- wait until it is gone.
 local STOCK_SECONDS = 400
+-- Belts are at least this full. The end of a long branch gets nothing until the branch fills, because a splitter sends half of
+-- everything to each side.
+local LEAST_STOCK = 0.5
 -- How often machines are looked at, in ticks.
 local LOOK_EVERY = 300
 -- Of the time that machines wait for room for their products. Above it, they could make more than they do.
@@ -22,8 +25,12 @@ local FLUID_REST = 10
 local SETTLED = 0.02
 local SETTLED_WINDOWS = 6
 local STEADY_WINDOWS = 3
+-- An item made by so much more than it is used gathers on belts.
+local FILLING = 0.05
 -- Full belts of ore hide for a while that too little of it comes.
 local EARLIEST = 2 * WINDOW
+-- After so long nothing that comes along a belt is waited for any more in a game that starts with items on the belts.
+local PATIENCE = 12 * WINDOW
 local BELTS = {"transport-belt", "underground-belt", "splitter"}
 local PIPES = {"pipe", "pipe-to-ground"}
 local ENDS = {"transport-belt", "underground-belt", "splitter", "pipe", "pipe-to-ground"}
@@ -158,7 +165,7 @@ local function stock_up(surface, belt_at)
   for _, port in pairs(case.ports) do if port.input then supplied[port.item] = true end end
   for item, places in pairs(case.belts) do
     -- Items on every quarter of a tile.
-    local share = supplied[item] and 1 or math.min(1, STOCK_SECONDS * (case.needs[item] or 0) / (#places / 3) * ITEM_LENGTH)
+    local share = supplied[item] and 1 or math.min(1, math.max(LEAST_STOCK, STOCK_SECONDS * (case.needs[item] or 0) / (#places / 3) * ITEM_LENGTH))
     local credit = 0.5
     for i = 1, #places, 3 do
       local belt, side = belt_at(places[i], places[i + 1]), places[i + 2]
@@ -270,12 +277,16 @@ local function build()
     local entity = at(c.x, c.y, {"container", "logistic-container"})
     if entity then chests[#chests + 1] = {entity = entity, item = c.item, rate = c.rate / 60, credit = 0} else lost = lost + 1 end
   end
-  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, came = {}, went = {}, batches = batches_of(surface), machines = machines_of(surface), is_stocked = is_stocked, short = {}, looks = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
+  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, came = {}, went = {}, batches = batches_of(surface), machines = machines_of(surface), is_stocked = is_stocked, short = {}, looks = {}, parts = {}, totals = {}, flows = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
     facts = {wanted = #entities, built = #built, failed = failed, networks = networks, lostPorts = lost, left = left, top = top}}
 end
 
 local function statistics_of(factory)
   return v2 and factory.force.get_item_production_statistics(factory.surface) or factory.force.item_production_statistics
+end
+
+local function fluid_statistics_of(factory)
+  return v2 and factory.force.get_fluid_production_statistics(factory.surface) or factory.force.fluid_production_statistics
 end
 
 local function used_packs(factory)
@@ -354,6 +365,11 @@ local function serve_chest(factory, chest)
   end
 end
 
+local STARVED = {}
+for _, status in pairs({"item_ingredient_shortage", "fluid_ingredient_shortage", "no_ingredients"}) do
+  if defines.entity_status[status] then STARVED[defines.entity_status[status]] = true end
+end
+
 local function look_at_machines(factory)
   for _, machine in pairs(factory.machines) do
     local entity = machine.entity
@@ -362,13 +378,20 @@ local function look_at_machines(factory)
       local recipe = entity.get_recipe()
       if recipe and recipe.name ~= machine.recipe then
         machine.recipe, machine.items = recipe.name, {}
-        for _, product in pairs(recipe.products) do if product.name then table.insert(machine.items, product.name) end end
+        for _, product in pairs(recipe.products) do
+          if product.name then
+            table.insert(machine.items, product.name)
+            factory.parts[product.name] = factory.parts[product.name] or {}
+            for _, part in pairs(recipe.ingredients) do factory.parts[product.name][part.name] = true end
+          end
+        end
       end
       for _, item in pairs(machine.items or {}) do
-        local looks = factory.looks[item] or {all = 0, blocked = 0}
+        local looks = factory.looks[item] or {all = 0, blocked = 0, starved = 0}
         factory.looks[item] = looks
         looks.all = looks.all + 1
         if entity.status == defines.entity_status.full_output then looks.blocked = looks.blocked + 1 end
+        if STARVED[entity.status] then looks.starved = looks.starved + 1 end
       end
     end
   end
@@ -386,6 +409,34 @@ end
 local function waiting_share(factory, item)
   local looks = factory.looks[item]
   return looks and looks.blocked / looks.all or 0
+end
+
+-- How much of everything was made and used since the last window.
+local function count_flows(factory)
+  local totals = {}
+  for _, statistics in pairs({statistics_of(factory), fluid_statistics_of(factory)}) do
+    for item, count in pairs(statistics.input_counts) do totals[item] = {made = count, used = statistics.output_counts[item] or 0} end
+  end
+  factory.flows = {}
+  for item, total in pairs(totals) do
+    local before = factory.totals[item] or {made = 0, used = 0}
+    factory.flows[item] = {made = total.made - before.made, used = total.used - before.used}
+  end
+  factory.totals = totals
+end
+
+-- Whether machines wait for something that is made faster than it is used. It is then still filling the belts on its way to
+-- them, and they will get it.
+local function is_coming(factory, item, seen)
+  seen = seen or {}
+  local looks = factory.looks[item]
+  if seen[item] or not looks or looks.starved / looks.all <= BLOCKED then return false end
+  seen[item] = true
+  for part in pairs(factory.parts[item] or {}) do
+    local flow = factory.flows[part]
+    if flow and flow.made > math.max(flow.used * (1 + FILLING), flow.used + 2 * (factory.batches[part] or 1)) or is_coming(factory, part, seen) then return true end
+  end
+  return false
 end
 
 -- Items that the factory cannot make as fast as planned, with how much it made. Machines that waited for room could have made
@@ -419,11 +470,12 @@ local function find_short(factory)
 end
 
 -- An item stays short when all its machines do what they can, and that is not getting any better. Returns the scarcest one.
-local function find_proof(factory, short)
+local function find_proof(factory, short, passed)
   local proof, least = nil, math.huge
   for item, made in pairs(short) do
     local before = factory.short[item]
-    if before and made <= math.max(before * (1 + SETTLED), before + 2 * (factory.batches[item] or 1)) and waiting_share(factory, item) <= BLOCKED then
+    if before and made <= math.max(before * (1 + SETTLED), before + 2 * (factory.batches[item] or 1)) and waiting_share(factory, item) <= BLOCKED
+      and (passed > PATIENCE or not is_coming(factory, item)) then
       local share = made / (case.needs[item] * WINDOW / 60)
       if share < least then proof, least = item, share end
     end
@@ -434,6 +486,8 @@ end
 -- Whether the makers of a target wait for room, but it does not get to where it is needed.
 local function is_stuck(factory)
   local before = factory.history[#factory.history]
+  -- Laboratories use as much of every pack as they get of the scarcest one, so the makers of the others wait too.
+  for _, pack in pairs(case.packs) do if waiting_share(factory, pack) <= 0.5 then return false end end
   for key, rate in pairs(case.goals) do
     local now = factory.moved[key] or 0
     if before and now < ENOUGH * rate * WINDOW / 60 - 1 and now <= math.max(before[key] * (1 + SETTLED), before[key] + 3)
@@ -453,7 +507,7 @@ end
 
 local function has_settled(factory)
   local history = factory.history
-  if #history < SETTLED_WINDOWS or next(factory.short) then return false end
+  if #history < SETTLED_WINDOWS or next(factory.short) or factory.is_starting then return false end
   for key in pairs(case.goals) do
     if not is_steady(history, key) then return false end
     -- As long as a product has not come out, it may still be on its way.
@@ -473,11 +527,16 @@ local function close_window(factory, passed)
     -- A slow product comes in whole items, so one of them may miss the end of the window.
     if (factory.moved[key] or 0) < math.min(ENOUGH * planned, planned - 1) then is_good = false end
   end
+  count_flows(factory)
+  factory.is_starting = false
+  for key, rate in pairs(case.goals) do
+    if (factory.moved[key] or 0) < ENOUGH * rate * WINDOW / 60 - 1 and is_coming(factory, key:match(":(.+)")) then factory.is_starting = true end
+  end
   local short = factory.is_stocked and find_short(factory) or {}
   -- The plan may ask for more of an item than is used in the end. What holds for long enough does not come from the belts.
   factory.steady = is_good and not factory.is_draining and (factory.steady or 0) + 1 or 0
   factory.works = is_good and (not factory.is_stocked or passed >= EARLIEST) and (not next(short) or factory.steady >= STEADY_WINDOWS)
-  factory.proof = find_proof(factory, short)
+  factory.proof = find_proof(factory, short, passed)
   factory.is_hopeless = factory.is_stocked and not factory.works and (factory.proof ~= nil or is_stuck(factory))
   factory.short, factory.looks = short, {}
   -- What comes from the stock does not count.
@@ -524,7 +583,7 @@ script.on_event(defines.events.on_tick, function()
     end
   end
   if passed % 60 == 0 then for _, chest in pairs(factory.chests) do serve_chest(factory, chest) end end
-  if factory.is_stocked and passed % LOOK_EVERY == 0 then look_at_machines(factory) end
+  if passed % LOOK_EVERY == 0 then look_at_machines(factory) end
   if passed == 0 or passed % WINDOW ~= 0 then return end
   close_window(factory, passed)
   -- The factory is watched while the proof is still being confirmed, so that nobody waits for the reasons.
