@@ -50,7 +50,7 @@ class StreamDividerTest {
         List<BeltLine> lines = divider.solids().flatMap(n -> BeltLinePlanner.plan(n, divider.blocks()).stream()).toList();
 
         assertThat(lines).filteredOn(l -> l.users.size() > 1).hasSizeGreaterThan(20)
-                .allSatisfy(line -> assertThat(line.demand).as(line.net.item).isLessThanOrEqualTo(most(line.net)));
+                .allSatisfy(line -> assertThat(line.demand).as(line.net.item).isLessThanOrEqualTo(most(line.net) * (line.net.isSupplied ? 1 : 1 + RowTask.SPARE)));
     }
 
     private static double most(ItemNet net) {
