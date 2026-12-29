@@ -59,12 +59,14 @@ interface SchemeDialogProps {
   mode: 'add' | 'replace';
   isEmpty: boolean;
   tabs?: ReactNode;
+  /** Opens with a factory of these parts, as asked for in another window. */
+  wantedParts?: PartStock;
   onChoose: (choice: SchemeChoice) => void;
   onClose: () => void;
 }
 
 /** Chooses what a factory makes and how to draw it. */
-export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeDialogProps) {
+export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClose }: SchemeDialogProps) {
   const index = useGameIndex();
   const plan = useProjectStore((state) => state.plan);
   /** Settings changed here reach the project only with the factory. */
@@ -76,9 +78,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
   const { power } = draft;
   const setPower = (next: PowerSettings | undefined) => setDraft((current) => ({ ...current, power: next }));
   const hasTargets = plan.targets.length > 0;
-  const [goalId, setGoalId] = useState(mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
+  const [goalId, setGoalId] = useState(wantedParts ? PARTS : mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState<number>();
-  const [parts, setParts] = useState<PartStock>(new Map());
+  const [parts, setParts] = useState<PartStock>(wantedParts ?? new Map());
   const [fillingMinutes, setFillingMinutes] = useState<number>();
   const [hasLabs, setHasLabs] = useState<boolean>();
   /** Settings of the project that are already there count as chosen. */

@@ -54,6 +54,7 @@ import { keepEquipment } from '../../utils/keepEquipment';
 import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '../../utils/layoutEdit';
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
+import type { PartStock } from '../../utils/buildingParts';
 import { targetsCovering } from '../../utils/sciencePacks';
 import { removeShown, separateSmelting, shownUsers } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
@@ -156,6 +157,7 @@ export function FactoryPlanner() {
   const [addition, setAddition] = useState<Addition>('FACTORY');
   /** Where the catalogue puts its next element, in the coordinates of the canvas. Open whenever it is set. */
   const [catalogAt, setCatalogAt] = useState<Point>();
+  const [wantedParts, setWantedParts] = useState<PartStock>();
   const [menuAt, setMenuAt] = useState<Point & { onCanvas: boolean }>();
   const closeMenu = useCallback(() => setMenuAt(undefined), []);
   const pointer = useRef<Point>(undefined);
@@ -541,6 +543,11 @@ export function FactoryPlanner() {
           isBusy={changes.isBusy}
           onChangeBelts={changes.changeBelts}
           onArrangeLaboratories={changes.arrangeLaboratories}
+          onMakeParts={(parts) => {
+            setOpened(undefined);
+            setWantedParts(parts);
+            openAddition('FACTORY', { x: 0, y: 0 });
+          }}
           onClose={() => setOpened(undefined)}
         />
       )}
@@ -560,8 +567,12 @@ export function FactoryPlanner() {
           mode="add"
           isEmpty={isEmpty}
           tabs={additionTabs}
+          wantedParts={wantedParts}
           onChoose={(choice) => generation.mutate({ ...choice, isAdded: true })}
-          onClose={() => setCatalogAt(undefined)}
+          onClose={() => {
+            setCatalogAt(undefined);
+            setWantedParts(undefined);
+          }}
         />
       )}
       {menuAt && (

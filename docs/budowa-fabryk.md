@@ -338,6 +338,12 @@ W „Dodaj” cel „Części do budowania” robi to, z czego buduje się reszt
 
 Sprawdzone w Factorio 2.1.28 na skrzyniach planowanych na 10 minut: przy żółtych i czerwonych częściach wszystkie były pełne po 30 minutach i zatrzymały się na limicie. Fabryka wszystkich 18 części, z niebieskimi włącznie, miała pełne skrzynie po 50 minutach.
 
+### Co trzeba mieć, żeby zbudować fabrykę
+
+Okno „Przenieś do gry” liczy wszystkie części blueprintu razem z modułami i podłożem, dla każdej wklejonej kopii. Gracz wpisuje, ile czego ma, i widzi braki. Puste pole znaczy zero. Stan posiadania leży w przeglądarce, osobno od projektu, bo nie zmienia żadnej fabryki. Modułów w beaconach lista nie liczy i o tym mówi.
+
+„Zaplanuj fabrykę brakujących części” otwiera „Dodaj” z zaznaczonymi brakami, najwyżej po jednej skrzyni każdej części. Czas i resztę wybiera gracz. Gdy na planie stoi kilka niezależnych fabryk, w oknie eksportu wybiera się, którą przenieść, żeby fabrykę części wkleić jako pierwszą.
+
 ### Laboratoria
 
 Gdy na schemacie są laboratoria, `LaboratoryField` stawia je obok gotowej fabryki, w obu układach tak samo:
