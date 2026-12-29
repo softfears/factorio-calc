@@ -30,7 +30,7 @@ import java.util.stream.Stream;
  * factorio.com. The server for Linux is free to download; on Windows and macOS only an installed game will do.
  */
 @Component
-class GameLibrary {
+public class GameLibrary {
 
     private static final Logger log = LoggerFactory.getLogger(GameLibrary.class);
     private static final String SITE = "https://www.factorio.com";
@@ -54,7 +54,7 @@ class GameLibrary {
     }
 
     /** @param onDownload called when a game has to be downloaded first, which takes a while */
-    Path find(GameVersion version, Runnable onDownload) throws IOException, InterruptedException {
+    public Path find(GameVersion version, Runnable onDownload) throws IOException, InterruptedException {
         if (properties.executable() != null && !properties.executable().isBlank()) {
             Path chosen = Path.of(properties.executable());
             if (!Files.isRegularFile(chosen)) {

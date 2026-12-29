@@ -8,7 +8,9 @@ import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.DatasetRegistry;
+import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -81,13 +83,19 @@ class BlueprintController {
                 request.recipes() == null ? Map.of() : request.recipes());
     }
 
+    /** What the player pastes, and whether everything in it is connected. */
+    record CheckedBlueprint(@JsonUnwrapped ExportedBlueprint blueprint, ConnectionCheck check) {
+    }
+
     @PostMapping("/export")
     @Operation(summary = "Układa narysowaną fabrykę na siatce gry i zwraca tekst blueprintu do wklejenia",
             description = "Kopalnie, pompy, elektrownie i recyklery trzeba postawić w grze ręcznie; odpowiedź je wymienia.")
-    ExportedBlueprint export(@Valid @RequestBody ExportRequest request) {
-        return exporter.export(registry.get(request.plan().datasetId()), request.plan(), request.layout(), request.name(),
+    CheckedBlueprint export(@Valid @RequestBody ExportRequest request) {
+        GameDataset dataset = registry.get(request.plan().datasetId());
+        ExportedBlueprint exported = exporter.export(dataset, request.plan(), request.layout(), request.name(),
                 request.poles() == null ? PoleChoice.DEFAULT : request.poles(),
                 request.part() == null ? FactoryPart.ALL : request.part(),
                 request.style() == null ? FactoryStyle.of(request.layout()) : request.style());
+        return new CheckedBlueprint(exported, ConnectionCheck.of(dataset, request.plan(), exported, decoder.raw(exported.text())));
     }
 }

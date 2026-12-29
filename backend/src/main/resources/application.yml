@@ -34,6 +34,10 @@ planner:
     directory: ${FACTORIO_DIRECTORY:${user.home}/.factory-planner/factorio}
     watched-minutes: 10
     time-limit: 6m
+  trials:
+    # A blueprint is played in the game until it reaches its plan or settles below it, at most this long.
+    game-minutes: 150
+    time-limit: 20m
   cors:
     # Comma separated origins, needed only when the frontend is not served through the proxy.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}

@@ -3,7 +3,7 @@ import { Button } from '../../components/Button';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { showError, useToastStore } from '../../stores/toastStore';
-import type { Finding, Place, SurfaceReview } from '../../types/world';
+import type { Finding, Place } from '../../types/world';
 import { cx } from '../../utils/classNames';
 import { formatInteger, formatNumber } from '../../utils/format';
 import dashboard from '../dashboard/dashboard.module.css';
@@ -85,17 +85,20 @@ function Affected({ finding }: { finding: Finding }) {
 }
 
 interface FindingListProps {
-  surface: SurfaceReview;
+  findings: Finding[];
+  /** Name of the surface in the game, for links on its chat; missing when the factory stands in no world of the player. */
+  surfaceName?: string;
+  /** The picture on which places are shown. */
+  map?: string;
   /** The finding pointed at on the map. */
   shown?: Finding;
   onShow: (finding: Finding | undefined) => void;
-  onPlan: (finding: Finding) => void;
+  onPlan?: (finding: Finding) => void;
 }
 
 /** Problems from the most serious, each with its cause and what to do. */
-export function FindingList({ surface, shown, onShow, onPlan }: FindingListProps) {
+export function FindingList({ findings, surfaceName, map = 'mapie', shown, onShow, onPlan }: FindingListProps) {
   const index = useGameIndex();
-  const { findings } = surface;
   if (findings.length === 0) {
     return (
       <p className={dashboard.fine}>
@@ -126,7 +129,7 @@ export function FindingList({ surface, shown, onShow, onPlan }: FindingListProps
                 <p className={styles.fix}>{fix}</p>
                 <Steps finding={finding} />
                 <div className={styles.buttons}>
-                  {isExtension(finding) && index.items.has(items[0] ?? '') && (
+                  {onPlan && isExtension(finding) && index.items.has(items[0] ?? '') && (
                     <Button icon={Workflow} onClick={() => onPlan(finding)}>
                       Zaplanuj w planerze
                     </Button>
@@ -134,11 +137,13 @@ export function FindingList({ surface, shown, onShow, onPlan }: FindingListProps
                   {place && (
                     <>
                       <Button icon={MapPin} aria-pressed={isShown} onClick={() => onShow(isShown ? undefined : finding)}>
-                        {isShown ? 'Ukryj na mapie' : 'Pokaż na mapie'}
+                        {`${isShown ? 'Ukryj' : 'Pokaż'} na ${map}`}
                       </Button>
-                      <Button variant="ghost" icon={Copy} onClick={() => void copyLink(place, surface.name)}>
-                        Kopiuj miejsce do gry
-                      </Button>
+                      {surfaceName !== undefined && (
+                        <Button variant="ghost" icon={Copy} onClick={() => void copyLink(place, surfaceName)}>
+                          Kopiuj miejsce do gry
+                        </Button>
+                      )}
                     </>
                   )}
                 </div>

@@ -104,6 +104,7 @@ npm run typecheck && npm run lint && npm test
 - [Wytyczne planowania fabryk](docs/wytyczne-fabryk.md)
 - [Planety i zasilanie](docs/planety-i-zasilanie.md)
 - [Ocena świata z gry](docs/ocena-swiata.md)
+- [Próba blueprintu przed wklejeniem](docs/proba-blueprintu.md)
 - [Projektowanie elektrowni](docs/elektrownia.md)
 - [Rozbudowa własnej bazy](docs/rozbudowa-bazy.md)
 - [Dane gry i mody](docs/dane-gry.md)

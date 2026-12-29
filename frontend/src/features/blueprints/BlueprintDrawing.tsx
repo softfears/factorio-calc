@@ -94,6 +94,7 @@ const PART_LABEL = 28;
 /** Faint, so that buildings stand out from it. */
 const GROUND_OPACITY = 0.4;
 
+const MARK = '#e5484d';
 const isBelt = (kind: EntityKind) => kind === 'belt' || kind === 'underground' || kind === 'splitter';
 
 interface Shape {
@@ -223,6 +224,8 @@ interface BlueprintDrawingProps {
   /** Those whose reach is shown. */
   roboports?: Area[];
   laboratories?: LaboratoryBlock;
+  /** Places to point at. */
+  marks?: readonly { x: number; y: number }[];
   /** With a new one the laboratories return to where they are drawn. */
   laboratoriesKey?: string;
   /** New place of the laboratories, counted from the upper left corner of the factory without them. */
@@ -233,7 +236,7 @@ interface BlueprintDrawingProps {
  * The blueprint seen from above, tile by tile. It is painted on a canvas as large as the frame, which stays in place
  * while the frame scrolls, so blueprints with tens of thousands of entities remain quick.
  */
-export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, book, roboports, laboratories, laboratoriesKey, onMoveLaboratories }: BlueprintDrawingProps) {
+export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipes, ports = NO_PORTS, ground, largest = LARGEST, book, roboports, laboratories, laboratoriesKey, marks, onMoveLaboratories }: BlueprintDrawingProps) {
   const index = useGameIndex();
   const sprites = useSprites(index.dataset.id);
   const frame = useRef<HTMLDivElement>(null);
@@ -365,6 +368,16 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
 
       if (book) paintParts(context, book, content, tile);
 
+      if (marks) {
+        context.lineWidth = 3;
+        context.strokeStyle = MARK;
+        for (const { x, y } of marks) {
+          context.beginPath();
+          context.arc(x * tile, y * tile, Math.max(9, 2.5 * tile), 0, 2 * Math.PI);
+          context.stroke();
+        }
+      }
+
       context.lineWidth = 1;
       context.strokeStyle = '#868b90';
       const painted = { width: content.width * tile, height: content.height * tile };
@@ -388,7 +401,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       box.removeEventListener('scroll', paint);
       resized.disconnect();
     };
-  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor, roboports, book]);
+  }, [shapes, labels, sprites, index, tile, width, strip, sideStrip, content, groundColor, roboports, book, marks]);
 
   if (content.drawing.length === 0) return <p className={styles.noDrawing}>Podgląd pominięty, bo ten blueprint ma za dużo elementów do narysowania. Sam blueprint jest kompletny.</p>;
 

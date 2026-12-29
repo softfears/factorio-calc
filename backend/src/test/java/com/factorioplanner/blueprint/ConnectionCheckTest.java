@@ -1,0 +1,71 @@
+package com.factorioplanner.blueprint;
+
+import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.blueprint.ConnectionCheck.State;
+import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.simulation.ConnectionFault;
+import com.factorioplanner.simulation.ConnectionFault.Kind;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.Test;
+
+import static com.factorioplanner.support.Datasets.VANILLA_2;
+import static com.factorioplanner.support.Plans.plan;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ConnectionCheckTest {
+
+    private static final ProductionPlan PLAN = plan(VANILLA_2).machine("crafting", "assembling-machine-2").perMinute("automation-science-pack", 30).build();
+    private static final ExportedBlueprint EXPORTED = ExportedGames.compact(VANILLA_2, PLAN);
+
+    @Test
+    void aFactoryThatIsConnectedIsFine() {
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, ExportedGames.json(EXPORTED));
+
+        assertThat(check.state()).isEqualTo(State.FINE);
+        assertThat(check.faults()).isEmpty();
+        assertThat(check.machines()).isEqualTo(EXPORTED.content().machines().stream().mapToInt(BlueprintContent.MachineGroup::count).sum());
+    }
+
+    @Test
+    void machinesWithoutAnIngredientAreFoundWhereThePreviewShowsThem() {
+        JsonNode blueprint = ExportedGames.json(EXPORTED);
+        blueprint.path("entities").forEach(e -> {
+            if (e.path("recipe").asText().equals("iron-gear-wheel")) {
+                ((ObjectNode) e).put("recipe", "pipe");
+            }
+        });
+
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint);
+
+        assertThat(check.state()).isEqualTo(State.FAULTY);
+        assertThat(check.faults()).extracting(ConnectionFault::kind).containsOnly(Kind.LACKS_INGREDIENTS);
+        assertThat(check.faults()).allSatisfy(f -> {
+            assertThat(f.recipeId()).isEqualTo("automation-science-pack");
+            assertThat(f.items()).containsExactly("iron-gear-wheel");
+            assertThat(EXPORTED.content().drawing()).anySatisfy(e -> {
+                assertThat(e.name()).isEqualTo(f.machineId());
+                assertThat((int) e.x()).isEqualTo(f.x());
+                assertThat((int) e.y()).isEqualTo(f.y());
+            });
+        });
+    }
+
+    /** The export must not fail because of the check. */
+    @Test
+    void aBlueprintThatTheCheckDoesNotUnderstandIsUnknown() {
+        JsonNode blueprint = ExportedGames.json(EXPORTED);
+        ((ArrayNode) blueprint.path("entities")).add(((ObjectNode) blueprint.path("entities").get(0)).deepCopy());
+
+        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint).state()).isEqualTo(State.UNKNOWN);
+    }
+
+    @Test
+    void beaconsWithoutModulesAreCounted() {
+        JsonNode blueprint = ExportedGames.json(EXPORTED);
+        ((ArrayNode) blueprint.path("entities")).addObject().put("name", "beacon").putObject("position").put("x", 500.5).put("y", 500.5);
+
+        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint).emptyBeacons()).isEqualTo(1);
+    }
+}

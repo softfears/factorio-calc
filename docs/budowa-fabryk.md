@@ -661,6 +661,11 @@ fabryka z działkami, laserami, miotaczami i pełną obroną działa tak samo. A
 strzela. Nie sprawdzono też wrogów z Gleby i Vulcanusa ani ataków behemotów. Zużycie ropy przez miotacz (3/s) policzono z
 danych gry, a nie zmierzono.
 
+### Czy fabryka zadziała
+
+Okno „Przenieś do gry” sprawdza blueprint na dwa sposoby. Oba opisuje [próba blueprintu](proba-blueprintu.md): połączenia
+przy każdym ułożeniu i, po kliknięciu, próba w prawdziwym Factorio.
+
 ### Czego nie ma w blueprincie
 
 - Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
@@ -680,7 +685,7 @@ opisanych niżej. Po nowej próbie rozruchu popraw oba miejsca.
 
 ### Jak to jest sprawdzane
 
-`GameSimulation` w testach czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg
+`GameSimulation` czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg
 słupów. Nie korzysta z kodu, który układał fabrykę. Testy sprawdzają, czy przykładowe fabryki osiągają cel, i czy
 maszyny każdej receptury mieszczą się na siatce.
 

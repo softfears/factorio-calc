@@ -39,6 +39,11 @@ public final class BlueprintDecoder {
         return blueprints;
     }
 
+    /** The first blueprint of a text that this program wrote, with everything that the game reads. */
+    JsonNode raw(String text) {
+        return parse(text).path("blueprint");
+    }
+
     private JsonNode parse(String text) {
         try {
             JsonNode root = mapper.readTree(text.startsWith("{") ? text.getBytes(StandardCharsets.UTF_8) : inflate(text));
