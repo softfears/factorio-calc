@@ -43,6 +43,7 @@ export const FACTORY_NOTES: Record<FactoryType, FactoryNote> = {
 
 export const START_TIPS = [
   'Podłącz od razu wszystkie wejścia i podaj na nie tyle, ile pokazuje program. Jedno puste wejście potrafi zatrzymać całą fabrykę.',
+  'Gdy ostatnie piece w linii stoją bez rudy, jest jej na taśmie za mało. Koparki ustawione po jednej stronie taśmy zapełniają tylko jej połowę, więc postaw je po obu stronach albo doprowadź drugą taśmę.',
   'To normalne, że na początku część maszyn nie pracuje. Dopóki taśmy zapełniają się coraz dalej, wystarczy czekać.',
   'Żeby skrócić czekanie, wrzuć na taśmy gotowe płyty lub układy, jeśli masz je w skrzyniach.',
   'Jeśli po tym czasie coś dalej stoi, sprawdź po kolei prąd, puste wejścia i rury z płynami.',
