@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
@@ -7,9 +7,10 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
-import { partGroupsFor, partsLinePlan, stockTargets, withPipedFluids, type PartStock } from '../../utils/buildingParts';
+import { partGroupsFor, partsLinePlan, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
+import { withinModuleLevel } from '../../utils/moduleChoice';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, usualCycle, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
@@ -73,7 +74,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const index = useGameIndex();
   const plan = useProjectStore((state) => state.plan);
   /** Settings changed here reach the project only with the factory. */
-  const [draft, setDraft] = useState(plan);
+  const [settings, setDraft] = useState(plan);
+  /** Derived, so that better modules chosen earlier come back when the player only tries a lower level. */
+  const draft = useMemo(() => withinModuleLevel(settings, index), [settings, index]);
   const [arrangement, setArrangement] = useState<LayoutArrangement>();
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
@@ -87,6 +90,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const [fillingMinutes, setFillingMinutes] = useState<number>();
   const [hasLabs, setHasLabs] = useState<boolean>();
   const [hasLine, setHasLine] = useState<boolean>();
+  const rateUnit = useProjectStore((state) => state.settings.rateUnit);
+  const [partRates, setPartRates] = useState<PartRates>({ unit: rateUnit, amounts: new Map() });
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
   const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
@@ -115,7 +120,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const name = goalId === PACKS ? packNames : goalId === PARTS ? 'Części do budowania' : options.find(({ value }) => value === goalId)?.label;
   const chosen: ProductionPlan = withPipedFluids({ ...draft, targets });
   const canHaveLine = partGroups.length > 0 && goalId !== PARTS && goalId !== ONLY_POWER;
-  const linePlan = partsLinePlan(draft, parts);
+  const linePlan = partsLinePlan(draft, parts, partRates, index);
   const floorings = flooringsFor(draft, index);
   const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
@@ -125,6 +130,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     hasParts: parts.size > 0,
     hasStocks: ![...parts.values()].includes(undefined),
     hasFillingTime: fillingMinutes !== undefined,
+    hasPartRates: [...parts.keys()].every((itemId) => partRates.amounts.get(itemId) !== undefined),
     hasPowerPlantSize: hasGoals(chosen),
     arrangement,
     canUseRobots: hasRobots(draft, index),
@@ -277,7 +283,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
       {canHaveLine && (
         <>
           <h3 id="scheme-parts-line" className={styles.dialogPart}>Linia części obok fabryki</h3>
-          <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} plan={linePlan} />
+          <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plan={linePlan} />
         </>
       )}
       {goalId !== ONLY_POWER && (

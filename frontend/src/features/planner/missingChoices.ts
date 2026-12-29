@@ -17,6 +17,8 @@ export interface SchemeAnswers {
   /** Every chosen part has an amount. */
   hasStocks: boolean;
   hasFillingTime: boolean;
+  /** The line says how fast it makes every chosen part. */
+  hasPartRates: boolean;
   hasPowerPlantSize: boolean;
   arrangement: LayoutArrangement | undefined;
   /** False on a space platform. */
@@ -63,7 +65,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [asksForLabs && answers.hasLabs === true && !answers.hasLabSpeed, 'Laboratoria: Twój poziom Lab research speed', 'scheme-labs'],
     [answers.canHavePartsLine && answers.hasPartsLine === undefined, 'Linia części obok fabryki: z nią czy bez', 'scheme-parts-line'],
     [chooses && !answers.hasParts, 'Części, które ma robić linia', 'scheme-parts-line'],
-    [chooses && answers.hasParts && !answers.hasStocks, 'Ile sztuk każdej części', 'scheme-parts-line'],
+    [chooses && answers.hasParts && !answers.hasPartRates, 'Ile każdej części na minutę lub sekundę', 'scheme-parts-line'],
     [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
     [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],

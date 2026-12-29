@@ -42,9 +42,12 @@ describe('building parts', () => {
 
   it('plans a line that stands on its own beside a factory', () => {
     const power = { sourceId: 'steam', coverFactory: true, extraMegawatts: 0, groupedReactors: false };
-    const line = partsLinePlan({ ...emptyPlan('test'), smelting: 'SEPARATE', power, targets: [{ itemId: 'automation-science-pack', amount: 60, unit: 'PER_MINUTE' }] }, new Map([['pipe', 100], ['pump', undefined]]));
+    const line = partsLinePlan({ ...emptyPlan('test'), smelting: 'SEPARATE', power, targets: [{ itemId: 'automation-science-pack', amount: 60, unit: 'PER_MINUTE' }] }, new Map([['pipe', 100], ['splitter', undefined], ['pump', 50]]), { unit: 'PER_SECOND', amounts: new Map([['pipe', 2], ['splitter', 1]]) }, index);
     expect(line).toMatchObject({ smelting: 'INCLUDED', power: undefined, importedItems: ['petroleum-gas', 'lubricant'] });
-    expect(line.targets).toEqual([expect.objectContaining({ itemId: 'pipe', stock: 100, nonstop: true })]);
+    expect(line.targets).toEqual([
+      { itemId: 'pipe', amount: 2, unit: 'PER_SECOND', stock: 100, nonstop: true },
+      { itemId: 'splitter', amount: 1, unit: 'PER_SECOND', stock: 1600, nonstop: true },
+    ]);
   });
 
   it('gives the chosen machine to the recipes that it can run', () => {

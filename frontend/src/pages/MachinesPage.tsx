@@ -13,6 +13,7 @@ import { ModuleIcon } from '../features/equipment/ModuleIcon';
 import { SetupEditor } from '../features/equipment/SetupEditor';
 import { useCalculation } from '../hooks/useCalculation';
 import { useGameIndex } from '../hooks/useGameData';
+import { useOwnedPlan } from '../hooks/useOwnedPlan';
 import { useSelection } from '../hooks/useRoute';
 import { useProjectStore } from '../stores/projectStore';
 import type { CalculationResult, MachineSummary } from '../types/calculation';
@@ -40,7 +41,7 @@ const ENERGY_LABELS: Record<Machine['energy']['type'], string> = {
 
 /** The modules set for all machines of the kind, or those that the program has chosen for its steps. */
 function Modules({ machineId, chosen }: { machineId: string; chosen: string[] }) {
-  const modules = useProjectStore((state) => state.plan.machineSetups[machineId]?.modules);
+  const modules = useOwnedPlan().machineSetups[machineId]?.modules;
   return (
     <span className={table.name} style={{ gap: 2 }}>
       {(modules ? toSlots(modules).map(({ moduleId }) => moduleId) : chosen).map((id, position) => (
@@ -85,7 +86,7 @@ function MachineRow({ machine, summary, modules, selected, onSelect }: {
 
 function MachineInspector({ machine, result, onClose }: { machine: Machine; result?: CalculationResult; onClose: () => void }) {
   const index = useGameIndex();
-  const machineSetups = useProjectStore((state) => state.plan.machineSetups);
+  const { machineSetups, modules } = useOwnedPlan();
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const own = machineSetups[machine.id] ?? {};
   const steps = result?.steps.filter((step) => step.machineId === machine.id) ?? [];
@@ -134,6 +135,7 @@ function MachineInspector({ machine, result, onClose }: { machine: Machine; resu
           machine={machine}
           own={own}
           effective={own}
+          moduleLevel={modules?.tier}
           onChange={(setup) => updatePlan({ machineSetups: withEntry(machineSetups, machine.id, setup) })}
         />
       </div>

@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { calculationApi } from '../services/api';
-import { useProjectStore } from '../stores/projectStore';
 import type { ProductionPlan } from '../types/plan';
 import { withoutBusChoices } from '../utils/bus';
 import { hasGoals } from '../utils/plan';
 import { useDebounced } from './useDebounced';
+import { useOwnedPlan } from './useOwnedPlan';
 
 const TYPING_PAUSE_MS = 200;
 
@@ -25,5 +25,5 @@ export function useCalculationOf(plan: ProductionPlan) {
 
 /** Result for the open project's plan. */
 export function useCalculation() {
-  return useCalculationOf(useProjectStore((state) => state.plan));
+  return useCalculationOf(useOwnedPlan());
 }

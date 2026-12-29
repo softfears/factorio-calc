@@ -23,16 +23,19 @@ interface ModuleSlotsProps {
   slots: number;
   allowed: GameModule[];
   value: ModuleSelection[];
+  /** The best modules that the player has; any when missing. */
+  level?: number;
   onChange: (value: ModuleSelection[]) => void;
 }
 
 /** Slots of a machine or beacon. A click on a module fills the next free slot, a click on a slot empties it. */
-export function ModuleSlots({ slots, allowed, value, onChange }: ModuleSlotsProps) {
+export function ModuleSlots({ slots, allowed, value, level = Infinity, onChange }: ModuleSlotsProps) {
   const { modules, qualities, dataset } = useGameIndex();
   const [qualityId, setQualityId] = useState(NORMAL);
   const filled = toSlots(value);
   const last = filled.at(-1);
   const hasRoom = filled.length < slots;
+  const owned = allowed.filter(({ tier }) => tier <= level);
 
   return (
     <div className={styles.group}>
@@ -62,7 +65,7 @@ export function ModuleSlots({ slots, allowed, value, onChange }: ModuleSlotsProp
       ) : (
         <>
           <div className={styles.palette}>
-            {allowed.map((module) => (
+            {owned.map((module) => (
               <button
                 key={module.id}
                 type="button"
@@ -80,6 +83,9 @@ export function ModuleSlots({ slots, allowed, value, onChange }: ModuleSlotsProp
               </button>
             ))}
           </div>
+          {owned.length < allowed.length && (
+            <p className={styles.note}>Tylko moduły do poziomu {level}, bo taki poziom jest wybrany w „Moduły w maszynach” albo w Ustawieniach.</p>
+          )}
           {last && hasRoom && (
             <Button
               onClick={() => onChange(fromSlots([...filled, ...Array.from({ length: slots - filled.length }, () => last)]))}
