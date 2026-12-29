@@ -46,6 +46,7 @@ public final class Plans {
     private LaboratoryScheme laboratoryScheme;
     private RobotNetwork robots;
     private ModuleStrategy modules;
+    private LaboratoryPlace.Side partsLineSide;
 
     private Plans(String datasetId) {
         this.datasetId = datasetId;
@@ -68,7 +69,11 @@ public final class Plans {
 
     /** The product ends in a chest, and its machines never wait for ingredients. */
     public Plans nonstop(String item, int stock) {
-        targets.add(new ProductionTarget(item, 1, RateUnit.PER_MINUTE, stock, true));
+        return nonstop(item, 1, stock);
+    }
+
+    public Plans nonstop(String item, double perMinute, int stock) {
+        targets.add(new ProductionTarget(item, perMinute, RateUnit.PER_MINUTE, stock, true));
         return this;
     }
 
@@ -177,8 +182,13 @@ public final class Plans {
         return this;
     }
 
+    public Plans lineAt(LaboratoryPlace.Side side) {
+        partsLineSide = side;
+        return this;
+    }
+
     public ProductionPlan build() {
         return new ProductionPlan(datasetId, targets, recipes, imports, conversion, machines, machineSetups, recipeSetups,
-                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules);
+                null, includeFuel, research, yield, logistics, planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide);
     }
 }

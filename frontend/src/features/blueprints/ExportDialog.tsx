@@ -17,6 +17,7 @@ import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
 import type { BaseReference } from '../../types/project';
 import type { Place } from '../../types/world';
 import type { PartStock } from '../../utils/buildingParts';
+import { PARTS_LINE } from '../../utils/groups';
 import { groupPorts } from '../../utils/blueprintPorts';
 import { busDirectionOf, busSideOf, moveFurnaces, needsPacks, styleOf, turnBus } from '../../utils/bus';
 import { defenceOf, defencesFor } from '../../utils/defences';
@@ -40,6 +41,7 @@ import { factoryTypeOf } from '../planner/startUp';
 import { PackBlockPicker } from '../planner/PackBlockPicker';
 import { BusDirectionPicker } from '../planner/BusDirectionPicker';
 import { BusSidePicker } from '../planner/BusSidePicker';
+import { PartsLineSidePicker } from '../planner/PartsLineSidePicker';
 import { StylePicker } from '../planner/StylePicker';
 import { LabPlacePicker } from '../research/LabPlacePicker';
 import { LabSchemePicker } from '../research/LabSchemePicker';
@@ -328,7 +330,10 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
   /** Follows the drawing until the player chooses. */
   const [chosenStyle, setChosenStyle] = useState<FactoryStyle>();
-  const style = chosenStyle ?? styleOf(layout);
+  const lineNodes = useMemo(() => new Set(layout.groups?.filter(({ id }) => id.startsWith(PARTS_LINE)).flatMap(({ nodeIds }) => nodeIds)), [layout]);
+  /** A line of building parts is always arranged in the same way. */
+  const isLineAlone = lineNodes.size > 0 && layout.nodes.every(({ id }) => lineNodes.has(id));
+  const style = isLineAlone ? 'COMPACT' : (chosenStyle ?? styleOf(layout));
   const drawnDirection = style === 'MAIN_BUS' ? busDirectionOf(busDirection) : undefined;
   const furnaceSide = centreSide(plan.smelting, drawnDirection);
   const partName = (factory?.name ?? name) + PARTS[part].suffix;
@@ -407,20 +412,24 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
           )}
           <section className={styles.style}>
             <h3>Jak ułożyć</h3>
-            <StylePicker
-              brief
-              busSide={busSide}
-              busDirection={busDirection}
-              style={style}
-              onChange={(chosen) => {
-                setChosenStyle(chosen);
-                setCopied(undefined);
-              }}
-            />
+            {!isLineAlone && (
+              <StylePicker
+                brief
+                busSide={busSide}
+                busDirection={busDirection}
+                style={style}
+                onChange={(chosen) => {
+                  setChosenStyle(chosen);
+                  setCopied(undefined);
+                }}
+              />
+            )}
             <p className={styles.hint}>
-              {style === 'MAIN_BUS'
-                ? busHint(busSideOf(busSide), busDirectionOf(busDirection), runsBackwards(plan.smelting, busDirectionOf(busDirection)))
-                : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
+              {isLineAlone
+                ? 'Linia części to jeden blok. Każdy rodzaj części ma w nim swoją sekcję, a skrzynie stoją wzdłuż przejścia w środku.'
+                : style === 'MAIN_BUS'
+                  ? busHint(busSideOf(busSide), busDirectionOf(busDirection), runsBackwards(plan.smelting, busDirectionOf(busDirection)))
+                  : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
             </p>
             {style === 'MAIN_BUS' && (
               <>
@@ -536,6 +545,18 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 <LabPlacePicker place={plan.laboratoryPlace} onChange={labs.move} />
               </section>
             </>
+          )}
+          {lineNodes.size > 0 && !isLineAlone && part !== 'SMELTING' && (
+            <section className={styles.style}>
+              <h3>Po której stronie fabryki ma stać linia części</h3>
+              <PartsLineSidePicker
+                side={plan.partsLineSide}
+                onChange={(partsLineSide) => {
+                  updatePlan({ partsLineSide });
+                  setCopied(undefined);
+                }}
+              />
+            </section>
           )}
           {flooringsFor(plan, index).length > 0 && (
             <section className={styles.style}>
