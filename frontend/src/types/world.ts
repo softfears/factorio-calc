@@ -195,3 +195,52 @@ export interface PlannedWorld {
   layout?: FactoryLayout;
   warnings: string[];
 }
+
+/** What the factory of a world has that an extension can use. */
+export interface BaseSummary {
+  /** Packs that the base makes, or that the player has unlocked. */
+  packs: { itemId: string; perMinute: number; isUnlocked: boolean }[];
+  /** What machines with a full output would still make. */
+  spare: { itemId: string; perMinute: number }[];
+  laboratories: number;
+  /** Packs of each kind that all laboratories can use up. */
+  laboratoriesPerMinute: number;
+  assemblerId?: string;
+  /** False for worlds uploaded before blueprints were kept. */
+  hasBlueprint: boolean;
+  hasTerrain: boolean;
+}
+
+export interface BaseBlueprint {
+  text: string;
+  /** The same in squares; missing when it fits in one. */
+  book?: string;
+  /** Side of a square in tiles. */
+  size: number;
+  parts: { column: number; row: number }[];
+  buildings: number;
+  /** Circuit wires that lead from one square to another. */
+  cutWires: number;
+}
+
+/** A new factory beside the base. Positions are tiles of the map. */
+export interface Placement {
+  blueprint: BaseBlueprint;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  isFree: boolean;
+  isExplored: boolean;
+}
+
+export interface PlacementRequest {
+  surface: number;
+  name: string;
+  text: string;
+  withBase: boolean;
+  flooringId?: string;
+  /** Both missing for the nearest free place. */
+  x?: number;
+  y?: number;
+}

@@ -4,6 +4,8 @@ import { Dialog } from '../../components/Dialog';
 import { Field, NumberField, Select } from '../../components/fields';
 import { ItemIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
+import { routeHref } from '../../hooks/useRoute';
+import { useBase } from '../../hooks/useWorlds';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
@@ -11,6 +13,7 @@ import { partGroupsFor, partsLinePlan, stockTargets, withPipedFluids, type PartR
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { withinModuleLevel } from '../../utils/moduleChoice';
+import { extensionOf, laboratoriesSoFar, packsSoFar } from '../../utils/extension';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, usualCycle, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
@@ -35,6 +38,7 @@ import { BusSidePicker } from './BusSidePicker';
 import { FactoryNotes } from './FactoryNotes';
 import { factoryTypeOf } from './startUp';
 import { ConfirmChoices } from './ConfirmChoices';
+import { BasePanel, ExtensionSummary, SparePicker, type BaseUse } from './BasePanel';
 import { missingChoices } from './missingChoices';
 import { PackPicker } from './PackPicker';
 import { SpmPicker } from './SpmPicker';
@@ -56,6 +60,8 @@ export interface SchemeChoice {
   name: string;
   /** Settings of a separate line of building parts beside it. */
   line?: ProductionPlan;
+  /** The factory takes the place of the player's base, so the base leaves the drawing. */
+  replacesBase?: boolean;
 }
 
 interface SchemeDialogProps {
@@ -81,6 +87,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
   const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(new Set());
+  const drawnLayout = useProjectStore((state) => state.layout);
+  const baseReference = useProjectStore((state) => state.settings.base);
+  const base = useBase(baseReference).data;
+  const [baseUse, setBaseUse] = useState<BaseUse>('EXTEND');
+  const extended = baseUse === 'EXTEND' ? base : undefined;
+  const [fromBase, setFromBase] = useState<ReadonlySet<string>>(new Set());
   const { power } = draft;
   const setPower = (next: PowerSettings | undefined) => setDraft((current) => ({ ...current, power: next }));
   const hasTargets = plan.targets.length > 0;
@@ -114,11 +126,16 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const cycles = researchCycles(index, chosenPacks);
   const cycle = (cycles.find(({ seconds }) => seconds === chosenCycle) ?? { seconds: usualCycle(cycles) }).seconds;
   const wantsLabs = goalId === PACKS && hasLabs === true;
-  const products = perMinute === undefined ? [] : wantsLabs ? withLaboratories(items, cycle, perMinute) : toTargets(items, perMinute);
+  const have = extended && packsSoFar(extended, plan.targets, drawnLayout);
+  const laboratories = extended && laboratoriesSoFar(extended, plan.targets);
+  const extension = have && goalId === PACKS && perMinute !== undefined ? extensionOf(items, have, perMinute, wantsLabs ? cycle : undefined, laboratories) : undefined;
+  const products = perMinute === undefined ? [] : extension ? extension.targets : wantsLabs ? withLaboratories(items, cycle, perMinute) : toTargets(items, perMinute);
   const targets = goalId === CALCULATOR ? plan.targets : goalId === PARTS ? stockTargets(parts, fillingMinutes) : products;
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${wantsLabs ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : goalId === PARTS ? 'Części do budowania' : options.find(({ value }) => value === goalId)?.label;
-  const chosen: ProductionPlan = withPipedFluids({ ...draft, targets });
+  const imports = extension?.imports ?? [];
+  const ownMade: ProductionPlan = withPipedFluids({ ...draft, targets, importedItems: [...new Set([...draft.importedItems, ...imports])] });
+  const chosen: ProductionPlan = extended && fromBase.size > 0 ? { ...ownMade, importedItems: [...new Set([...ownMade.importedItems, ...fromBase])] } : ownMade;
   const canHaveLine = partGroups.length > 0 && goalId !== PARTS && goalId !== ONLY_POWER;
   const linePlan = partsLinePlan(draft, parts, partRates, index);
   const floorings = flooringsFor(draft, index);
@@ -126,6 +143,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const missing = missingChoices({
     goal: goalId === PACKS ? 'PACKS' : goalId === PARTS ? 'PARTS' : goalId === CALCULATOR ? 'CALCULATOR' : goalId === ONLY_POWER ? 'POWER' : 'PRODUCTS',
     hasPacks: wanted.length > 0,
+    hasEnough: extension !== undefined && extension.targets.length === 0,
     perMinute,
     hasParts: parts.size > 0,
     hasStocks: ![...parts.values()].includes(undefined),
@@ -174,7 +192,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   };
   const draw = () => {
     if (!arrangement) return;
-    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlan : undefined });
+    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlan : undefined, replacesBase: base !== undefined && baseUse === 'REBUILD' });
     onClose();
   };
 
@@ -193,6 +211,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
       }
     >
       {tabs}
+      {base && mode === 'add' && <BasePanel use={baseUse} onChange={setBaseUse} />}
+      {!baseReference && mode === 'add' && isEmpty && (
+        <p className={styles.startNote}>
+          Masz już bazę w grze? <a href={routeHref('world')}>Wgraj swój świat</a>, a program policzy, co ona robi, i dobuduje tylko to, czego brakuje.
+        </p>
+      )}
       <div className={styles.schemeRow}>
         <div>
           <div id="scheme-goal" className={styles.goal}>
@@ -206,8 +230,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
             )}
             {goalId === PACKS ? (
               <>
-                <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
-                <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} />
+                <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} have={(extended && have) ?? (base && packsSoFar(base, [], undefined))} />
+                <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} isTotal={extended !== undefined} />
+                {extended && extension && <ExtensionSummary extension={extension} base={extended} canUse={laboratories ?? 0} spm={perMinute} hasPacks={wanted.length > 0} hasLabs={hasLabs} />}
               </>
             ) : goalId === PARTS ? (
               <PartPicker groups={partGroups} parts={parts} onChange={setParts} minutes={fillingMinutes} onChangeMinutes={setFillingMinutes} plan={chosen} />
@@ -282,6 +307,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
           />
         </>
       )}
+      {extended && goalId !== ONLY_POWER && <SparePicker base={extended} plan={ownMade} chosen={fromBase} onChange={setFromBase} />}
       {canHaveLine && (
         <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plan={linePlan} />
       )}
@@ -336,7 +362,11 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
       )}
       <h3 id="scheme-power" className={styles.dialogPart}>Skąd prąd</h3>
       <PowerEditor plan={plan} power={power} isUndecided={!isPowerDecided} onChange={choosePower} />
-      {mode === 'add' && !isEmpty && <p className={styles.note}>Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.</p>}
+      {mode === 'add' && !isEmpty && (
+        <p className={styles.note}>
+          {base && !extended ? 'Nowa fabryka zastąpi na rysunku obecną bazę. Bazę przywrócisz przyciskiem Cofnij.' : 'Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.'}
+        </p>
+      )}
       {mode === 'replace' && !isEmpty && (
         <p className={styles.note}>
           Nowy schemat zastąpi cały obecny rysunek. Poprzedni przywrócisz przyciskiem Cofnij. Aby postawić kolejną fabrykę obok, użyj przycisku Dodaj.

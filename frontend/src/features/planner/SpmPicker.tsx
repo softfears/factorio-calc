@@ -19,15 +19,17 @@ interface SpmPickerProps {
   onChange: (spm: number | undefined) => void;
   /** The factory chosen so far, whose size is shown. */
   plan: ProductionPlan;
+  /** The number is what the base and the new factory make together. */
+  isTotal?: boolean;
 }
 
 /** How many of every science pack the factory makes per minute. */
-export function SpmPicker({ spm, onChange, plan }: SpmPickerProps) {
+export function SpmPicker({ spm, onChange, plan, isTotal = false }: SpmPickerProps) {
   const { result, isUpdating } = useCalculationOf(plan);
   const machines = result?.machines.reduce((sum, { built }) => sum + built, 0) ?? 0;
   return (
     <div className={styles.spm}>
-      <span>Ile nauki na minutę (SPM)</span>
+      <span>{isTotal ? 'Ile nauki na minutę (SPM) chcesz mieć razem z bazą' : 'Ile nauki na minutę (SPM)'}</span>
       <div className={styles.sizes} role="group" aria-label="Science per minute">
         {SIZES.map((size) => (
           <button key={size.spm} type="button" className={styles.size} aria-pressed={size.spm === spm} onClick={() => onChange(size.spm)}>
@@ -41,7 +43,7 @@ export function SpmPicker({ spm, onChange, plan }: SpmPickerProps) {
       </div>
       <p className={cx(styles.spmNote, isUpdating && styles.updating)} aria-live="polite">
         {result && spm !== undefined
-          ? `Przy ${formatInteger(spm)} SPM ta fabryka ma ${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')} i pobiera ${formatPower(result.power.averageElectricWatts)}.`
+          ? `${isTotal ? 'Nowa fabryka' : `Przy ${formatInteger(spm)} SPM ta fabryka`} ma ${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')} i pobiera ${formatPower(result.power.averageElectricWatts)}.`
           : 'SPM (science per minute) to liczba sztuk każdego wybranego pakietu na minutę. Im więcej, tym szybsze badania i większa fabryka.'}
       </p>
     </div>

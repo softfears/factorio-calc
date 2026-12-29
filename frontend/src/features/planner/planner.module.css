@@ -387,6 +387,12 @@
   background: var(--accent-soft);
 }
 
+.pack small {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 .packCheck {
   position: absolute;
   top: 6px;

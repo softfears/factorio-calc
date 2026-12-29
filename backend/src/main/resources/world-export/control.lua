@@ -280,12 +280,121 @@ local function read_surface(world, surface, index, forces, claimed)
   end
 end
 
+-- The whole factory as the player would copy it, with the place it was taken from: the position of an entity in the
+-- text plus x and y is its position on the map.
+local function blueprint_of(surface, index, forces, platform)
+  local force, most, box = nil, 0, nil
+  for _, candidate in pairs(forces) do
+    local count = surface.count_entities_filtered{force = candidate}
+    if count > most then force, most = candidate, count end
+  end
+  if not force then return end
+  for _, entity in pairs(surface.find_entities_filtered{force = force}) do
+    if not NOT_DRAWN[entity.type] then
+      local b = entity.bounding_box
+      if not box then box = {b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y} end
+      box = {math.min(box[1], b.left_top.x), math.min(box[2], b.left_top.y), math.max(box[3], b.right_bottom.x), math.max(box[4], b.right_bottom.y)}
+    end
+  end
+  if not box then return end
+  local inventory = game.create_inventory(1)
+  local stack = inventory[1]
+  stack.set_stack("blueprint")
+  local taken = try(function()
+    return stack.create_blueprint{surface = surface, force = force, area = {{box[1] - 1, box[2] - 1}, {box[3] + 1, box[4] + 1}},
+      always_include_tiles = platform, include_entities = true, include_modules = true, include_station_names = true, include_trains = false, include_fuel = false}
+  end)
+  local result
+  if taken then
+    -- Parked cars are in the text too, but they are not a part of the factory.
+    local vehicles, known = {}, {}
+    for _, written in pairs(stack.get_blueprint_entities() or {}) do
+      local entity = taken[written.entity_number]
+      if entity and entity.valid then
+        if not result then
+          result = {surface = index - 1, x = round(entity.position.x - written.position.x), y = round(entity.position.y - written.position.y), text = stack.export_stack()}
+        end
+        if (entity.type == "car" or entity.type == "spider-vehicle") and not known[entity.name] then
+          known[entity.name] = true
+          vehicles[#vehicles + 1] = entity.name
+        end
+      end
+    end
+    if result then result.vehicles = vehicles end
+  end
+  inventory.destroy()
+  return result, {left = box[1], top = box[2], right = box[3], bottom = box[4]}, force
+end
+
+local CELL = 8
+local MOST_CELLS = 512
+local SURROUNDINGS = 640
+
+-- Tiles on which an ordinary machine cannot stand: water, lava and the like.
+local function closed_tiles()
+  local entities = v2 and prototypes.entity or game.entity_prototypes
+  local tiles = v2 and prototypes.tile or game.tile_prototypes
+  local own = entities["assembling-machine-1"].collision_mask
+  own = own.layers or own
+  local names = {}
+  for name, tile in pairs(tiles) do
+    local mask = tile.collision_mask.layers or tile.collision_mask
+    for layer in pairs(own) do if mask[layer] then names[#names + 1] = name; break end end
+  end
+  return names
+end
+
+-- What stands in the way of new buildings around the factory, one letter for every square of CELL tiles.
+local function terrain_of(surface, index, box, force, closed)
+  local function side(from, to)
+    local first, last = math.floor((from - SURROUNDINGS) / 32) * 32, math.ceil((to + SURROUNDINGS) / 32) * 32
+    local spare = (last - first) / CELL - MOST_CELLS
+    -- An enormous factory is seen only around its middle.
+    if spare > 0 then first = first + math.floor(spare * CELL / 64) * 32; last = first + MOST_CELLS * CELL end
+    return first, last
+  end
+  local left, right = side(box.left, box.right)
+  local top, bottom = side(box.top, box.bottom)
+  local checks = {
+    {"b", function(area) return surface.count_entities_filtered{area = area, force = force, limit = 1} > 0 end},
+    {"w", function(area) return #closed > 0 and surface.count_tiles_filtered{area = area, name = closed, limit = 1} > 0 end},
+    {"e", function(area) return surface.count_entities_filtered{area = area, type = {"unit-spawner", "turret"}, limit = 1} > 0 end},
+    {"o", function(area) return surface.count_entities_filtered{area = area, type = "resource", limit = 1} > 0 end},
+    {"c", function(area) return surface.count_entities_filtered{area = area, type = "cliff", limit = 1} > 0 end}}
+  local rows = {}
+  for y = 1, (bottom - top) / CELL do rows[y] = {} end
+  for chunk_y = top / 32, bottom / 32 - 1 do
+    for chunk_x = left / 32, right / 32 - 1 do
+      local exists = surface.is_chunk_generated({chunk_x, chunk_y})
+      local ground = not exists and "n" or force.is_chunk_charted(surface, {chunk_x, chunk_y}) and "." or "u"
+      local found = {}
+      if exists then
+        local whole = {{chunk_x * 32, chunk_y * 32}, {chunk_x * 32 + 32, chunk_y * 32 + 32}}
+        for _, check in ipairs(checks) do if check[2](whole) then found[#found + 1] = check end end
+      end
+      for y = 0, 32 / CELL - 1 do
+        for x = 0, 32 / CELL - 1 do
+          local at_x, at_y = chunk_x * 32 + x * CELL, chunk_y * 32 + y * CELL
+          local letter = ground
+          for _, check in ipairs(found) do
+            if check[2]({{at_x, at_y}, {at_x + CELL, at_y + CELL}}) then letter = check[1]; break end
+          end
+          rows[(at_y - top) / CELL + 1][(at_x - left) / CELL + 1] = letter
+        end
+      end
+    end
+  end
+  for y, row in pairs(rows) do rows[y] = table.concat(row) end
+  return {surface = index - 1, x = left, y = top, cell = CELL, rows = rows}
+end
+
 local function start()
   local forces = player_forces()
   local world = {names = {}, name_index = {}, drawing = {}, networks = {}, network_index = {}, accumulators = {}, machines = {}, recipes = {},
-    ghosts = {}, surfaces = {}, start = game.tick, samples = 0, forces = {}}
+    ghosts = {}, surfaces = {}, blueprints = {}, terrains = {}, start = game.tick, samples = 0, forces = {}}
   for name in pairs(forces) do world.forces[#world.forces + 1] = name end
   local claimed, index = {}, 0
+  local closed = try(closed_tiles) or {}
   for _, surface in pairs(game.surfaces) do
     local buildings = 0
     for _, force in pairs(forces) do buildings = buildings + surface.count_entities_filtered{force = force, type = "character", invert = true, limit = 1} end
@@ -298,6 +407,9 @@ local function start()
       world.surfaces[index] = {surface = surface, made = made, used = used, data = {name = platform and platform.name or surface.name, platform = platform ~= nil,
         planet = planet and planet.name or nil, hourMade = hour_made, hourUsed = hour_used}}
       read_surface(world, surface, index, forces, claimed)
+      local blueprint, box, force = blueprint_of(surface, index, forces, platform ~= nil)
+      world.blueprints[#world.blueprints + 1] = blueprint
+      if box and not platform then world.terrains[#world.terrains + 1] = try(terrain_of, surface, index, box, force, closed) end
     end
   end
   state().world = world
@@ -450,7 +562,8 @@ local function report(world)
   end
   return {format = 1, gameVersion = script.active_mods["base"], mods = script.active_mods, seconds = seconds, playedSeconds = world.start / 60, samples = world.samples,
     surfaces = surfaces, machines = machines, recipes = world.recipes, networks = networks, faults = faults(world), trains = trains(world),
-    research = research(world), names = world.names, drawing = world.drawing}
+    research = research(world), names = world.names, drawing = world.drawing,
+    blueprints = world.blueprints, terrains = world.terrains}
 end
 
 script.on_init(start)

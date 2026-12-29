@@ -67,10 +67,10 @@ export function WorldUpload() {
           send(event.dataTransfer.files);
         }}
       >
-        <h1>Oceń swoją fabrykę</h1>
+        <h1>Wgraj swoją bazę, oceń ją i rozbuduj</h1>
         <p>
-          Wgraj zapis gry. Aplikacja otworzy jego kopię w prawdziwym Factorio, przez 10 minut gry popatrzy, co robi każda maszyna, i powie, co
-          hamuje fabrykę i co dobudować.
+          Aplikacja otworzy kopię zapisu w prawdziwym Factorio i przez 10 minut gry popatrzy, co robi każda maszyna. Potem powie, co hamuje
+          fabrykę, da Ci blueprint całej bazy i pomoże ją rozbudować: o kolejne pakiety nauki albo o większą produkcję.
         </p>
         <Button variant="primary" icon={FileUp} disabled={add.isPending} onClick={() => input.current?.click()}>
           {add.isPending ? 'Wysyłam…' : 'Wybierz zapis gry'}

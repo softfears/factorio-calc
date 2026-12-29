@@ -4,6 +4,10 @@ import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.common.NotFoundException;
 import com.factorioplanner.gamedata.DatasetRegistry;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.world.WorldBase.BaseBlueprint;
+import com.factorioplanner.world.WorldBase.BaseSummary;
+import com.factorioplanner.world.WorldBase.Placement;
+import com.factorioplanner.world.WorldController.PlacementRequest;
 import com.factorioplanner.world.WorldPlan.PlannedWorld;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -174,10 +178,34 @@ class WorldService {
     /** @param withLayout {@code false} for the settings alone, to plan something new for this world */
     PlannedWorld plan(UUID id, int surface, boolean withLayout) {
         WorldCensus census = CensusFile.unpack(entry(id).census);
+        requireSurface(census, surface);
+        return withLayout ? planner.draw(dataset(census), census, surface) : planner.settings(dataset(census), census, surface);
+    }
+
+    BaseSummary base(UUID id, int surface) {
+        return base(entry(id), surface).summary();
+    }
+
+    BaseBlueprint blueprint(UUID id, int surface, String flooringId) {
+        WorldEntry entry = entry(id);
+        return base(entry, surface).blueprint(entry.name, flooringId);
+    }
+
+    Placement place(UUID id, PlacementRequest request) {
+        WorldCensus.Place chosen = request.x() == null || request.y() == null ? null : new WorldCensus.Place(request.x(), request.y());
+        return base(entry(id), request.surface()).place(request.name(), request.text(), request.withBase(), request.flooringId(), chosen);
+    }
+
+    private WorldBase base(WorldEntry entry, int surface) {
+        WorldCensus census = CensusFile.unpack(entry.census);
+        requireSurface(census, surface);
+        return new WorldBase(dataset(census), census, surface);
+    }
+
+    private static void requireSurface(WorldCensus census, int surface) {
         if (surface < 0 || surface >= census.surfaces().size()) {
             throw new NotFoundException("W tym świecie nie ma takiego miejsca.");
         }
-        return withLayout ? planner.draw(dataset(census), census, surface) : planner.settings(dataset(census), census, surface);
     }
 
     @Transactional

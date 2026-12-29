@@ -4,7 +4,7 @@ import type { DatasetSummary, GameDataset } from '../types/gameData';
 import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
-import type { PlannedWorld, WorldMap, WorldReview, WorldStatus } from '../types/world';
+import type { BaseBlueprint, BaseSummary, Placement, PlacementRequest, PlannedWorld, WorldMap, WorldReview, WorldStatus } from '../types/world';
 import { request, send } from './http';
 
 export const datasetApi = {
@@ -80,6 +80,10 @@ export const worldApi = {
   /** @param withLayout `false` gives only the settings: research, belts and the planet */
   plan: (id: string, surface: number, withLayout: boolean) =>
     request<PlannedWorld>(`/worlds/${id}/plan?surface=${surface}&layout=${withLayout}`),
+  base: (id: string, surface: number, signal?: AbortSignal) => request<BaseSummary>(`/worlds/${id}/base?surface=${surface}`, { signal }),
+  blueprint: (id: string, surface: number, flooringId?: string) =>
+    request<BaseBlueprint>(`/worlds/${id}/blueprint?surface=${surface}${flooringId === undefined ? '' : `&flooring=${encodeURIComponent(flooringId)}`}`),
+  place: (id: string, body: PlacementRequest, signal?: AbortSignal) => request<Placement>(`/worlds/${id}/placement`, { method: 'POST', body, signal }),
   remove: async (id: string) => {
     await send(`/worlds/${id}`, { method: 'DELETE' });
   },

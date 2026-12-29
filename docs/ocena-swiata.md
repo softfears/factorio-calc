@@ -1,6 +1,7 @@
 # Ocena świata z gry
 
-Zakładka „Ocena świata” przyjmuje zapis gry i mówi, jak działa fabryka, co ją hamuje i co dobudować.
+Zakładka „Moja baza” przyjmuje zapis gry i mówi, jak działa fabryka, co ją hamuje i co dobudować.
+Blueprint bazy i dobudowywanie do niej opisuje [rozbudowa własnej bazy](rozbudowa-bazy.md).
 
 ## Jak świat jest odczytywany
 
@@ -8,7 +9,7 @@ Zakładka „Ocena świata” przyjmuje zapis gry i mówi, jak działa fabryka, 
 2. Pobiera z factorio.com serwer w tej samej wersji (raz dla każdej wersji) albo używa gry z `FACTORIO_EXECUTABLE`.
    Na Windowsie i macOS, gdzie nie ma takiego serwera do pobrania, szuka zainstalowanej gry w typowych folderach.
 3. Otwiera **kopię** zapisu z małym modem i przyspiesza 10 minut gry. Mod co 2 sekundy gry notuje stan każdej maszyny
-   i brakujące składniki.
+   i brakujące składniki. Raz zapisuje też blueprint bazy i teren wokół niej.
 4. Pomiar trafia do bazy, a wgrany plik jest usuwany. Ocena powstaje z pomiaru przy każdym otwarciu.
 
 Ten sam mod można pobrać ze strony i uruchomić we własnej grze. To droga dla światów z modami, bo serwer ich nie ma

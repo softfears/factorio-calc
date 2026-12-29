@@ -6,10 +6,12 @@ import com.factorioplanner.world.WorldCensus.Fault;
 import com.factorioplanner.world.WorldCensus.NamedEntity;
 import com.factorioplanner.world.WorldCensus.Network;
 import com.factorioplanner.world.WorldCensus.Research;
+import com.factorioplanner.world.WorldCensus.SeenBlueprint;
 import com.factorioplanner.world.WorldCensus.SeenMachine;
 import com.factorioplanner.world.WorldCensus.SeenModule;
 import com.factorioplanner.world.WorldCensus.SeenRecipe;
 import com.factorioplanner.world.WorldCensus.Surface;
+import com.factorioplanner.world.WorldCensus.Terrain;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +29,10 @@ final class Worlds {
     private final List<Fault> faults = new ArrayList<>();
     private final Map<String, Integer> levels = new HashMap<>();
     private List<String> unlocked = List.of();
+    private final List<SeenBlueprint> blueprints = new ArrayList<>();
+    private final List<Terrain> terrains = new ArrayList<>();
+    private final List<NamedEntity> names = new ArrayList<>(List.of(new NamedEntity("transport-belt", "transport-belt")));
+    private final List<double[]> drawing = new ArrayList<>(List.of(new double[]{0, 0, 1, 2, 1, 1, 0}));
     private Network network;
 
     /** Adds recipes with one unit of every ingredient and product. */
@@ -89,10 +95,28 @@ final class Worlds {
         return this;
     }
 
+    /** Something in the drawing of the world, beside the belt that is always there. */
+    Worlds building(String name, String type, double left, double top, double width, double height) {
+        drawing.add(new double[]{0, names.size(), left, top, width, height, 0});
+        names.add(new NamedEntity(name, type));
+        return this;
+    }
+
+    Worlds blueprint(double x, double y, String text) {
+        blueprints.add(new SeenBlueprint(0, x, y, text, List.of("car")));
+        return this;
+    }
+
+    /** Squares of 8 tiles; the first one begins at the given place. */
+    Worlds terrain(int x, int y, String... rows) {
+        terrains.add(new Terrain(0, x, y, 8, List.of(rows)));
+        return this;
+    }
+
     WorldCensus build() {
         return new WorldCensus(CensusFile.FORMAT, "2.1.28", Map.of("base", "2.1.28"), 600, 36000, SAMPLES,
                 List.of(new Surface("nauvis", "nauvis", false, 0, Map.of(), Map.of(), Map.of(), Map.of())), machines, recipes,
                 network == null ? List.of() : List.of(network), faults, null, new Research(null, 0, levels, unlocked),
-                List.of(new NamedEntity("transport-belt", "transport-belt")), List.of(new double[]{0, 0, 1, 2, 1, 1, 0}));
+                names, drawing, blueprints, terrains);
     }
 }

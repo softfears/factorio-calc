@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream;
 final class ExportMod {
 
     static final String NAME = "factory-planner-export";
-    private static final String VERSION = "1.0.0";
+    private static final String VERSION = "1.1.0";
     private static final int TICKS_PER_MINUTE = 3600;
     /** The state of machines is read every two seconds of game time. */
     private static final int SAMPLE_TICKS = 120;
