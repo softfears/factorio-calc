@@ -26,6 +26,10 @@ final class BusModule {
                 + nets.stream().filter(n -> n.isSupplied || n.isDelivered).map(n -> n.item).sorted().collect(Collectors.joining("\n"));
     }
 
+    boolean isSmelting() {
+        return tasks.stream().allMatch(t -> t.machine().categories().contains("smelting"));
+    }
+
     boolean makes(ItemNet net) {
         return local(net).isDelivered;
     }

@@ -195,9 +195,21 @@ final class BusBuilder {
             }
         }
         int lanes = item.suppliedLanes + loads.size();
-        item.keepsBelt = item.net.isDelivered && item.net.beltsAtEnd <= 1 && item.tapsLeft > 0 && lanes > 1 && item.net.delivery <= belt * SIDE_SHARE
-                && item.net.delivery <= item.wholeDemand * SMALL_SHARE;
+        boolean isSmall = item.tapsLeft > 0 && lanes > 1 && item.net.delivery <= item.wholeDemand * SMALL_SHARE;
+        item.keepsBelt = item.net.isDelivered && item.net.beltsAtEnd <= 1 && item.net.delivery <= belt * SIDE_SHARE
+                && (isSmall || modules.stream().filter(m -> m.touches(item.net) && m.uses(item.net)).count() > 1 && !isMadeFromPlates(item.net, modules));
         item.columns = new int[Math.max(lanes, item.net.beltsAtEnd) + item.firstLane()];
+    }
+
+    /**
+     * Whether the item comes from outside or its makers need nothing but plates, as gears do. Costlier ones, such as advanced circuits,
+     * run short sooner. When what stands at the end of the bus then took its share from the belt with the branches, nothing would be
+     * left for the last area, while the one before it fills its belts with a product that is useless without the other.
+     */
+    private boolean isMadeFromPlates(ItemNet net, List<BusModule> modules) {
+        return modules.stream().filter(m -> m.touches(net) && m.makes(net)).allMatch(m -> m.isSmelting()
+                || shared.stream().filter(n -> m.touches(n) && m.uses(n))
+                .allMatch(n -> n.isSupplied || modules.stream().anyMatch(f -> f.isSmelting() && f.touches(n) && f.makes(n))));
     }
 
     private BusItem item(Gate gate) {
@@ -579,8 +591,8 @@ final class BusBuilder {
     }
 
     /**
-     * Fills a belt of its own for the machines at the end of the bus before anything else gets the item. They need so little that
-     * nobody misses it. With what the branches leave, they would stand as soon as the item runs short.
+     * Fills a belt of its own for the machines at the end of the bus before anything else gets the item. With what the branches
+     * leave, they would stand as soon as the item runs short, or they would take all that is left for the last area.
      */
     private void keepBelt(BusItem item) {
         if (!item.keepsBelt || item.kept != null) {
