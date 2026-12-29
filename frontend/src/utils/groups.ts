@@ -25,16 +25,19 @@ export function groupBox(group: LayoutGroup, boxOf: (nodeId: string) => Box | un
   };
 }
 
+/** Groups by which the backend recognises lines of building parts. */
+export const PARTS_LINE = 'group/parts-line-';
+
 /** An element belongs to one group at most, so it leaves its previous one. */
-export function addGroup(layout: FactoryLayout, nodeIds: string[], name: string): { layout: FactoryLayout; id: string } {
+export function addGroup(layout: FactoryLayout, nodeIds: string[], name: string, prefix = 'group/'): { layout: FactoryLayout; id: string } {
   const members = new Set(nodeIds);
   const remaining = (layout.groups ?? [])
     .map((group) => ({ ...group, nodeIds: group.nodeIds.filter((id) => !members.has(id)) }))
     .filter((group) => group.nodeIds.length > 0);
   const taken = new Set((layout.groups ?? []).map(({ id }) => id));
   let number = 1;
-  while (taken.has(`group/${number}`)) number += 1;
-  const id = `group/${number}`;
+  while (taken.has(`${prefix}${number}`)) number += 1;
+  const id = `${prefix}${number}`;
   return { layout: { ...layout, groups: [...remaining, { id, name, nodeIds }] }, id };
 }
 

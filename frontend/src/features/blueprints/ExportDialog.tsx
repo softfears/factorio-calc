@@ -113,6 +113,10 @@ interface SummaryProps {
 function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: SummaryProps) {
   const index = useGameIndex();
   const { content, ports, omissions, warnings, flooring, laboratories, defence, robots, stocks } = exported;
+  const collected = [...new Set(stocks.map(({ itemId }) => itemId))].map((itemId) => {
+    const chests = stocks.filter((stock) => stock.itemId === itemId);
+    return { itemId, count: chests.reduce((sum, { count }) => sum + count, 0), chests: chests.length };
+  });
   const hasSidePorts = ports.some(({ edge }) => isSideways(edge));
   const floor = flooring && index.items.get(flooring.itemId);
   const [largest] = useState(previewSize);
@@ -165,17 +169,18 @@ function Summary({ exported, style, showsParts, labs, drawnAt, onMakeParts }: Su
         <section>
           <h3>Odbierz ze skrzyń</h3>
           <ul className={styles.supplies}>
-            {stocks.map(({ itemId, count, x, y }) => (
-              <li key={`${x} ${y}`}>
+            {collected.map(({ itemId, count, chests }) => (
+              <li key={itemId}>
                 <ItemIcon id={itemId} size={24} />
                 <span>
                   do {formatInteger(count)}× {index.itemName(itemId)}
+                  {chests > 1 && ` w ${chests} skrzyniach`}
                 </span>
               </li>
             ))}
           </ul>
           <p className={styles.hint}>
-            Każda część ma swoją skrzynię na końcu taśmy. Mieści całe stosy, więc limit może być trochę większy niż wpisany. Gdy skrzynia się napełni, produkcja tej części staje i rusza sama, kiedy coś z niej zabierzesz.
+            Każda część ma swoje skrzynie na końcu taśmy. Mieści całe stosy, więc limit może być trochę większy niż wpisany. Gdy skrzynie się napełnią, produkcja tej części staje i rusza sama, kiedy coś z nich zabierzesz.
           </p>
         </section>
       )}

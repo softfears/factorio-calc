@@ -1,7 +1,7 @@
 import type { LayoutArrangement } from '../../types/layout';
 
 /** Parts of the dialog, by the ids of their elements. */
-export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-assemblers' | 'scheme-inserters' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
+export type SchemePart = 'scheme-goal' | 'scheme-style' | 'scheme-robots' | 'scheme-labs' | 'scheme-parts-line' | 'scheme-assemblers' | 'scheme-inserters' | 'scheme-belts' | 'scheme-smelting' | 'scheme-modules' | 'scheme-flooring' | 'scheme-defence' | 'scheme-power';
 
 export interface MissingChoice {
   label: string;
@@ -25,6 +25,9 @@ export interface SchemeAnswers {
   hasLabs: boolean | undefined;
   /** The level of the laboratory speed research is known, even if it is none. */
   hasLabSpeed: boolean;
+  /** False when the factory itself makes parts, or none can be made here. */
+  canHavePartsLine: boolean;
+  hasPartsLine: boolean | undefined;
   hasAssembler: boolean;
   hasInserter: boolean;
   hasBelt: boolean;
@@ -46,6 +49,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
   const { goal } = answers;
   const makesProducts = goal !== 'POWER';
   const asksForLabs = goal === 'PACKS' && answers.hasPacks;
+  const chooses = answers.canHavePartsLine && answers.hasPartsLine === true;
   const questions: [isMissing: boolean, label: string, part: SchemePart][] = [
     [goal === 'PACKS' && !answers.hasPacks, 'Pakiety nauki', 'scheme-goal'],
     [goal === 'PACKS' && answers.perMinute === undefined, 'Ile nauki na minutę (SPM)', 'scheme-goal'],
@@ -57,6 +61,9 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
     [asksForLabs && answers.hasLabs === true && !answers.hasLabSpeed, 'Laboratoria: Twój poziom Lab research speed', 'scheme-labs'],
+    [answers.canHavePartsLine && answers.hasPartsLine === undefined, 'Linia części obok fabryki: z nią czy bez', 'scheme-parts-line'],
+    [chooses && !answers.hasParts, 'Części, które ma robić linia', 'scheme-parts-line'],
+    [chooses && answers.hasParts && !answers.hasStocks, 'Ile sztuk każdej części', 'scheme-parts-line'],
     [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
     [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],

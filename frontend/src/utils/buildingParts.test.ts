@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { GameDataset } from '../types/gameData';
-import { chooseAssembler, inserterTiers, mostInChest, partGroupsFor, stockTargets, withPipedFluids } from './buildingParts';
+import { chooseAssembler, inserterTiers, mostInChest, partGroupsFor, partsLinePlan, stockTargets, withPipedFluids } from './buildingParts';
 import { GameIndex } from './gameIndex';
 import { emptyPlan } from './plan';
 
@@ -38,6 +38,13 @@ describe('building parts', () => {
     expect(stockTargets(parts, 10)).toEqual([{ itemId: 'transport-belt', amount: 20, unit: 'PER_MINUTE', stock: 200 }]);
     expect(stockTargets(parts, undefined)).toEqual([]);
     expect(mostInChest('transport-belt', index)).toBe(3200);
+  });
+
+  it('plans a line that stands on its own beside a factory', () => {
+    const power = { sourceId: 'steam', coverFactory: true, extraMegawatts: 0, groupedReactors: false };
+    const line = partsLinePlan({ ...emptyPlan('test'), smelting: 'SEPARATE', power, targets: [{ itemId: 'automation-science-pack', amount: 60, unit: 'PER_MINUTE' }] }, new Map([['pipe', 100], ['pump', undefined]]));
+    expect(line).toMatchObject({ smelting: 'INCLUDED', power: undefined, importedItems: ['petroleum-gas', 'lubricant'] });
+    expect(line.targets).toEqual([expect.objectContaining({ itemId: 'pipe', stock: 100, nonstop: true })]);
   });
 
   it('gives the chosen machine to the recipes that it can run', () => {

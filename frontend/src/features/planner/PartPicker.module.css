@@ -61,6 +61,18 @@
   gap: 10px;
 }
 
+.line {
+  display: grid;
+  gap: 6px;
+}
+
 .updating {
   opacity: 0.6;
+}
+
+/* Kinds of parts stand side by side where the dialog is wide enough. */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr));
+  gap: inherit;
 }
