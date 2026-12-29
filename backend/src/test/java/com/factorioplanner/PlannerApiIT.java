@@ -247,6 +247,15 @@ class PlannerApiIT {
     }
 
     @Test
+    void designsAPowerPlant() throws Exception {
+        mvc.perform(get("/api/v1/power-plants/choices").param("datasetId", "space-age-2.1")).andExpect(jsonPath("$[0].sources[0].sourceId").value("steam"));
+        String order = "{\"datasetId\": \"vanilla-2.1\", \"sourceId\": \"steam\", \"megawatts\": %s}";
+        send(post("/api/v1/power-plants"), order.formatted(10)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.watts").value(10.8e6)).andExpect(jsonPath("$.blueprint.text", containsString("0e")));
+        send(post("/api/v1/power-plants"), order.formatted(-1)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void reviewsAWorldFromTheExportMod() throws Exception {
         String lamp = blueprint(entity(1, "small-lamp", 0.5, 0.5), "");
         String census = """
@@ -266,6 +275,7 @@ class PlannerApiIT {
         mvc.perform(get(path + "/map")).andExpect(jsonPath("$.machines[0].state").value("starved"));
         mvc.perform(get(path + "/plan?surface=0")).andExpect(jsonPath("$.layout.nodes[*].recipeId", hasItem("iron-gear-wheel")));
         mvc.perform(get(path + "/plan?surface=1")).andExpect(status().isNotFound());
+        mvc.perform(get(path + "/power")).andExpect(jsonPath("$.datasetId").value("vanilla-2.1")).andExpect(jsonPath("$.places[0].missingWatts").exists());
         mvc.perform(get(path + "/base?surface=0")).andExpect(jsonPath("$.hasBlueprint").value(true)).andExpect(jsonPath("$.hasTerrain").value(true));
         mvc.perform(get(path + "/base?surface=1")).andExpect(status().isNotFound());
         mvc.perform(get(path + "/blueprint?surface=0&flooring=concrete")).andExpect(jsonPath("$.buildings").value(1));

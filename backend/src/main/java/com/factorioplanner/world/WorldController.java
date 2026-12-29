@@ -88,6 +88,12 @@ class WorldController {
         return service.review(id);
     }
 
+    @GetMapping("/{id}/power")
+    @Operation(summary = "Ile prądu potrzebuje fabryka na każdej planecie i ile może dać to, co już stoi")
+    PowerNeed power(@PathVariable UUID id) {
+        return service.power(id);
+    }
+
     @GetMapping("/{id}/map")
     @Operation(summary = "Budynki do narysowania na mapie")
     WorldMap map(@PathVariable UUID id) {

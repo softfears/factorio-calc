@@ -1,0 +1,235 @@
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+}
+
+.totals > div {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+
+.totals dt {
+  color: var(--text-secondary);
+}
+
+.totals dd {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.totals p {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.main {
+  border-color: var(--accent-line);
+}
+
+.main dd {
+  color: var(--accent);
+}
+
+.lacking dd {
+  color: var(--critical);
+}
+
+.enough dd {
+  color: var(--ok);
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--warning-soft);
+}
+
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.consumers summary {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.consumers ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  gap: 0 32px;
+}
+
+.consumers li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 90px 76px;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--line);
+}
+
+.consumers small,
+.supplies small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.consumers b {
+  text-align: right;
+}
+
+.designer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.choices {
+  display: grid;
+  gap: 24px;
+}
+
+/* The width is repeated in PlantResult.tsx. */
+@media (min-width: 1200px) {
+  .designer {
+    grid-template-columns: 520px minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 8px;
+}
+
+.small {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
+  gap: 8px;
+}
+
+.card {
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-large);
+  background: none;
+  text-align: left;
+}
+
+.card:hover {
+  background: var(--raised);
+}
+
+.card[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.card b {
+  display: block;
+}
+
+.card span span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.note {
+  display: block;
+  color: var(--accent);
+  font-size: 13px;
+  font-style: normal;
+}
+
+.sum {
+  font-size: 16px;
+}
+
+.choices section > * + * {
+  margin-top: 12px;
+}
+
+.result {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.missing {
+  padding: 14px 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-large);
+}
+
+.missing ul {
+  margin-top: 6px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.finished {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.stale {
+  opacity: 0.5;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.head > div {
+  flex: 1 1 320px;
+}
+
+.head h2 {
+  font-size: 20px;
+}
+
+.head p {
+  color: var(--text-secondary);
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 20px 32px;
+}
+
+.halves h3 {
+  margin-bottom: 8px;
+}
+
+.supplies li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.steps {
+  margin-bottom: 8px;
+  padding-left: 20px;
+  list-style: decimal;
+}

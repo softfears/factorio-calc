@@ -14,8 +14,8 @@ import styles from './blueprints.module.css';
 
 interface NeededPartsProps {
   exported: ExportedBlueprint;
-  /** Opens a factory of what the player lacks. */
-  onMakeParts: (parts: PartStock) => void;
+  /** Opens a factory of what the player lacks. Without it there is no such button. */
+  onMakeParts?: (parts: PartStock) => void;
 }
 
 /** What it takes to build the factory in an ordinary game, and what of it the player lacks. */
@@ -58,7 +58,7 @@ export function NeededParts({ exported, onMakeParts }: NeededPartsProps) {
           );
         })}
       </ul>
-      {toMake.length > 0 && (
+      {onMakeParts && toMake.length > 0 && (
         <Button icon={Hammer} onClick={() => onMakeParts(new Map(toMake.map(({ itemId, count }) => [itemId, Math.min(count, mostInChest(itemId, index))])))}>
           Zaplanuj fabrykę brakujących części
         </Button>

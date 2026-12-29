@@ -122,15 +122,25 @@ public record WorldCensus(
      * @param made     joules by source
      * @param capacity what could be generated, by building
      * @param charge   joules in accumulators, on average
+     * @param consumers what the connected buildings use, by building; empty in files of older versions of the mod
+     * @param busiest  watts used together at the busiest moment of the last hour before the save
      */
     public record Network(int surface, long id, double x, double y, int poles, Map<String, Double> used, Map<String, Double> made,
-                          Map<String, Capacity> capacity, double charge) {
+                          Map<String, Capacity> capacity, double charge, Map<String, Consumer> consumers, double busiest) {
 
         public Network {
             used = orEmpty(used);
             made = orEmpty(made);
             capacity = orEmpty(capacity);
+            consumers = orEmpty(consumers);
         }
+    }
+
+    /**
+     * @param watts of all of them together when they work without a break
+     * @param hour  the highest use in the last hour before the save, for those that use power in bursts
+     */
+    public record Consumer(String type, int count, double watts, Double hour) {
     }
 
     public record Capacity(String type, int count, double watts, double joules) {

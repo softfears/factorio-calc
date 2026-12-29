@@ -1,10 +1,10 @@
 import { FileUp, Globe, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton } from '../../components/Button';
 import { ConfirmDialog } from '../../components/Dialog';
 import { Meter } from '../../components/Meter';
 import { Section } from '../../components/Section';
-import { routeHref } from '../../hooks/useRoute';
+import { routeHref, type Route } from '../../hooks/useRoute';
 import { isBeingRead, useWorldActions, useWorlds } from '../../hooks/useWorlds';
 import type { WorldStage, WorldStatus } from '../../types/world';
 import { cx } from '../../utils/classNames';
@@ -22,13 +22,13 @@ const STAGES: Record<WorldStage, string> = {
   FAILED: 'Nie udało się odczytać świata',
 };
 
-function WorldRow({ world, onRemove }: { world: WorldStatus; onRemove: () => void }) {
+function WorldRow({ world, route, onRemove }: { world: WorldStatus; route: Route; onRemove: () => void }) {
   const { id, name, createdAt, stage, progress, problem } = world;
   return (
     <li className={styles.world}>
       <Globe size={20} aria-hidden />
       <div>
-        {stage === 'DONE' ? <a href={routeHref('world', id)}>{name}</a> : <strong>{name}</strong>}
+        {stage === 'DONE' ? <a href={routeHref(route, id)}>{name}</a> : <strong>{name}</strong>}
         <div className={cx(styles.muted, stage === 'FAILED' && styles.failed)} role="status">
           {stage === 'DONE' ? formatDate(createdAt) : (problem ?? STAGES[stage])}
           {progress !== undefined && ` (${formatPercent(Math.round(progress * 100) / 100)})`}
@@ -40,8 +40,18 @@ function WorldRow({ world, onRemove }: { world: WorldStatus; onRemove: () => voi
   );
 }
 
+interface WorldUploadProps {
+  title: string;
+  /** What happens with the save. */
+  children: ReactNode;
+  /** Tab that opens a world from the list. */
+  route: Route;
+  /** Another way to start, under the button. */
+  otherWay?: ReactNode;
+}
+
 /** Takes a save of the game and lists the worlds read so far. */
-export function WorldUpload() {
+export function WorldUpload({ title, children, route, otherWay }: WorldUploadProps) {
   const worlds = useWorlds();
   const { add, remove } = useWorldActions();
   const input = useRef<HTMLInputElement>(null);
@@ -67,11 +77,8 @@ export function WorldUpload() {
           send(event.dataTransfer.files);
         }}
       >
-        <h1>Wgraj swoją bazę, oceń ją i rozbuduj</h1>
-        <p>
-          Aplikacja otworzy kopię zapisu w prawdziwym Factorio i przez 10 minut gry popatrzy, co robi każda maszyna. Potem powie, co hamuje
-          fabrykę, da Ci blueprint całej bazy i pomoże ją rozbudować: o kolejne pakiety nauki albo o większą produkcję.
-        </p>
+        <h1>{title}</h1>
+        <p>{children}</p>
         <Button variant="primary" icon={FileUp} disabled={add.isPending} onClick={() => input.current?.click()}>
           {add.isPending ? 'Wysyłam…' : 'Wybierz zapis gry'}
         </Button>
@@ -90,13 +97,14 @@ export function WorldUpload() {
           }}
         />
       </div>
+      {otherWay}
       {add.error && <ErrorBanner error={add.error} />}
       {worlds.error && <ErrorBanner error={worlds.error} />}
       {worlds.data && worlds.data.length > 0 && (
         <Section title="Wgrane światy">
           <ul>
             {worlds.data.map((world) => (
-              <WorldRow key={world.id} world={world} onRemove={() => setRemoved(world)} />
+              <WorldRow key={world.id} world={world} route={route} onRemove={() => setRemoved(world)} />
             ))}
           </ul>
         </Section>
@@ -104,7 +112,7 @@ export function WorldUpload() {
       <details className={styles.explanation}>
         <summary>Grasz z modami?</summary>
         <p>
-          Zapis z modami też się otworzy, ale bez budynków z modów, więc ocena będzie niepełna. Dokładny wynik da odczyt we własnej grze:
+          Zapis z modami też się otworzy, ale bez budynków z modów, więc wynik będzie niepełny. Dokładny wynik da odczyt we własnej grze:
         </p>
         <ExportModHelp />
       </details>

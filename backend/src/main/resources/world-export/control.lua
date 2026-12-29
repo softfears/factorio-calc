@@ -16,6 +16,8 @@ local NOT_DRAWN = {["character"] = true, ["construction-robot"] = true, ["logist
 local WATCHED = {"inserter", "ammo-turret", "boiler", "generator", "reactor", "pump", "offshore-pump", "beacon", "roboport"}
 local FAULTS = {no_power = true, not_plugged_in_electric_network = true, no_fuel = true, no_ammo = true, frozen = true, low_power = true}
 local EXAMPLES = 5
+-- Enemies may destroy the pole from which the statistics are read.
+local OTHER_POLES = 20
 local MAXIMUM_DRAWN = 300000
 
 local STATUS = {}
@@ -209,12 +211,60 @@ local function most_power(entity)
   return (per_tick or 0) * 60
 end
 
+-- These draw power in bursts, so how much they need together shows only in the statistics.
+local IRREGULAR = {["electric-turret"] = true, ["roboport"] = true, ["inserter"] = true}
+local NOT_CONSUMERS = {["accumulator"] = true, ["electric-energy-interface"] = true, ["electric-pole"] = true}
+
+-- Electricity of one building that works without a break, with its modules and beacons; nil when it uses none.
+local function most_used(entity, known)
+  local quality = v2 and entity.quality.name or ""
+  local key = entity.name .. "/" .. quality
+  local kind = known[key]
+  if kind == nil then
+    kind = false
+    local prototype = entity.prototype
+    local source = not NOT_CONSUMERS[entity.type] and try(function() return prototype.electric_energy_source_prototype end)
+    if source then
+      local most = try(function() return prototype.get_max_energy_usage(quality) end) or try(function() return prototype.max_energy_usage end) or 0
+      -- The game counts the whole use of a beacon as its drain as well.
+      local drain = entity.type == "beacon" and 0 or try(function() return source.drain end) or 0
+      if most + drain > 0 and most < math.huge then kind = {most = most * 60, drain = drain * 60} end
+    end
+    known[key] = kind
+  end
+  if not kind then return nil end
+  return kind.most * (1 + (try(function() return entity.consumption_bonus end) or 0)) + kind.drain
+end
+
+-- The highest use in the last hour before the save, in watts: of everything together and of each irregular consumer.
+local function busiest(pole, irregular)
+  local s = pole.valid and try(function() return pole.electric_network_statistics end)
+  local together, alone = {}, {}
+  if not s then return 0, alone end
+  -- Those that have never worked are missing from the statistics.
+  for name in pairs(irregular) do alone[name] = 0 end
+  for name in pairs(s.input_counts) do
+    for i = 1, 300 do
+      local flow = try(function()
+        if v2 then return s.get_flow_count{name = name, category = "input", precision_index = defines.flow_precision_index.one_hour, sample_index = i, count = false} end
+        return s.get_flow_count{name = name, input = true, precision_index = defines.flow_precision_index.one_hour, sample_index = i, count = false}
+      end) or 0
+      together[i] = (together[i] or 0) + flow * 60
+      if irregular[name] then alone[name] = math.max(alone[name] or 0, flow * 60) end
+    end
+  end
+  local most = 0
+  for _, watts in pairs(together) do most = math.max(most, watts) end
+  return most, alone
+end
+
 local GENERATORS = {["generator"] = true, ["burner-generator"] = true, ["solar-panel"] = true, ["fusion-generator"] = true, ["accumulator"] = true,
   ["electric-energy-interface"] = true, ["lightning-attractor"] = true}
 
 local function read_surface(world, surface, index, forces, claimed)
   local names, name_index, drawing = world.names, world.name_index, world.drawing
   local networks, network_index = world.networks, world.network_index
+  local usage = world.usage
   for _, force in pairs(forces) do
     for _, entity in pairs(surface.find_entities_filtered{force = force}) do
       local kind = entity.type
@@ -225,18 +275,26 @@ local function read_surface(world, surface, index, forces, claimed)
         local width, height, turns = size_of(entity)
         drawing[#drawing + 1] = {index - 1, number, round(entity.position.x - width / 2), round(entity.position.y - height / 2), width, height, turns}
       end
-      if kind == "electric-pole" or GENERATORS[kind] then
+      local watts = not NOT_DRAWN[kind] and most_used(entity, usage)
+      if kind == "electric-pole" or GENERATORS[kind] or watts then
         local id = try(function() return entity.electric_network_id end)
         if id then
           local network = network_index[index .. "/" .. id]
           if not network then
-            network = {surface = index - 1, id = id, capacity = {}, charge = 0, poles = 0, x = entity.position.x, y = entity.position.y}
+            network = {surface = index - 1, id = id, capacity = {}, consumers = {}, others = {}, charge = 0, poles = 0, x = entity.position.x, y = entity.position.y}
             network_index[index .. "/" .. id] = network; networks[#networks + 1] = network
           end
           if kind == "electric-pole" then
             network.poles = network.poles + 1
-            if not network.pole then network.pole = entity; network.used, network.made = network_totals(entity) end
-          else
+            if not network.pole then network.pole = entity; network.used, network.made = network_totals(entity)
+            elseif #network.others < OTHER_POLES then network.others[#network.others + 1] = entity end
+          elseif watts then
+            local own = network.consumers[entity.name] or {type = kind, count = 0, watts = 0}
+            own.count = own.count + 1
+            own.watts = own.watts + watts
+            network.consumers[entity.name] = own
+          end
+          if GENERATORS[kind] then
             local own = network.capacity[entity.name] or {type = kind, count = 0, watts = 0}
             own.count = own.count + 1
             if kind == "accumulator" then
@@ -390,7 +448,7 @@ end
 
 local function start()
   local forces = player_forces()
-  local world = {names = {}, name_index = {}, drawing = {}, networks = {}, network_index = {}, accumulators = {}, machines = {}, recipes = {},
+  local world = {names = {}, name_index = {}, drawing = {}, networks = {}, network_index = {}, accumulators = {}, machines = {}, recipes = {}, usage = {},
     ghosts = {}, surfaces = {}, blueprints = {}, terrains = {}, start = game.tick, samples = 0, forces = {}}
   for name in pairs(forces) do world.forces[#world.forces + 1] = name end
   local claimed, index = {}, 0
@@ -410,6 +468,15 @@ local function start()
       local blueprint, box, force = blueprint_of(surface, index, forces, platform ~= nil)
       world.blueprints[#world.blueprints + 1] = blueprint
       if box and not platform then world.terrains[#world.terrains + 1] = try(terrain_of, surface, index, box, force, closed) end
+    end
+  end
+  for _, network in pairs(world.networks) do
+    local irregular = {}
+    for name, own in pairs(network.consumers) do if IRREGULAR[own.type] then irregular[name] = true end end
+    if network.pole then
+      local most, alone = busiest(network.pole, irregular)
+      network.busiest = most
+      for name, watts in pairs(alone) do network.consumers[name].hour = watts end
     end
   end
   state().world = world
@@ -549,13 +616,15 @@ local function report(world)
   end
   for _, network in pairs(world.networks) do
     local used, made = {}, {}
-    if network.pole then
-      used, made = network_totals(network.pole)
+    local pole = network.pole
+    for _, other in pairs(network.others) do if not pole.valid then pole = other end end
+    if pole then
+      used, made = network_totals(pole)
       used, made = growth(network.used, used), growth(network.made, made)
     end
-    if next(used) or next(made) or next(network.capacity) then
+    if next(used) or next(made) or next(network.capacity) or next(network.consumers) then
       networks[#networks + 1] = {surface = network.surface, id = network.id, x = network.x, y = network.y, poles = network.poles, used = used, made = made,
-        capacity = network.capacity, charge = network.charge / math.max(1, world.samples)}
+        capacity = network.capacity, consumers = network.consumers, busiest = network.busiest, charge = network.charge / math.max(1, world.samples)}
     end
   end
   return {format = 1, gameVersion = script.active_mods["base"], mods = script.active_mods, seconds = seconds, playedSeconds = world.start / 60, samples = world.samples,

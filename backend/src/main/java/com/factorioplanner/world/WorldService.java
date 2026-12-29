@@ -70,19 +70,21 @@ class WorldService {
     private final DatasetRegistry datasets;
     private final WorldAssessor assessor;
     private final WorldPlan planner;
+    private final PowerSurvey powerSurvey;
     private final Clock clock;
     private final ExecutorService queue = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("worlds").daemon().unstarted(r));
     /** Worlds that are not in the database: waiting, being read or failed. */
     private final Map<UUID, WorldStatus> open = new ConcurrentHashMap<>();
 
     WorldService(GameLibrary library, GameRunner runner, WorldRepository repository, DatasetRegistry datasets, WorldAssessor assessor,
-                 WorldPlan planner, Clock clock) {
+                 WorldPlan planner, PowerSurvey powerSurvey, Clock clock) {
         this.library = library;
         this.runner = runner;
         this.repository = repository;
         this.datasets = datasets;
         this.assessor = assessor;
         this.planner = planner;
+        this.powerSurvey = powerSurvey;
         this.clock = clock;
     }
 
@@ -165,6 +167,11 @@ class WorldService {
         WorldEntry entry = entry(id);
         WorldCensus census = CensusFile.unpack(entry.census);
         return assessor.assess(dataset(census), census, entry.missingMods.lines().toList());
+    }
+
+    PowerNeed power(UUID id) {
+        WorldCensus census = CensusFile.unpack(entry(id).census);
+        return powerSurvey.read(dataset(census), census);
     }
 
     WorldMap map(UUID id) {

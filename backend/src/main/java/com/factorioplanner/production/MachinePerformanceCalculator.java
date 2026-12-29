@@ -36,7 +36,7 @@ public final class MachinePerformanceCalculator {
         double qualityMultiplier = machine.qualityAffectsSpeed() && !recipe.fixedDuration() ? quality.multiplier() : 1;
         double speed = recipe.fixedDuration() ? 1 : machine.speed() * qualityMultiplier * speedMultiplier * researchSpeed(machine, researchLevels);
 
-        double consumption = Math.max(MINIMUM_MULTIPLIER, 1 + effect(Effect.CONSUMPTION, setup));
+        double consumption = consumption(setup);
         double activeWatts = recipe.powerWatts() != null
                 ? recipe.powerWatts()
                 : machine.energy().activeWatts() * consumption;
@@ -49,6 +49,11 @@ public final class MachinePerformanceCalculator {
                 speed / recipe.seconds(),
                 activeWatts,
                 machine.energy().drainWatts());
+    }
+
+    /** Energy use of a working machine compared with one without modules and beacons. */
+    public double consumption(MachineSetup setup) {
+        return Math.max(MINIMUM_MULTIPLIER, 1 + effect(Effect.CONSUMPTION, setup));
     }
 
     private double productivity(Recipe recipe, Machine machine, MachineSetup setup, Map<String, Integer> researchLevels) {
