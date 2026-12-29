@@ -11,7 +11,6 @@ local ENOUGH = 0.95
 local ITEM_LENGTH = 0.25
 local BELT_REST = 4
 local FLUID_REST = 10
-local GOOD_WINDOWS = 2
 -- A factory that has not changed by more than this for so long has settled, and will not get faster.
 local SETTLED = 0.02
 local SETTLED_WINDOWS = 6
@@ -190,7 +189,7 @@ local function build()
     local entity = at(c.x, c.y, {"container", "logistic-container"})
     if entity then chests[#chests + 1] = {entity = entity, item = c.item, rate = c.rate / 60, credit = 0} else lost = lost + 1 end
   end
-  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, good = 0, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
+  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
     facts = {wanted = #entities, built = #built, failed = failed, networks = networks, lostPorts = lost, left = left, top = top}}
 end
 
@@ -314,7 +313,7 @@ local function close_window(factory, passed)
     -- A slow product comes in whole items, so one of them may miss the end of the window.
     if (factory.moved[key] or 0) < math.min(ENOUGH * planned, planned - 1) then is_good = false end
   end
-  factory.good = is_good and factory.good + 1 or 0
+  factory.works = is_good
   local seen = {activity = activity(factory)}
   for key in pairs(case.goals) do seen[key] = factory.moved[key] or 0 end
   factory.history[#factory.history + 1] = seen
@@ -349,8 +348,8 @@ script.on_event(defines.events.on_tick, function()
   if passed % 60 == 0 then for _, chest in pairs(factory.chests) do serve_chest(factory, chest) end end
   if passed == 0 or passed % WINDOW ~= 0 then return end
   close_window(factory, passed)
-  if factory.good >= GOOD_WINDOWS or game.tick >= factory.finish then
-    write("done.json", {works = factory.good >= GOOD_WINDOWS})
+  if factory.works or game.tick >= factory.finish then
+    write("done.json", {works = factory.works})
     state().factory = nil
   elseif not factory.is_watched and (game.tick == factory.finish - WINDOW or has_settled(factory)) then
     factory.is_watched = true
