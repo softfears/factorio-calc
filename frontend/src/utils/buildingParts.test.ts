@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { GameDataset } from '../types/gameData';
-import { chooseAssembler, inserterTiers, mostInChest, partGroupsFor, partsLinePlan, stockTargets, withPipedFluids } from './buildingParts';
+import { chooseAssembler, inserterTiers, mostInChest, partGroupsFor, partsLinePlans, stockTargets, withPipedFluids } from './buildingParts';
 import { GameIndex } from './gameIndex';
 import { emptyPlan } from './plan';
 
@@ -42,12 +42,24 @@ describe('building parts', () => {
 
   it('plans a line that stands on its own beside a factory', () => {
     const power = { sourceId: 'steam', coverFactory: true, extraMegawatts: 0, groupedReactors: false };
-    const line = partsLinePlan({ ...emptyPlan('test'), smelting: 'SEPARATE', power, targets: [{ itemId: 'automation-science-pack', amount: 60, unit: 'PER_MINUTE' }] }, new Map([['pipe', 100], ['splitter', undefined], ['pump', 50]]), { unit: 'PER_SECOND', amounts: new Map([['pipe', 2], ['splitter', 1]]) }, index);
-    expect(line).toMatchObject({ smelting: 'INCLUDED', power: undefined, importedItems: ['petroleum-gas', 'lubricant'] });
-    expect(line.targets).toEqual([
-      { itemId: 'pipe', amount: 2, unit: 'PER_SECOND', stock: 100, nonstop: true },
-      { itemId: 'splitter', amount: 1, unit: 'PER_SECOND', stock: 1600, nonstop: true },
+    const line = partsLinePlans({ ...emptyPlan('test'), smelting: 'SEPARATE', power, targets: [{ itemId: 'automation-science-pack', amount: 60, unit: 'PER_MINUTE' }] }, new Map([['pipe', 100], ['splitter', undefined], ['pump', 50]]), { unit: 'PER_SECOND', amounts: new Map([['pipe', 2], ['splitter', 1]]) }, index);
+    expect(line).toHaveLength(2);
+    line.forEach((section) => expect(section).toMatchObject({ smelting: 'INCLUDED', power: undefined, importedItems: ['petroleum-gas', 'lubricant'] }));
+    expect(line.map(({ targets }) => targets)).toEqual([
+      [{ itemId: 'splitter', amount: 1, unit: 'PER_SECOND', stock: 1600, nonstop: true }],
+      [{ itemId: 'pipe', amount: 2, unit: 'PER_SECOND', stock: 100, nonstop: true }],
     ]);
+  });
+
+  it.each(['space-age-2.1', 'vanilla-1.1'])('gives every kind of parts a section of its own in %s', (id) => {
+    const game = real(id);
+    const parts = partGroupsFor(emptyPlan('test'), game).flatMap(({ itemIds }) => itemIds);
+    const amounts = new Map(parts.map((itemId) => [itemId, 5]));
+    const sections = partsLinePlans(emptyPlan('test'), new Map(parts.map((itemId) => [itemId, undefined])), { unit: 'PER_MINUTE', amounts }, game).map(({ targets }) => targets.map(({ itemId }) => itemId));
+    expect(sections.flat().toSorted()).toEqual(parts.toSorted());
+    expect(sections).toContainEqual(['burner-inserter', 'inserter', 'long-handed-inserter'].filter((itemId) => parts.includes(itemId)));
+    expect(sections.find((section) => section.includes('fast-inserter'))?.toSorted()).toEqual(['fast-inserter', 'filter-inserter'].filter((itemId) => parts.includes(itemId)));
+    expect(sections.find((section) => section.includes('splitter'))).toEqual(expect.arrayContaining(['splitter', 'fast-splitter', 'express-splitter']));
   });
 
   it('gives the chosen machine to the recipes that it can run', () => {

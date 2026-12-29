@@ -18,6 +18,7 @@ const COMPLETE: SchemeAnswers = {
   canHavePartsLine: true,
   hasPartsLine: false,
   hasPartRates: false,
+  hasPartsLineSide: true,
   hasAssembler: true,
   hasInserter: true,
   hasBelt: true,
@@ -64,6 +65,8 @@ describe('missingChoices', () => {
     expect(missingChoices({ ...COMPLETE, hasPartsLine: true }).map(({ label }) => label)).toEqual(['Części, które ma robić linia']);
     expect(missingChoices({ ...COMPLETE, hasPartsLine: true, hasParts: true }).map(({ label }) => label)).toEqual(['Ile każdej części na minutę lub sekundę']);
     expect(partsOf({ hasPartsLine: true, hasParts: true, hasPartRates: true })).toEqual([]);
+    expect(missingChoices({ ...COMPLETE, hasPartsLine: true, hasParts: true, hasPartRates: true, hasPartsLineSide: false }).map(({ label }) => label)).toEqual(['Linia części: po której stronie fabryki']);
+    expect(partsOf({ hasPartsLineSide: false })).toEqual([]);
   });
 
   it('leaves out questions that the dialog does not show', () => {
