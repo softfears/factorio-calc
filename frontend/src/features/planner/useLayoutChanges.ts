@@ -103,7 +103,7 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
       if (isChanged && !keep(placeAdded(change.layout, change.addedNodeIds, sizeOf), drawn)) return;
       sayConflicts(change);
       if (isChanged) sayOptimized(shownLayout(drawn), shownLayout(change.layout), (recipeId) => index.recipeName(recipeId));
-      else if (change.conflicts.length === 0) say('Wszystkie maszyny mogą już pracować bez przerwy.', 'info');
+      else if (change.conflicts.length === 0) say('Fabryka jest już dopasowana. Nie trzeba nic dokładać.', 'info');
     },
     onError: showError,
   });
