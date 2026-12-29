@@ -81,7 +81,7 @@ final class StreamDivider {
     }
 
     private static double capacity(ItemNet net) {
-        return net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE / (1 + RowTask.SPARE);
+        return net.beltRate() * TrackPlanner.USABLE_SHARE / (1 + RowTask.SPARE);
     }
 
     private double demand(String user, ItemNet net) {

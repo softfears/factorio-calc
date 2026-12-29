@@ -313,6 +313,7 @@ final class PlanReader {
         double made = net.producers.stream().mapToDouble(p -> rate(tasks.get(p), net.item, true)).sum();
         double used = net.consumers.stream().mapToDouble(c -> rate(tasks.get(c), net.item, false)).sum();
         net.isSupplied |= net.producers.isEmpty();
+        net.isOre = net.isSupplied && !net.consumers.isEmpty() && net.consumers.stream().allMatch(c -> tasks.get(c).machine().categories().contains("smelting"));
         net.supply = net.isSupplied ? Math.max(0, used + net.delivery - made) : 0;
         // Whatever nobody uses has to leave, or it would stop the machines.
         if (net.consumers.isEmpty() || !net.isSupplied && made > used * 1.0001) {

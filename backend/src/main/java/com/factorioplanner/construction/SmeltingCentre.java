@@ -158,6 +158,10 @@ final class SmeltingCentre {
         return planned > 0 ? Math.max(SPARE, peak / planned) : SPARE;
     }
 
+    private static int mostWithOre(Plan plan) {
+        return plan.task().inputs().keySet().stream().mapToInt(i -> (int) Math.floor(plan.task().belts().get(i).itemsPerSecond() * ItemNet.ORE_SHARE / plan.task().fullRate(i, false) + 1e-6)).min().orElseThrow();
+    }
+
     /** @param folds how many times shorter than the longest possible the lines are */
     private Bundle bundle(Want want, int folds) {
         Plan plan = want.plan();
@@ -165,6 +169,9 @@ final class SmeltingCentre {
         if (want.before() != null) {
             most = Math.min(most, (int) Math.floor(want.before().most() * want.before().speed() / plan.task().fullRate(want.before().made(), false) + 1e-6));
         }
+        // Ore on one side of its belt has to reach the last furnace.
+        most = Math.min(most, want.before() == null ? mostWithOre(plan)
+                : (int) Math.floor(mostWithOre(want.before()) * want.before().speed() / plan.task().fullRate(want.before().made(), false) + 1e-6));
         most = Math.max(1, Math.ceilDiv(most, folds));
         int machines = Math.max(1, (int) Math.ceil(want.perSecond() / plan.speed() - 1e-6));
         int count = Math.max(1, (int) Math.ceil((double) machines / most - NEGLIGIBLE_LINE));

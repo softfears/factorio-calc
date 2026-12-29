@@ -18,7 +18,7 @@ final class BeltLinePlanner {
 
     private BeltLinePlanner(ItemNet net) {
         this.net = net;
-        this.capacity = net.belt.itemsPerSecond() * TrackPlanner.USABLE_SHARE * (1 + TOLERANCE);
+        this.capacity = net.beltRate() * TrackPlanner.USABLE_SHARE * (1 + TOLERANCE);
     }
 
     static List<BeltLine> plan(ItemNet net, List<Block> blocks) {

@@ -119,6 +119,18 @@ class SmeltingCentreExportTest {
         assertThat(furnaces * platesPerFurnace).isGreaterThan(1.049 * 1620 / 60 / 2);
     }
 
+    /** Drills along one side of a belt fill only half of it. */
+    @ParameterizedTest
+    @CsvSource({"COMPACT, INCLUDED", "COMPACT, CENTRE_LEFT", "MAIN_BUS, CENTRE_LEFT"})
+    void oreOnOneSideOfItsBeltIsEnoughForAllFurnaces(FactoryStyle style, Smelting smelting) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("copper-cable", 3000).perMinute("steel-plate", 240).machine("smelting", "electric-furnace").smelting(smelting).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style, FactoryPart.ALL);
+
+        double oneSide = VANILLA_2.content().belts().stream().filter(b -> b.id().equals("transport-belt")).findFirst().orElseThrow().itemsPerSecond() / 2;
+        assertThat(exported.ports()).filteredOn(p -> p.itemId().endsWith("-ore")).hasSizeGreaterThan(4)
+                .allSatisfy(p -> assertThat(p.perSecond()).isLessThanOrEqualTo(oneSide * 1.001));
+    }
+
     @Test
     void platesCanAlsoLeave() {
         ProductionPlan plan = plan(VANILLA_2).perMinute("iron-gear-wheel", 120).perMinute("iron-plate", 600).machine("smelting", "electric-furnace")
