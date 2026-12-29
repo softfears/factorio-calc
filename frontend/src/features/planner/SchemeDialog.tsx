@@ -26,6 +26,8 @@ import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
 import { BusDirectionPicker } from './BusDirectionPicker';
 import { BusSidePicker } from './BusSidePicker';
+import { FactoryNotes } from './FactoryNotes';
+import { factoryTypeOf } from './startUp';
 import { ConfirmChoices } from './ConfirmChoices';
 import { missingChoices } from './missingChoices';
 import { PackPicker } from './PackPicker';
@@ -118,6 +120,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     isDefenceDecided,
     isPowerDecided,
   });
+  const hasPackBlock = goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId));
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
   const choosePower = (next: PowerSettings | undefined) => {
@@ -147,7 +150,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
     <Dialog
       title={mode === 'add' ? 'Co dodać do fabryki?' : 'Schemat fabryki'}
       onClose={onClose}
-      width={760}
+      width={1400}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -158,114 +161,123 @@ export function SchemeDialog({ mode, isEmpty, tabs, onChoose, onClose }: SchemeD
       }
     >
       {tabs}
-      <div id="scheme-goal" className={styles.goal}>
-        <Field label="Co ma powstawać">
-          <Select label="Co ma powstawać" value={goalId} options={options} onChange={setGoalId} />
-        </Field>
-        {goal && (
-          <Field label="Ile każdego produktu na minutę">
-            <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} placeholder="Wpisz ilość" onChange={setPerMinute} onClear={() => setPerMinute(undefined)} />
-          </Field>
-        )}
-        {goalId === PACKS ? (
-          <>
-            <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
-            <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} />
-          </>
-        ) : (
-          <div className={styles.goalItems}>
-            {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
-              <ItemIcon key={itemId} id={itemId} size={28} />
-            ))}
+      <div className={styles.schemeColumns}>
+        <div>
+          <div id="scheme-goal" className={styles.goal}>
+            <Field label="Co ma powstawać">
+              <Select label="Co ma powstawać" value={goalId} options={options} onChange={setGoalId} />
+            </Field>
+            {goal && (
+              <Field label="Ile każdego produktu na minutę">
+                <NumberField label="Ile każdego produktu na minutę" value={perMinute} min={1} max={100_000} placeholder="Wpisz ilość" onChange={setPerMinute} onClear={() => setPerMinute(undefined)} />
+              </Field>
+            )}
+            {goalId === PACKS ? (
+              <>
+                <PackPicker packs={packs} chosen={chosenPacks} onChange={setChosenPacks} />
+                <SpmPicker spm={perMinute} onChange={setPerMinute} plan={chosen} />
+              </>
+            ) : (
+              <div className={styles.goalItems}>
+                {(goal?.items ?? targets.map(({ itemId }) => itemId)).map((itemId) => (
+                  <ItemIcon key={itemId} id={itemId} size={28} />
+                ))}
+              </div>
+            )}
           </div>
-        )}
+          <h3 id="scheme-style" className={styles.dialogPart}>Jak ułożyć</h3>
+          <StylePicker
+            busSide={draft.logistics.busSide}
+            busDirection={draft.logistics.busDirection}
+            style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
+            onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
+          />
+          {arrangement === 'MAIN_BUS' && (
+            <>
+              <BusDirectionPicker direction={draft.logistics.busDirection} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
+              <BusSidePicker
+                side={draft.logistics.busSide}
+                direction={draft.logistics.busDirection}
+                onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
+              />
+            </>
+          )}
+          {arrangement && (
+            <CompactnessSlider
+              style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
+              compactness={draft.logistics.compactness}
+              onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
+            />
+          )}
+          {arrangement === 'MAIN_BUS' && hasPackBlock && (
+            <PackBlockPicker
+              style={draft.logistics.packBlockStyle}
+              direction={draft.logistics.busDirection}
+              onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
+            />
+          )}
+          {arrangement && (
+            <FactoryNotes type={factoryTypeOf(arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT', hasPackBlock ? { style: draft.logistics.packBlockStyle } : undefined)} />
+          )}
+          {goalId !== ONLY_POWER && hasRobots(draft, index) && (
+            <>
+              <h3 id="scheme-robots" className={styles.dialogPart}>Sieć logistyczna</h3>
+              <RobotPicker network={draft.robots} onChange={(robots) => setDraft((current) => ({ ...current, robots }))} />
+            </>
+          )}
+          {goalId === PACKS && wanted.length > 0 && (
+            <>
+              <h3 id="scheme-labs" className={styles.dialogPart}>Laboratoria</h3>
+              <LabPicker
+                isOn={hasLabs}
+                onToggle={setHasLabs}
+                cycles={cycles}
+                cycle={cycle}
+                onChooseCycle={setChosenCycle}
+                plan={chosen}
+                onChange={setDraft}
+                perMinute={perMinute}
+              />
+            </>
+          )}
+        </div>
+        <div>
+          <h3 id="scheme-belts" className={styles.dialogPart}>Jakie taśmy</h3>
+          <BeltPicker
+            beltId={draft.logistics.beltId}
+            onChange={(beltId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, beltId } }))}
+          />
+          {goalId !== ONLY_POWER && (
+            <>
+              <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
+              <SmeltingPicker
+                smelting={draft.smelting}
+                direction={arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined}
+                onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))}
+              />
+              <SmeltingEquipment plan={chosen} onChange={setDraft} />
+              <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
+              <ModulePicker plan={chosen} isUndecided={!isModulesDecided} onChange={chooseModules} />
+              {floorings.length > 0 && (
+                <>
+                  <h3 id="scheme-flooring" className={styles.dialogPart}>Podłoże pod fabryką</h3>
+                  <FlooringPicker plan={draft} isUndecided={!isFlooringDecided} onChange={chooseFlooring} />
+                  <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
+                </>
+              )}
+              {canDefend && (
+                <>
+                  <h3 id="scheme-defence" className={styles.dialogPart}>Obrona wokół fabryki</h3>
+                  <DefencePicker plan={draft} isUndecided={!isDefenceDecided} onChange={chooseDefence} />
+                  <p className={styles.note}>Trafi do blueprintu dookoła całej fabryki. Możesz zaznaczyć kilka rodzajów. Taśmy i rury fabryki przejdą pod spodem.</p>
+                </>
+              )}
+            </>
+          )}
+          <h3 id="scheme-power" className={styles.dialogPart}>Skąd prąd</h3>
+          <PowerEditor plan={plan} power={power} isUndecided={!isPowerDecided} onChange={choosePower} />
+        </div>
       </div>
-      <h3 id="scheme-style" className={styles.dialogPart}>Jak ułożyć</h3>
-      <StylePicker
-        busSide={draft.logistics.busSide}
-        busDirection={draft.logistics.busDirection}
-        style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
-        onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
-      />
-      {arrangement === 'MAIN_BUS' && (
-        <>
-          <BusDirectionPicker direction={draft.logistics.busDirection} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
-          <BusSidePicker
-            side={draft.logistics.busSide}
-            direction={draft.logistics.busDirection}
-            onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
-          />
-        </>
-      )}
-      {arrangement && (
-        <CompactnessSlider
-          style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
-          compactness={draft.logistics.compactness}
-          onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
-        />
-      )}
-      {arrangement === 'MAIN_BUS' && (goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId))) && (
-        <PackBlockPicker
-          style={draft.logistics.packBlockStyle}
-          direction={draft.logistics.busDirection}
-          onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
-        />
-      )}
-      {goalId !== ONLY_POWER && hasRobots(draft, index) && (
-        <>
-          <h3 id="scheme-robots" className={styles.dialogPart}>Sieć logistyczna</h3>
-          <RobotPicker network={draft.robots} onChange={(robots) => setDraft((current) => ({ ...current, robots }))} />
-        </>
-      )}
-      {goalId === PACKS && wanted.length > 0 && (
-        <>
-          <h3 id="scheme-labs" className={styles.dialogPart}>Laboratoria</h3>
-          <LabPicker
-            isOn={hasLabs}
-            onToggle={setHasLabs}
-            cycles={cycles}
-            cycle={cycle}
-            onChooseCycle={setChosenCycle}
-            plan={chosen}
-            onChange={setDraft}
-            perMinute={perMinute}
-          />
-        </>
-      )}
-      <h3 id="scheme-belts" className={styles.dialogPart}>Jakie taśmy</h3>
-      <BeltPicker
-        beltId={draft.logistics.beltId}
-        onChange={(beltId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, beltId } }))}
-      />
-      {goalId !== ONLY_POWER && (
-        <>
-          <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
-          <SmeltingPicker
-            smelting={draft.smelting}
-            direction={arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined}
-            onChange={(smelting) => setDraft((current) => ({ ...current, smelting }))}
-          />
-          <SmeltingEquipment plan={chosen} onChange={setDraft} />
-          <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
-          <ModulePicker plan={chosen} isUndecided={!isModulesDecided} onChange={chooseModules} />
-          {floorings.length > 0 && (
-            <>
-              <h3 id="scheme-flooring" className={styles.dialogPart}>Podłoże pod fabryką</h3>
-              <FlooringPicker plan={draft} isUndecided={!isFlooringDecided} onChange={chooseFlooring} />
-              <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
-            </>
-          )}
-          {canDefend && (
-            <>
-              <h3 id="scheme-defence" className={styles.dialogPart}>Obrona wokół fabryki</h3>
-              <DefencePicker plan={draft} isUndecided={!isDefenceDecided} onChange={chooseDefence} />
-              <p className={styles.note}>Trafi do blueprintu dookoła całej fabryki. Możesz zaznaczyć kilka rodzajów. Taśmy i rury fabryki przejdą pod spodem.</p>
-            </>
-          )}
-        </>
-      )}
-      <h3 id="scheme-power" className={styles.dialogPart}>Skąd prąd</h3>
-      <PowerEditor plan={plan} power={power} isUndecided={!isPowerDecided} onChange={choosePower} />
       {mode === 'add' && !isEmpty && <p className={styles.note}>Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.</p>}
       {mode === 'replace' && !isEmpty && (
         <p className={styles.note}>

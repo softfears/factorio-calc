@@ -199,6 +199,63 @@
   margin-top: 12px;
 }
 
+.factoryNotes {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: var(--radius-large);
+  background: var(--raised);
+}
+
+.factoryNotes h4 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+.factoryNotes dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.factoryNotes dl > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 4px 12px;
+}
+
+.factoryNotes dt {
+  font-weight: 600;
+}
+
+.factoryNotes dd {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.factoryNotes details {
+  margin-top: 12px;
+}
+
+.factoryNotes summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.factoryNotes ul {
+  list-style: disc;
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 560px) {
+  .factoryNotes dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Four cards: two rows of two instead of three and one. */
 .packBlock [role='group'] {
   grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
@@ -245,6 +302,26 @@
 .dialogPart {
   margin: 22px 0 10px;
   font-size: 16px;
+}
+
+.schemeColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.schemeColumns > div {
+  container-type: inline-size;
+}
+
+@media (min-width: 1100px) {
+  .schemeColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .schemeColumns > div > :first-child {
+    margin-top: 0;
+  }
 }
 
 .goal {
@@ -318,6 +395,15 @@
 .note {
   margin-top: 14px;
   color: var(--text-muted);
+}
+
+.startNote {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+}
+
+.busSide + .startNote {
+  margin-top: 12px;
 }
 
 .dropzone {

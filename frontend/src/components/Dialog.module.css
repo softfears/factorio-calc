@@ -1,6 +1,6 @@
 .dialog {
   width: min(var(--dialog-width), calc(100vw - 24px));
-  max-height: min(760px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-large);
@@ -12,6 +12,10 @@
 .dialog[open] {
   display: flex;
   flex-direction: column;
+}
+
+.tall {
+  height: calc(100dvh - 32px);
 }
 
 .dialog::backdrop {

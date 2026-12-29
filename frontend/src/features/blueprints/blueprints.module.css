@@ -1,3 +1,35 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings {
+  container-type: inline-size;
+}
+
+/* Settings and the preview side by side, each with its own scrollbar. The width is repeated in ExportDialog.tsx. */
+@media (min-width: 1100px) {
+  .workspace {
+    grid-template-columns: 450px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 24px;
+    height: 100%;
+  }
+
+  .settings,
+  .result {
+    min-height: 0;
+    overflow: auto;
+    padding-right: 10px;
+  }
+}
+
+.omissions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr));
+  gap: 0 24px;
+}
+
 .paste {
   display: grid;
   justify-items: start;
