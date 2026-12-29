@@ -54,8 +54,12 @@ dostawia się do gotowej, więc jej układ się nie zmienia.
 - Linia ma tyle pieców, żeby starczyło im rudy z jednej strony taśmy (`ItemNet.ORE_SHARE`). Koparki stojące po jednej stronie
   zapełniają tylko połowę taśmy, a w dłuższej linii ostatnie piece nigdy by nie ruszyły. Tak samo dzieli piece zwarta fabryka
   (`StreamDivider`, `BeltLinePlanner`). Wejść na rudę jest przez to więcej, ale każde potrzebuje mniej rudy.
-- Długie linie dzielą się na krótsze, połączone rozdzielaczami. Szerokość centrum jest tą, przy której cały prostokąt
-  z fabryką jest najmniejszy.
+- Długie linie dzielą się na krótsze, połączone rozdzielaczami. Linie jednej taśmy z płytami tworzą sekcję.
+- Sekcje nie muszą stać w jednym słupku: kilka sekcji może stać jedna za drugą (`SmeltingStack`). Ruda dla sekcji bliższych fabryce
+  przechodzi wtedy między liniami tych za nimi, a ich płyty jadą nad bliższymi. Bez tego centrum dużej fabryki było kilka razy
+  wyższe od niej samej. Podział na piętra i szerokość są takie, przy których cały prostokąt z fabryką jest najmniejszy.
+- Rura, która mija piece, razem z rurą fabryki może przekroczyć 320 kratek, a wtedy przestaje działać. W długim centrum na osi fabryki
+  dzieli ją pompa (`SmeltingFront.LONGEST_PIPE`).
 - Stronę podaje plan (`CENTRE_WEST`, `CENTRE_EAST`, `CENTRE_NORTH`, `CENTRE_SOUTH`) i liczy się ona na mapie, w gotowej fabryce.
   Starsze projekty mają `CENTRE_LEFT` i `CENTRE_RIGHT`, liczone wzdłuż main busa: przy poziomym busie lewa strona jest pod nim.
   Program nadal je czyta, a po zmianie strony zapisuje nowe.

@@ -17,6 +17,10 @@ final class SmeltingLine {
     /** Free columns between furnaces for ore and those behind them, where the belt from one to the other can turn. */
     private static final int BETWEEN = 1;
 
+    /** Where ore or fuel comes in. */
+    record Entry(Port port, Belt belt) {
+    }
+
     /**
      * How one kind of furnaces stands, and how many a belt can serve.
      *
@@ -112,9 +116,9 @@ final class SmeltingLine {
     }
 
     /** @param edge column where ore and fuel come in */
-    List<Port> build(BuildingSite site, int edge) {
+    List<Entry> build(BuildingSite site, int edge) {
         blocks().forEach(b -> b.build(site));
-        List<Port> ports = new ArrayList<>();
+        List<Entry> entries = new ArrayList<>();
         int bottom = blocks().mapToInt(b -> b.top + b.height).max().orElseThrow();
         for (Block.Lane lane : inputs) {
             Belt belt = lane.line.belt();
@@ -147,10 +151,10 @@ final class SmeltingLine {
                     port = new Tile(edge, start.y());
                     straight(site, belt, port, start.next(Direction.WEST), Direction.EAST);
                 }
-                ports.add(new Port(item, true, lane.task.fullRate(item, false) * lane.machines, port.x(), port.y(), Edge.WEST));
+                entries.add(new Entry(new Port(item, true, lane.task.fullRate(item, false) * lane.machines, port.x(), port.y(), Edge.WEST), belt));
             }
         }
-        return ports;
+        return entries;
     }
 
     private static void turn(BuildingSite site, Belt belt, Tile from, Tile corner, Tile to) {
