@@ -187,14 +187,18 @@ export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
         {now && <Totals now={now} before={before} hasFurnaces={hasFurnaces} />}
       </div>
       <div className={styles.columns}>
-        {hasFurnaces && (
-          <Equipment
-            title="Piece"
-            note="Wybór dotyczy każdego pieca. Lepsza jakość pieca zwiększa szybkość, a liczba gniazd się nie zmienia."
-            category={SMELTING}
-            {...{ plan, onChange }}
-          />
-        )}
+        {/* Furnaces have fewer settings than drills, so the table fills the room under them. */}
+        <div className={styles.column}>
+          {hasFurnaces && (
+            <Equipment
+              title="Piece"
+              note="Wybór dotyczy każdego pieca. Lepsza jakość pieca zwiększa szybkość, a liczba gniazd się nie zmienia."
+              category={SMELTING}
+              {...{ plan, onChange }}
+            />
+          )}
+          {now && <Mining now={now} before={before} />}
+        </div>
         <Equipment
           title="Koparki"
           note="Wybór dotyczy każdej koparki. Lepsza jakość koparki wolniej wyczerpuje złoże, ale nie przyspiesza wydobycia."
@@ -202,7 +206,6 @@ export function SmeltingEquipment({ plan, onChange }: SmeltingEquipmentProps) {
           {...{ plan, onChange }}
         />
       </div>
-      {now && <Mining now={now} before={before} />}
     </div>
   );
 }

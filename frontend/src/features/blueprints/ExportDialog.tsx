@@ -55,7 +55,7 @@ const BESIDE_PREVIEW = 530;
 /** Together with the bar under it, the preview fits in the dialog without scrolling. */
 const previewSize = () => ({
   width: window.innerWidth >= TWO_COLUMNS ? Math.min(WIDTH, window.innerWidth - 24) - BESIDE_PREVIEW : 820,
-  height: Math.min(900, Math.max(320, window.innerHeight - 400)),
+  height: Math.min(2000, Math.max(320, window.innerHeight - 400)),
 });
 const NO_RECIPES = {};
 const EVERYTHING = '';

@@ -3,6 +3,18 @@
   gap: 16px;
 }
 
+.column {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Nothing is in it before the goal is chosen and smelting is separate. */
+.column:empty {
+  display: none;
+}
+
 .columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));

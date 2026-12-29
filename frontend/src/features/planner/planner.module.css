@@ -304,24 +304,34 @@
   font-size: 16px;
 }
 
-.schemeColumns {
+/* Two parts of similar height side by side. Parts that grow with the choices take the whole width, so no side stays empty. */
+.schemeRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
+  gap: 22px 32px;
 }
 
-.schemeColumns > div {
+.schemeRow:not(:first-child) {
+  margin-top: 22px;
+}
+
+.schemeRow > div,
+.wideParts {
   container-type: inline-size;
 }
 
-@media (min-width: 1100px) {
-  .schemeColumns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 32px;
-  }
+.additionTabs + .schemeRow {
+  margin-top: 0;
+}
 
-  .schemeColumns > div > :first-child {
-    margin-top: 0;
-  }
+.schemeRow > div > h3:first-child {
+  margin-top: 0;
+}
+
+.arrangementOptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 0 32px;
 }
 
 .goal {
