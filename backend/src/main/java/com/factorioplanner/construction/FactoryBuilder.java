@@ -81,9 +81,6 @@ public final class FactoryBuilder {
         }
         PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, isTurned);
         reader.addMachines(designer);
-        if (style == FactoryStyle.MAIN_BUS) {
-            reader.addFurnaces();
-        }
         BuildTask whole = reader.task();
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
@@ -102,7 +99,8 @@ public final class FactoryBuilder {
         int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
         int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
-            ConstructedFactory factory = build(dataset, whole.divided(copies), centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, plan);
+            BuildTask share = whole.divided(copies);
+            ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? new RushSupply(share).task() : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, plan);
             int size = factory.entities().size();
             if (size <= LARGEST_FACTORY) {
                 return Signs.add(dataset, isTurned ? factory.turned() : factory);
