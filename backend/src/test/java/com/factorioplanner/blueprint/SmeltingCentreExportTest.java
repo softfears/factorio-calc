@@ -11,6 +11,7 @@ import com.factorioplanner.factory.LayoutArrangement;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.BusSide;
+import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
@@ -167,6 +168,36 @@ class SmeltingCentreExportTest {
         double oneSide = VANILLA_2.content().belts().stream().filter(b -> b.id().equals("transport-belt")).findFirst().orElseThrow().itemsPerSecond() / 2;
         assertThat(exported.ports()).filteredOn(p -> p.itemId().endsWith("-ore")).hasSizeGreaterThan(4)
                 .allSatisfy(p -> assertThat(p.perSecond()).isLessThanOrEqualTo(oneSide * 1.001));
+    }
+
+    /** One line above another would take at least ten rows for each belt with ore. */
+    @ParameterizedTest
+    @CsvSource({"COMPACT, CENTRE_WEST, electric-furnace", "COMPACT, CENTRE_NORTH, steel-furnace", "COMPACT, CENTRE_WEST, stone-furnace"})
+    void sectionsStandBehindOneAnother(FactoryStyle style, Smelting smelting, String furnace) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 90).perMinute("logistic-science-pack", 90).perMinute("chemical-science-pack", 90)
+                .machine("smelting", furnace).smelting(smelting).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, style, FactoryPart.ALL);
+
+        DoubleSummaryStatistics furnaces = StreamSupport.stream(ExportedGames.json(exported).path("entities").spliterator(), false)
+                .filter(e -> e.path("name").asText().equals(furnace))
+                .mapToDouble(e -> e.path("position").path(smelting == Smelting.CENTRE_WEST ? "y" : "x").asDouble()).summaryStatistics();
+        long ores = exported.ports().stream().filter(p -> p.itemId().endsWith("-ore")).count();
+        assertThat(exported.warnings()).isEmpty();
+        assertThat(furnaces.getMax() - furnaces.getMin()).isLessThan(8.0 * ores);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
+    /** The simulation refuses pipes that are longer than the game allows. */
+    @Test
+    void pumpsDivideLongPipes() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 60).perMinute("logistic-science-pack", 60).perMinute("chemical-science-pack", 60)
+                .perMinute("production-science-pack", 60).perMinute("utility-science-pack", 60).machine("smelting", "electric-furnace")
+                .logistics(new LogisticsSettings(null, null, null, null, null, Compactness.LOOSE, null, null)).smelting(Smelting.CENTRE_NORTH).build();
+        ExportedBlueprint centre = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS, FactoryPart.SMELTING);
+        ExportedBlueprint whole = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS, FactoryPart.ALL);
+
+        assertThat(ExportedGames.json(centre).path("entities")).anyMatch(e -> e.path("name").asText().equals("pump"));
+        assertThat(game(VANILLA_2, plan, whole).brokenConnections()).isEmpty();
     }
 
     @ParameterizedTest

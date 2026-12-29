@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -34,9 +36,15 @@ final class SmeltingFront {
         }
     }
 
+    /** A pipe stops working when it spreads over more than 320 tiles. This leaves room for the way into the factory. */
+    private static final int LONGEST_PIPE = 280;
+    /** Tiles before the end of a pipe in which a pump can stand. */
+    private static final int PUMP_RANGE = 40;
+
     private final BuildingSite site;
     private final Area factory;
     private final int pipeReach;
+    private final Pole pole;
     private final Function<String, Belt> beltOf;
     private final List<Port> ports = new ArrayList<>();
     private final List<Port> own = new ArrayList<>();
@@ -46,10 +54,11 @@ final class SmeltingFront {
      * @param site   with the factory
      * @param beltOf belt of an input, {@code null} for fluids
      */
-    SmeltingFront(BuildingSite site, Area factory, int pipeReach, Function<String, Belt> beltOf) {
+    SmeltingFront(BuildingSite site, Area factory, int pipeReach, Pole pole, Function<String, Belt> beltOf) {
         this.site = site;
         this.factory = factory;
         this.pipeReach = pipeReach;
+        this.pole = pole;
         this.beltOf = beltOf;
     }
 
@@ -68,51 +77,40 @@ final class SmeltingFront {
     }
 
     /** @return whether the way to all inputs is free; if not, the site is of no use any more */
-    boolean build(List<Port> connections, List<Bundle> bundles) {
-        List<Strand> strands = strands(connections, bundles);
+    boolean build(List<Port> connections, SmeltingStack.Arrangement arrangement) {
+        List<Strand> strands = strands(connections, arrangement.bundles());
         if (!strands.stream().filter(s -> s.port() != null).allMatch(s -> IntStream.range(factory.y(), s.port().y()).allMatch(y -> site.isFree(new Tile(s.port().x(), y))))) {
             return false;
         }
         connections.stream().filter(p -> p.edge() != Edge.NORTH).forEach(ports::add);
 
         // Lying on its side it is a stack of lines, the first one at the bottom, with ore coming from the west.
-        BuildingSite lying = new BuildingSite();
-        List<Port> entries = new ArrayList<>();
-        int width = bundles.stream().flatMap(b -> b.lines().stream()).mapToInt(l -> l.width).max().orElseThrow();
-        // One column stays free, so that the ends of the ore belts do not touch the splitters.
-        int column = width + bundles.stream().mapToInt(Bundle::columns).max().orElseThrow();
-        int[] rows = new int[strands.size()];
-        int bottom = 0;
+        SmeltingStack stack = new SmeltingStack(arrangement);
+        BuildingSite lying = stack.site();
+        int[] rows = stack.rows();
+        int out = SmeltingStack.COLUMN + 1;
+        Set<Integer> passed = IntStream.range(0, rows.length).filter(i -> strands.get(i).bundle() == null).mapToObj(i -> rows[i]).collect(Collectors.toSet());
+        List<Port> entries = new ArrayList<>(stack.entries());
+        stations.addAll(stack.stations());
         for (int i = 0; i < rows.length; i++) {
             Strand strand = strands.get(i);
             if (strand.bundle() == null) {
-                rows[i] = bottom - 1;
-                pass(lying, strand, new Tile(-SmeltingCentre.ENTRY, rows[i]), new Tile(column + 1, rows[i]));
-                entries.add(new Port(strand.port().itemId(), strand.port().isInput(), strand.port().perSecond(), -SmeltingCentre.ENTRY, rows[i], Edge.WEST));
-                bottom = rows[i] - SmeltingCentre.LINE_GAP;
-                continue;
+                pass(lying, strand, new Tile(stack.left(), rows[i]), new Tile(out, rows[i]), passed);
+                entries.add(new Port(strand.port().itemId(), strand.port().isInput(), strand.port().perSecond(), stack.left(), rows[i], Edge.WEST));
             }
-            for (SmeltingLine line : strand.bundle().lines()) {
-                bottom -= line.height;
-                line.moveTo(width - line.width, bottom);
-                bottom -= SmeltingCentre.LINE_GAP;
-                entries.addAll(line.build(lying, -SmeltingCentre.ENTRY));
-                line.stations().forEach(stations::add);
-            }
-            rows[i] = collect(lying, strand.bundle(), column);
-            bottom = Math.min(bottom, rows[i] - SmeltingCentre.LINE_GAP);
         }
+        entries.sort(Comparator.comparingInt(Port::y).reversed());
 
         // Upright, what was in row y is in column -1 - y. Most belts go straight down when the middle one does.
         List<Integer> shifts = IntStream.range(0, rows.length).filter(i -> strands.get(i).port() != null)
                 .mapToObj(i -> strands.get(i).port().x() + 1 + rows[i]).sorted().toList();
         int shift = shifts.isEmpty() ? factory.x() : shifts.get(shifts.size() / 2);
         int[] from = IntStream.of(rows).map(y -> shift - 1 - y).toArray();
-        int beyond = Math.max(factory.right(), shift - bottom);
+        int beyond = Math.max(factory.right(), shift - stack.top());
         int[] to = strands.stream().mapToInt(s -> s.port() == null ? beyond : s.port().x()).toArray();
         int[] heights = heights(strands, from, to);
         int top = factory.y() - Math.max(1, IntStream.of(heights).max().orElseThrow());
-        int down = top - 1 - (column + 1);
+        int down = top - 1 - out;
         lying.entities().forEach(e -> site.add(e.turned().turned().turned().moved(shift, down)));
         entries.stream().map(p -> p.turned().turned().turned().moved(shift, down)).forEach(p -> {
             ports.add(p);
@@ -132,10 +130,16 @@ final class SmeltingFront {
                 .sorted(Comparator.comparingInt(s -> s.port() == null ? Integer.MAX_VALUE : s.port().x())).toList();
     }
 
-    /** @param out where it leaves towards the factory */
-    private void pass(BuildingSite lying, Strand strand, Tile in, Tile out) {
+    /**
+     * @param out    where it leaves towards the factory
+     * @param passed rows of all that passes by
+     */
+    private void pass(BuildingSite lying, Strand strand, Tile in, Tile out, Set<Integer> passed) {
         if (strand.isPipe()) {
-            SmeltingCentre.pipe(lying, in, out, pipeReach);
+            boolean isLong = out.x() - in.x() + factory.height() > LONGEST_PIPE;
+            if (!isLong || !passWithPump(lying, strand.port().isInput(), in, out, passed)) {
+                SmeltingCentre.pipe(lying, in, out, pipeReach);
+            }
         } else if (strand.port().isInput()) {
             lying.belt(strand.belt(), in, out);
         } else {
@@ -143,18 +147,23 @@ final class SmeltingFront {
         }
     }
 
-    /** Joins the lines and leads their belt out. @return the row in which it leaves */
-    private static int collect(BuildingSite lying, Bundle bundle, int column) {
-        Belt belt = bundle.want().belt();
-        Tile last = bundle.lines().getLast().exit();
-        if (bundle.lines().size() == 1) {
-            SmeltingLine.straight(lying, belt, last.next(Direction.EAST), new Tile(column + 1, last.y()), Direction.EAST);
-            return last.y();
+    /** The pump divides the pipe into two shorter ones. It stands close to the factory, where there is room for its pole. */
+    private boolean passWithPump(BuildingSite lying, boolean isInput, Tile in, Tile out, Set<Integer> passed) {
+        for (int x = out.x() - 2; x > Math.max(in.x(), out.x() - PUMP_RANGE); x--) {
+            PlacedEntity pump = new PlacedEntity(BuildingSite.PUMP, x, in.y(), 2, 1, isInput ? Direction.EAST : Direction.WEST, PlacedEntity.PLAIN);
+            int reach = (int) Math.ceil(pole.supplyDistance()) + pole.size();
+            Tile supply = new Area(x - reach, in.y() - reach, 2 * reach + 2, 2 * reach + 1).tiles()
+                    .filter(t -> pole.powers(t, pump) && pole.at(t).tiles().stream().allMatch(tile -> tile.x() < out.x() && !passed.contains(tile.y()) && lying.isFree(tile)))
+                    .findFirst().orElse(null);
+            if (supply != null) {
+                SmeltingCentre.pipe(lying, in, new Tile(x - 1, in.y()), pipeReach);
+                lying.add(pump);
+                SmeltingCentre.pipe(lying, new Tile(x + 2, in.y()), out, pipeReach);
+                lying.add(pole.at(supply));
+                return true;
+            }
         }
-        int row = last.y() - 2;
-        SmeltingCentre.rise(lying, bundle, column, row + 1);
-        lying.belt(belt, new Tile(column, row), new Tile(column + 1, row));
-        return row;
+        return false;
     }
 
     /**

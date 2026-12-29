@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToLongBiFunction;
 import java.util.function.ToLongFunction;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -26,7 +27,7 @@ import java.util.stream.Stream;
  * All furnaces together beside a finished factory that takes plates at its northern edge.
  *
  * <p>Every belt that the factory expects gets furnaces of its own, so nothing has to be divided or balanced. The lines of
- * furnaces lie one below the other. Their belts go up between them and the factory, over its northern edge and down into
+ * furnaces lie one below the other, and sections of them also one behind another ({@link SmeltingStack}). Their belts go up between them and the factory, over its northern edge and down into
  * it: the lowest line feeds the nearest belt, so that they never cross. Other inputs of the factory are led up to the new
  * edge, and the plates pass below them.
  */
@@ -63,6 +64,11 @@ final class SmeltingCentre {
 
         Belt belt() {
             return plan.task().belts().get(plan.made());
+        }
+
+        /** Belts that a line needs from outside, with ore and fuel. */
+        int feeds() {
+            return plan.task().inputs().size() + (before == null ? 0 : before.task().inputs().size() - 1);
         }
     }
 
@@ -189,14 +195,14 @@ final class SmeltingCentre {
     }
 
     /**
-     * Steel needs twice as many furnaces in a line as iron. So lines are folded until all of them fit into the same width,
-     * the one with which the factory and its centre take the least ground together.
+     * Steel needs twice as many furnaces in a line as iron. So lines are folded until all of them fit into the same width.
+     *
+     * @return a choice for every useful width
      */
-    private List<Bundle> bundles(List<Want> wants, ToLongFunction<List<Bundle>> ground) {
+    private List<List<Bundle>> choices(List<Want> wants) {
         List<List<Bundle>> choices = wants.stream().map(w -> IntStream.rangeClosed(1, MOST_FOLDS).mapToObj(folds -> bundle(w, folds)).toList()).toList();
         return choices.stream().flatMap(List::stream).map(Bundle::width).distinct().sorted()
-                .map(width -> choices.stream().map(c -> c.stream().filter(b -> b.width() <= width).findFirst().orElse(c.getLast())).toList())
-                .min(Comparator.comparingLong(ground)).orElseThrow();
+                .map(width -> choices.stream().map(c -> c.stream().filter(b -> b.width() <= width).findFirst().orElse(c.getLast())).toList()).toList();
     }
 
     private static int width(List<Bundle> bundles) {
@@ -209,11 +215,34 @@ final class SmeltingCentre {
 
     // --- layout ----------------------------------------------------------------------------------
 
+    /** With all lines in one stack or, where that takes less ground, with some of them behind others. */
     private Attached join(Result factory, List<Want> wants) {
+        Area area = Area.around(factory.site().entities());
+        ToLongFunction<List<Bundle>> ground = b -> (long) (area.width() + width(b)) * Math.max(area.height(), height(b));
+        List<Bundle> single = choices(wants).stream().min(Comparator.comparingLong(ground)).orElseThrow();
+        ToLongBiFunction<Integer, Integer> stacked = (width, height) -> (long) (area.width() + GAP + wants.size() + width) * Math.max(area.height(), height);
+        SmeltingStack.Arrangement tiers = SmeltingStack.smallest(choices(wants), stacked);
+        if (!tiers.isPlain()) {
+            Attached joined = join(factory, tiers.bundles(), new SmeltingStack(tiers));
+            if (joined != null && ground(joined) < ground.applyAsLong(single)) {
+                return joined;
+            }
+            // The lines have been moved.
+            single = choices(wants).stream().min(Comparator.comparingLong(ground)).orElseThrow();
+        }
+        return join(factory, single, null);
+    }
+
+    private static long ground(Attached attached) {
+        Area area = Area.around(attached.whole().site().entities());
+        return (long) area.width() * area.height();
+    }
+
+    /** @param stack of the bundles; {@code null} to put their lines one below another, right beside the belts to the factory */
+    private Attached join(Result factory, List<Bundle> bundles, SmeltingStack stack) {
         BuildingSite site = factory.site().copy();
         int before = site.entities().size();
         Area area = Area.around(site.entities());
-        List<Bundle> bundles = bundles(wants, b -> (long) (area.width() + width(b)) * Math.max(area.height(), height(b)));
         List<Bundle> joined = bundles.stream().filter(b -> b.want().port() != null).toList();
         // The first belt turns above the factory, each of the others one row higher.
         int first = area.y() - 2;
@@ -239,26 +268,44 @@ final class SmeltingCentre {
         int next = area.x() - GAP - 1;
         for (int i = 0; i < columns.length; i++) {
             columns[i] = next;
-            next -= bundles.get(i).columns();
+            next -= stack == null ? bundles.get(i).columns() : 1;
         }
-        int right = next;
-        int left = right - bundles.stream().mapToInt(Bundle::width).max().orElseThrow();
         List<BuildWarnings.Station> stations = new ArrayList<>();
-        int top = area.y();
-        for (int i = bundles.size() - 1; i >= 0; i--) {
-            for (SmeltingLine line : bundles.get(i).lines().reversed()) {
-                line.moveTo(right - line.width, top);
-                top += line.height + LINE_GAP;
-                List<Port> ores = line.build(site, left - ENTRY);
-                ports.addAll(ores);
-                own.addAll(ores);
-                line.stations().forEach(stations::add);
+        int[] rows = new int[columns.length];
+        if (stack == null) {
+            int left = next - bundles.stream().mapToInt(Bundle::width).max().orElseThrow();
+            int top = area.y();
+            for (int i = bundles.size() - 1; i >= 0; i--) {
+                for (SmeltingLine line : bundles.get(i).lines().reversed()) {
+                    line.moveTo(next - line.width, top);
+                    top += line.height + LINE_GAP;
+                    List<Port> ores = line.build(site, left - ENTRY).stream().map(SmeltingLine.Entry::port).toList();
+                    ports.addAll(ores);
+                    own.addAll(ores);
+                    line.stations().forEach(stations::add);
+                }
             }
+        } else {
+            int byX = next - SmeltingStack.COLUMN - 1;
+            int byY = area.y() - stack.top();
+            stack.site().entities().forEach(e -> site.add(e.moved(byX, byY)));
+            List<Port> ores = stack.entries().stream().map(p -> p.moved(byX, byY)).toList();
+            ports.addAll(ores);
+            own.addAll(ores);
+            stations.addAll(stack.stations());
+            Arrays.setAll(rows, i -> stack.rows()[i] + byY);
         }
         for (int i = 0; i < bundles.size(); i++) {
             Port port = bundles.get(i).want().port();
             int row = port == null ? edge : first - i;
-            rise(site, bundles.get(i), columns[i], row + (port == null ? 0 : 1));
+            int top = row + (port == null ? 0 : 1);
+            if (stack == null) {
+                rise(site, bundles.get(i), columns[i], top);
+            } else {
+                Belt belt = bundles.get(i).want().belt();
+                SmeltingLine.straight(site, belt, new Tile(next + 1, rows[i]), new Tile(columns[i] - 1, rows[i]), Direction.EAST);
+                SmeltingLine.straight(site, belt, new Tile(columns[i], rows[i]), new Tile(columns[i], top), Direction.NORTH);
+            }
             if (port == null) {
                 Port leaving = new Port(bundles.get(i).want().plan().made(), false, bundles.get(i).want().perSecond(), columns[i], edge, Edge.NORTH);
                 ports.add(leaving);
@@ -274,12 +321,28 @@ final class SmeltingCentre {
 
     /** The lines stand upright side by side above the factory, in the order of its inputs. */
     private Attached joinAbove(Result factory, List<Want> wants) {
+        Area area = Area.around(factory.site().entities());
+        // What only passes by stands in the same order as at the factory.
+        List<Want> strands = Stream.concat(
+                factory.ports().stream().filter(p -> p.edge() == Edge.NORTH).sorted(Comparator.comparingInt(Port::x))
+                        .map(p -> wants.stream().filter(w -> w.port() == p).findFirst().orElse(null)),
+                wants.stream().filter(w -> w.port() == null)).toList();
+        ToLongBiFunction<Integer, Integer> ground = (width, height) -> (long) Math.max(area.width(), height) * (area.height() + width);
+        Attached joined = joinAbove(factory, SmeltingStack.smallest(withGaps(wants, strands), ground));
+        // Belts between the lines leave less room for poles.
+        return joined != null ? joined : joinAbove(factory, SmeltingStack.smallestPlain(withGaps(wants, strands), ground));
+    }
+
+    /** @param strands {@code null} for what only passes by */
+    private List<List<Bundle>> withGaps(List<Want> wants, List<Want> strands) {
+        return choices(wants).stream().map(choice -> strands.stream().map(w -> w == null ? null : choice.get(wants.indexOf(w))).toList()).toList();
+    }
+
+    private Attached joinAbove(Result factory, SmeltingStack.Arrangement arrangement) {
         BuildingSite site = factory.site().copy();
         int before = site.entities().size();
-        Area area = Area.around(site.entities());
-        List<Bundle> bundles = bundles(wants, b -> (long) Math.max(area.width(), height(b)) * (area.height() + width(b)));
-        SmeltingFront front = new SmeltingFront(site, area, pipeReach, this::beltOf);
-        return front.build(factory.ports(), bundles) ? result(factory, site, before, front.ports(), front.own(), front.stations(), true) : null;
+        SmeltingFront front = new SmeltingFront(site, Area.around(site.entities()), pipeReach, pole, this::beltOf);
+        return front.build(factory.ports(), arrangement) ? result(factory, site, before, front.ports(), front.own(), front.stations(), true) : null;
     }
 
     private Attached result(Result factory, BuildingSite site, int before, List<Port> ports, List<Port> own, List<BuildWarnings.Station> stations, boolean isJoined) {
