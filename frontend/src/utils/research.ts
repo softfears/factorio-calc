@@ -10,12 +10,10 @@ import { chosenMachine } from './smelting';
 export const RESEARCH = 'research';
 /** Every technology is a recipe with this prefix. */
 const TECHNOLOGY_PREFIX = `${RESEARCH}:`;
-/** Length of the research cycle when no technology tells more. */
-const USUAL_CYCLE = 60;
+/** Length of the research cycle of most technologies, whatever packs they take. */
+const USUAL_CYCLE = 30;
 /** A cycle that fewer technologies fit in is not worth offering. */
 const LEAST_COVERAGE = 0.5;
-/** Part of the technologies that the laboratories keep up with unless the user wants more. */
-const USUAL_COVERAGE = 0.85;
 
 export const isLab = ({ type, recipeId }: Pick<LayoutNode, 'type' | 'recipeId'>) =>
   type === 'MACHINES' && recipeId !== undefined && [TECHNOLOGY_PREFIX, WORK_PREFIX].some((prefix) => recipeId.startsWith(prefix));
@@ -50,11 +48,9 @@ export function researchCycles(index: GameIndex, packs: ReadonlySet<string>): Re
     .filter(({ technologies }) => technologies >= times.length * LEAST_COVERAGE);
 }
 
-/** The shortest cycle that suits nearly every technology. The few slower ones would need up to twice as many laboratories, which stand the rest of the time. */
-export const usualCycle = (cycles: readonly ResearchCycle[]): number => {
-  const all = cycles[0]?.technologies ?? 0;
-  return cycles.findLast(({ technologies }) => technologies >= all * USUAL_COVERAGE)?.seconds ?? USUAL_CYCLE;
-};
+/** The few slower technologies would need twice as many laboratories, which stand the rest of the time. */
+export const usualCycle = (cycles: readonly ResearchCycle[]): number =>
+  (cycles.find(({ seconds }) => seconds === USUAL_CYCLE) ?? cycles[0])?.seconds ?? USUAL_CYCLE;
 
 /** Laboratories ask for the packs themselves, as many of each as the factory makes. */
 export const withLaboratories = (packs: readonly string[], cycle: number, perMinute: number): ProductionTarget[] =>

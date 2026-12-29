@@ -135,13 +135,15 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
                   onClick={() => onChange({ ...plan, researchLevels: withEntry(plan.researchLevels, speed.id, at) })}
                 >
                   <b>{at === 0 ? 'żaden' : `${at} (+${formatPercent(bonusOf(at))})`}</b>
-                  {labs !== undefined && <span>{formatInteger(labs)} lab.</span>}
+                  <span>
+                    {formatNumber(cycle / (1 + bonusOf(at)))} s{labs !== undefined && `, ${formatInteger(labs)} lab.`}
+                  </span>
                 </button>
               );
             })}
           </div>
           <p className={styles.note}>
-            Każdy poziom przyspiesza laboratoria, więc do tych samych pakietów wystarczy ich mniej. Gdy podasz za niski, część laboratoriów będzie stać bez pakietów.
+            Sekundy to czas jednego cyklu badania w laboratorium bez modułów. Każdy poziom go skraca, więc do tych samych pakietów wystarczy mniej laboratoriów. Gdy podasz za niski, część laboratoriów będzie stać bez pakietów.
           </p>
         </div>
       )}
@@ -161,7 +163,7 @@ function Laboratories({ cycles, cycle, onChooseCycle, plan, onChange, perMinute 
           </div>
         )}
         <p className={styles.note}>
-          Technologię wybierasz dopiero w grze. Każda ma swój czas cyklu, a im jest dłuższy, tym więcej laboratoriów potrzeba, żeby zużyć te same pakiety. Z góry wybrany jest najkrótszy cykl, który pasuje do prawie każdej technologii z tych pakietów.
+          Technologię wybierasz dopiero w grze. Każda ma swój czas cyklu, a im jest dłuższy, tym więcej laboratoriów potrzeba, żeby zużyć te same pakiety. Z góry wybrane jest 30 s, bo tyle ma większość technologii.
           {cycles.length > 1
             ? ' Przy technologii z dłuższym cyklem niż wybrany część pakietów poczeka na taśmach.'
             : ` Liczba laboratoriów jest policzona dla cyklu ${formatNumber(cycle)} s.`}
