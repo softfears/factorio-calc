@@ -68,7 +68,8 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    albo większą produkcję: policzy, czego brakuje, znajdzie wolne miejsce obok i ustawi tam blueprint co do pola.
 5. **Zasoby**: produkcja, zużycie i bilans każdego przedmiotu, z listą źródeł i odbiorców.
 6. **Maszyny**: liczba, obciążenie i energia oraz domyślne moduły i beacony dla typu maszyny.
-7. **Poradnik**: typy fabryk, budowa main busa krok po kroku, sprawdzone proporcje i planety, ze źródłami.
+7. **Poradnik**: kompendium gracza z wyszukiwarką. Start, układy fabryk, taśmy, rozdzielacze, balansery, ropa, prąd, nauka,
+   moduły, roboty, obrona i planety. Rysunki kopiuje się prosto do gry. Zasady: `docs/poradnik.md`.
 8. **Ustawienia**: wersja gry, jednostki, domyślne maszyny, paliwo, logistyka, badania i receptury.
 
 Projekty zapisują się w bazie razem ze schematem i ustawieniami. Można je duplikować, usuwać, eksportować do JSON i
@@ -108,6 +109,7 @@ npm run typecheck && npm run lint && npm test
 - [Próba blueprintu przed wklejeniem](docs/proba-blueprintu.md)
 - [Projektowanie elektrowni](docs/elektrownia.md)
 - [Rozbudowa własnej bazy](docs/rozbudowa-bazy.md)
+- [Poradnik: rozdziały, rysunki i pomiary](docs/poradnik.md)
 - [Dane gry i mody](docs/dane-gry.md)
 - API: Swagger UI pod `/swagger-ui.html`, dokument OpenAPI pod `/v3/api-docs`
 

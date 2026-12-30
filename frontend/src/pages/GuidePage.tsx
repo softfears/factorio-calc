@@ -1,11 +1,18 @@
-import { Section } from '../components/Section';
-import table from '../components/table.module.css';
-import { BUS_STEPS, LAYOUTS, PLANETS, PRACTICES, ratiosFor, ROBOTS, SOURCES, type SourceId } from '../features/guide/guideContent';
-import { FACTORY_NOTES, START_TIPS } from '../features/planner/startUp';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { SearchField } from '../components/fields';
+import { chaptersFor } from '../features/guide/chapters';
+import { GuideBlock } from '../features/guide/GuideBlock';
+import { searchGuide } from '../features/guide/guideSearch';
+import type { Chapter, Part } from '../features/guide/guideTypes';
+import { SOURCES, type SourceId } from '../features/guide/sources';
 import styles from '../features/guide/guide.module.css';
 import { useGameIndex } from '../hooks/useGameData';
-import { routeHref } from '../hooks/useRoute';
-import page from './page.module.css';
+import { routeHref, useSelection } from '../hooks/useRoute';
+import { plural } from '../utils/format';
+
+/** Address of a chapter or of one of its parts, e.g. `balansery.cztery`. */
+const guideHref = (chapter: Chapter, part?: Part) => routeHref('guide', part ? `${chapter.id}.${part.id}` : chapter.id);
 
 function Sources({ ids }: { ids: SourceId[] }) {
   return (
@@ -23,134 +30,117 @@ function Sources({ ids }: { ids: SourceId[] }) {
   );
 }
 
-/** How factories are usually built, with a way to try it in the planner. */
+function SearchResults({ chapters, query, onOpen }: { chapters: Chapter[]; query: string; onOpen: () => void }) {
+  const found = searchGuide(chapters, query);
+  if (found.length === 0) return <p className={styles.nothing}>Nic nie znaleziono. Spróbuj jednego słowa, na przykład „balanser” albo „ropa”.</p>;
+  return (
+    <>
+      <p className={styles.nothing} role="status">
+        {found.length} {plural(found.length, 'miejsce', 'miejsca', 'miejsc')}
+      </p>
+      <ul className={styles.found}>
+        {found.map(({ chapter, part, excerpt }) => (
+          <li key={`${chapter.id}.${part.id}`}>
+            <a href={guideHref(chapter, part)} onClick={onOpen}>
+              <b>{part.title}</b>
+              <small>{chapter.title}</small>
+              {excerpt && <span>{excerpt}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** How to play and build, from the first hour to the last planets, with arrangements to copy into the game. */
 export function GuidePage() {
   const { dataset } = useGameIndex();
+  const [selected] = useSelection('guide');
+  const [query, setQuery] = useState('');
+  const main = useRef<HTMLElement>(null);
+
+  const groups = chaptersFor(dataset);
+  const chapters = groups.flatMap((group) => group.chapters);
+  const [chapterId, partId] = (selected ?? '').split('.');
+  const at = Math.max(0, chapters.findIndex(({ id }) => id === chapterId));
+  const chapter = chapters[at];
+
+  useEffect(() => {
+    const target = partId ? document.getElementById(`part-${partId}`) : null;
+    if (target) target.scrollIntoView();
+    else main.current?.scrollTo(0, 0);
+  }, [chapterId, partId]);
+
+  if (!chapter) return null;
+  const previous = chapters[at - 1];
+  const next = chapters[at + 1];
   return (
-    <div className={page.page}>
-      <div className={styles.guide}>
-        <Section title="Który układ wybrać">
-          <p className={page.lead}>
-            Nie ma jednego najlepszego układu. Dla większości graczy najlepiej działa main bus aż do rakiety, a potem bloki połączone
-            pociągami.
-          </p>
-          <div className={styles.scroll}>
-            <table className={table.table}>
-              <thead>
-                <tr>
-                  <th>Układ</th>
-                  <th>Kiedy</th>
-                  <th>Zalety</th>
-                  <th>Wady</th>
-                </tr>
-              </thead>
-              <tbody>
-                {LAYOUTS.map(({ name, when, gain, cost }) => (
-                  <tr key={name}>
-                    <th scope="row">{name}</th>
-                    <td>{when}</td>
-                    <td>{gain}</td>
-                    <td>{cost}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Sources ids={['patterns', 'blocks', 'bus']} />
-        </Section>
-
-        <Section title="Main bus krok po kroku">
-          <ol className={styles.steps}>
-            {BUS_STEPS.map(({ title, text }) => (
-              <li key={title}>
-                <b>{title}</b>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
-          <a className={styles.action} href={routeHref('planner', 'schemat')}>
-            Narysuj main bus dla swojej fabryki
-          </a>
-          <Sources ids={['bus', 'lanes']} />
-        </Section>
-
-        <Section title="Ile trwa rozruch fabryki">
-          <p className={page.lead}>
-            Świeżo wklejona fabryka nie pracuje od razu na 100%. Najpierw muszą się zapełnić taśmy i zapasy w maszynach. Czasy pochodzą z prób
-            w Factorio 2.1.28, w których wszystkie wejścia od początku dostawały pełną ilość surowców. Fabryki z dwoma pakietami rozpędzały się w około 40 minut.
-          </p>
-          <dl className={styles.planets}>
-            {Object.values(FACTORY_NOTES).map(({ name, start, reason }) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>
-                  {start} {reason}
-                </dd>
+    <div className={styles.book}>
+      <aside className={styles.side}>
+        <SearchField value={query} onChange={setQuery} placeholder="Szukaj w poradniku" />
+        {query.trim() ? (
+          <SearchResults chapters={chapters} query={query} onOpen={() => setQuery('')} />
+        ) : (
+          <nav className={styles.contents} aria-label="Rozdziały poradnika">
+            {groups.map(({ title, chapters: inGroup }) => (
+              <div key={title}>
+                <h2>{title}</h2>
+                {inGroup.map((entry) => {
+                  const Icon = entry.icon;
+                  return (
+                    <a key={entry.id} href={guideHref(entry)} aria-current={entry === chapter ? 'page' : undefined}>
+                      <Icon size={16} aria-hidden />
+                      {entry.title}
+                    </a>
+                  );
+                })}
               </div>
             ))}
-          </dl>
-          <ul className={styles.practices}>
-            {START_TIPS.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section title="Sieć logistyczna i roboty">
-          <ol className={styles.steps}>
-            {ROBOTS.map(({ title, text }) => (
-              <li key={title}>
-                <b>{title}</b>
-                <p>{text}</p>
-              </li>
-            ))}
-          </ol>
-          <Sources ids={['roboport', 'logistics', 'construction']} />
-        </Section>
-
-        <Section title="Zasady na każdą fabrykę">
-          <ul className={styles.practices}>
-            {PRACTICES.map((practice) => (
-              <li key={practice}>{practice}</li>
-            ))}
-          </ul>
-          <Sources ids={['patterns', 'blocks', 'grid', 'beacon', 'quickStart']} />
-        </Section>
-
-        <Section title="Sprawdzone proporcje">
-          <p className={page.lead}>
-            Dla maszyn tego samego poziomu, bez modułów. Przy modułach, beaconach i innych poziomach maszyn licz w kalkulatorze.
-          </p>
-          <dl className={styles.ratios}>
-            {ratiosFor(dataset.gameVersion).map(({ name, value, note }) => (
-              <div key={name}>
-                <dt>
-                  {name}
-                  {note && <small>{note}</small>}
-                </dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <Sources ids={['ratios', 'power']} />
-        </Section>
-
-        {dataset.variant === 'SPACE_AGE' && (
-          <Section title="Inne planety">
-            <dl className={styles.planets}>
-              {PLANETS.map(({ name, text, sources }) => (
-                <div key={name}>
-                  <dt>{name}</dt>
-                  <dd>
-                    {text}
-                    <Sources ids={sources} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
+          </nav>
         )}
-      </div>
+      </aside>
+
+      <article className={styles.chapter} ref={main}>
+        <div className={styles.column}>
+          <header className={styles.head}>
+            <h1>{chapter.title}</h1>
+            <p>{chapter.summary}</p>
+            {chapter.parts.length > 1 && (
+              <nav className={styles.inside} aria-label="W tym rozdziale">
+                {chapter.parts.map((part) => (
+                  <a key={part.id} href={guideHref(chapter, part)} onClick={() => document.getElementById(`part-${part.id}`)?.scrollIntoView()}>
+                    {part.title}
+                  </a>
+                ))}
+              </nav>
+            )}
+          </header>
+          {chapter.parts.map((part) => (
+            <section key={part.id} id={`part-${part.id}`} className={styles.part}>
+              <h2>{part.title}</h2>
+              {part.blocks.map((block, number) => (
+                <GuideBlock key={number} block={block} />
+              ))}
+              {part.sources && <Sources ids={part.sources} />}
+            </section>
+          ))}
+          <nav className={styles.turn} aria-label="Sąsiednie rozdziały">
+            {previous && (
+              <a href={guideHref(previous)}>
+                <ArrowLeft size={16} aria-hidden />
+                {previous.title}
+              </a>
+            )}
+            {next && (
+              <a href={guideHref(next)} className={styles.next}>
+                {next.title}
+                <ArrowRight size={16} aria-hidden />
+              </a>
+            )}
+          </nav>
+        </div>
+      </article>
     </div>
   );
 }
