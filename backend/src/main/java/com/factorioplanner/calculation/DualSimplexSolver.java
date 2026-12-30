@@ -5,44 +5,69 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Dense dual simplex method.
+ * Dual simplex method on a condensed tableau.
  *
  * <p>With non-negative costs "produce nothing" is always dual feasible, so no first phase is needed: the
  * method starts there and repairs unmet demands one by one. When a demand cannot be repaired, the tableau
  * row itself names the constraints that contradict each other, which is how cycles are explained to the user.
+ * A program cannot be unbounded, as no solution costs less than nothing.
  */
 public final class DualSimplexSolver {
 
+    /** Share of the largest value of the program, below which a value counts as rounding noise. */
     private static final double FEASIBILITY = 1e-10;
+    /** The same when {@link #FEASIBILITY} has hidden that a small demand beside a huge one is not met. */
+    private static final double FINEST_FEASIBILITY = 1e-15;
+    /** Share of its own terms by which a constraint may be missed. */
+    private static final double RESIDUAL = 1e-7;
     private static final double PIVOT = 1e-9;
-    /** Makes equal costs different, which rules out endless pivoting between equivalent bases. */
+    /**
+     * Makes equal costs different, which rules out endless pivoting between equivalent bases. No column is scaled below one,
+     * so a unit of a variable never gets more expensive than by twice this much: the weights of the callers are far larger.
+     */
     private static final double PERTURBATION = 1e-9;
 
     public LinearSolution solve(LinearProgram program) {
         return new Tableau(program).solve();
     }
 
+    /**
+     * Variables are numbered first, then one slack per constraint. Every row expresses a basic variable by the others; the
+     * columns of basic variables would be unit vectors, so only those of the others are kept.
+     */
     private static final class Tableau {
+        private final LinearProgram program;
         private final int variables;
         private final int constraints;
-        /** Rows express basic variables; the last column is the (negated) right-hand side. */
         private final double[][] a;
+        /** Values of the basic variables. */
+        private final double[] value;
+        /** Scaled right-hand sides of the constraints, from which every value can be added up again. */
+        private final double[] bound;
         private final double[] reducedCost;
-        private final int[] basis;
+        private final int[] basic;
+        private final int[] nonbasic;
         private final double[] columnScale;
+        /** Columns with something in the pivot row; most are empty. */
+        private final int[] filled;
 
         Tableau(LinearProgram program) {
+            this.program = program;
             variables = program.costs().size();
             constraints = program.rows().size();
-            a = new double[constraints][variables + constraints + 1];
-            reducedCost = new double[variables + constraints];
-            basis = new int[constraints];
+            a = new double[constraints][variables];
+            value = new double[constraints];
+            bound = new double[constraints];
+            reducedCost = new double[variables];
+            basic = new int[constraints];
+            nonbasic = new int[variables];
             columnScale = new double[variables];
-            load(program);
+            filled = new int[variables];
+            load();
         }
 
         /** Rows and columns are scaled to a similar magnitude, as recipes mix 0.02 seeds with 1200 water. */
-        private void load(LinearProgram program) {
+        private void load() {
             double[] rowScale = new double[constraints];
             for (int r = 0; r < constraints; r++) {
                 rowScale[r] = scale(program.rows().get(r).coefficients().values().stream()
@@ -56,15 +81,16 @@ public final class DualSimplexSolver {
             for (int c = 0; c < variables; c++) {
                 columnScale[c] = scale(columnScale[c]);
                 reducedCost[c] = program.costs().get(c) * columnScale[c] + PERTURBATION * (1 + (double) c / variables);
+                nonbasic[c] = c;
             }
             for (int r = 0; r < constraints; r++) {
                 LinearProgram.Row row = program.rows().get(r);
                 for (Map.Entry<Integer, Double> e : row.coefficients().entrySet()) {
                     a[r][e.getKey()] = -e.getValue() * rowScale[r] * columnScale[e.getKey()];
                 }
-                a[r][variables + r] = 1;
-                a[r][variables + constraints] = -row.bound() * rowScale[r];
-                basis[r] = variables + r;
+                bound[r] = -row.bound() * rowScale[r];
+                value[r] = bound[r];
+                basic[r] = variables + r;
             }
         }
 
@@ -72,93 +98,141 @@ public final class DualSimplexSolver {
             return magnitude > 0 ? 1 / magnitude : 1;
         }
 
+        /**
+         * The precision is judged against the largest value first, which never takes noise for a contradiction. Only when some
+         * constraint turns out to be missed by more than its own terms explain, the same tableau is worked on more closely.
+         */
         LinearSolution solve() {
+            double precision = FEASIBILITY;
+            LinearSolution rough = null;
             int limit = 200 + 50 * (variables + constraints);
             for (int iteration = 0; iteration < limit; iteration++) {
-                int row = mostViolatedRow();
+                double noise = precision * largestValue();
+                int row = mostViolatedRow(noise);
                 if (row < 0) {
-                    return new LinearSolution(values(), Set.of());
+                    LinearSolution solution = new LinearSolution(values(noise), Set.of());
+                    if (precision <= FINEST_FEASIBILITY || meetsAllConstraints(solution.values())) {
+                        return solution;
+                    }
+                    rough = solution;
+                    precision /= 10;
+                    continue;
                 }
                 int column = enteringColumn(row);
                 if (column < 0) {
-                    return new LinearSolution(new double[0], conflict(row));
+                    return rough == null || isContradiction(row) ? new LinearSolution(new double[0], conflict(row)) : rough;
                 }
                 pivot(row, column);
             }
             throw new IllegalStateException("Simplex did not converge after " + limit + " iterations");
         }
 
-        private int mostViolatedRow() {
-            int rhs = variables + constraints;
+        private double largestValue() {
+            double largest = 0;
+            for (double v : value) {
+                largest = Math.max(largest, Math.abs(v));
+            }
+            return largest;
+        }
+
+        private boolean meetsAllConstraints(double[] values) {
+            for (LinearProgram.Row row : program.rows()) {
+                double left = 0;
+                double terms = Math.abs(row.bound());
+                for (Map.Entry<Integer, Double> e : row.coefficients().entrySet()) {
+                    double term = e.getValue() * values[e.getKey()];
+                    left += term;
+                    terms += Math.abs(term);
+                }
+                if (left < row.bound() - RESIDUAL * terms) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private int mostViolatedRow(double noise) {
             int chosen = -1;
-            double worst = -FEASIBILITY * largestRightHandSide();
+            double worst = -noise;
             for (int r = 0; r < constraints; r++) {
-                if (a[r][rhs] < worst) {
-                    worst = a[r][rhs];
+                if (value[r] < worst) {
+                    worst = value[r];
                     chosen = r;
                 }
             }
             return chosen;
         }
 
-        private double largestRightHandSide() {
-            double largest = 0;
-            for (double[] row : a) {
-                largest = Math.max(largest, Math.abs(row[variables + constraints]));
+        /** The value of a row is the sum of the bounds, weighted by the slacks in it. A real contradiction is not lost among them. */
+        private boolean isContradiction(int row) {
+            double parts = basic[row] < variables ? 0 : Math.abs(bound[basic[row] - variables]);
+            for (int c = 0; c < variables; c++) {
+                if (nonbasic[c] >= variables && Math.abs(a[row][c]) > PIVOT) {
+                    parts += Math.abs(a[row][c] * bound[nonbasic[c] - variables]);
+                }
             }
-            return largest;
+            return -value[row] > RESIDUAL * parts;
         }
 
+        /** The cheapest repair; among equal ones the largest pivot, which loses the least precision. */
         private int enteringColumn(int row) {
-            int chosen = -1;
+            double[] coefficients = a[row];
             double best = Double.POSITIVE_INFINITY;
-            for (int c = 0; c < variables + constraints; c++) {
-                double coefficient = a[row][c];
-                if (coefficient < -PIVOT) {
-                    double ratio = reducedCost[c] / -coefficient;
-                    boolean better = ratio < best - 1e-15
-                            || (ratio <= best && chosen >= 0 && coefficient < a[row][chosen]);
-                    if (better) {
-                        best = ratio;
-                        chosen = c;
-                    }
+            for (int c = 0; c < variables; c++) {
+                if (coefficients[c] < -PIVOT) {
+                    best = Math.min(best, reducedCost[c] / -coefficients[c]);
+                }
+            }
+            int chosen = -1;
+            for (int c = 0; c < variables; c++) {
+                if (coefficients[c] < -PIVOT && reducedCost[c] / -coefficients[c] <= best + 1e-15
+                        && (chosen < 0 || coefficients[c] < coefficients[chosen]
+                        || coefficients[c] == coefficients[chosen] && nonbasic[c] < nonbasic[chosen])) {
+                    chosen = c;
                 }
             }
             return chosen;
         }
 
+        /** The basic variable of the row and the variable of the column change places. */
         private void pivot(int row, int column) {
             double[] pivotRow = a[row];
             double divisor = pivotRow[column];
-            for (int c = 0; c < pivotRow.length; c++) {
-                pivotRow[c] /= divisor;
-            }
-            pivotRow[column] = 1;
-            for (int r = 0; r < constraints; r++) {
-                double factor = a[r][column];
-                if (r != row && factor != 0) {
-                    double[] target = a[r];
-                    for (int c = 0; c < target.length; c++) {
-                        target[c] -= factor * pivotRow[c];
-                    }
-                    target[column] = 0;
+            int count = 0;
+            for (int c = 0; c < variables; c++) {
+                if (c != column && pivotRow[c] != 0) {
+                    pivotRow[c] /= divisor;
+                    filled[count++] = c;
                 }
             }
-            double factor = reducedCost[column];
-            for (int c = 0; c < reducedCost.length; c++) {
-                reducedCost[c] = Math.max(0, reducedCost[c] - factor * pivotRow[c]);
+            pivotRow[column] = 1 / divisor;
+            value[row] /= divisor;
+            for (int r = 0; r < constraints; r++) {
+                double[] target = a[r];
+                double factor = target[column];
+                if (r != row && factor != 0) {
+                    for (int i = 0; i < count; i++) {
+                        target[filled[i]] -= factor * pivotRow[filled[i]];
+                    }
+                    target[column] = -factor / divisor;
+                    value[r] -= factor * value[row];
+                }
             }
-            reducedCost[column] = 0;
-            basis[row] = column;
+            double cost = reducedCost[column];
+            for (int i = 0; i < count; i++) {
+                reducedCost[filled[i]] = Math.max(0, reducedCost[filled[i]] - cost * pivotRow[filled[i]]);
+            }
+            reducedCost[column] = -cost / divisor;
+            int leaving = basic[row];
+            basic[row] = nonbasic[column];
+            nonbasic[column] = leaving;
         }
 
-        private double[] values() {
+        private double[] values(double noise) {
             double[] values = new double[variables];
-            double noise = FEASIBILITY * largestRightHandSide();
             for (int r = 0; r < constraints; r++) {
-                double value = a[r][variables + constraints];
-                if (basis[r] < variables && value > noise) {
-                    values[basis[r]] = value * columnScale[basis[r]];
+                if (basic[r] < variables && value[r] > noise) {
+                    values[basic[r]] = value[r] * columnScale[basic[r]];
                 }
             }
             return values;
@@ -166,9 +240,12 @@ public final class DualSimplexSolver {
 
         private Set<Integer> conflict(int row) {
             Set<Integer> rows = new LinkedHashSet<>();
-            for (int r = 0; r < constraints; r++) {
-                if (Math.abs(a[row][variables + r]) > PIVOT) {
-                    rows.add(r);
+            if (basic[row] >= variables) {
+                rows.add(basic[row] - variables);
+            }
+            for (int c = 0; c < variables; c++) {
+                if (nonbasic[c] >= variables && Math.abs(a[row][c]) > PIVOT) {
+                    rows.add(nonbasic[c] - variables);
                 }
             }
             return rows;

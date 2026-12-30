@@ -1,9 +1,17 @@
 package com.factorioplanner.calculation;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -73,7 +81,7 @@ class DualSimplexSolverTest {
                 program.addVariable(1 + random.nextInt(3));
             }
             for (int r = 0; r < 15; r++) {
-                Map<Integer, Double> row = new java.util.HashMap<>();
+                Map<Integer, Double> row = new HashMap<>();
                 for (int i = 0; i < variables; i++) {
                     if (random.nextInt(3) == 0) {
                         row.put(i, (double) (1 + random.nextInt(9)));
@@ -87,6 +95,82 @@ class DualSimplexSolverTest {
                 double left = row.coefficients().entrySet().stream().mapToDouble(e -> e.getValue() * values[e.getKey()]).sum();
                 assertThat(left).isGreaterThanOrEqualTo(row.bound() - 1e-7);
             }
+        }
+    }
+
+    @Test
+    void meetsASmallDemandBesideAHugeOne() {
+        LinearProgram program = new LinearProgram();
+        int plates = program.addVariable(1);
+        int satellites = program.addVariable(1);
+        program.addAtLeast(Map.of(plates, 1.0), 1.6e7);
+        program.addAtLeast(Map.of(satellites, 1.0), 1e-4);
+
+        assertThat(solver.solve(program).values()).containsExactly(new double[]{1.6e7, 1e-4}, within(1e-12));
+    }
+
+    @Test
+    void noticesASmallContradictionBesideAHugeDemand() {
+        LinearProgram program = new LinearProgram();
+        int plates = program.addVariable(1);
+        int satellites = program.addVariable(1);
+        program.addAtLeast(Map.of(plates, 1.0), 1.6e7);
+        int needsMore = program.addAtLeast(Map.of(satellites, 1.0), 1e-4);
+        int limit = program.addAtLeast(Map.of(satellites, -1.0), -5e-5);
+
+        assertThat(solver.solve(program).conflictingRows()).containsExactlyInAnyOrder(needsMore, limit);
+    }
+
+    record Reference(String name, List<Double> costs, List<List<Object>> rows, Double optimum) {
+
+        LinearProgram program(Set<Integer> chosen) {
+            LinearProgram program = new LinearProgram();
+            costs.forEach(program::addVariable);
+            for (int r = 0; r < rows.size(); r++) {
+                if (chosen == null || chosen.contains(r)) {
+                    Map<Integer, Double> coefficients = new HashMap<>();
+                    ((Map<?, ?>) rows.get(r).get(1)).forEach((k, v) -> coefficients.put(Integer.valueOf(k.toString()), ((Number) v).doubleValue()));
+                    program.addAtLeast(coefficients, ((Number) rows.get(r).getFirst()).doubleValue());
+                }
+            }
+            return program;
+        }
+    }
+
+    /** Programs of real factories and random ones made to be hard, with the optimum found by HiGHS: tools/solver-reference. */
+    static List<Reference> references() throws IOException {
+        try (InputStream file = DualSimplexSolverTest.class.getResourceAsStream("/linear-programs.json")) {
+            return List.of(new ObjectMapper().readValue(file, Reference[].class));
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("references")
+    void agreesWithAnIndependentSolver(Reference reference) {
+        LinearProgram program = reference.program(null);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isEqualTo(reference.optimum() != null);
+        if (!solution.feasible()) {
+            assertThat(solver.solve(reference.program(solution.conflictingRows())).feasible()).as("named rows alone").isFalse();
+            return;
+        }
+        double cost = 0;
+        for (int i = 0; i < reference.costs().size(); i++) {
+            assertThat(solution.values()[i]).isNotNegative();
+            cost += reference.costs().get(i) * solution.values()[i];
+        }
+        // HiGHS may miss a demand by 1e-10, which saves it up to a thousand times as much of the cost.
+        assertThat(cost).isCloseTo(reference.optimum(), within(1e-7 * Math.max(1, reference.optimum())));
+        for (LinearProgram.Row row : program.rows()) {
+            double left = 0;
+            double terms = Math.abs(row.bound());
+            for (Map.Entry<Integer, Double> e : row.coefficients().entrySet()) {
+                left += e.getValue() * solution.values()[e.getKey()];
+                terms += Math.abs(e.getValue() * solution.values()[e.getKey()]);
+            }
+            assertThat(left).isGreaterThanOrEqualTo(row.bound() - 1e-7 * terms);
         }
     }
 
