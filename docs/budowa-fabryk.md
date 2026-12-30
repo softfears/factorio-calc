@@ -54,6 +54,12 @@ dostawia się do gotowej, więc jej układ się nie zmienia.
 - Linia ma tyle pieców, żeby starczyło im rudy z jednej strony taśmy (`ItemNet.ORE_SHARE`). Koparki stojące po jednej stronie
   zapełniają tylko połowę taśmy, a w dłuższej linii ostatnie piece nigdy by nie ruszyły. Tak samo dzieli piece zwarta fabryka
   (`StreamDivider`, `BeltLinePlanner`). Wejść na rudę jest przez to więcej, ale każde potrzebuje mniej rudy.
+- W zwartej fabryce ta sama zasada dotyczy wszystkiego, co przychodzi prosto z koparek, także węgla i kamienia. Wcześniej jedna taśma
+  z węglem dla granatów, plastiku i pieców miała nieść 16,4/s, a jedna strona czerwonej taśmy niesie 15/s. Wojskowych pakietów
+  powstawało wtedy 78% planu.
+- Pojedynczy rząd pieców kładzie płyty tylko na jedną stronę taśmy. Gdy kilka takich linii ma razem dać więcej, niż mieści jedna
+  strona, co druga linia przekłada swoje płyty na drugą (`SmeltingCentre.changeSides`). Wcześniej z centrum wychodziło 15 cegieł
+  na sekundę zamiast 17,4 i brakowało murów do wojskowych pakietów.
 - Długie linie dzielą się na krótsze, połączone rozdzielaczami. Linie jednej taśmy z płytami tworzą sekcję.
 - Sekcje nie muszą stać w jednym słupku: kilka sekcji może stać jedna za drugą (`SmeltingStack`). Ruda dla sekcji bliższych fabryce
   przechodzi wtedy między liniami tych za nimi, a ich płyty jadą nad bliższymi. Bez tego centrum dużej fabryki było kilka razy

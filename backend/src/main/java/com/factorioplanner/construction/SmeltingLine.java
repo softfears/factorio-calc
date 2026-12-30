@@ -42,6 +42,12 @@ final class SmeltingLine {
             return task.outputs().keySet().iterator().next();
         }
 
+        /** Most plates that one side of their belt takes from these furnaces; more than the belt carries when they fill both sides. */
+        double mostOnOneSide() {
+            BlockDesign.Line plates = design.lines().stream().filter(BlockDesign.Line::isOutput).findFirst().orElseThrow();
+            return plates.lanes().size() > 1 ? Double.MAX_VALUE : plates.belt().itemsPerSecond() / 2 * TrackPlanner.USABLE_SHARE;
+        }
+
         /** Units per second of one furnace. */
         double speed() {
             return task.fullRate(made(), true) * Math.min(1, design.share());
@@ -54,10 +60,15 @@ final class SmeltingLine {
     private final List<Block.Lane> inputs = new ArrayList<>();
     final int height;
     final int width;
+    /** Units per second that all furnaces make together. */
+    final double perSecond;
+    /** Whether the belt takes the plates over to its other side before it joins the ones of other lines. */
+    boolean changesSides;
 
     /** @param before makes what these furnaces take; {@code null} when that comes from outside */
     SmeltingLine(Plan plan, int machines, Plan before, Pole pole) {
         furnaces = block(plan, machines, pole);
+        perSecond = machines * plan.speed();
         if (before == null) {
             first = null;
             furnaces.left = furnaces.paddingWest();
