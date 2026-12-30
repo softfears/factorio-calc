@@ -22,7 +22,7 @@ final class PowerGrid {
     /** The shortest one of all versions of the game. */
     static final double RELAY_REACH = 30;
 
-    private record Span(int from, int to, double length) {
+    private record Span(int from, int to, double squaredLength) {
     }
 
     private final BuildingSite site;
@@ -66,39 +66,26 @@ final class PowerGrid {
 
     /** Adds poles on free tiles until all of them are one network. @return whether it worked */
     boolean connect() {
-        while (true) {
-            List<PlacedEntity> poles = site.entities().stream().filter(this::isPole).toList();
-            // Keeps its order, so that the same factory always gets the same poles.
-            Set<PlacedEntity> joined = new LinkedHashSet<>(List.of(poles.getFirst()));
-            Deque<PlacedEntity> open = new ArrayDeque<>(joined);
-            while (!open.isEmpty()) {
-                PlacedEntity from = open.poll();
-                poles.stream().filter(p -> distance(from, p) <= reach(from, p) && joined.add(p)).forEach(open::add);
-            }
-            if (joined.size() == poles.size()) {
-                return true;
-            }
-            PlacedEntity from = null;
-            PlacedEntity to = null;
-            for (PlacedEntity a : joined) {
-                for (PlacedEntity b : poles) {
-                    if (!joined.contains(b) && (from == null || distance(a, b) < distance(from, to))) {
-                        from = a;
-                        to = b;
-                    }
-                }
-            }
-            Tile best = stepTowards(from, to);
-            if (best != null) {
-                site.add(pole.at(best));
-                continue;
-            }
-            List<Tile> way = wayAround(joined, poles.stream().filter(p -> !joined.contains(p)).toList());
+        WiredPoles poles = wired(poles());
+        while (!poles.isConnected()) {
+            WiredPoles.Gap gap = poles.narrowestGap();
+            Tile best = stepTowards(gap.from(), gap.to());
+            List<Tile> way = best != null ? List.of(best) : wayAround(new LinkedHashSet<>(poles.inside()), poles.outside());
             if (way.isEmpty()) {
                 return false;
             }
-            way.forEach(t -> site.add(pole.at(t)));
+            for (Tile tile : way) {
+                PlacedEntity added = pole.at(tile);
+                site.add(added);
+                poles.add(added);
+            }
         }
+        return true;
+    }
+
+    private WiredPoles wired(List<PlacedEntity> poles) {
+        double longest = poles.stream().anyMatch(this::isRelay) ? Math.max(RELAY_REACH, pole.wireReach()) : pole.wireReach();
+        return new WiredPoles(poles, this::reach, longest);
     }
 
     /** Adds poles for buildings that came to a finished factory. @return whether all of them have power */
@@ -207,18 +194,16 @@ final class PowerGrid {
     List<Wire> wires() {
         List<PlacedEntity> entities = site.entities();
         List<Integer> poles = IntStream.range(0, entities.size()).filter(i -> isPole(entities.get(i))).boxed().toList();
+        WiredPoles wired = wired(poles.stream().map(entities::get).toList());
         List<Span> spans = new ArrayList<>();
-        for (int i = 0; i < poles.size(); i++) {
-            for (int j = i + 1; j < poles.size(); j++) {
-                PlacedEntity first = entities.get(poles.get(i));
-                PlacedEntity second = entities.get(poles.get(j));
-                double length = Math.hypot(first.centreX() - second.centreX(), first.centreY() - second.centreY());
-                if (length <= reach(first, second)) {
-                    spans.add(new Span(i, j, length));
+        for (int i = 0; i < wired.size(); i++) {
+            for (int j : wired.neighbours(i)) {
+                if (j > i) {
+                    spans.add(new Span(i, j, wired.squaredDistance(i, j)));
                 }
             }
         }
-        spans.sort(Comparator.comparingDouble(Span::length));
+        spans.sort(Comparator.comparingDouble(Span::squaredLength));
         int[] network = IntStream.range(0, poles.size()).toArray();
         List<Wire> wires = new ArrayList<>();
         for (Span span : spans) {

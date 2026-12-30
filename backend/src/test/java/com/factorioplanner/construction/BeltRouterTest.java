@@ -3,13 +3,14 @@ package com.factorioplanner.construction;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class BlockRouterTest {
+class BeltRouterTest {
 
     private final RoutingGrid grid = new RoutingGrid(20, 20);
-    private final BlockRouter router = new BlockRouter(grid, List.of(), new Tile(0, 0), List.of(), List.of(), 10, 1);
+    private final BeltRouter router = new BeltRouter(new RouteBoard(grid, new Tile(0, 0), Map.of()));
 
     /**
      * A belt went down in a column, turned back above and went down again in the same column. In the game an underground belt
