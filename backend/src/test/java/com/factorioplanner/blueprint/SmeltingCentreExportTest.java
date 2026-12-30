@@ -247,6 +247,16 @@ class SmeltingCentreExportTest {
         assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
     }
 
+    /** The belts between laboratories stop at the edge of the factory. Plates that pass right above them would pick up the packs. */
+    @Test
+    void platesDoNotTakePacksFromTheBeltsOfLaboratories() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("laboratories:60:automation+logistic+military+chemical", 100).machine("crafting", "assembling-machine-2")
+                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null, BusSide.RIGHT, Compactness.NORMAL, null, BusDirection.HORIZONTAL))
+                .smelting(Smelting.CENTRE_SOUTH).build();
+
+        game(VANILLA_2, plan, export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL));
+    }
+
     /** Foundries take molten metal, so they do not stand in lines and the player connects them. */
     @ParameterizedTest
     @CsvSource({"CENTRE_LEFT", "CENTRE_NORTH"})

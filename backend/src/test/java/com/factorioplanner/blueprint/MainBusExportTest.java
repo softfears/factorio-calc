@@ -19,11 +19,13 @@ import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.PackBlockStyle;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.Smelting;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Product;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
 import com.factorioplanner.simulation.GameSimulation;
+import com.factorioplanner.support.Plans;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.assertj.core.api.SoftAssertions;
@@ -389,6 +391,17 @@ class MainBusExportTest {
 
     private static boolean isNear(JsonNode first, JsonNode second) {
         return Math.abs(x(first) - x(second)) < 40 && Math.abs(y(first) - y(second)) < 40;
+    }
+
+    /** Gas goes down to the bus in the same column in which water comes to the next area, one row further. */
+    @Test
+    void pipesOfNeighbouringAreasDoNotTouch() {
+        Plans plan = plan(VANILLA_2).machine("crafting", "assembling-machine-2").smelting(Smelting.CENTRE_NORTH)
+                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null, BusSide.LEFT, Compactness.TIGHT, null, BusDirection.HORIZONTAL));
+        List.of("automation", "logistic", "military", "chemical").forEach(pack -> plan.perMinute(pack + "-science-pack", 200));
+        ProductionPlan built = plan.perMinute("uranium-fuel-cell", 1).build();
+
+        game(VANILLA_2, built, export(VANILLA_2, built));
     }
 
     /** Building the simulation checks collisions, underground belts, pipes and power. */

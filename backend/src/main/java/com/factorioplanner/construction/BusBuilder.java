@@ -433,7 +433,8 @@ final class BusBuilder {
         item.tapsLeft--;
         for (int row = firstRow; row < firstRow + LARGEST_DELAY; row++) {
             if (item.isFluid()) {
-                BusRows.Way way = rows.pipeWay(row, item.columns[0], column);
+                // The corner would join a pipe that an area above sends to the bus from the same column.
+                BusRows.Way way = isPipe(new Tile(column, row - 1)) ? null : rows.pipeWay(row, item.columns[0], column);
                 if (way != null) {
                     rows.build(way, null);
                     item.knots.add(row);
@@ -471,6 +472,10 @@ final class BusBuilder {
             return row;
         }
         throw new IllegalStateException("No room on the main bus for a branch of " + item.net.item);
+    }
+
+    private boolean isPipe(Tile tile) {
+        return site.at(tile).filter(e -> e.name().equals(BuildingSite.PIPE)).isPresent();
     }
 
     /** Whether half of the only belt is far more than a branch needs, while what is behind it needs far more than the other half. */
