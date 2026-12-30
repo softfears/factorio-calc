@@ -86,6 +86,12 @@ final class TrialCase {
         return request.ports().stream().filter(Port::isInput).map(Port::itemId).collect(Collectors.toSet());
     }
 
+    /** Part of what one blueprint needs of the item, when it makes so many in so many minutes. */
+    double share(String itemId, double made, int minutes) {
+        double need = needs.getOrDefault(itemId, 0.0) * minutes * 60;
+        return need > 0 ? made / need : 1;
+    }
+
     static String key(Product product) {
         return (product.kind() == ProductKind.RESEARCHED ? "used:" : "out:") + product.itemId();
     }

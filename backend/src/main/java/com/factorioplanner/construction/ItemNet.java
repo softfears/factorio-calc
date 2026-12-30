@@ -32,6 +32,8 @@ final class ItemNet {
     int beltsAtEnd;
     /** The plan draws it as part of a main bus. */
     boolean isOnBus;
+    /** How many times more belts than usual it gets, see {@link com.factorioplanner.production.Reinforcement}. */
+    double reserve = 1;
     List<Track> tracks = new ArrayList<>();
 
     /** The net of the plan that this one is a part of, or this one. */
@@ -55,6 +57,7 @@ final class ItemNet {
         this.isOre = other.isOre;
         this.isNonstop = other.isNonstop;
         this.beltsAtEnd = other.beltsAtEnd;
+        this.reserve = other.reserve;
     }
 
     /** The same net in one of several equal parts of the factory. */
@@ -78,7 +81,7 @@ final class ItemNet {
      * machines on a longer line would get nothing.
      */
     double beltRate() {
-        return belt.itemsPerSecond() * (isOre ? ORE_SHARE : 1);
+        return belt.itemsPerSecond() * (isOre ? ORE_SHARE : 1) / reserve;
     }
 
     /** Whether this element makes it for the line's chests. */

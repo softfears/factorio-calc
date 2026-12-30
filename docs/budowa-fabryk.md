@@ -799,7 +799,7 @@ danych gry, a nie zmierzono.
 ### Czy fabryka zadziała
 
 Okno „Przenieś do gry” sprawdza blueprint na dwa sposoby. Oba opisuje [próba blueprintu](proba-blueprintu.md): połączenia
-przy każdym ułożeniu i, po kliknięciu, próba w prawdziwym Factorio.
+przy każdym ułożeniu i, po kliknięciu, próba w prawdziwym Factorio. Fabrykę poniżej planu potrafi też sama naprawić.
 
 ### Czego nie ma w blueprincie
 

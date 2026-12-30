@@ -6,6 +6,7 @@ import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.construction.SmeltingLine.Plan;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.production.Compactness;
+import com.factorioplanner.production.Reinforcement;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -89,15 +90,17 @@ final class SmeltingCentre {
     private final Pole pole;
     private final int pipeReach;
     private final BuildTask furnaces;
+    private final Reinforcement reinforcement;
     private final List<ItemNet> factoryNets;
     private final Map<String, RowTask> factoryTasks;
 
     /** @param factory without furnaces */
-    SmeltingCentre(RowDesigner designer, Pole pole, int pipeReach, BuildTask furnaces, BuildTask factory) {
+    SmeltingCentre(RowDesigner designer, Pole pole, int pipeReach, BuildTask furnaces, BuildTask factory, Reinforcement reinforcement) {
         this.designer = designer;
         this.pole = pole;
         this.pipeReach = pipeReach;
         this.furnaces = furnaces;
+        this.reinforcement = reinforcement == null ? Reinforcement.NONE : reinforcement;
         this.factoryNets = factory.nets();
         this.factoryTasks = factory.tasks();
     }
@@ -130,7 +133,8 @@ final class SmeltingCentre {
         }
         List<Want> wants = new ArrayList<>();
         for (Port port : ports.stream().filter(p -> p.isInput() && plans.containsKey(p.itemId())).sorted(Comparator.comparingInt(Port::x)).toList()) {
-            if (port.edge() != Edge.NORTH || !addWant(wants, plans, port.itemId(), port.perSecond() * headroom(port.itemId()), port)) {
+            if (port.edge() != Edge.NORTH || !addWant(wants, plans, port.itemId(), port.perSecond() * headroom(port.itemId())
+                    * (1 + reinforcement.ofMachines(plans.get(port.itemId()).task().process().recipe())), port)) {
                 return null;
             }
         }

@@ -190,7 +190,7 @@ final class BusBuilder {
                     continue;
                 }
                 // Only what is on both sides of a belt can share it.
-                double load = !isLoose && item.isEvenedOut && port.perSecond() <= belt * JUNCTION_SHARE ? Math.min(belt, port.perSecond() * rush) : belt;
+                double load = !isLoose && item.isEvenedOut && port.perSecond() <= belt * JUNCTION_SHARE ? Math.min(belt, port.perSecond() * rush * item.net.reserve) : belt;
                 int lane = IntStream.range(0, loads.size()).filter(i -> loads.get(i) + load <= belt * SHARED_BELT).findFirst().orElse(loads.size());
                 if (lane == loads.size()) {
                     loads.add(load);

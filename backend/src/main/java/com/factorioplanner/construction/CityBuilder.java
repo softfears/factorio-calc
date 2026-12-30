@@ -8,6 +8,7 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.production.Compactness;
+import com.factorioplanner.production.Reinforcement;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,11 +87,11 @@ final class CityBuilder {
     }
 
     /** @return {@code null} when something does not fit in blocks of this size */
-    CompactBuilder.Result build(BuildTask task) {
+    CompactBuilder.Result build(BuildTask task, Reinforcement reinforcement) {
         List<CityBlock> blocks = new ArrayList<>();
         if (!task.tasks().isEmpty()) {
             Set<String> cracking = Set.copyOf(dataset.content().defaults().conversionRecipes());
-            List<CityWork.Part> parts = new CityWork(withSpare(task), task.nets(), t -> cracking.contains(t.process().recipe().id()),
+            List<CityWork.Part> parts = new CityWork(withSpare(task).stream().map(t -> t.reinforced(reinforcement.ofMachines(t.process().recipe()))).toList(), task.nets(), t -> cracking.contains(t.process().recipe().id()),
                     this::hasRoom).parts();
             List<List<CityBlock>> found = parts.parallelStream().map(this::blocks).toList();
             if (found.contains(List.<CityBlock>of())) {
@@ -278,7 +279,8 @@ final class CityBuilder {
                 most = Math.min(most, belt.itemsPerSecond() * ItemNet.ORE_SHARE);
             }
             double rate = Math.max(LEAST_FLOW, Math.abs(perSecond));
-            int stations = Math.max(1, (int) Math.ceil(rate * (isArriving ? 1 + SPARE_SUPPLY : 1) / most - 1e-6));
+            double reserve = task.nets().stream().filter(n -> n.item.equals(item)).mapToDouble(n -> n.reserve).max().orElse(1);
+            int stations = Math.max(1, (int) Math.ceil(rate * (isArriving ? 1 + SPARE_SUPPLY : 1) * reserve / most - 1e-6));
             for (int i = 0; i < stations; i++) {
                 (isArriving ? arriving : leaving).add(new Haul(isArriving ? Kind.LOAD : Kind.UNLOAD, item, rate / stations, belt, null));
             }

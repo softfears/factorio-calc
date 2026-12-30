@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Download, LoaderCircle, Redo2, TriangleAlert, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button, IconButton } from '../../components/Button';
@@ -11,10 +11,11 @@ import { useWorldReview } from '../../hooks/useWorlds';
 import { blueprintApi } from '../../services/api';
 import { cx } from '../../utils/classNames';
 import { useProjectStore } from '../../stores/projectStore';
-import type { BlueprintPort, Edge, ExportedBlueprint, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
+import type { BlueprintPort, Edge, ExportedBlueprint, ExportedFactory, FactoryPart, FactoryStyle, OmissionReason, PoleChoice } from '../../types/blueprint';
 import type { FactoryLayout } from '../../types/layout';
 import type { BusDirection, BusSide, ProductionPlan } from '../../types/plan';
 import type { BaseReference } from '../../types/project';
+import type { RepairChanges } from '../../types/repair';
 import type { Place } from '../../types/world';
 import type { PartStock } from '../../utils/buildingParts';
 import { PARTS_LINE } from '../../utils/groups';
@@ -54,6 +55,7 @@ import { BesideBase, PlacedGuide } from './BesideBase';
 import { BookGuide } from './BookGuide';
 import { CityGuide } from './CityGuide';
 import { NeededParts } from './NeededParts';
+import { hasReinforcement } from './repairTexts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
 import { useSite } from './useSite';
 import styles from './blueprints.module.css';
@@ -112,7 +114,7 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
 }
 
 interface SummaryProps {
-  plan: ProductionPlan;
+  factory: ExportedFactory;
   exported: ExportedBlueprint;
   style: FactoryStyle;
   /** Whether the parts of the book are marked on the drawing. */
@@ -121,9 +123,10 @@ interface SummaryProps {
   /** Changes when the blueprint has been laid out again. */
   drawnAt: number;
   onMakeParts: (parts: PartStock) => void;
+  onChangeFactory: (changes: RepairChanges, blueprint?: ExportedBlueprint) => void;
 }
 
-function Summary({ plan, exported, style, showsParts, labs, drawnAt, onMakeParts }: SummaryProps) {
+function Summary({ factory, exported, style, showsParts, labs, drawnAt, onMakeParts, onChangeFactory }: SummaryProps) {
   const index = useGameIndex();
   const { content, ports, omissions, warnings, flooring, laboratories, defence, robots, stocks } = exported;
   const collected = [...new Set(stocks.map(({ itemId }) => itemId))].map((itemId) => {
@@ -170,7 +173,7 @@ function Summary({ plan, exported, style, showsParts, labs, drawnAt, onMakeParts
       <p className={styles.hint}>
         Zajmuje {formatInteger(content.width)} × {formatInteger(content.height)} pól. {hasSidePorts ? 'Taśmy i rury wchodzą i wychodzą tam, gdzie na podglądzie stoją ikony.' : STYLES[style].ports}
       </p>
-      <BlueprintTest exported={exported} plan={plan} marks={marks} onMark={(places) => setMarked(places && { on: exported, places })} />
+      <BlueprintTest exported={exported} factory={factory} marks={marks} onMark={(places) => setMarked(places && { on: exported, places })} onChangeFactory={onChangeFactory} />
       {flooring && floor && (
         <p className={styles.group}>
           <ItemIcon id={flooring.itemId} size={28} />
@@ -303,6 +306,9 @@ const TRANSFERS = [
   { value: 'WHOLE' as const, label: 'W całości' },
 ];
 
+/** Everything that decides how a blueprint is laid out. */
+const exportKey = (factory: ExportedFactory) => ['blueprint-export', factory];
+
 /** Name of the surface in the game, for links on its chat. */
 function useSurfaceName(base: BaseReference | undefined): string {
   const review = useWorldReview(base?.worldId);
@@ -345,9 +351,11 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const furnaceSide = isCity ? undefined : centreSide(plan.smelting, drawnDirection);
   const partName = (factory?.name ?? name) + PARTS[part].suffix;
   const [copied, setCopied] = useState<'done' | 'failed'>();
+  const exportedFactory: ExportedFactory = { plan, layout, name: partName, poles: isCity ? {} : poles, part, style };
+  const queries = useQueryClient();
   const exporting = useQuery({
-    queryKey: ['blueprint-export', plan, layout, partName, isCity ? undefined : poles, part, style],
-    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, { poles: isCity ? {} : poles, part, style }, signal),
+    queryKey: exportKey(exportedFactory),
+    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, { poles: exportedFactory.poles, part, style }, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -369,6 +377,16 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const labs = useLaboratoryPlace(hasLabs, () => setCopied(undefined));
   const [drawnAt, setDrawnAt] = useState(0);
   if (exported && !isStale && drawnAt !== exporting.dataUpdatedAt) setDrawnAt(exporting.dataUpdatedAt);
+  const changeFactory = ({ reinforcement, compactness, cityBlockSize }: RepairChanges, blueprint?: ExportedBlueprint) => {
+    const changes = {
+      reinforcement: hasReinforcement(reinforcement) ? reinforcement : undefined,
+      logistics: { ...plan.logistics, ...(isCity ? { cityBlockSize } : { compactness: compactness ?? plan.logistics.compactness }) },
+    };
+    // The repair has already laid it out, which takes long for a large factory.
+    if (blueprint) queries.setQueryData(exportKey({ ...exportedFactory, plan: { ...plan, ...changes } }), blueprint);
+    updatePlan(changes);
+    setCopied(undefined);
+  };
   const copy = (text: string) =>
     navigator.clipboard.writeText(text).then(
       () => setCopied('done'),
@@ -672,7 +690,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 </p>
               )}
               {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-              <Summary plan={plan} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
+              <Summary factory={exportedFactory} onChangeFactory={changeFactory} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
             </div>
           )}
         </div>

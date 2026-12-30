@@ -34,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -69,13 +70,15 @@ class TrialRunner {
      * the player will start it: that takes longer, but tells how long the start takes or how much a faulty factory makes, and
      * has the last word.
      *
-     * @param onChange gets the newest measurements
+     * @param measuresFaulty whether a factory that the first game finds faulty is played from empty belts too, for the exact result
+     * @param onChange       gets the newest measurements
      */
-    TrialStatus run(Path game, GameDataset dataset, TrialCase trial, TrialStatus waiting, Consumer<TrialStatus> onChange) throws IOException, InterruptedException {
+    TrialStatus run(Path game, GameDataset dataset, TrialCase trial, TrialStatus waiting, boolean measuresFaulty, Consumer<TrialStatus> onChange)
+            throws IOException, InterruptedException {
         onChange.accept(waiting.at(TrialStatus.Stage.BUILDING));
         Played quick = play(game, dataset, trial, trial.hasStock(), (minutes, products) -> onChange.accept(waiting.after(minutes, products)));
         TrialStatus first = waiting.done(quick.minutes(), quick.products(), quick.report());
-        if (!quick.report().isComplete()) {
+        if (!quick.report().isComplete() || !quick.report().works() && !measuresFaulty) {
             return first;
         }
         if (!trial.hasStock()) {
@@ -126,7 +129,7 @@ class TrialRunner {
             boolean works = json(end).path("works").asBoolean();
             WorldReview review = works || !GameSession.isFinished(census) ? null : review(dataset, census);
             return new Played(windows.getLast().path("minutes").asInt(), measured(trial, windows),
-                    report(trial, json(folder.resolve("built.json")), works, json(end).path("lacking").asText(null), GameSession.isFinished(end), version, review));
+                    report(trial, json(folder.resolve("built.json")), windows.getLast(), works, json(end).path("lacking").asText(null), GameSession.isFinished(end), version, review));
         }
     }
 
@@ -191,9 +194,13 @@ class TrialRunner {
         }
     }
 
-    static Report report(TrialCase trial, JsonNode built, boolean works, String lacking, boolean isComplete, GameVersion version, WorldReview review) {
+    static Report report(TrialCase trial, JsonNode built, JsonNode window, boolean works, String lacking, boolean isComplete, GameVersion version, WorldReview review) {
         Map<String, Integer> notBuilt = new LinkedHashMap<>();
         built.path("failed").properties().forEach(e -> notBuilt.put(e.getKey(), e.getValue().asInt()));
+        Map<String, Double> shortItems = new TreeMap<>();
+        if (!works) {
+            window.path("short").properties().forEach(e -> shortItems.put(e.getKey(), trial.share(e.getKey(), e.getValue().asDouble(), WINDOW_MINUTES)));
+        }
         int left = built.path("left").asInt();
         int top = built.path("top").asInt();
         Set<String> inputs = trial.inputs();
@@ -209,7 +216,8 @@ class TrialRunner {
                 findings.add(moved(finding, -left, -top));
             }
         }
-        return new Report(works, lacking, null, isComplete, version.toString(), notBuilt, built.path("lostPorts").asInt(), List.copyOf(shortInputs), findings);
+        return new Report(works, lacking, null, isComplete, version.toString(), notBuilt, built.path("lostPorts").asInt(), List.copyOf(shortInputs),
+                shortItems, findings);
     }
 
     private static Finding moved(Finding f, int x, int y) {

@@ -1,16 +1,11 @@
 package com.factorioplanner.blueprint;
 
-import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.blueprint.BlueprintImporter.PlacedBlueprint;
+import com.factorioplanner.blueprint.BlueprintPress.CheckedBlueprint;
+import com.factorioplanner.blueprint.BlueprintPress.ExportRequest;
 import com.factorioplanner.common.InvalidRequestException;
-import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
-import com.factorioplanner.construction.FactoryPart;
-import com.factorioplanner.construction.FactoryStyle;
-import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.gamedata.DatasetRegistry;
-import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
-import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -45,25 +40,16 @@ class BlueprintController {
             Map<String, String> recipes) {
     }
 
-    /**
-     * @param poles {@code null} for medium poles of normal quality
-     * @param part  {@code null} for the whole factory
-     * @param style {@code null} to build it the way it is drawn: with a main bus if the drawing has one
-     */
-    record ExportRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank @Size(max = 200) String name,
-                         PoleChoice poles, FactoryPart part, FactoryStyle style) {
-    }
-
     private final DatasetRegistry registry;
     private final BlueprintDecoder decoder;
     private final BlueprintImporter importer;
-    private final BlueprintExporter exporter;
+    private final BlueprintPress press;
 
-    BlueprintController(DatasetRegistry registry, BlueprintDecoder decoder, BlueprintImporter importer, BlueprintExporter exporter) {
+    BlueprintController(DatasetRegistry registry, BlueprintDecoder decoder, BlueprintImporter importer, BlueprintPress press) {
         this.registry = registry;
         this.decoder = decoder;
         this.importer = importer;
-        this.exporter = exporter;
+        this.press = press;
     }
 
     @PostMapping("/read")
@@ -83,19 +69,10 @@ class BlueprintController {
                 request.recipes() == null ? Map.of() : request.recipes());
     }
 
-    /** What the player pastes, and whether everything in it is connected. */
-    record CheckedBlueprint(@JsonUnwrapped ExportedBlueprint blueprint, ConnectionCheck check) {
-    }
-
     @PostMapping("/export")
     @Operation(summary = "Układa narysowaną fabrykę na siatce gry i zwraca tekst blueprintu do wklejenia",
             description = "Kopalnie, pompy, elektrownie i recyklery trzeba postawić w grze ręcznie; odpowiedź je wymienia.")
     CheckedBlueprint export(@Valid @RequestBody ExportRequest request) {
-        GameDataset dataset = registry.get(request.plan().datasetId());
-        ExportedBlueprint exported = exporter.export(dataset, request.plan(), request.layout(), request.name(),
-                request.poles() == null ? PoleChoice.DEFAULT : request.poles(),
-                request.part() == null ? FactoryPart.ALL : request.part(),
-                request.style() == null ? FactoryStyle.of(request.layout()) : request.style());
-        return new CheckedBlueprint(exported, ConnectionCheck.of(dataset, request.plan(), exported, decoder.raw(exported.text())));
+        return press.export(request);
     }
 }

@@ -19,6 +19,7 @@ import com.factorioplanner.power.ElectricPole;
 import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
+import com.factorioplanner.production.Reinforcement;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.RecipeKind;
@@ -152,7 +153,9 @@ public final class FactoryBuilder {
             // It would come with every copy, although the player needs it once.
             boolean hasLine = split.line() != null && part != FactoryPart.SMELTING && copies == 1 && fitsLine;
             Extras extras = new Extras(plan, hasLine ? partsLine(dataset, plan, split.line(), analysis, pole) : null, split, part, turns);
-            ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, extras);
+            // A city adds spare machines of its own first.
+            BuildTask reinforced = isCity ? share : (style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share).reinforced(plan.reinforcement());
+            ConstructedFactory factory = build(dataset, reinforced, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, extras);
             int size = factory.entities().size();
             int largest = isCity ? LARGEST_CITY : LARGEST_FACTORY;
             if (size <= largest) {
@@ -214,7 +217,7 @@ public final class FactoryBuilder {
         for (FactoryLayout drawing : PartsLine.sections(layout)) {
             PlanReader reader = new PlanReader(dataset, plan, drawing, analysis, FactoryPart.ALL, 0);
             reader.addMachines(designer);
-            BuildTask task = reader.task();
+            BuildTask task = reader.task().reinforced(plan.reinforcement());
             omissions.addAll(task.omissions());
             if (task.tasks().isEmpty()) {
                 continue;
@@ -294,9 +297,10 @@ public final class FactoryBuilder {
     /** The city with the smallest area, or the one with blocks of the size that the player wants. */
     private static ConstructedFactory city(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles, Extras extras) {
         Integer wished = extras.plan().logistics().cityBlockSize();
+        Reinforcement reinforcement = extras.plan().reinforcement() == null ? Reinforcement.NONE : extras.plan().reinforcement();
         LogisticsCalculator logistics = new LogisticsCalculator(dataset, extras.plan().logistics());
         CompactBuilder.Result city = (wished == null ? CityBuilder.SIZES : List.of(wished)).parallelStream()
-                .map(size -> new CityBuilder(dataset, designer, logistics, pole, size).build(task)).filter(Objects::nonNull)
+                .map(size -> new CityBuilder(dataset, designer, logistics, pole, size).build(task, reinforcement)).filter(Objects::nonNull)
                 .min(Comparator.comparingLong(found -> Area.around(found.site().entities()).tiles().count())).orElse(null);
         if (city == null) {
             throw invalid(wished == null ? "Tej fabryki nie da się podzielić na city blocks. Wybierz zwartą fabrykę albo main bus."
@@ -337,7 +341,7 @@ public final class FactoryBuilder {
         BuildTask furnaces = centre.furnaces();
         BuildTask both = new BuildTask(task.tasks(), Stream.concat(task.nets().stream(), furnaces.nets().stream()).toList(), task.laboratories(),
                 Stream.concat(task.omissions().stream(), furnaces.omissions().stream()).toList(), task.copies());
-        SmeltingCentre builder = new SmeltingCentre(designer, pole, dataset.content().pipeline().undergroundDistance(), furnaces, task);
+        SmeltingCentre builder = new SmeltingCentre(designer, pole, dataset.content().pipeline().undergroundDistance(), furnaces, task, extras.plan().reinforcement());
         SmeltingCentre.Attached joined = builder.attach(attached.factory(), centre.side());
         ConstructedFactory.LaboratoryBlock block = attached.block();
         CompactBuilder.Result whole = joined == null ? null : joined.whole();

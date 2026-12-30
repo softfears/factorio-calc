@@ -1,10 +1,11 @@
-import type { BlueprintContent, ExportedBlueprint, FactoryPart, FactoryStyle, PlacedBlueprint, PoleChoice } from '../types/blueprint';
+import type { BlueprintContent, ExportedBlueprint, ExportedFactory, FactoryPart, FactoryStyle, PlacedBlueprint, PoleChoice } from '../types/blueprint';
 import type { CalculationResult } from '../types/calculation';
 import type { DatasetSummary, GameDataset } from '../types/gameData';
 import type { FactoryLayout, LayoutAnalysis, LayoutArrangement, LayoutChange } from '../types/layout';
 import type { ProductionPlan } from '../types/plan';
 import type { DesignedPlant, PlantChoices, PlantOrder, PowerNeed } from '../types/powerPlant';
 import type { Project, ProjectContent, ProjectSummary } from '../types/project';
+import type { RepairStatus } from '../types/repair';
 import type { Supply, TrialStatus } from '../types/trial';
 import type { BaseBlueprint, BaseSummary, Placement, PlacementRequest, PlannedWorld, WorldMap, WorldReview, WorldStatus } from '../types/world';
 import { request, send } from './http';
@@ -62,6 +63,21 @@ export const trialApi = {
   get: (id: string, signal?: AbortSignal) => request<TrialStatus>(`/trials/${id}`, { signal }),
   stop: async (id: string) => {
     await send(`/trials/${id}`, { method: 'DELETE' });
+  },
+};
+
+export const repairApi = {
+  /**
+   * Builds the factory with more of what ran short and plays it, again and again, in the background.
+   *
+   * @param trialId the trial that showed what is wrong; the repair ends it
+   */
+  start: (factory: ExportedFactory, supply: Supply, trialId?: string) =>
+    request<RepairStatus>('/repairs', { method: 'POST', body: { factory, supply, trialId } }),
+  get: (id: string, signal?: AbortSignal) => request<RepairStatus>(`/repairs/${id}`, { signal }),
+  blueprint: (id: string) => request<ExportedBlueprint>(`/repairs/${id}/blueprint`),
+  stop: async (id: string) => {
+    await send(`/repairs/${id}`, { method: 'DELETE' });
   },
 };
 

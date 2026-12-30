@@ -38,6 +38,7 @@ import java.util.Set;
  * @param modules              modules that the program chooses where the player has set none; {@code null} leaves those slots empty
  * @param partsLineSide        side of the factory on the map at which a separate line of building parts stands; {@code null} for either
  *                             the left or the right one
+ * @param reinforcement        what an exported factory gets beyond the plan after a trial in the game; {@code null} for nothing
  */
 public record ProductionPlan(
         @NotBlank String datasetId,
@@ -62,7 +63,8 @@ public record ProductionPlan(
         @Valid DefenceSettings defence,
         RobotNetwork robots,
         @Valid ModuleStrategy modules,
-        LaboratoryPlace.Side partsLineSide) {
+        LaboratoryPlace.Side partsLineSide,
+        @Valid Reinforcement reinforcement) {
 
     public ProductionPlan {
         targets = Lists.copyOrEmpty(targets);
@@ -87,26 +89,33 @@ public record ProductionPlan(
     public ProductionPlan forGoals(List<ProductionTarget> goals, Set<String> imports) {
         return new ProductionPlan(datasetId, goals, recipeChoices, imports, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide);
+                planetId, power == null ? null : power.withoutDemand(), smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, reinforcement);
     }
 
     /** The same plan with other amounts of its goals. */
     public ProductionPlan withTargets(List<ProductionTarget> changed) {
         return new ProductionPlan(datasetId, changed, recipeChoices, importedItems, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide);
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, reinforcement);
     }
 
     public ProductionPlan withLogistics(LogisticsSettings changed) {
         return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
                 machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, changed,
-                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide);
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, reinforcement);
+    }
+
+    /** The same plan, exported with more machines and belts. */
+    public ProductionPlan withReinforcement(Reinforcement changed) {
+        return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
+                machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, changed);
     }
 
     /** The same plan with other equipment of single production steps. */
     public ProductionPlan withRecipeSetups(Map<String, MachineSetup> setups) {
         return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
                 machineSetups, setups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
-                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide);
+                planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, reinforcement);
     }
 }

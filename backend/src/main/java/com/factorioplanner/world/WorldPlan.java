@@ -83,7 +83,7 @@ public final class WorldPlan {
 
     private static ProductionPlan plan(GameDataset dataset, WorldCensus census, int surface) {
         return new ProductionPlan(dataset.id(), List.of(), null, null, null, assemblers(dataset, census), null, null, null, true, research(dataset, census), null,
-                logistics(dataset, census), planet(dataset, census.surfaces().get(surface)), null, null, null, null, null, null, null, null, null);
+                logistics(dataset, census), planet(dataset, census.surfaces().get(surface)), null, null, null, null, null, null, null, null, null, null);
     }
 
     /** Planet of the dataset; {@code null} in games with a single planet and for places that the dataset does not know. */

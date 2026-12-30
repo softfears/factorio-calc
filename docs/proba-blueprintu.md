@@ -1,6 +1,6 @@
 # Próba blueprintu przed wklejeniem
 
-Okno „Przenieś do gry” ma część „Czy ta fabryka zadziała”. Są w niej dwa sprawdzenia.
+Okno „Przenieś do gry” ma część „Czy ta fabryka zadziała”. Są w niej dwa sprawdzenia i naprawa.
 
 ## Połączenia, za każdym razem
 
@@ -84,7 +84,29 @@ zmieści się tam następny przedmiot. Zajmuje to około 6% czasu, więc skrzyni
 Werdykt, zmierzony na 4 rdzeniach w chmurze: 30 pakietów na minutę dwóch rodzajów 14 sekund, 100 na minutę czterech rodzajów
 24 sekundy, 100 na minutę sześciu rodzajów (33 tysiące budynków) 58 sekund, a na magistrali 81 sekund. Zepsuta fabryka z czterema pakietami około 22 sekund.
 
-### Czego próba nie pokaże
+## Naprawa, na przycisk
+
+Gdy próba pokaże, że fabryka jest poniżej planu, pod wynikiem jest przycisk „Napraw fabrykę”. `POST /api/v1/repairs` powtarza:
+
+1. `RepairAdvice` zamienia raport z próby na **wzmocnienie** (`Reinforcement`): o ile więcej maszyn dostaje receptura i o ile więcej
+   taśm przedmiot. Tam, gdzie zaczyna się brak, przybywa tyle, ile brakowało (od 8% do 40% naraz), a składnikom i piecom przed nią
+   odpowiednio mniej. Czego nie dowożą taśmy, dostaje ich więcej.
+2. Fabryka układa się od nowa i przechodzi sprawdzenie połączeń. Blueprint z błędem w połączeniach nie idzie do gry.
+3. Gra sprawdza ją tak jak zwykła próba. Zepsuta fabryka kończy się po grze z zapasem, a dobrą potwierdza jeszcze gra od pustych
+   taśm.
+
+Gdy dwa takie kroki z rzędu nic nie poprawią albo nie ma czego dołożyć, przychodzi kolej na inne ułożenie: inną kompaktowość, a w
+mieście inny rozmiar bloku. Blueprintów jest najwyżej 9 (`planner.trials.repair-attempts`). Naprawy i próby stoją w jednej kolejce.
+
+Wygrywa blueprint, który działa, a jeśli żaden nie działa, ten najbliższy planu. Od razu zastępuje stary w oknie, a „Cofnij
+naprawę” przywraca poprzedni. Wzmocnienie jest częścią projektu (`ProductionPlan.reinforcement`), więc naprawiona fabryka zostaje
+naprawiona po zapisaniu i ponownym otwarciu. Plan i schemat się nie zmieniają: dodatkowe maszyny i taśmy są tylko w blueprincie,
+tak jak zapas, który ma każda fabryka.
+
+Naprawa nie zmienia rodzaju maszyn ani taśm, modułów, rodzaju fabryki i celów. Nie ma jej przy surowcach o 30% mniejszych od
+planu, bo brakującej rudy nie zastąpią żadne maszyny. Linia części, która pracuje bez przerwy, też zostaje bez zmian.
+
+## Czego próba nie pokaże
 
 - kopalni, pomp, elektrowni i innych budynków, które gracz stawia sam: surowce i prąd pojawiają się same,
 - ataków, bo w pustym świecie nie ma wrogów,

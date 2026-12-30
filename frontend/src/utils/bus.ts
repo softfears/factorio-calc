@@ -22,6 +22,9 @@ export const busSideOf = (side: BusSide | undefined): BusSide => side ?? 'BOTH';
 
 export const busDirectionOf = (direction: BusDirection | undefined): BusDirection => direction ?? 'VERTICAL';
 
+/** As on the slider. */
+export const COMPACTNESS_NAMES: Record<Compactness, string> = { LOOSE: 'Luźny', NORMAL: 'Zwykły', TIGHT: 'Ciasny', TIGHTEST: 'Najciaśniejszy' };
+
 export const compactnessOf = (compactness: Compactness | undefined): Compactness => compactness ?? 'TIGHT';
 
 export const packBlockStyleOf = (style: PackBlockStyle | undefined): PackBlockStyle => style ?? 'PUZZLE';

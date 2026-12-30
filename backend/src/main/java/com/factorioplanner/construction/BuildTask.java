@@ -1,5 +1,7 @@
 package com.factorioplanner.construction;
 
+import com.factorioplanner.production.Reinforcement;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,17 @@ record BuildTask(Map<String, RowTask> tasks, List<ItemNet> nets, Laboratories la
 
     int machines() {
         return tasks.values().stream().mapToInt(RowTask::machines).sum();
+    }
+
+    /** More machines for what ran short in the game. Those that work without a break are limited by their inserters, so more would only wait. */
+    BuildTask reinforced(Reinforcement reinforcement) {
+        if (reinforcement == null || reinforcement.machines().isEmpty()) {
+            return this;
+        }
+        Map<String, RowTask> stronger = new LinkedHashMap<>();
+        tasks.forEach((id, task) -> stronger.put(id, nets.stream().anyMatch(n -> n.isNonstop(id)) ? task
+                : task.reinforced(reinforcement.ofMachines(task.process().recipe()))));
+        return new BuildTask(stronger, nets, laboratories, omissions, copies);
     }
 
     /** The task of one of several equal factories that work side by side. */
