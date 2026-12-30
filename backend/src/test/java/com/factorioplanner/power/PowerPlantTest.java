@@ -74,6 +74,17 @@ class PowerPlantTest {
         assertThat(step(result, "burn:uranium-fuel-cell").craftsPerSecond()).isCloseTo(4 / 200.0, within(1e-6));
     }
 
+    /** Burning cells for what is left of them takes as many reactors whatever their bonus; the size used to jump between 6 and 7. */
+    @Test
+    void aGroupIsNeverSmallerThanTheReactorsItNeeds() {
+        CalculationResult result = calculator.calculate(VANILLA_2, plan(VANILLA_2).perMinute("depleted-uranium-fuel-cell", 1.81).build());
+
+        Step burning = step(result, "burn:uranium-fuel-cell");
+        assertThat(burning.machinesRequired()).isCloseTo(6.033, within(1e-3));
+        assertThat(burning.machinesBuilt()).isEqualTo(7);
+        assertThat(result.notices()).extracting(CalculationResult.Notice::code).doesNotContain("POWER_NOT_SUSTAINABLE");
+    }
+
     @Test
     void separateReactorsGetNoBonus() {
         PowerSettings separate = new PowerSettings("nuclear", null, false, 480.0, false);

@@ -1,5 +1,6 @@
 package com.factorioplanner.calculation;
 
+import com.factorioplanner.common.WholeUnits;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.PowerSource;
@@ -36,6 +37,8 @@ final class PowerPlanner {
     private final GameDataset dataset;
     private final ProductionPlan plan;
     private final StepAssembler assembler;
+    /** Reactors that a group needs because a smaller one was too small. Without it the search could go back and forth between two sizes. */
+    private final Map<String, Integer> fewest = new HashMap<>();
 
     PowerPlanner(GameDataset dataset, ProductionPlan plan) {
         this.dataset = dataset;
@@ -84,8 +87,13 @@ final class PowerPlanner {
         for (Process process : running(rates)) {
             if (process.performance() != null && kinds.contains(process.performance().machine().id())) {
                 String machine = process.performance().machine().id();
-                double separate = required(process, rates) * (1 + ReactorGrid.bonus(current.getOrDefault(machine, 1)));
-                reactors.put(machine, ReactorGrid.smallestFor(separate));
+                int size = current.getOrDefault(machine, 1);
+                double required = required(process, rates);
+                if (WholeUnits.toBuild(required) > size) {
+                    fewest.merge(machine, size + 1, Math::max);
+                }
+                double separate = required * (1 + ReactorGrid.bonus(size));
+                reactors.put(machine, Math.max(ReactorGrid.smallestFor(separate), fewest.getOrDefault(machine, 1)));
             }
         }
         return reactors;
