@@ -19,6 +19,7 @@ const COMPLETE: SchemeAnswers = {
   hasPartsLine: false,
   hasPartRates: false,
   hasPartsLineSide: true,
+  isPartsBeside: false,
   hasAssembler: true,
   hasInserter: true,
   hasBelt: true,
@@ -67,6 +68,7 @@ describe('missingChoices', () => {
     expect(partsOf({ hasPartsLine: true, hasParts: true, hasPartRates: true })).toEqual([]);
     expect(missingChoices({ ...COMPLETE, hasPartsLine: true, hasParts: true, hasPartRates: true, hasPartsLineSide: false }).map(({ label }) => label)).toEqual(['Linia części: po której stronie fabryki']);
     expect(partsOf({ hasPartsLineSide: false })).toEqual([]);
+    expect(partsOf({ hasPartsLineSide: false, isPartsBeside: true, canHavePartsLine: false })).toEqual(['scheme-parts-line']);
   });
 
   it('leaves out questions that the dialog does not show', () => {

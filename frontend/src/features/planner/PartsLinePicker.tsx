@@ -73,7 +73,7 @@ export function PartsLinePicker({ isOn, onToggle, side, onChangeSide, ...picker 
         <button type="button" className={styles.scheme} aria-pressed={isOn === true} onClick={() => onToggle(true)}>
           <Sketch hasLine />
           <b>Z linią części</b>
-          <span>Obok staje osobna linia z własnymi wejściami i piecami. Nie zabiera nic fabryce, a jej pełne skrzynie niczego nie zatrzymają.</span>
+          <span>Obok staje osobny blok z własnymi piecami i wejściami rudy. Nie bierze płyt z main busa ani z pieców fabryki, a jego pełne skrzynie niczego nie zatrzymają.</span>
         </button>
       </div>
       {isOn && (

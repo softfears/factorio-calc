@@ -286,6 +286,41 @@ class PartsLineTest {
         assertThat(optimized.groups()).isEqualTo(c.layout().groups());
     }
 
+    /** Missing plates come from new furnaces of the line, although the bus has the same plates. */
+    @ParameterizedTest
+    @EnumSource(LayoutArrangement.class)
+    void theLineNeverTakesPlatesOfTheFactory(LayoutArrangement arrangement) {
+        Case c = create(VANILLA_2, twoPacks(VANILLA_2), science(VANILLA_2).nonstop("pipe", 100),
+                arrangement == LayoutArrangement.MAIN_BUS ? FactoryStyle.MAIN_BUS : FactoryStyle.COMPACT);
+        FactoryLayout broken = new FactoryLayout(c.layout().nodes().stream().filter(n -> !n.id().equals("part-1/recipe/iron-plate")).toList(),
+                c.layout().edges().stream().filter(e -> !e.source().equals("part-1/recipe/iron-plate") && !e.target().equals("part-1/recipe/iron-plate")).toList(),
+                c.layout().groups());
+        assertThat(broken.nodes()).hasSizeLessThan(c.layout().nodes().size());
+        FactoryLayout repaired = new LayoutCompleter(new ProductionCalculator(new DesignedPace()), new LayoutGenerator(), new LayoutBalancer())
+                .complete(VANILLA_2, c.plan(), broken, Set.of(), true).layout();
+
+        assertThat(repaired.partsLine()).doesNotContainAnyElementsOf(c.factory().nodes().stream().map(LayoutNode::id).toList());
+        assertThat(repaired.nodes()).filteredOn(n -> repaired.partsLine().contains(n.id())).extracting(LayoutNode::recipeId).contains("iron-plate");
+    }
+
+    /** A factory of parts for a given stock is a block of its own too, also when the main factory has all its furnaces at one side. */
+    @Test
+    void aStockOfPartsHasItsOwnFurnacesBesideABusWithACentre() {
+        Plans parts = science(VANILLA_2).stocked("transport-belt", 60, 200).stocked("pipe", 60, 200);
+        Case c = create(VANILLA_2, twoPacks(VANILLA_2).smelting(Smelting.CENTRE_WEST).lineAt(LaboratoryPlace.Side.RIGHT), parts, FactoryStyle.MAIN_BUS);
+        List<LayoutGroup> groups = c.layout().groups().stream().map(g -> new LayoutGroup(g.id().replace("parts-line-", "parts-line-stock-"), g.name(), g.nodeIds())).toList();
+        FactoryLayout layout = new FactoryLayout(c.layout().nodes(), c.layout().edges(), groups);
+        assertThat(layout.partsLine()).isNotEmpty();
+        assertThat(layout.nonstopPartsLine()).isEmpty();
+
+        ExportedBlueprint exported = export(VANILLA_2, c.plan(), layout, FactoryPart.WITHOUT_SMELTING, FactoryStyle.MAIN_BUS);
+        assertThat(exported.ports()).filteredOn(Port::isInput).extracting(Port::itemId).contains("iron-ore", "iron-plate");
+        GameSimulation game = game(VANILLA_2, c.plan(), export(VANILLA_2, c.plan(), layout, FactoryPart.ALL, FactoryStyle.MAIN_BUS));
+        game.emptyChests();
+        game.run(1500, 300);
+        assertThat(game.crafts(300).getOrDefault("pipe", 0.0)).isGreaterThan(0.95);
+    }
+
     private static Map<String, Integer> machines(FactoryLayout layout) {
         return layout.nodes().stream().filter(n -> n.id().startsWith("part-1/") && n.type() == NodeType.MACHINES).collect(Collectors.toMap(LayoutNode::id, LayoutNode::machineCount));
     }

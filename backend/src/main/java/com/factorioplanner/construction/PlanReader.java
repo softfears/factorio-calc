@@ -52,7 +52,7 @@ final class PlanReader {
     private final Map<String, NodeState> states;
     private final Map<String, EdgeState> flows;
     private final List<LayoutEdge> edges;
-    private final Set<String> partsLine;
+    private final Set<String> nonstopParts;
 
     final Map<String, RowTask> tasks = new LinkedHashMap<>();
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
@@ -65,7 +65,7 @@ final class PlanReader {
         this.dataset = dataset;
         this.logistics = new LogisticsCalculator(dataset, plan.logistics());
         this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
-        this.partsLine = PartsLine.members(layout);
+        this.nonstopParts = layout.nonstopPartsLine();
         this.states = analysis.nodes().stream().collect(Collectors.toMap(NodeState::id, Function.identity()));
         this.flows = analysis.edges().stream().collect(Collectors.toMap(EdgeState::id, Function.identity()));
         // An edge without a state is not a real connection.
@@ -304,7 +304,7 @@ final class PlanReader {
             }
             if (isOutside(edge.target())) {
                 net.isDelivered = true;
-                net.isNonstop |= partsLine.contains(edge.source());
+                net.isNonstop |= nonstopParts.contains(edge.source());
                 net.delivery += flow;
             }
             if (dataset.item(net.item).isSolid()) {
