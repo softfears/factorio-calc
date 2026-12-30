@@ -45,8 +45,14 @@ final class BusItem {
     /** Which of its own belts, counted from the first one, an output of an area goes to. */
     final Map<BusModule, Map<ConstructedFactory.Port, Integer>> laneOf = new HashMap<>();
 
+    /** Whether it is made of more than plates and runs short sooner than those. */
+    boolean isCostly;
+    /** Who gets how much of it; {@code null} for a fluid. */
+    final BranchShares shares;
+
     BusItem(ItemNet net) {
         this.net = net;
+        this.shares = net.belt == null ? null : new BranchShares(net.belt.itemsPerSecond());
     }
 
     /** Whether the belts with branches go on to the end of the bus. */

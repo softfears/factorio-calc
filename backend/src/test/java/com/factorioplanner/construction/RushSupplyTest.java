@@ -61,9 +61,21 @@ class RushSupplyTest {
         assertThat(task.tasks()).allSatisfy((id, t) -> {
             RowTask before = planned.tasks().get(id);
             if (!t.machine().categories().contains("smelting")) {
-                assertThat(t.machines()).as(id).isLessThanOrEqualTo(Math.max(before.machines(), (int) Math.ceil(before.machines() * before.utilization() * 1.15)));
+                double working = before.machines() * before.utilization();
+                int extra = t.fluids().isEmpty() ? 0 : 1;
+                assertThat(t.machines()).as(id).isLessThanOrEqualTo(Math.max(before.machines(), Math.max((int) Math.ceil(working * 1.15), (int) Math.ceil(working) + extra)));
             }
         });
+    }
+
+    /** One sulfur plant that worked at full speed until its belts were full took the gas from the plastic for almost an hour. */
+    @Test
+    void aSmallFactoryGetsASpareRefinery() {
+        BuildTask planned = sixPacks(20);
+        BuildTask task = RushSupply.onBus(planned);
+
+        assertThat(made(planned, "petroleum-gas")).isLessThan(taken(planned, "petroleum-gas"));
+        assertThat(made(task, "petroleum-gas")).isGreaterThan(made(planned, "petroleum-gas") * 1.1);
     }
 
     private static BuildTask sixPacks(double perMinute) {

@@ -318,6 +318,16 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   więcej, jak zwykle. Przy połowie maszyny do jednostek silnikowych elektrycznych zapełniały najpierw swoją długą taśmę
   (ok. 370 silników), a niebieskie pakiety stały przez 40 minut na trzech czwartych planu. W Factorio 2.1.28 sześć pakietów po 30/min
   z laboratoriami robi przez 90 minut o 30% więcej badań, a przy 100/min laboratoria mają pełne tempo po 40 zamiast po 60 minutach.
+- **Kolejność, w której nikt nie głoduje.** O tym, ile dostanie obszar, decyduje też kolejność odgałęzień, a tę bus wybiera spośród wielu układów.
+  Program liczy więc dla każdego układu, ile z planu dostaje najgorzej zaopatrzony obszar, dopóki wszyscy zapełniają swoje maszyny i taśmy
+  (`BranchShares`). Liczą się tylko przedmioty, które nie powstają wprost z płyt, np. czerwone płytki i plastik. Spośród układów większych od
+  najmniejszego najwyżej o 10% wygrywa ten, w którym tym obszarom brakuje najmniej, a przy remisie najmniejszy (`BusDesigner.bus`).
+- **Długa taśma na końcu nie zapełnia się pierwsza.** Taśma mieści osiem przedmiotów na pole, więc żółta taśma do pakietów na końcu busa zbiera
+  ponad dwa tysiące czerwonych płytek. Z pierwszeństwem zabierała w fabryce sześciu pakietów po 10/min wszystkie płytki przez ponad godzinę:
+  moduły, piece elektryczne i jednostki przetwarzające nie dostały żadnej, a laboratoria stały przez całe 80 minut próby. Tak samo siarka
+  nie docierała do kwasu siarkowego. Teraz osobna taśma dostaje ćwierć albo pół strumienia, zależnie od potrzeb końca busa
+  (`BusBuilder.keepQuarter`), a pierwszeństwo tylko wtedy, gdy potrzebuje on ponad połowy, albo gdy przedmiot powstaje wprost z płyt. W Factorio 2.1.28
+  ta sama fabryka ma pełne tempo badań po 50 minutach. Przy 60/min laboratoria robią przez 90 minut o 10% więcej badań, a przy 150/min tyle samo co wcześniej.
 - **Koniec busa.** Gdy przedmiot ma na busie już tylko jedną taśmę, pierwszeństwo ma to, co jest za odgałęzieniem, o ile potrzebuje
   nie więcej niż sam obszar. Bez tego po kilku odgałęzieniach do pakietów na końcu dochodziła resztka i czekały, aż inni
   zapełnią swoje taśmy.
@@ -507,6 +517,10 @@ w małej fabryce jedna maszyna zajęta przez dziesiątą część czasu żądał
 brakuje gazu na plastik, a przez to znowu czerwonych płytek. Liczba maszyn jest zaokrąglana w górę: z trzema zamiast czterech
 maszyn kół zębatych silniki, a za nimi niebieskie pakiety, stały jedną trzecią czasu. Liczy się to osobno dla każdego z równych blueprintów, bo podział planu jeszcze
 raz zaokrągla maszyny w górę. Piece mają swój zapas wcześniej, dla całego planu i bez tego ograniczenia (`PlanReader.addFurnaces`), bo płyty idą do wszystkiego.
+
+Rafinerii i krakingu może być o jedną więcej, niż wynika z tych 15%. W małej fabryce jest ich po jednej lub dwie, a jedna maszyna do siarki
+z modułami bierze przez godzinę cztery razy więcej gazu, niż wymaga plan, i plastiku powstawało 68% planu. Z dodatkową rafinerią fabryka
+sześciu pakietów po 20/min zaczyna badania w 20. minucie, a przed zmianami w 80.
 
 Duża zwarta fabryka składa się z kilku równych części i w każdej maszyny zaokrąglają się w górę. Gdy odbiorcy biorą przez to o ponad 5% więcej, niż
 robią producenci, producentów jest więcej także tu (`RushSupply.inParts`). Dotyczy to tylko półproduktów z co najmniej 10 maszyn, bo piece, olej i pojedyncze

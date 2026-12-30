@@ -199,13 +199,17 @@ final class BusBuilder {
                     loads.set(lane, loads.get(lane) + load);
                 }
                 item.laneOf.computeIfAbsent(module, m -> new HashMap<>()).put(port, lane);
+                // Makers that could give more often wait for something themselves.
+                item.shares.bring(port.perSecond() * Math.min(rush, 1 + RowTask.SPARE));
             }
         }
         int lanes = item.suppliedLanes + loads.size();
         boolean isSmall = item.tapsLeft > 0 && lanes > 1 && item.net.delivery <= item.wholeDemand * SMALL_SHARE;
         item.keepsBelt = item.net.isDelivered && item.net.beltsAtEnd <= 1 && item.net.delivery <= belt * SIDE_SHARE
                 && (isSmall || modules.stream().filter(m -> m.touches(item.net) && m.uses(item.net)).count() > 1 && !isMadeFromPlates(item.net, modules));
+        item.isCostly = !item.net.isSupplied && !isMadeFromPlates(item.net, modules);
         item.columns = new int[Math.max(lanes, item.net.beltsAtEnd) + item.firstLane()];
+        item.shares.bring(belt * item.suppliedLanes);
     }
 
     /**
@@ -282,9 +286,9 @@ final class BusBuilder {
             } else {
                 boolean isFromSide = isFromSide(port, item);
                 int firstRow = isFromSide ? row + 1 : row;
-                entries[i] = needsQuarter(item, port.perSecond()) ? tapQuarter(item, edge, inputs.get(i).position, firstRow) : -1;
+                entries[i] = needsQuarter(item, port.perSecond()) ? tapQuarter(item, edge, inputs.get(i), firstRow) : -1;
                 if (entries[i] < 0) {
-                    entries[i] = tap(item, edge, inputs.get(i).position,
+                    entries[i] = tap(item, edge, inputs.get(i), inputs.get(i).position, port.perSecond(),
                             item.isFluid() ? null : priority(item, edge, port.perSecond(), port.perSecond()), firstRow, true);
                 }
                 if (isFromSide) {
@@ -400,8 +404,8 @@ final class BusBuilder {
     private int tapTwice(BusItem item, BusEdge edge, Gate gate, int firstRow) {
         Belt belt = item.net.belt;
         double half = gate.port.perSecond() / 2;
-        int first = tap(item, edge, MEETING_POSITION, priority(item, edge, half, gate.port.perSecond()), firstRow, !isDense);
-        int second = tap(item, edge, MEETING_POSITION, priority(item, edge, isDense ? Double.MAX_VALUE : half, gate.port.perSecond()), first + 2, true);
+        int first = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, half, gate.port.perSecond()), firstRow, !isDense);
+        int second = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, isDense ? Double.MAX_VALUE : half, gate.port.perSecond()), first + 2, true);
         for (int row = first; row < second - 1; row++) {
             site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), row), Direction.SOUTH);
         }
@@ -415,11 +419,12 @@ final class BusBuilder {
     /**
      * Leads a branch from the bus to a position beside it in the first row that has room for it.
      *
+     * @param needed     planned stream of the branch
      * @param priority   which side of the splitter goes first
      * @param isRefilled whether the outermost belt is filled up again from the others behind the branch
      * @return that row
      */
-    private int tap(BusItem item, BusEdge edge, int position, String priority, int firstRow, boolean isRefilled) {
+    private int tap(BusItem item, BusEdge edge, Gate gate, int position, double needed, String priority, int firstRow, boolean isRefilled) {
         int column = edge.column(position);
         if (item.tapsLeft == 1 && item.lanes.size() > 1 && !item.goesToEnd()) {
             gather(item, edge, Math.max(item.readyRow, firstRow));
@@ -460,6 +465,7 @@ final class BusBuilder {
             }
             rows.build(way, item.net.belt);
             used(row);
+            share(item, gate, isLast || edge.outerSide().equals(priority) ? BranchShares.FIRST : priority == null ? BranchShares.HALF : BranchShares.LAST, needed);
             if (!isLast && isRefilled) {
                 gather(item, edge, row);
             }
@@ -483,12 +489,12 @@ final class BusBuilder {
      *
      * @return row of the branch, or -1 when there is no room nearby
      */
-    private int tapQuarter(BusItem item, BusEdge edge, int position, int firstRow) {
+    private int tapQuarter(BusItem item, BusEdge edge, Gate gate, int firstRow) {
         Belt belt = item.net.belt;
         BusLane lane = item.lanes.getFirst();
         int beside = lane.x + edge.step();
         int beyond = beside + edge.step();
-        int column = edge.column(position);
+        int column = edge.column(gate.position);
         if ((column - beyond) * edge.step() <= 0) {
             return -1;
         }
@@ -512,12 +518,25 @@ final class BusBuilder {
             site.splitter(belt, new Tile(lane.x, row), new Tile(beside, row), Direction.SOUTH, null);
             site.beltTile(belt, new Tile(beyond, row), edge.outwards());
             rows.build(way, belt);
+            share(item, gate, BranchShares.QUARTER, gate.port.perSecond());
             item.tapsLeft--;
             item.readyRow = used(row + 1);
             item.isFullInEast = edge.isEast();
             return row;
         }
         return -1;
+    }
+
+    private static void share(BusItem item, Gate gate, double share, double needed) {
+        item.shares.branch(gate.module, share, needed, needed * gate.module.rush(item.net, false));
+    }
+
+    /**
+     * What the worst supplied area lacks while all of them fill their belts, as a part of its planned stream, added up over the
+     * items. A sum, because one item that is short in every arrangement must not hide the others.
+     */
+    double shortage() {
+        return items.values().stream().filter(i -> i.isCostly).mapToDouble(i -> 1 - i.shares.worst()).sum();
     }
 
     private int used(int row) {
@@ -531,13 +550,14 @@ final class BusBuilder {
      * once, and more as soon as the others have enough. Only a branch that needs more than that all the time goes first.
      * On a bus of one belt, everything behind the branch goes first if it needs less than the area. Otherwise little would be
      * left after several branches, and the packs at the end of the bus would wait until all others have filled their belts.
+     * Not so with a costly item that goes on to the end: until that long belt is full, the area would get nothing at all.
      * An area that needs only a little of the item goes first as well, because the others hardly miss it.
      *
      * @param needed what this branch needs
      * @param whole  what its area needs, maybe through two branches
      */
     private static String priority(BusItem item, BusEdge edge, double needed, double whole) {
-        if (item.lanes.size() == 1 && item.demand <= whole && !item.keepsBelt) {
+        if (item.lanes.size() == 1 && item.demand <= whole && !item.keepsBelt && !(item.isCostly && item.goesToEnd())) {
             return edge.innerSide();
         }
         if (whole <= item.wholeDemand * SMALL_SHARE) {
@@ -654,13 +674,21 @@ final class BusBuilder {
     }
 
     /**
-     * Fills a belt of its own for the machines at the end of the bus before anything else gets the item. With what the branches
-     * leave, they would stand as soon as the item runs short, or they would take all that is left for the last area.
+     * Leads a belt of its own to the machines at the end of the bus. With what the branches leave, they would stand as soon as the
+     * item runs short, or they would take all that is left for the last area.
+     *
+     * <p>It holds eight items per tile, so filled before all others it would swallow everything that a small factory makes in an
+     * hour. Of a costly item it only gets about the part that the end of the bus needs. More follows once the others have enough.
      */
     private void keepBelt(BusItem item) {
         if (!item.keepsBelt || item.kept != null) {
             return;
         }
+        double part = item.net.delivery * item.lanes.size() / item.wholeDemand;
+        if (item.isCostly && part <= QUARTER_SHARE && keepQuarter(item)) {
+            return;
+        }
+        boolean isFirst = !item.isCostly || part > BranchShares.HALF;
         Belt belt = item.net.belt;
         int column = item.columns[0];
         BusLane next = item.lanes.getFirst();
@@ -669,9 +697,45 @@ final class BusBuilder {
             row++;
         }
         next.split(row);
-        site.splitter(belt, new Tile(column, row), new Tile(next.x, row), Direction.SOUTH, new BusEdge(false, 0).outerSide());
+        site.splitter(belt, new Tile(column, row), new Tile(next.x, row), Direction.SOUTH, isFirst ? new BusEdge(false, 0).outerSide() : null);
         item.kept = rows.start(belt, column, row + 1);
         item.readyRow = used(row + 1);
+        item.shares.end(isFirst ? BranchShares.FIRST : BranchShares.HALF, item.net.delivery);
+    }
+
+    /**
+     * Gives the end of the bus a quarter of the belt, with splitters like those of {@link #tapQuarter}. The quarter goes around
+     * the last splitter and then into the column of its own.
+     *
+     * @return whether there is room nearby
+     */
+    private boolean keepQuarter(BusItem item) {
+        Belt belt = item.net.belt;
+        BusLane next = item.lanes.getFirst();
+        int column = item.columns[0];
+        int beyond = column - 1;
+        for (int row = item.readyRow; row < item.readyRow + QUARTER_DELAY; row++) {
+            if (!next.isOrdinary(row) || !next.isOrdinary(row + 1) || !next.isOrdinary(row + 2) || !rows.canClear(column, row, row + 3)
+                    || !rows.canClear(beyond, row + 1, row + 4) || !rows.canStart(belt, column, row + 4)) {
+                continue;
+            }
+            rows.clear(beyond, row + 1, row + 4);
+            next.split(row);
+            next.split(row + 2);
+            site.splitter(belt, new Tile(column, row), new Tile(next.x, row), Direction.SOUTH, null);
+            site.splitter(belt, new Tile(beyond, row + 1), new Tile(column, row + 1), Direction.SOUTH, null);
+            site.splitter(belt, new Tile(column, row + 2), new Tile(next.x, row + 2), Direction.SOUTH, null);
+            // Nothing may take items from the free side of the last splitter.
+            rows.close(column, row + 3);
+            site.beltTile(belt, new Tile(beyond, row + 2), Direction.SOUTH);
+            site.beltTile(belt, new Tile(beyond, row + 3), Direction.SOUTH);
+            site.beltTile(belt, new Tile(beyond, row + 4), Direction.EAST);
+            item.kept = rows.start(belt, column, row + 4);
+            item.readyRow = used(row + 4);
+            item.shares.end(BranchShares.QUARTER, item.net.delivery);
+            return true;
+        }
+        return false;
     }
 
     // --- balancers -------------------------------------------------------------------------------
@@ -903,7 +967,9 @@ final class BusBuilder {
 
     private CompactBuilder.Result finish() {
         items.values().stream().filter(i -> !i.isFluid() && i.net.isDelivered).forEach(i -> {
-            if (i.kept != null) {
+            if (i.kept == null) {
+                i.shares.end(BranchShares.FIRST, i.net.delivery);
+            } else {
                 i.lanes.clear();
                 i.lanes.add(i.kept);
             }
