@@ -9,7 +9,7 @@ import { useBase } from '../../hooks/useWorlds';
 import { useProjectStore } from '../../stores/projectStore';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
-import { partGroupsFor, partsLinePlans, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
+import { drawnLineOf, ownImports, partGroupsFor, partsLinePlans, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
 import { defenceOf, defencesFor } from '../../utils/defences';
 import { flooringOf, flooringsFor } from '../../utils/floorings';
 import { withinModuleLevel } from '../../utils/moduleChoice';
@@ -31,6 +31,7 @@ import { AssemblerPicker } from './AssemblerPicker';
 import { InserterPicker } from './InserterPicker';
 import { PartPicker } from './PartPicker';
 import { PartsLinePicker } from './PartsLinePicker';
+import { PartsLineSidePicker } from './PartsLineSidePicker';
 import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
 import { BusDirectionPicker } from './BusDirectionPicker';
@@ -60,6 +61,8 @@ export interface SchemeChoice {
   name: string;
   /** Sections of a separate line of building parts beside it, each with its own settings. */
   line?: ProductionPlan[];
+  /** A factory of building parts that stands as a block of its own, with its own furnaces, whatever the other factories have. */
+  isPartsBlock?: boolean;
   /** The factory takes the place of the player's base, so the base leaves the drawing. */
   replacesBase?: boolean;
 }
@@ -83,7 +86,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const [settings, setDraft] = useState(plan);
   /** Derived, so that better modules chosen earlier come back when the player only tries a lower level. */
   const draft = useMemo(() => withinModuleLevel(settings, index), [settings, index]);
-  const [arrangement, setArrangement] = useState<LayoutArrangement>();
+  const [chosenArrangement, setArrangement] = useState<LayoutArrangement>();
   const packs = sciencePacksFor(plan, index);
   const goals = starterGoals(plan.planetId).filter(({ items }) => items.every((id) => index.items.has(id)));
   const [chosenPacks, setChosenPacks] = useState<ReadonlySet<string>>(new Set());
@@ -98,12 +101,15 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(wantedParts ? PARTS : mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState<number>();
-  const [parts, setParts] = useState<PartStock>(wantedParts ?? new Map());
+  const rateUnit = useProjectStore((state) => state.settings.rateUnit);
+  const [drawnLine] = useState(() => (wantedParts ? undefined : drawnLineOf(drawnLayout, plan.targets, rateUnit)));
+  /** Drawing everything anew keeps the line. Another factory does not need one more. */
+  const redrawnLine = mode === 'replace' ? drawnLine : undefined;
+  const [parts, setParts] = useState<PartStock>(wantedParts ?? redrawnLine?.parts ?? new Map());
   const [fillingMinutes, setFillingMinutes] = useState<number>();
   const [hasLabs, setHasLabs] = useState<boolean>();
-  const [hasLine, setHasLine] = useState<boolean>();
-  const rateUnit = useProjectStore((state) => state.settings.rateUnit);
-  const [partRates, setPartRates] = useState<PartRates>({ unit: rateUnit, amounts: new Map() });
+  const [hasLine, setHasLine] = useState<boolean | undefined>(redrawnLine && true);
+  const [partRates, setPartRates] = useState<PartRates>(redrawnLine?.rates ?? { unit: rateUnit, amounts: new Map() });
   /** Settings of the project that are already there count as chosen. */
   const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
   const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
@@ -130,11 +136,15 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const laboratories = extended && laboratoriesSoFar(extended, plan.targets);
   const extension = have && goalId === PACKS && perMinute !== undefined ? extensionOf(items, have, perMinute, wantsLabs ? cycle : undefined, laboratories) : undefined;
   const products = perMinute === undefined ? [] : extension ? extension.targets : wantsLabs ? withLaboratories(items, cycle, perMinute) : toTargets(items, perMinute);
-  const targets = goalId === CALCULATOR ? plan.targets : goalId === PARTS ? stockTargets(parts, fillingMinutes) : products;
+  const targets = goalId === CALCULATOR ? (drawnLine && hasLine !== false ? drawnLine.others : plan.targets) : goalId === PARTS ? stockTargets(parts, fillingMinutes) : products;
   const packNames = `Pakiety: ${wanted.map((pack) => pack.name.toLowerCase()).join(', ')}${wantsLabs ? ' + laboratoria' : ''}`;
   const name = goalId === PACKS ? packNames : goalId === PARTS ? 'Części do budowania' : options.find(({ value }) => value === goalId)?.label;
   const imports = extension?.imports ?? [];
-  const ownMade: ProductionPlan = withPipedFluids({ ...draft, targets, importedItems: [...new Set([...draft.importedItems, ...imports])] });
+  /** Beside another factory, parts are always made in a compact block, so nobody has to say how to arrange it. */
+  const isPartsBeside = goalId === PARTS && mode === 'add' && !isEmpty && (base === undefined || baseUse !== 'REBUILD');
+  const arrangement = isPartsBeside ? 'CHAIN' : chosenArrangement;
+  const isPartsBlock = goalId === PARTS && arrangement === 'CHAIN';
+  const ownMade: ProductionPlan = withPipedFluids({ ...draft, targets, importedItems: [...new Set([...(isPartsBlock ? ownImports(draft, index) : draft.importedItems), ...imports])] });
   const chosen: ProductionPlan = extended && fromBase.size > 0 ? { ...ownMade, importedItems: [...new Set([...ownMade.importedItems, ...fromBase])] } : ownMade;
   const canHaveLine = partGroups.length > 0 && goalId !== PARTS && goalId !== ONLY_POWER;
   const linePlans = partsLinePlans(draft, parts, partRates, index);
@@ -157,11 +167,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     hasLabSpeed: !index.dataset.labResearch || draft.researchLevels[index.dataset.labResearch.id] !== undefined,
     canHavePartsLine: canHaveLine,
     hasPartsLine: hasLine,
+    isPartsBeside,
     hasPartsLineSide: draft.partsLineSide !== undefined,
     hasAssembler: draft.machineChoices.crafting !== undefined,
     hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
-    hasSmelting: draft.smelting !== undefined,
+    hasSmelting: isPartsBlock || draft.smelting !== undefined,
     isModulesDecided,
     lacksModuleTier: draft.modules !== undefined && draft.modules.tier === undefined,
     canPave: floorings.length > 0,
@@ -193,7 +204,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   };
   const draw = () => {
     if (!arrangement) return;
-    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlans : undefined, replacesBase: base !== undefined && baseUse === 'REBUILD' });
+    onChoose({ plan: chosen, arrangement, name: name ?? '', line: canHaveLine && hasLine ? linePlans : undefined, isPartsBlock, replacesBase: base !== undefined && baseUse === 'REBUILD' });
     onClose();
   };
 
@@ -248,13 +259,17 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
         </div>
         <div>
           <h3 id="scheme-style" className={styles.dialogPart}>Jak ułożyć</h3>
-          <StylePicker
-            busSide={draft.logistics.busSide}
-            busDirection={draft.logistics.busDirection}
-            style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
-            onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
-          />
-          {goalId === PARTS && <p className={styles.note}>Do fabryki części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył w próbach 3–4 razy więcej taśm.</p>}
+          {isPartsBeside ? (
+            <p className={styles.note}>Fabryka części stanie obok jako osobny blok z własnymi piecami. Nie weźmie płyt ani niczego innego z fabryki, która już tu jest.</p>
+          ) : (
+            <StylePicker
+              busSide={draft.logistics.busSide}
+              busDirection={draft.logistics.busDirection}
+              style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
+              onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
+            />
+          )}
+          {goalId === PARTS && !isPartsBeside && <p className={styles.note}>Do fabryki części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył w próbach 3–4 razy więcej taśm.</p>}
         </div>
       </div>
       {arrangement && (
@@ -312,6 +327,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
       {canHaveLine && (
         <PartsLinePicker isOn={hasLine} onToggle={setHasLine} groups={partGroups} parts={parts} onChange={setParts} rates={partRates} onChangeRates={setPartRates} plans={linePlans} side={draft.partsLineSide} onChangeSide={(partsLineSide) => setDraft((current) => ({ ...current, partsLineSide }))} />
       )}
+      {isPartsBeside && (
+        <>
+          <h3 id="scheme-parts-line" className={styles.dialogPart}>Po której stronie fabryki ma stać</h3>
+          <PartsLineSidePicker side={draft.partsLineSide} onChange={(partsLineSide) => setDraft((current) => ({ ...current, partsLineSide }))} />
+        </>
+      )}
       {goalId !== ONLY_POWER && (
         <div className={styles.schemeRow}>
           <div>
@@ -335,11 +356,15 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
       {goalId !== ONLY_POWER && (
         <>
           <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
-          <SmeltingPicker
-            smelting={draft.smelting}
-            direction={busDirection}
-            onChange={(smelting) => setDraft((current) => moveFurnaces(current, smelting, busDirection))}
-          />
+          {isPartsBlock ? (
+            <p className={styles.note}>Piece staną w fabryce części, więc doprowadzasz do niej rudę.</p>
+          ) : (
+            <SmeltingPicker
+              smelting={draft.smelting}
+              direction={busDirection}
+              onChange={(smelting) => setDraft((current) => moveFurnaces(current, smelting, busDirection))}
+            />
+          )}
           <SmeltingEquipment plan={chosen} onChange={setDraft} />
           <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
           <ModulePicker plan={chosen} isUndecided={!isModulesDecided} onChange={chooseModules} />

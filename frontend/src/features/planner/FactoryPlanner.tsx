@@ -49,7 +49,7 @@ import { keepBelts } from '../../utils/belts';
 import { isBus, laneHeight, laneLengths } from '../../utils/bus';
 import { cx } from '../../utils/classNames';
 import { fragmentFromText, fragmentOf, fragmentToText } from '../../utils/fragment';
-import { addGroup, PARTS_LINE } from '../../utils/groups';
+import { addGroup, PARTS_LINE, PARTS_STOCK } from '../../utils/groups';
 import { keepEquipment } from '../../utils/keepEquipment';
 import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '../../utils/layoutEdit';
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
@@ -133,7 +133,8 @@ interface Generated {
 }
 
 /** Draws the factory and its line of parts. A power plant that covers the factory gets the line's demand as well. */
-async function generate({ plan, arrangement, line = [] }: SchemeChoice): Promise<Generated> {
+async function generate({ plan: wanted, arrangement, isPartsBlock, line = [] }: SchemeChoice): Promise<Generated> {
+  const plan: ProductionPlan = isPartsBlock ? { ...wanted, smelting: 'INCLUDED' } : wanted;
   const { power } = plan;
   const results = power?.coverFactory ? await Promise.all(line.map((section) => calculationApi.calculate(section))) : [];
   const extra = results.reduce((sum, result) => sum + result.power.peakElectricWatts, 0) / 1e6;
@@ -230,7 +231,7 @@ export function FactoryPlanner() {
         ? { layout: fragment, ids: fragment.nodes.map(({ id }) => id) }
         : below(before, fragment);
     const smelting = separateSmelting(inserted.layout);
-    const grouped = addGroup(inserted.layout, inserted.ids.filter((id) => !smelting.has(id)), choice.name);
+    const grouped = addGroup(inserted.layout, inserted.ids.filter((id) => !smelting.has(id)), choice.name, choice.isPartsBlock ? PARTS_STOCK : undefined);
     const { layout: extended, ids: lineIds } = withLine(grouped.layout, generated);
     const covered = targetsCovering(current.targets, extended, choice.plan.targets);
     // Without a plant of its own the new factory is powered by the one that is already there.
@@ -253,7 +254,9 @@ export function FactoryPlanner() {
       if (isWanted && !isAdded) updatePlan({ ...equipmentOf(choice.plan), targets: choice.plan.targets, power: choice.plan.power });
       if (isAdded) addFactory(generated, choice);
       else {
-        const { layout: complete } = withLine(tidy(drawn, choice.plan), generated);
+        const tidied = tidy(drawn, choice.plan);
+        const main = choice.isPartsBlock ? addGroup(tidied, tidied.nodes.map(({ id }) => id), choice.name, PARTS_STOCK).layout : tidied;
+        const { layout: complete } = withLine(main, generated);
         if (choice.line) updatePlan({ targets: targetsCovering(choice.plan.targets, complete, choice.line.flatMap((section) => section.targets)) });
         setLayout(complete);
         showAll();

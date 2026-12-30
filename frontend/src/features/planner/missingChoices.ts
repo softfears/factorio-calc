@@ -22,6 +22,8 @@ export interface SchemeAnswers {
   /** The line says how fast it makes every chosen part. */
   hasPartRates: boolean;
   hasPartsLineSide: boolean;
+  /** The factory of parts is added to one that is already there. */
+  isPartsBeside: boolean;
   hasPowerPlantSize: boolean;
   arrangement: LayoutArrangement | undefined;
   /** False on a space platform. */
@@ -70,6 +72,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [answers.canHavePartsLine && answers.hasPartsLine === undefined, 'Linia części obok fabryki: z nią czy bez', 'scheme-parts-line'],
     [chooses && !answers.hasParts, 'Części, które ma robić linia', 'scheme-parts-line'],
     [chooses && answers.hasParts && !answers.hasPartRates, 'Ile każdej części na minutę lub sekundę', 'scheme-parts-line'],
+    [answers.isPartsBeside && !answers.hasPartsLineSide, 'Fabryka części: po której stronie', 'scheme-parts-line'],
     [chooses && !answers.hasPartsLineSide, 'Linia części: po której stronie fabryki', 'scheme-parts-line'],
     [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
     [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],

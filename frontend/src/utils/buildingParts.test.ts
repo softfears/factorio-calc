@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { GameDataset } from '../types/gameData';
-import { chooseAssembler, inserterTiers, mostInChest, partGroupsFor, partsLinePlans, stockTargets, withPipedFluids } from './buildingParts';
+import type { FactoryLayout, LayoutNode } from '../types/layout';
+import type { ProductionTarget } from '../types/plan';
+import { chooseAssembler, drawnLineOf, inserterTiers, mostInChest, partGroupsFor, partsLinePlans, stockTargets, withPipedFluids } from './buildingParts';
 import { GameIndex } from './gameIndex';
 import { emptyPlan } from './plan';
 
@@ -60,6 +62,27 @@ describe('building parts', () => {
     expect(sections).toContainEqual(['burner-inserter', 'inserter', 'long-handed-inserter'].filter((itemId) => parts.includes(itemId)));
     expect(sections.find((section) => section.includes('fast-inserter'))?.toSorted()).toEqual(['fast-inserter', 'filter-inserter'].filter((itemId) => parts.includes(itemId)));
     expect(sections.find((section) => section.includes('splitter'))).toEqual(expect.arrayContaining(['splitter', 'fast-splitter', 'express-splitter']));
+  });
+
+  it('smelts plates for the line even where the main factory gets them ready', () => {
+    const plan = { ...emptyPlan('test'), planetId: 'nauvis', importedItems: ['iron-plate', 'electronic-circuit', 'water', 'tungsten-plate'] };
+    const [line] = partsLinePlans(plan, new Map([['pipe', 100]]), { unit: 'PER_SECOND', amounts: new Map([['pipe', 2]]) }, index);
+    expect(line?.importedItems).toEqual(['water', 'tungsten-plate', 'petroleum-gas', 'lubricant']);
+  });
+
+  it('keeps a drawn line apart when everything is drawn anew', () => {
+    const sink = (id: string, itemId: string, ratePerSecond: number): LayoutNode => ({ id, type: 'SINK', itemId, ratePerSecond, x: 0, y: 0 });
+    const layout: FactoryLayout = {
+      nodes: [sink('a', 'automation-science-pack', 1), sink('b', 'pipe', 1), sink('c', 'pipe', 2), sink('d', 'splitter', 0.5)],
+      edges: [],
+      groups: [{ id: 'group/parts-line-1', name: 'Linia części', nodeIds: ['c', 'd'] }],
+    };
+    const packs: ProductionTarget = { itemId: 'automation-science-pack', amount: 60, unit: 'PER_MINUTE' };
+    const line = drawnLineOf(layout, [packs, { itemId: 'pipe', amount: 180, unit: 'PER_MINUTE', stock: 100 }, { itemId: 'splitter', amount: 40, unit: 'PER_MINUTE', stock: 50 }], 'PER_MINUTE');
+    expect(line?.others).toEqual([packs, { itemId: 'pipe', amount: 60, unit: 'PER_MINUTE' }]);
+    expect(line?.parts).toEqual(new Map([['pipe', 100], ['splitter', 50]]));
+    expect(line?.rates).toEqual({ unit: 'PER_MINUTE', amounts: new Map([['pipe', 120], ['splitter', 40]]) });
+    expect(drawnLineOf({ ...layout, groups: [] }, [packs], 'PER_MINUTE')).toBeUndefined();
   });
 
   it('gives the chosen machine to the recipes that it can run', () => {

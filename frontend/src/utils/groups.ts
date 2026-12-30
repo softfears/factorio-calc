@@ -27,6 +27,8 @@ export function groupBox(group: LayoutGroup, boxOf: (nodeId: string) => Box | un
 
 /** Groups by which the backend recognises lines of building parts. */
 export const PARTS_LINE = 'group/parts-line-';
+/** A factory of parts that only has to fill its chests in time. Otherwise it is a line like any other. */
+export const PARTS_STOCK = `${PARTS_LINE}stock-`;
 
 /** An element belongs to one group at most, so it leaves its previous one. */
 export function addGroup(layout: FactoryLayout, nodeIds: string[], name: string, prefix = 'group/'): { layout: FactoryLayout; id: string } {

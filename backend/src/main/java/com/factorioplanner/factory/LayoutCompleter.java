@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** Builds whatever supplies the unconnected ingredients of a drawing, all the way down to raw materials. */
 public final class LayoutCompleter {
@@ -43,13 +44,31 @@ public final class LayoutCompleter {
     public LayoutChange complete(
             GameDataset dataset, ProductionPlan plan, FactoryLayout layout, Set<String> chosen, boolean reuse) {
         new PlanValidator(dataset).validate(plan);
+        Set<String> parts = layout.partsLine();
+        LayoutChange first = complete(dataset, plan, layout, chosen, reuse, parts, false);
+        if (parts.isEmpty()) {
+            return first;
+        }
+        LayoutChange second = complete(dataset, plan, first.layout(), chosen, reuse, parts, true);
+        return new LayoutChange(second.layout(), Stream.concat(first.addedNodeIds().stream(), second.addedNodeIds().stream()).toList(),
+                Stream.concat(first.conflicts().stream(), second.conflicts().stream()).distinct().toList());
+    }
+
+    /**
+     * Building parts have furnaces of their own, so neither they nor the factory may take anything from the other.
+     *
+     * @param parts   elements of the blocks of building parts
+     * @param isParts whether to supply these blocks or everything else
+     */
+    private LayoutChange complete(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, Set<String> chosen, boolean reuse, Set<String> parts,
+                                  boolean isParts) {
         LayoutModel model = new LayoutModel(dataset, plan, layout);
-        List<Need> needs = model.nodes.keySet().stream().filter(id -> chosen.isEmpty() || chosen.contains(id))
+        List<Need> needs = model.nodes.keySet().stream().filter(id -> (chosen.isEmpty() || chosen.contains(id)) && parts.contains(id) == isParts)
                 .flatMap(id -> needs(model, id).stream()).toList();
         if (needs.isEmpty()) {
             return new LayoutChange(layout, List.of(), List.of());
         }
-        Map<String, String> providers = reuse ? providers(model, needs) : Map.of();
+        Map<String, String> providers = reuse ? providers(model, needs, parts, isParts) : Map.of();
         ProductionPlan missing = planFor(plan, needs, providers.keySet());
         CalculationResult result = calculator.calculate(dataset, missing);
         FactoryLayout chain = generator.generate(dataset, missing, result);
@@ -112,7 +131,7 @@ public final class LayoutCompleter {
     }
 
     /** One element per item: a bus lane first, then machines, then a delivery. Never one that depends on the needs. */
-    private static Map<String, String> providers(LayoutModel model, List<Need> needs) {
+    private static Map<String, String> providers(LayoutModel model, List<Need> needs, Set<String> parts, boolean isParts) {
         Set<String> dependent = new HashSet<>();
         Deque<String> open = new ArrayDeque<>(needs.stream().map(Need::nodeId).toList());
         while (!open.isEmpty()) {
@@ -124,7 +143,7 @@ public final class LayoutCompleter {
         Map<String, String> providers = new LinkedHashMap<>();
         for (NodeType type : List.of(NodeType.BUS, NodeType.MACHINES, NodeType.SOURCE)) {
             for (LayoutNode node : model.nodes.values()) {
-                if (node.type() == type && !dependent.contains(node.id())) {
+                if (node.type() == type && parts.contains(node.id()) == isParts && !dependent.contains(node.id())) {
                     Set<String> items = type == NodeType.MACHINES ? model.processes.get(node.id()).items() : Set.of(node.itemId());
                     items.stream().filter(i -> model.offers(node.id(), i)).forEach(i -> providers.putIfAbsent(i, node.id()));
                 }

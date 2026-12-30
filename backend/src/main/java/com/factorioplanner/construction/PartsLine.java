@@ -7,14 +7,12 @@ import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutEdge;
 import com.factorioplanner.factory.LayoutNode;
-import com.factorioplanner.factory.LayoutGroup;
 import com.factorioplanner.factory.NodeType;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.LaboratoryPlace;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -35,10 +33,8 @@ import java.util.stream.Stream;
  */
 record PartsLine(Result line, List<Omission> omissions, List<String> warnings) {
 
-    /** Groups of the drawing whose elements are such a line. The client names them. */
-    private static final String GROUP = "group/parts-line";
-    /** Free tiles between it and the factory. */
-    private static final int GAP = 5;
+    /** Free tiles between it and the factory, so that both are plainly seen as blocks of their own. */
+    private static final int GAP = 10;
     /** The factory's belts leave through free land this far out. */
     private static final int WAY_OUT = 12;
 
@@ -52,23 +48,11 @@ record PartsLine(Result line, List<Omission> omissions, List<String> warnings) {
     }
 
     static Split split(FactoryLayout layout) {
-        Set<String> members = members(layout);
+        Set<String> members = layout.partsLine();
         if (members.isEmpty()) {
             return new Split(layout, null);
         }
         return new Split(part(layout, members, false), part(layout, members, true));
-    }
-
-    /** Elements of all lines in the drawing. */
-    static Set<String> members(FactoryLayout layout) {
-        Set<String> members = layout.groups().stream().filter(g -> g.id().startsWith(GROUP)).map(LayoutGroup::nodeIds).flatMap(Collection::stream)
-                .collect(Collectors.toCollection(HashSet::new));
-        // What was drawn later belongs to whatever it is connected with.
-        while (members.addAll(layout.edges().stream().filter(e -> members.contains(e.source()) || members.contains(e.target()))
-                .flatMap(e -> Stream.of(e.source(), e.target())).toList())) {
-            // Follows the connections until nothing new comes up.
-        }
-        return members;
     }
 
     private static FactoryLayout part(FactoryLayout layout, Set<String> members, boolean isLine) {

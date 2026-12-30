@@ -1,8 +1,11 @@
 import type { Inserter } from '../types/gameData';
+import type { FactoryLayout } from '../types/layout';
 import type { ProductionPlan, ProductionTarget, RateUnit } from '../types/plan';
 import { beltTiers } from './belts';
 import type { GameIndex } from './gameIndex';
-import { recipeWorks } from './plan';
+import { fromUnit, toUnit } from './format';
+import { PARTS_LINE } from './groups';
+import { activeRecipe, recipeWorks } from './plan';
 
 /** Parts that players build factories of, by kind. */
 export interface PartGroup {
@@ -80,7 +83,39 @@ export function partsLinePlans(plan: ProductionPlan, parts: PartStock, rates: Pa
   return sectionsOf(partGroupsFor(plan, index))
     .map((section) => targets.filter(({ itemId }) => section.includes(itemId)))
     .filter((own) => own.length > 0)
-    .map((own) => withPipedFluids({ ...plan, targets: own, smelting: 'INCLUDED', power: undefined }));
+    .map((own) => withPipedFluids({ ...plan, targets: own, importedItems: ownImports(plan, index), smelting: 'INCLUDED', power: undefined }));
+}
+
+/** What a factory of parts still gets from outside: only fluids and what cannot be made here. It never takes plates that were meant for the main factory. */
+export function ownImports(plan: ProductionPlan, index: GameIndex): string[] {
+  return plan.importedItems.filter((itemId) => index.isFluid(itemId) || activeRecipe({ ...plan, importedItems: [] }, index, itemId) === undefined);
+}
+
+interface DrawnLine {
+  parts: PartStock;
+  rates: PartRates;
+  /** Goals of everything beside the line. */
+  others: ProductionTarget[];
+}
+
+/** The line that is already on the drawing, so that a new scheme draws it as a line again and not as a part of the main factory. */
+export function drawnLineOf(layout: FactoryLayout | undefined, targets: ProductionTarget[], unit: RateUnit): DrawnLine | undefined {
+  const members = new Set(layout?.groups?.filter(({ id }) => id.startsWith(PARTS_LINE)).flatMap(({ nodeIds }) => nodeIds));
+  const sinks = (layout?.nodes ?? []).filter(({ type }) => type === 'SINK');
+  const rateOf = (itemId: string, isInLine: boolean) =>
+    sinks.reduce((sum, node) => sum + (node.itemId === itemId && members.has(node.id) === isInLine ? (node.ratePerSecond ?? 0) : 0), 0);
+  const parts = new Map<string, number | undefined>();
+  const amounts = new Map<string, number>();
+  const others = targets.flatMap((target): ProductionTarget[] => {
+    const inLine = rateOf(target.itemId, true);
+    if (inLine === 0) return [target];
+    const beside = rateOf(target.itemId, false);
+    parts.set(target.itemId, target.stock);
+    // Whatever the user has asked for since then is meant for the line, unless the factory makes the item as well.
+    amounts.set(target.itemId, Number(toUnit(beside > 0 ? inLine : fromUnit(target.amount, target.unit), unit).toPrecision(10)));
+    return beside > 0 ? [{ itemId: target.itemId, amount: Number(toUnit(beside, target.unit).toPrecision(10)), unit: target.unit }] : [];
+  });
+  return parts.size > 0 && others.length > 0 ? { parts, rates: { unit, amounts }, others } : undefined;
 }
 
 /** Every refinery stops once one of its products has nowhere to go, and with full chests that is always so. */
