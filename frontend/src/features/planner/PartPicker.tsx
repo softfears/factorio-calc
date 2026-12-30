@@ -121,7 +121,7 @@ export function PartPicker({ groups, parts, onChange, minutes, onChangeMinutes, 
       ) : (
         <p className={cx(styles.note, isUpdating && styles.updating)} aria-live="polite">
           {results.length > 0 && parts.size > 0
-            ? `Ta fabryka ma ${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')} razem z piecami i koparkami. Im więcej minut, tym mniejsza i tańsza.`
+            ? `Ta fabryka potrzebuje co najmniej ${formatInteger(machines)} ${plural(machines, 'maszyny', 'maszyn', 'maszyn')} razem z piecami i koparkami. Im więcej minut, tym mniejsza i tańsza.`
             : 'Im więcej minut, tym mniejsza i tańsza fabryka.'}
         </p>
       )}
@@ -159,7 +159,7 @@ function LineNumbers({ plans, rates }: { plans: ProductionPlan[]; rates: PartRat
     <div className={cx(styles.line, isUpdating && styles.updating)} aria-live="polite">
       <p className={styles.note}>
         {results.length > 1 && `To jeden blok z ${results.length} sekcjami, po jednej na każdy rodzaj części. `}
-        Ta linia ma {formatInteger(machines)} {plural(machines, 'maszynę', 'maszyny', 'maszyn')} razem z piecami i koparkami. Doprowadź do niej osobno:{' '}
+        Ta linia potrzebuje co najmniej {formatInteger(machines)} {plural(machines, 'maszyny', 'maszyn', 'maszyn')} razem z piecami i koparkami. Doprowadź do niej osobno:{' '}
         {[...raw].map(([itemId, perSecond]) => `${index.itemName(itemId)} ${formatRate(perSecond, rates.unit)}`).join(', ')}. Program stawia całe maszyny
         i daje im pracę bez przerwy, więc części wychodzi co najmniej tyle, ile wpiszesz.
       </p>

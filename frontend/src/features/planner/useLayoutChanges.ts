@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useGameIndex } from '../../hooks/useGameData';
 import { layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
@@ -7,6 +8,7 @@ import type { FactoryLayout, LayoutChange } from '../../types/layout';
 import type { ProductionPlan } from '../../types/plan';
 import type { SizeOf } from '../../utils/layoutEdit';
 import { formatInteger, plural } from '../../utils/format';
+import { optimizationReport, type OptimizationReport } from '../../utils/optimizationReport';
 import { withLaboratoriesOf } from '../../utils/research';
 import { shownLayout } from '../../utils/smeltingGroup';
 import { placeAdded } from '../../utils/placement';
@@ -20,7 +22,7 @@ interface Completion {
 
 const say = (message: string, tone: 'info' | 'success' | 'error' = 'success') => useToastStore.getState().show({ tone, message });
 
-function sayConflicts({ conflicts }: LayoutChange) {
+export function sayConflicts({ conflicts }: Pick<LayoutChange, 'conflicts'>) {
   const [first] = conflicts;
   if (!first) return;
   const more = conflicts.length - 1;
@@ -43,30 +45,6 @@ const totals = ({ nodes, edges }: FactoryLayout) => ({
   machines: nodes.reduce((sum, { machineCount = 0 }) => sum + machineCount, 0),
   lines: [...nodes, ...edges].reduce((sum, { lines = 0 }) => sum + lines, 0),
 });
-
-const NAMED_AT_ONCE = 3;
-
-/** Production stages that got the most new machines, e.g. "Iron plate +20". */
-function mostGrown(before: FactoryLayout, after: FactoryLayout, nameOf: (recipeId: string) => string): string {
-  const growth = new Map<string, number>();
-  const count = ({ nodes }: FactoryLayout, sign: number) =>
-    nodes.forEach(({ recipeId, machineCount = 0 }) => recipeId && growth.set(recipeId, (growth.get(recipeId) ?? 0) + sign * machineCount));
-  count(after, 1);
-  count(before, -1);
-  const grown = [...growth].filter(([, machines]) => machines > 0).sort((a, b) => b[1] - a[1]);
-  return grown.slice(0, NAMED_AT_ONCE).map(([recipeId, machines]) => `${nameOf(recipeId)} +${formatInteger(machines)}`).join(', ');
-}
-
-function sayOptimized(before: FactoryLayout, after: FactoryLayout, nameOf: (recipeId: string) => string) {
-  const [old, now] = [totals(before), totals(after)];
-  const [machines, lines] = [now.machines - old.machines, now.lines - old.lines];
-  const added = [
-    ...(machines > 0 ? [`${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')}`] : []),
-    ...(lines > 0 ? [`${formatInteger(lines)} ${plural(lines, 'linię', 'linie', 'linii')} taśm lub rur`] : []),
-  ];
-  const grown = mostGrown(before, after, nameOf);
-  say(added.length > 0 ? `Dołożono ${added.join(' i ')}.${grown && ` Najwięcej: ${grown}.`}` : 'Dopasowano liczbę maszyn i taśm.');
-}
 
 /** Automatic changes calculated by the backend. An answer is dropped when the drawing changed in the meantime. */
 export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], suppliedIds: string[]) => void) {
@@ -96,14 +74,22 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
     onError: showError,
   });
 
+  const [report, setReport] = useState<OptimizationReport>();
   const optimization = useMutation({
-    mutationFn: (drawn: FactoryLayout) => layoutApi.optimize(plan, drawn),
-    onSuccess: (change, drawn) => {
+    mutationFn: async (drawn: FactoryLayout) => {
+      const [before, change] = await Promise.all([layoutApi.analyze(plan, drawn), layoutApi.optimize(plan, drawn)]);
+      return { change, before, after: await layoutApi.analyze(plan, change.layout) };
+    },
+    onSuccess: ({ change, before, after }, drawn) => {
       const isChanged = change.addedNodeIds.length > 0 || change.layout.edges.length > drawn.edges.length || countResized(drawn, change.layout) > 0;
       if (isChanged && !keep(placeAdded(change.layout, change.addedNodeIds, sizeOf), drawn)) return;
-      sayConflicts(change);
-      if (isChanged) sayOptimized(shownLayout(drawn), shownLayout(change.layout), (recipeId) => index.recipeName(recipeId));
-      else if (change.conflicts.length === 0) say('Fabryka jest już dopasowana. Nie trzeba nic dokładać.', 'info');
+      if (isChanged) {
+        const shown = [shownLayout(drawn), shownLayout(change.layout)] as const;
+        setReport(optimizationReport({ layout: shown[0], analysis: before }, { layout: shown[1], analysis: after }, change.conflicts));
+      } else if (change.conflicts.length > 0) {
+        sayConflicts(change);
+        if (drawn.nodes.some(({ lock }) => lock)) say('Liczby wpisane ręcznie są zablokowane. Kliknij kłódkę na elemencie, żeby program mógł je zmienić.', 'info');
+      } else say('Fabryka jest już dopasowana. Nie trzeba nic dokładać.', 'info');
     },
     onError: showError,
   });
@@ -164,6 +150,9 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
       if (layout) laboratoryChange.mutate({ drawn: layout, chosen: useProjectStore.getState().plan });
     },
     optimize: () => layout && optimization.mutate(layout),
+    /** What the last optimization did, until the player has read it. */
+    report,
+    closeReport: () => setReport(undefined),
     complete: (completed: Completion) => completion.mutate(completed),
   };
 }

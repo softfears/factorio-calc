@@ -23,7 +23,7 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** After optimising, no machine waits for an ingredient even when all of them work without a break. */
+/** After optimising, no machine waits for an ingredient even when all of them work without a break, or four times as much as they have to. */
 class LayoutOptimizerTest {
 
     private static final NodeLock COUNT = new NodeLock(null, null);
@@ -54,14 +54,17 @@ class LayoutOptimizerTest {
         return new LayoutAnalyzer().analyze(dataset, plan, layout);
     }
 
-    /** Items that placed machines use faster than placed machines make them, unless they are delivered as well. */
+    /**
+     * Items that placed machines use faster than placed machines make them, unless they are delivered as well. Machines that
+     * work less than a quarter of the time are not expected to use more than four times as much as now.
+     */
     private static Set<String> shortages(LayoutAnalysis analysis, FactoryLayout layout) {
         Map<String, Double> made = new HashMap<>();
         Map<String, Double> used = new HashMap<>();
         for (NodeState state : analysis.nodes()) {
             if (state.machineId() != null) {
                 state.fullOutputs().forEach(a -> made.merge(a.itemId(), a.perSecond(), Double::sum));
-                state.fullInputs().forEach(a -> used.merge(a.itemId(), a.perSecond(), Double::sum));
+                state.fullInputs().forEach(a -> used.merge(a.itemId(), a.perSecond() * Math.min(1, 4 * state.utilization()), Double::sum));
             }
         }
         Set<String> shortages = new HashSet<>();
@@ -104,6 +107,21 @@ class LayoutOptimizerTest {
                 assertThat(analysis.generatedWatts()).isGreaterThan(analysis.peakElectricWatts() * 0.999);
             }
         }
+    }
+
+    /** One assembling machine makes fuel for fifty reactors. Kept busy, it alone took 129 centrifuges and 430 drills. */
+    @ParameterizedTest
+    @CsvSource({"nuclear, 60, automation-science-pack", ", 1, tank", ", 5, assembling-machine-3"})
+    void barelyUsedMachinesAreNotKeptBusy(String power, double perMinute, String item) {
+        Plans goal = plan(SPACE_AGE).on("nauvis").perMinute(item, perMinute);
+        ProductionPlan plan = (power == null ? goal : goal.poweredBy(PowerSettings.of(power))).build();
+        FactoryLayout smallest = balancer.balance(SPACE_AGE, plan, generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan))).layout();
+
+        FactoryLayout optimized = optimizer.optimize(SPACE_AGE, plan, smallest).layout();
+
+        assertThat(analyze(SPACE_AGE, plan, optimized).targets()).allSatisfy(t -> assertThat(t.delivered()).isGreaterThan(t.demanded() * 0.999));
+        smallest.nodes().stream().filter(n -> n.machineCount() != null).forEach(n ->
+                assertThat(count(optimized, n.id())).as(n.id()).isLessThanOrEqualTo(4 * n.machineCount() + 1));
     }
 
     @Test
@@ -153,6 +171,57 @@ class LayoutOptimizerTest {
             assertThat(c.path()).isEqualTo("circuit");
             assertThat(c.message()).contains("Copper cable");
         });
+    }
+
+    /** Pulling down what already stands in the game would be work for nothing. */
+    @Test
+    void builtMachinesAreNotTakenAway() {
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").perMinute("automation-science-pack", 45).build();
+        FactoryLayout generated = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+        String packs = "recipe/automation-science-pack";
+        int needed = count(generated, packs);
+
+        for (Integer built : new Integer[] {null, needed + 3, needed + 20}) {
+            FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().map(n -> !n.id().equals(packs) ? n
+                    : new LayoutNode(n.id(), n.type(), n.recipeId(), null, needed + 7, n.setup(), null, null, null, null, built, 0, 0)).toList(), generated.edges());
+
+            FactoryLayout after = optimizer.optimize(SPACE_AGE, plan, drawn).layout();
+
+            assertThat(count(after, packs)).isEqualTo(built == null ? needed : Math.min(built, needed + 7));
+            assertThat(optimizer.optimize(SPACE_AGE, plan, after).layout()).isEqualTo(after);
+        }
+    }
+
+    /** The balance serves some targets first when there is not enough for all. The others must not end up with less than before. */
+    @Test
+    void lockedSupplierCostsNoTargetWhatItHad() {
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").perMinute("chemical-science-pack", 60).perMinute("production-science-pack", 60)
+                .perMinute("utility-science-pack", 60).build();
+        FactoryLayout generated = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+        FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().map(n -> !n.id().equals("recipe/advanced-circuit") ? n
+                : machines(n.id(), n.recipeId(), n.machineCount() / 3, COUNT)).toList(), generated.edges());
+
+        LayoutChange change = optimizer.optimize(SPACE_AGE, plan, drawn);
+
+        Map<String, Double> before = new HashMap<>();
+        analyze(SPACE_AGE, plan, drawn).targets().forEach(t -> before.put(t.nodeId(), t.delivered()));
+        assertThat(change.conflicts()).isNotEmpty();
+        assertThat(analyze(SPACE_AGE, plan, change.layout()).targets()).hasSize(3)
+                .allSatisfy(t -> assertThat(t.delivered()).as(t.itemId()).isGreaterThan(before.get(t.nodeId()) * 0.999));
+    }
+
+    /** Every machine has its ingredients here, and still nothing comes out. */
+    @Test
+    void byProductWithoutAnyUserIsNamed() {
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").perMinute("chemical-science-pack", 60).build();
+        FactoryLayout generated = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+        String cracking = "recipe/heavy-oil-cracking";
+        FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().filter(n -> !n.id().equals(cracking)).toList(),
+                generated.edges().stream().filter(e -> !e.source().equals(cracking) && !e.target().equals(cracking)).toList());
+        assertThat(drawn.nodes()).hasSize(generated.nodes().size() - 1);
+
+        assertThat(optimizer.optimize(SPACE_AGE, plan, drawn).conflicts()).first()
+                .satisfies(c -> assertThat(c.message()).contains("Heavy oil").contains("kraking"));
     }
 
     /** The second factory was drawn separately and got a prefix when it was added next to the first. */

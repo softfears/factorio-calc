@@ -109,6 +109,7 @@ function Totals({ now, before, hasFurnaces }: TotalsProps) {
           </div>
         ))}
       </dl>
+      {hasFurnaces && <p className={styles.note}>To najmniejsza liczba pieców, która wystarcza do celów. Przy rysowaniu program może dołożyć kilka na zapas.</p>}
       {hasFurnaces && example && (
         <p className={styles.note}>
           Jeden piec: szybkość {formatNumber(example.speed)}×, produktywność {formatSignedPercent(example.productivity)}, zużycie energii{' '}

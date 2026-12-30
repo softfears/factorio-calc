@@ -1,10 +1,16 @@
 package com.factorioplanner.blueprint;
 
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
+import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
+import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.factory.LayoutBalancer;
+import com.factorioplanner.factory.LayoutCompleter;
+import com.factorioplanner.factory.LayoutGenerator;
+import com.factorioplanner.factory.LayoutOptimizer;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.BusSide;
@@ -129,6 +135,18 @@ class ConnectionsTest {
                         PackBlockStyle.PUZZLE, BusDirection.VERTICAL)).modules(ModuleGoal.LESS_POWER, 1).machine("smelting", "steel-furnace")
                 .perMinute("jelly", 60).perMinute("efficiency-module-2", 60).build();
         assertConnected(SPACE_AGE, plan, FactoryStyle.MAIN_BUS, new PoleChoice("substation", null));
+    }
+
+    /** Steel furnaces that stand beside their iron furnaces do not work all the time here, and one of them was left without a partner. */
+    @Test
+    void optimizedFactoryWithBarelyUsedMachinesIsConnected() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("logistic-science-pack", 30).perMinute("military-science-pack", 10).perMinute("tank", 0.5).build();
+        LayoutBalancer balancer = new LayoutBalancer();
+        LayoutOptimizer optimizer = new LayoutOptimizer(balancer, new LayoutCompleter(new ProductionCalculator(), new LayoutGenerator(), balancer));
+        FactoryLayout optimized = optimizer.optimize(VANILLA_2, plan, ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.CHAIN)).layout();
+
+        game(VANILLA_2, plan, ExportedGames.exporter().export(VANILLA_2, plan, optimized, "Test", PoleChoice.DEFAULT, FactoryPart.ALL,
+                FactoryStyle.COMPACT));
     }
 
     private static LogisticsSettings settings(String beltId, Compactness compactness, PackBlockStyle packs, BusDirection direction) {

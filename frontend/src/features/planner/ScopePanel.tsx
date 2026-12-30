@@ -9,7 +9,7 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { Amount } from '../../types/calculation';
 import type { FactoryLayout, LayoutAnalysis, LayoutGroup } from '../../types/layout';
-import { buildList, missingIngredients, scopeBalance, type BuildEntry } from '../../utils/estimate';
+import { buildList, missingIngredients, needsFitting, reachesTargets, scopeBalance, type BuildEntry } from '../../utils/estimate';
 import { formatInteger, formatPercent, formatPower, formatRate, plural } from '../../utils/format';
 import { renameGroup } from '../../utils/groups';
 import calculation from '../calculation/calculation.module.css';
@@ -23,9 +23,6 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'summary', label: 'Podsumowanie' },
   { value: 'estimate', label: 'Kosztorys' },
 ];
-
-/** Differences below this share come from rounding, not from the factory. */
-const REACHED = 0.9999;
 
 function Streams({ title, note, amounts, critical }: { title: string; note?: string; amounts: Amount[]; critical?: boolean }) {
   const index = useGameIndex();
@@ -48,26 +45,25 @@ function Streams({ title, note, amounts, critical }: { title: string; note?: str
 
 function Balance({ layout, analysis, scope, isBusy, onOptimize, onShrink }: ScopeProps & Pick<ScopePanelProps, 'isBusy' | 'onOptimize' | 'onShrink'>) {
   const { products, external, shortages } = scopeBalance(layout, analysis, scope);
-  if (products.length + external.length + shortages.length === 0) return null;
-  const { targets } = analysis;
-  const reachesTargets = targets.length > 0 && targets.every(({ delivered, demanded }) => delivered >= demanded * REACHED);
+  if (products.length + external.length + shortages.length === 0 && !needsFitting(layout, analysis)) return null;
+  const isEnough = reachesTargets(analysis);
   return (
     <>
       <Streams
-        title={reachesTargets ? 'Brak zapasu' : 'Za mało przy pełnej pracy'}
-        note={reachesTargets ? 'Cele są osiągnięte. Gdyby jednak wszystkie maszyny pracowały naraz, zabrakłoby:' : undefined}
+        title={isEnough ? 'Brak zapasu' : 'Za mało przy pełnej pracy'}
+        note={isEnough ? 'Cele są osiągnięte. Gdyby jednak wszystkie maszyny pracowały naraz, zabrakłoby:' : undefined}
         amounts={shortages}
-        critical={!reachesTargets}
+        critical={!isEnough}
       />
-      {shortages.length > 0 && (
+      {(shortages.length > 0 || needsFitting(layout, analysis)) && (
         <div className={styles.optimize}>
           <Button variant="primary" icon={Gauge} disabled={isBusy} onClick={onOptimize}>
-            {scope ? 'Optymalizuj całą fabrykę' : 'Optymalizuj'}
+            {scope ? 'Dopasuj całą fabrykę' : 'Dopasuj ilości'}
           </Button>
-          <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy.</p>
+          <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy. Tam, gdzie jedna maszyna to i tak za dużo, starcza na cztery razy więcej, niż wymagają cele.</p>
         </div>
       )}
-      {shortages.length === 0 && reachesTargets && !scope && (
+      {shortages.length === 0 && isEnough && !scope && (
         <div className={styles.optimize}>
           <Button icon={Minimize2} disabled={isBusy} onClick={onShrink}>
             Zmniejsz do minimum

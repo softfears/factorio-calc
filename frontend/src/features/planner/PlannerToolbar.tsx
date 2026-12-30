@@ -13,6 +13,8 @@ interface PlannerToolbarProps {
   onExport: () => void;
   onArrange: () => void;
   onAdd: () => void;
+  /** The drawing no longer does what it should, for example after a change by hand. */
+  needsFitting: boolean;
   onOptimize: () => void;
   onComplete: () => void;
   onUndo: () => void;
@@ -48,15 +50,17 @@ export function PlannerToolbar(props: PlannerToolbarProps) {
         Przenieś do gry
       </Button>
       <span className={styles.divider} />
-      <Button
-        variant="ghost"
-        icon={Gauge}
-        disabled={props.isEmpty || props.isBusy}
-        title="Dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało"
-        onClick={props.onOptimize}
-      >
-        Optymalizuj
-      </Button>
+      {!props.isEmpty && props.needsFitting && (
+        <Button
+          variant="primary"
+          icon={Gauge}
+          disabled={props.isBusy}
+          title="Po zmianach na schemacie czegoś brakuje. Dobiera na nowo maszyny, taśmy, surowce i prąd do celów i zablokowanych wartości"
+          onClick={props.onOptimize}
+        >
+          Dopasuj ilości
+        </Button>
+      )}
       <Button
         variant="ghost"
         icon={Wrench}

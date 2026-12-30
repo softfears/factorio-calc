@@ -43,7 +43,7 @@ export function SpmPicker({ spm, onChange, plan, isTotal = false }: SpmPickerPro
       </div>
       <p className={cx(styles.spmNote, isUpdating && styles.updating)} aria-live="polite">
         {result && spm !== undefined
-          ? `${isTotal ? 'Nowa fabryka' : `Przy ${formatInteger(spm)} SPM ta fabryka`} ma ${formatInteger(machines)} ${plural(machines, 'maszynę', 'maszyny', 'maszyn')} i pobiera ${formatPower(result.power.averageElectricWatts)}.`
+          ? `${isTotal ? 'Nowa fabryka' : `Przy ${formatInteger(spm)} SPM ta fabryka`} potrzebuje co najmniej ${formatInteger(machines)} ${plural(machines, 'maszyny', 'maszyn', 'maszyn')} i ${formatPower(result.power.averageElectricWatts)}. Przy rysowaniu program dołoży zapas, żeby szybciej ruszyła.`
           : 'SPM (science per minute) to liczba sztuk każdego wybranego pakietu na minutę. Im więcej, tym szybsze badania i większa fabryka.'}
       </p>
     </div>

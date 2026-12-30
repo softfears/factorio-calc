@@ -118,13 +118,21 @@ maszyny i moduły bierze z planu i ustawień. Program nie porównuje przy tym al
 surowców, liczby budynków ani energii. Najpierw korzysta z produkcji, która już jest na schemacie, a wariant „osobnym łańcuchem” buduje
 wszystko od nowa.
 
-**Optymalizuj** to główny przycisk do liczb na schemacie. Sam bilans wystarcza do celów, ale zostawia maszyny bez zapasu,
-bo zaokrągla każdy etap osobno: 4 maszyny zamiast 3,1 zużywają więcej, niż przewidziano dla ich dostawców. Program po
-kolei:
+**Dopasowanie ilości** działa samo przy tworzeniu fabryki i linii części, więc nowa fabryka od razu ma dobre liczby. Przycisk
+„Dopasuj ilości” pojawia się na pasku dopiero, gdy schemat nie osiąga celów, na przykład po ręcznej zmianie albo wklejeniu
+blueprintu. W podsumowaniu jest też wtedy, gdy brakuje tylko zapasu, a w menu pustego miejsca zawsze. Sam bilans wystarcza
+do celów, ale zostawia maszyny bez zapasu, bo zaokrągla każdy etap osobno: 4 maszyny zamiast 3,1 zużywają więcej, niż
+przewidziano dla ich dostawców. Program po kolei:
 
 1. dobudowuje brakujące składniki, jak „Uzupełnij składniki”,
 2. dopasowuje liczby do celów i blokad według bilansu,
 3. dokłada maszyny, taśmy i rury, aż wszystkie postawione maszyny mogą pracować naraz bez przerwy.
+
+Wyjątkiem w kroku 3 są maszyny, których cele potrzebują przez mniej niż jedną czwartą czasu. Dostają składniki na cztery
+razy więcej, niż wymagają cele. Przy zapasie dwa razy małe fabryki sześciu pakietów ruszały w grze nawet dwa razy wolniej.
+Jedna maszyna montażowa robi paliwo dla dziesiątek reaktorów, więc karmiona bez przerwy zajęłaby ponad sto wirówek, a
+wystarcza jedna lub kilka. Tak samo liczy lista braków w podsumowaniu, gdy cele są osiągnięte. Zablokowane elementy, linia
+części pracująca bez przerwy i fabryki bez celów liczą się nadal po pełnej pracy.
 
 Produkt uboczny, którego nikt nie odbiera, zatrzymuje maszynę. Dlatego krok 3 dokłada też kraking, aby przy pełnej pracy
 końcowych maszyn nic nie zostawało. Samych końcowych produktów nie powiększa po to, by zużyć nadmiar.
@@ -136,6 +144,15 @@ bez celów taniej wychodziło zmniejszyć produkcję prawie do zera.
 W kroku 3 nic się nie zmniejsza, a przyrost jest możliwie mały względem tego, co już stoi. Elektrownia rośnie razem z
 fabryką. Zablokowane elementy i limity dostaw zostają, a program mówi, czego przez nie nadal zabraknie. Fabryka robi tyle
 samo co wcześniej, jeśli ma podany cel. Zapas maszyn kosztuje miejsce i moc szczytową.
+
+Krok 2 może zabrać maszyny, bo dopasowuje liczby także w dół, na przykład po zmniejszeniu celu. Wyjątkiem są maszyny
+zablokowane i te oznaczone jako zbudowane: stoją już w grze, więc ich zabranie byłoby tylko dodatkową pracą.
+Gdy przez blokady lub limity dostaw nie da się osiągnąć wszystkich celów, krok 2 nie zmniejsza niczego. Bilans wybiera wtedy
+niektóre cele, a pozostałe traciłyby to, co miały.
+
+Po każdej zmianie program pokazuje okno „Co zmieniła optymalizacja”: ile celów fabryka osiągała wcześniej i ile teraz, liczbę
+maszyn, linii i szczytowy pobór mocy przed i po, osobno etapy powiększone i pomniejszone oraz wszystkie sprzeczności. Sama
+suma ukrywała zabrane maszyny, gdy w innym miejscu przybyło ich więcej. „Cofnij zmiany” przywraca poprzedni schemat.
 
 **Zmniejsz do minimum** w podsumowaniu wykonuje sam bilans, dla tych, którzy wolą mniej maszyn. Cele są wtedy nadal
 osiągnięte, dlatego podsumowanie pisze o braku zapasu, a nie o niedoborze. „Za mało przy pełnej pracy” zostaje dla fabryk,

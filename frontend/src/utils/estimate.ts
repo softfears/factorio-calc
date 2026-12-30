@@ -77,6 +77,20 @@ export interface ScopeBalance {
 
 const NOTICEABLE = 1e-3;
 
+/** How many times what the targets need a machine may take before it counts as a shortage. Follows the backend. */
+const RESERVE = 4;
+
+/** Differences below this share come from rounding, not from the factory. */
+const REACHED = 0.9999;
+
+export const reachesTarget = ({ delivered, demanded }: LayoutAnalysis['targets'][number]): boolean => delivered >= demanded * REACHED;
+
+export const reachesTargets = ({ targets }: LayoutAnalysis): boolean => targets.length > 0 && targets.every(reachesTarget);
+
+/** A target is missed or, without targets, machines lack something. A factory that only has little in reserve is fine. */
+export const needsFitting = (layout: FactoryLayout, analysis: LayoutAnalysis): boolean =>
+  !reachesTargets(analysis) && (analysis.targets.length > 0 || scopeBalance(layout, analysis).shortages.length > 0);
+
 export function scopeBalance(layout: FactoryLayout, analysis: LayoutAnalysis, scope?: ReadonlySet<string>): ScopeBalance {
   const machines = new Set(layout.nodes.filter(({ id, type }) => type === 'MACHINES' && (!scope || scope.has(id))).map(({ id }) => id));
   const made = new Map<string, number>();
@@ -86,7 +100,9 @@ export function scopeBalance(layout: FactoryLayout, analysis: LayoutAnalysis, sc
   for (const state of analysis.nodes) {
     if (!machines.has(state.id)) continue;
     sum(made, state.fullOutputs);
-    sum(used, state.fullInputs);
+    // One machine is often far more than the targets need, and nobody has to keep it busy then.
+    const share = reachesTargets(analysis) ? Math.min(1, RESERVE * state.utilization) : 1;
+    sum(used, state.fullInputs.map(({ itemId, perSecond }) => ({ itemId, perSecond: perSecond * share })));
   }
   const deliveries = new Map<string, number>();
   for (const { id, type, itemId, ratePerSecond = Infinity } of layout.nodes) {

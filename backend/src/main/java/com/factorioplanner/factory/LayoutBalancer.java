@@ -79,6 +79,23 @@ public final class LayoutBalancer {
                 && (node.id().equals(LayoutGenerator.POWER_DEMAND) || node.id().endsWith("/" + LayoutGenerator.POWER_DEMAND));
     }
 
+    /** How fast machines have to work for the targets. Those with a lock and those without any target are left out, as are the given ones. */
+    static Map<String, Double> neededCrafts(LayoutModel model, Set<String> nonstop) {
+        Map<String, Double> needed = new HashMap<>();
+        for (Set<String> part : parts(model)) {
+            BalanceSolver solver = new BalanceSolver(model, part);
+            boolean hasTarget = part.stream().map(model.nodes::get).anyMatch(n -> n.type() == NodeType.SINK && n.ratePerSecond() != null);
+            if (hasTarget && part.stream().noneMatch(nonstop::contains)) {
+                solver.solve().crafts().forEach((id, crafts) -> {
+                    if (model.nodes.get(id).lock() == null && Double.isFinite(model.capacity(id))) {
+                        needed.put(id, crafts);
+                    }
+                });
+            }
+        }
+        return needed;
+    }
+
     private static LayoutChange pass(GameDataset dataset, ProductionPlan plan, FactoryLayout layout) {
         LayoutModel model = new LayoutModel(dataset, plan, layout);
         Map<String, Integer> machines = new HashMap<>();

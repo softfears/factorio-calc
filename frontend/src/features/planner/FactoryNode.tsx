@@ -91,7 +91,7 @@ function Footer({ data }: { data: FactoryNodeData }) {
   };
   const isLocked = node.lock !== undefined;
   const built = isBuilt(node);
-  const lockLabel = isLocked ? 'Odblokuj wartość' : 'Zablokuj wartość, aby optymalizacja jej nie zmieniała';
+  const lockLabel = isLocked ? 'Odblokuj wartość' : 'Zablokuj wartość, aby dopasowanie ilości jej nie zmieniało';
   const builtLabel = built ? 'Zbudowane. Kliknij, aby cofnąć' : 'Oznacz jako zbudowane';
   const LockIcon = isLocked ? Lock : LockOpen;
   return (

@@ -39,10 +39,10 @@ import { EmptyState } from '../../components/Section';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useLayoutAnalysis } from '../../hooks/useLayoutAnalysis';
 import { useSelection } from '../../hooks/useRoute';
-import { calculationApi, layoutApi } from '../../services/api';
+import { layoutApi } from '../../services/api';
 import { useProjectStore } from '../../stores/projectStore';
 import { showError, useToastStore } from '../../stores/toastStore';
-import type { FactoryLayout, LayoutNode } from '../../types/layout';
+import type { FactoryLayout, LayoutArrangement, LayoutChange, LayoutNode } from '../../types/layout';
 import type { ProductionPlan } from '../../types/plan';
 import { autoLayout } from '../../utils/autoLayout';
 import { keepBelts } from '../../utils/belts';
@@ -55,6 +55,7 @@ import { addNode, connect, EMPTY_LAYOUT, insertFragment, removeElements } from '
 import { isLockable, setBuilt, setLocked } from '../../utils/nodeEdits';
 import { isRealDependency, portsOf } from '../../utils/ports';
 import type { PartStock } from '../../utils/buildingParts';
+import { needsFitting } from '../../utils/estimate';
 import { targetsCovering } from '../../utils/sciencePacks';
 import { removeShown, separateSmelting, shownUsers } from '../../utils/smeltingGroup';
 import { ErrorBanner } from '../calculation/Messages';
@@ -71,12 +72,13 @@ import { FlowEdge } from './FlowEdge';
 import { NODE_WIDTH, nodeSize, type CanvasNode, type FactoryFlowEdge } from './flowTypes';
 import { GroupNode } from './GroupNode';
 import { EdgeInspector, NodeInspector, PlannerHelp } from './PlannerInspector';
+import { OptimizationDialog } from './OptimizationDialog';
 import { PlannerToolbar } from './PlannerToolbar';
 import styles from './planner.module.css';
 import { SchemeDialog, type SchemeChoice } from './SchemeDialog';
 import { ScopePanel } from './ScopePanel';
 import { useFlowView } from './useFlowView';
-import { useLayoutChanges } from './useLayoutChanges';
+import { sayConflicts, useLayoutChanges } from './useLayoutChanges';
 import { usePlannerClipboard } from './usePlannerClipboard';
 import { usePlannerShortcuts } from './usePlannerShortcuts';
 
@@ -130,20 +132,28 @@ interface Generated {
   drawn: FactoryLayout;
   /** Sections of the line. */
   line: { drawn: FactoryLayout; plan: ProductionPlan }[];
+  conflicts: LayoutChange['conflicts'];
+}
+
+/** The plan rounds every stage up on its own, so the amounts are fitted to each other before the factory is shown. */
+async function draw(plan: ProductionPlan, arrangement: LayoutArrangement, group?: string) {
+  const raw = await layoutApi.generate(plan, arrangement);
+  // A line of parts works by rules of its own, and its group tells them apart.
+  const grouped = group ? addGroup(raw, raw.nodes.map(({ id }) => id), 'Części', group).layout : raw;
+  const { layout, conflicts } = await layoutApi.optimize(plan, grouped);
+  return { drawn: { ...layout, groups: raw.groups }, conflicts };
 }
 
 /** Draws the factory and its line of parts. A power plant that covers the factory gets the line's demand as well. */
 async function generate({ plan: wanted, arrangement, isPartsBlock, line = [] }: SchemeChoice): Promise<Generated> {
   const plan: ProductionPlan = isPartsBlock ? { ...wanted, smelting: 'INCLUDED' } : wanted;
   const { power } = plan;
-  const results = power?.coverFactory ? await Promise.all(line.map((section) => calculationApi.calculate(section))) : [];
-  const extra = results.reduce((sum, result) => sum + result.power.peakElectricWatts, 0) / 1e6;
+  const sections = await Promise.all(line.map(async (section) => ({ ...(await draw(section, 'CHAIN', PARTS_LINE)), plan: section })));
+  const demands = power?.coverFactory ? await Promise.all(sections.map((section) => layoutApi.analyze(section.plan, section.drawn))) : [];
+  const extra = demands.reduce((sum, { peakElectricWatts }) => sum + peakElectricWatts, 0) / 1e6;
   const supplied = power ? { ...plan, power: { ...power, extraMegawatts: power.extraMegawatts + extra } } : plan;
-  const [drawn, sections] = await Promise.all([
-    layoutApi.generate(supplied, arrangement),
-    Promise.all(line.map(async (section) => ({ drawn: await layoutApi.generate(section, 'CHAIN'), plan: section }))),
-  ]);
-  return { drawn, line: sections };
+  const { drawn, conflicts } = await draw(supplied, arrangement, isPartsBlock ? PARTS_STOCK : undefined);
+  return { drawn, line: sections, conflicts: [...conflicts, ...sections.flatMap((section) => section.conflicts)] };
 }
 
 /** Between factories that were added one after another. */
@@ -265,6 +275,7 @@ export function FactoryPlanner() {
         const message = 'Ta fabryka jest za mała na main bus: żaden przedmiot nie ma czego zasilać po drodze. Schemat łączy etapy wprost.';
         useToastStore.getState().show({ tone: 'info', message });
       }
+      sayConflicts(generated);
     },
     onError: showError,
   });
@@ -416,7 +427,7 @@ export function FactoryPlanner() {
     ...(isEmpty
       ? []
       : [
-          { icon: Gauge, label: 'Optymalizuj', run: changes.optimize },
+          { icon: Gauge, label: 'Dopasuj ilości', run: changes.optimize },
           { icon: Workflow, label: 'Ułóż', run: () => arrange(layout) },
           { icon: SquareDashedMousePointer, label: 'Zaznacz wszystko', shortcut: 'Ctrl+A', run: selectAll },
         ]),
@@ -450,6 +461,7 @@ export function FactoryPlanner() {
         onExport={() => setOpened(EXPORT)}
         onArrange={() => arrange(layout)}
         onAdd={() => openAddition('FACTORY', middle())}
+        needsFitting={!generation.isPending && analysis !== undefined && needsFitting(view.shown, analysis)}
         onOptimize={changes.optimize}
         onComplete={() => completeInputs()}
         onUndo={undo}
@@ -596,6 +608,16 @@ export function FactoryPlanner() {
             openAddition('FACTORY', { x: 0, y: 0 });
           }}
           onClose={() => setOpened(undefined)}
+        />
+      )}
+      {changes.report && (
+        <OptimizationDialog
+          report={changes.report}
+          onUndo={() => {
+            undo();
+            changes.closeReport();
+          }}
+          onClose={changes.closeReport}
         />
       )}
       {importing && (
