@@ -153,9 +153,9 @@ export interface BlueprintBook {
 
 /** A place that can never work, however long the factory runs. */
 export interface ConnectionFault {
-  kind: 'LACKS_INGREDIENTS' | 'GETS_NOTHING' | 'GETS_A_MIXTURE' | 'BLOCKS_THE_BELT' | 'WRONG_CARGO';
+  kind: 'LACKS_INGREDIENTS' | 'GETS_NOTHING' | 'GETS_A_MIXTURE' | 'BLOCKS_THE_BELT' | 'WRONG_CARGO' | 'PIPE_TOO_LONG';
   recipeId?: string;
-  /** Missing when it is about a belt. */
+  /** Missing when it is about a belt or a pipe. */
   machineId?: string;
   /** What never arrives, or for a belt first the item that blocks and then those that wait behind it. */
   items: string[];

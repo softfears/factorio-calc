@@ -405,11 +405,11 @@ public final class FactoryBuilder {
         RobotSupplies supplies = null;
         if (plan.robots() == RobotNetwork.WORKSHOP) {
             // What has to be in stock depends on the defence and the roboports, so those are tried out first.
-            List<SparePart> parts = surround(dataset, result.site().copy(), result.ports(), pole, plan, null, new ArrayList<>()).robots().spareParts();
+            List<SparePart> parts = surround(dataset, result.site().copy(), result, pole, plan, null, new ArrayList<>()).robots().spareParts();
             List<String> offers = new ItemOffers(dataset, result.site(), pole).build(result.ports());
             supplies = new Workshop(dataset, result.site(), pole, plan.planetId(), offers).build(parts, result.ports());
         }
-        Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
+        Surroundings around = surround(dataset, result.site(), result, pole, plan, supplies, warnings);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
                 List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots(), result.site().signalWires());
     }
@@ -418,16 +418,33 @@ public final class FactoryBuilder {
     private record Surroundings(List<Port> ports, BuiltDefence defence, RobotService robots) {
     }
 
-    private static Surroundings surround(GameDataset dataset, BuildingSite site, List<Port> connections, Pole pole, ProductionPlan plan, RobotSupplies supplies,
+    private static Surroundings surround(GameDataset dataset, BuildingSite site, CompactBuilder.Result factory, Pole pole, ProductionPlan plan, RobotSupplies supplies,
                                          List<String> warnings) {
         DefenceSettings defence = plan.defence();
-        DefenceRing.Result defended = defence == null || defence.buildingIds().isEmpty() ? new DefenceRing.Result(connections, null, List.of())
-                : new DefenceRing(dataset, defence, site, pole, plan.robots().carriesItems()).build(connections);
+        DefenceRing.Result defended = defence == null || defence.buildingIds().isEmpty() ? new DefenceRing.Result(factory.ports(), null, List.of())
+                : new DefenceRing(dataset, defence, site, pole, plan.robots().carriesItems()).build(factory.ports());
         warnings.addAll(defended.warnings());
         List<Port> ports = defended.ports().stream().sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x)).toList();
+        dividePipes(dataset, site, factory, ports, pole, warnings);
         RobotService robots = plan.robots() == RobotNetwork.NONE ? null
                 : new RobotStation(dataset, plan.robots(), site, pole).build(ports, defended.defence(), supplies, warnings);
         return new Surroundings(ports, defended.defence(), robots);
+    }
+
+    /** Before 2.0 a pipe only gets slower with its length. */
+    private static void dividePipes(GameDataset dataset, BuildingSite site, CompactBuilder.Result factory, List<Port> ports, Pole pole, List<String> warnings) {
+        if (dataset.content().gameVersion().startsWith("1.")) {
+            return;
+        }
+        LongPipes pipes = new LongPipes(site, factory.stations(), ports, pole, dataset.content().pipeline().undergroundDistance());
+        if (!pipes.build()) {
+            warnings.add("Jedna z rur ma ponad " + LongPipes.LONGEST + " kratek bez pompy, a na pompę nie ma tu miejsca. W grze taka rura stoi. "
+                    + "Wstaw w nią pompę albo wybierz inne ułożenie fabryki.");
+        }
+        if (pipes.isSlowed()) {
+            warnings.add("Jedną z długich rur płynie więcej, niż przepuszcza jej pompa (1200/s). Doprowadź ten płyn także z drugiej strony fabryki "
+                    + "albo podziel plan na dwie fabryki.");
+        }
     }
 
     /** Everything that technologies need, in the order of the game. */

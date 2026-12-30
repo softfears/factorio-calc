@@ -381,6 +381,19 @@ Nie trzeba do tego kabli ani warunków. Ta sama fabryka z jedną pompą trzyma 1
 - Na rurze, która biegnie main busem, `CrackingLast` wstawia pompę w gotową fabrykę. Wybiera miejsce, za którym są tylko maszyny z pierwszeństwem.
   Jeśli go nie ma, fabryka zostaje bez pompy i mówi o tym ostrzeżenie.
 
+#### Za długie rury
+
+Od wersji 2.0 w rurach połączonych bez pompy nic nie płynie, gdy zajmują więcej niż 320 kratek w poziomie albo w pionie. Sprawdzone w Factorio
+2.1.28: 320 kratek w rzędzie działa, 321 już nie. Main bus i centrum przepalania mają własne pompy, ale o długości rury decyduje dopiero cała
+fabryka: droga od krawędzi, piece obok i obrona. W fabryce gracza woda szła z lewej krawędzi przez piece i cały bus do rafinerii i zajmowała 343 kratki.
+
+- `LongPipes` mierzy wszystkie rury gotowej fabryki, już razem z obroną, a przed roboportami. Rurę ponad limit dzieli pompą (`PipeNetwork` zna miejsca na nią).
+- Pompa staje tylko tam, gdzie za nią potrzeba więcej, niż tam powstaje. Kierunek wynika więc z bilansu maszyn, wejść i wyjść, a nie z rysunku.
+- Pierwszeństwo mają miejsca, przez które płynie do 1200/s, bo tyle przepuszcza jedna pompa, a wśród nich to, po którym zostają najkrótsze rury.
+- Najpierw program szuka miejsca przy istniejących słupach. Jeśli go nie ma, prowadzi do pompy własne słupy.
+- Gdy na pompę nie ma miejsca, eksport mówi o tym w ostrzeżeniu, a sprawdzenie połączeń pokazuje tę rurę na podglądzie.
+- W 1.1 limitu nie ma, więc rury zostają bez zmian.
+
 #### Balansery
 
 Balanser rozdziela materiał równo na taśmy jednego przedmiotu, żeby żadna nie szła pusta, gdy inna stoi pełna. Składa

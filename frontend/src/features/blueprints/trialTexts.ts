@@ -73,6 +73,8 @@ export function faultText({ kind, recipeId, machineId, items }: ConnectionFault,
       return `${what}: trafiają tu składniki kilku różnych receptur`;
     case 'WRONG_CARGO':
       return `Stacja: pociągi nie przywiozą tu ${names[0] ?? 'towaru'} albo przywiozą coś innego`;
+    case 'PIPE_TOO_LONG':
+      return `Rura${names[0] ? ` (${names[0]})` : ''}: ma ponad 320 kratek bez pompy, więc w grze nic nią nie płynie. Wstaw w nią pompę`;
     case 'BLOCKS_THE_BELT':
       return `Taśma: ${names[0]} nie ma dalej odbiorcy i zatrzyma ${listed(names.slice(1))}`;
   }
