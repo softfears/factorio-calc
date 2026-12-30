@@ -1,5 +1,6 @@
 package com.factorioplanner.world;
 
+import com.factorioplanner.common.BackgroundQueue;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.common.NotFoundException;
 import com.factorioplanner.gamedata.DatasetRegistry;
@@ -23,12 +24,13 @@ import java.nio.file.StandardCopyOption;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /** Reads uploaded worlds one after another in the background and keeps the results. */
 @Service
@@ -36,6 +38,8 @@ class WorldService {
 
     private static final Logger log = LoggerFactory.getLogger(WorldService.class);
     private static final int LONGEST_NAME = 200;
+    /** Each keeps a save of up to 500 MB on the disk. */
+    private static final int LONGEST_QUEUE = 5;
 
     enum Stage {
         WAITING, DOWNLOADING_GAME, OPENING, WATCHING, DONE, FAILED
@@ -72,9 +76,14 @@ class WorldService {
     private final WorldPlan planner;
     private final PowerSurvey powerSurvey;
     private final Clock clock;
-    private final ExecutorService queue = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("worlds").daemon().unstarted(r));
+    private final BackgroundQueue queue = new BackgroundQueue("worlds", LONGEST_QUEUE);
     /** Worlds that are not in the database: waiting, being read or failed. */
     private final Map<UUID, WorldStatus> open = new ConcurrentHashMap<>();
+    private final Map<UUID, Reading> readings = new ConcurrentHashMap<>();
+
+    /** @param save the copy of the uploaded file */
+    private record Reading(Future<?> work, Path save) {
+    }
 
     WorldService(GameLibrary library, GameRunner runner, WorldRepository repository, DatasetRegistry datasets, WorldAssessor assessor,
                  WorldPlan planner, PowerSurvey powerSurvey, Clock clock) {
@@ -90,15 +99,15 @@ class WorldService {
 
     @PreDestroy
     void stop() {
-        queue.shutdownNow();
+        queue.close();
     }
 
     /** Takes a save, or a file written by the export mod, which needs no game to be read. */
     WorldStatus add(String fileName, InputStream content) throws IOException {
         String name = nameOf(fileName);
         WorldStatus status = new WorldStatus(UUID.randomUUID(), name, clock.instant(), Stage.WAITING, null, null);
-        if (fileName.toLowerCase(java.util.Locale.ROOT).endsWith(".json")) {
-            keep(status, CensusFile.read(content), List.of());
+        if (fileName.toLowerCase(Locale.ROOT).endsWith(".json")) {
+            repository.save(entry(status, CensusFile.read(content), List.of()));
             return status.at(Stage.DONE, null);
         }
         Path save = Files.createTempFile("factorio-save-", ".zip");
@@ -106,10 +115,11 @@ class WorldService {
             Files.copy(content, save, StandardCopyOption.REPLACE_EXISTING);
             SaveFile header = SaveFile.read(save);
             open.put(status.id(), status);
-            queue.execute(() -> read(status, header, save));
+            // In one step, so that work that ends at once does not leave its entry behind.
+            readings.compute(status.id(), (id, none) -> new Reading(queue.submit(() -> read(status, header, save)), save));
         } catch (IOException | RuntimeException e) {
             open.remove(status.id());
-            Files.deleteIfExists(save);
+            delete(save);
             throw e;
         }
         return status;
@@ -126,23 +136,27 @@ class WorldService {
             show(status.at(Stage.OPENING, null));
             WorldCensus census = runner.run(game, header, save, part -> show(status.at(Stage.WATCHING, part)));
             keep(status, census, header.otherMods());
-            open.remove(status.id());
         } catch (InvalidRequestException e) {
             show(status.failed(e.getMessage()));
         } catch (IOException e) {
             log.warn("Could not read a world", e);
             show(status.failed("Nie udało się pobrać albo uruchomić Factorio. Sprawdź połączenie z internetem i miejsce na dysku, a potem spróbuj ponownie."));
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (RuntimeException e) {
+            log.debug("Reading a world was stopped");
+        } catch (RuntimeException | Error e) {
             log.error("Could not read a world", e);
             show(status.failed("Wystąpił nieoczekiwany błąd przy odczycie świata. Szczegóły są w logach backendu."));
         } finally {
-            try {
-                Files.deleteIfExists(save);
-            } catch (IOException e) {
-                log.warn("Could not delete {}", save, e);
-            }
+            readings.remove(status.id());
+            delete(save);
+        }
+    }
+
+    private static void delete(Path save) {
+        try {
+            Files.deleteIfExists(save);
+        } catch (IOException e) {
+            log.warn("Could not delete {}", save, e);
         }
     }
 
@@ -151,14 +165,24 @@ class WorldService {
         open.computeIfPresent(status.id(), (id, old) -> status);
     }
 
+    /** Moves the world to the database, in one step for {@link #delete}: it finds the world in one of the two places. */
     private void keep(WorldStatus status, WorldCensus census, List<String> missingMods) {
-        repository.save(new WorldEntry(status.id(), status.name(), String.join("\n", missingMods), CensusFile.pack(census), status.createdAt()));
+        WorldEntry entry = entry(status, census, missingMods);
+        open.computeIfPresent(status.id(), (id, old) -> {
+            repository.save(entry);
+            return null;
+        });
+    }
+
+    private static WorldEntry entry(WorldStatus status, WorldCensus census, List<String> missingMods) {
+        return new WorldEntry(status.id(), status.name(), String.join("\n", missingMods), CensusFile.pack(census), status.createdAt());
     }
 
     List<WorldStatus> list() {
-        List<WorldStatus> all = new ArrayList<>(open.values());
-        repository.titles().stream().filter(t -> !open.containsKey(t.id()))
-                .forEach(t -> all.add(new WorldStatus(t.id(), t.name(), t.createdAt(), Stage.DONE, null, null)));
+        // Copied before the database is read: a world that moves there in the meantime is not lost, only listed once.
+        Map<UUID, WorldStatus> worlds = new HashMap<>(open);
+        repository.titles().forEach(t -> worlds.put(t.id(), new WorldStatus(t.id(), t.name(), t.createdAt(), Stage.DONE, null, null)));
+        List<WorldStatus> all = new ArrayList<>(worlds.values());
         all.sort((a, b) -> b.createdAt().compareTo(a.createdAt()));
         return all;
     }
@@ -218,6 +242,12 @@ class WorldService {
     @Transactional
     void delete(UUID id) {
         open.remove(id);
+        Reading reading = readings.remove(id);
+        if (reading != null) {
+            reading.work().cancel(true);
+            // Work that has not begun will never delete it.
+            delete(reading.save());
+        }
         repository.remove(id);
     }
 

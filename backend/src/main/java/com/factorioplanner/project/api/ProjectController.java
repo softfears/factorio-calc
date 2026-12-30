@@ -2,10 +2,10 @@ package com.factorioplanner.project.api;
 
 import com.factorioplanner.project.Project;
 import com.factorioplanner.project.ProjectService;
+import com.factorioplanner.project.ProjectSummary;
 import com.factorioplanner.project.api.ProjectDtos.CreateProjectRequest;
 import com.factorioplanner.project.api.ProjectDtos.ProjectFile;
 import com.factorioplanner.project.api.ProjectDtos.ProjectResponse;
-import com.factorioplanner.project.api.ProjectDtos.ProjectSummary;
 import com.factorioplanner.project.api.ProjectDtos.UpdateProjectRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,7 +42,7 @@ class ProjectController {
     @GetMapping
     @Operation(summary = "Lista projektów, od ostatnio zmienionego")
     List<ProjectSummary> list() {
-        return service.list().stream().map(ProjectSummary::of).toList();
+        return service.list();
     }
 
     @GetMapping("/{id}")

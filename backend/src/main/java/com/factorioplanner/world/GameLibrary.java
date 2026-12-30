@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -49,6 +50,8 @@ public class GameLibrary {
     private final HttpClient http = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(20)).build();
 
+    private final ReentrantLock downloading = new ReentrantLock();
+
     GameLibrary(WorldProperties properties) {
         this.properties = properties;
     }
@@ -73,7 +76,17 @@ public class GameLibrary {
             return kept.get();
         }
         onDownload.run();
-        if (download(version)) {
+        // A world and a trial may ask for the same game at once.
+        downloading.lockInterruptibly();
+        try {
+            return fetch(version);
+        } finally {
+            downloading.unlock();
+        }
+    }
+
+    private Path fetch(GameVersion version) throws IOException, InterruptedException {
+        if (kept(version).isPresent() || download(version)) {
             return executable(version);
         }
         // Not every version stays on the site, but a newer game opens older saves.

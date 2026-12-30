@@ -73,10 +73,11 @@ class RepairService {
         TrialService.Tried tried = request.trialId() == null ? null : trials.finish(request.trialId()).orElse(null);
         RepairStatus status = new RepairStatus(UUID.randomUUID(), Stage.WAITING, properties.repairAttempts(), null, List.of(), null, null);
         synchronized (jobs) {
+            // First, because a full queue refuses it. The work cannot show anything before this block ends.
+            work.put(status.id(), trials.enqueue(() -> run(dataset, calculated, request, tried, status)));
             jobs.put(status.id(), new Job(status, null));
             List<UUID> old = jobs.values().stream().map(Job::status).filter(s -> s.stage().isOver()).map(RepairStatus::id).toList();
             old.stream().limit(Math.max(0, jobs.size() - KEPT)).forEach(jobs::remove);
-            work.put(status.id(), trials.enqueue(() -> run(dataset, calculated, request, tried, status)));
         }
         return status;
     }
@@ -124,7 +125,7 @@ class RepairService {
             fail(waiting, "Nie udało się pobrać albo uruchomić Factorio. Sprawdź połączenie z internetem i miejsce na dysku, a potem spróbuj ponownie.");
         } catch (InterruptedException e) {
             log.debug("A repair was stopped");
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             log.error("Could not repair a factory", e);
             fail(waiting, "Wystąpił nieoczekiwany błąd podczas naprawy. Szczegóły są w logach backendu.");
         } finally {
