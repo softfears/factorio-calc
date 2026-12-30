@@ -174,7 +174,7 @@ final class BusBuilder {
     /** So many that all machines can start at once. Until their belts are full, none of them stops, and the last ones would get nothing. */
     private static int suppliedLanes(ItemNet net, List<BusModule> modules) {
         double rush = modules.stream().filter(m -> m.touches(net) && m.uses(net)).mapToDouble(m -> m.rush(net, false)).average().orElse(1);
-        return Math.max(1, (int) Math.ceil(net.supply * rush / (net.belt.itemsPerSecond() * SHARED_BELT) - 1e-3));
+        return Math.max(1, (int) Math.ceil(net.supply * rush / (net.beltRate() * SHARED_BELT) - 1e-3));
     }
 
     /** Decides which belt of the bus each output of an area goes to. */

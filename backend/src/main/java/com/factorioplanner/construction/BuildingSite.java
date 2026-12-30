@@ -47,6 +47,11 @@ final class BuildingSite {
         add(PlacedEntity.small(name, tile, direction, details));
     }
 
+    void remove(PlacedEntity entity) {
+        entity.tiles().forEach(taken::remove);
+        entities.remove(entity);
+    }
+
     boolean isFree(Tile tile) {
         return !taken.containsKey(tile) && !reserved.contains(tile);
     }

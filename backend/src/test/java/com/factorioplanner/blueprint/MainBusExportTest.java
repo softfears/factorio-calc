@@ -46,6 +46,7 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import static com.factorioplanner.blueprint.ExportedGames.assertWorks;
+import static com.factorioplanner.blueprint.ExportedGames.exporter;
 import static com.factorioplanner.blueprint.ExportedGames.game;
 import static com.factorioplanner.blueprint.ExportedGames.json;
 import static com.factorioplanner.blueprint.ExportedGames.layout;
@@ -183,6 +184,30 @@ class MainBusExportTest {
         ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS), PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
 
         assertThat(game(VANILLA_2, plan, exported).run(600, 600).get("chemical-science-pack")).isGreaterThan(0.95 * 30 / 60);
+    }
+
+    /** In the game crackers used up the heavy oil, and without lubricant all packs fell to four fifths of the plan. */
+    @ParameterizedTest
+    @EnumSource(FactoryStyle.class)
+    void lubricantComesBeforeCracking(FactoryStyle style) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("chemical-science-pack", 30).perMinute("utility-science-pack", 30).separateSmelting().build();
+        FactoryLayout layout = layout(VANILLA_2, plan, style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN);
+        ExportedBlueprint exported = exporter().export(VANILLA_2, plan, layout, "Test", PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING, style);
+
+        GameSimulation game = game(VANILLA_2, plan, exported);
+
+        assertThat(game.sharePipe("heavy-oil", "heavy-oil-cracking", "heavy-oil-cracking")).isTrue();
+        assertThat(game.sharePipe("heavy-oil", "lubricant", "heavy-oil-cracking")).isFalse();
+    }
+
+    /** Drills along one side of a belt fill only half of it. */
+    @Test
+    void oneSideOfABeltBringsEnoughCoal() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("military-science-pack", 200).separateSmelting()
+                .logistics(on(BusSide.BOTH, "fast-transport-belt")).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS), PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+
+        assertThat(exported.ports()).filteredOn(p -> p.itemId().equals("coal")).hasSize(2).allMatch(p -> p.perSecond() <= 15);
     }
 
     /** One belt is not enough, so branches take from the last one and the others fill it up. */

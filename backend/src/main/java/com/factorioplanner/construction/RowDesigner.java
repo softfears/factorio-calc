@@ -44,9 +44,16 @@ final class RowDesigner {
     private static final double INSERTER_MARGIN = 1.25;
 
     private final InserterChooser inserters;
+    private final List<String> cracking;
 
     RowDesigner(GameDataset dataset, LogisticsCalculator logistics) {
         this.inserters = new InserterChooser(dataset, logistics);
+        this.cracking = dataset.content().defaults().conversionRecipes();
+    }
+
+    /** Whether the machines only use up what nobody else needs. */
+    boolean isCracking(RowTask task) {
+        return cracking.contains(task.process().recipe().id());
     }
 
     InserterChooser inserters() {

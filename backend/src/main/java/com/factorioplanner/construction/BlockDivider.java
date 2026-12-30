@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,6 +42,8 @@ final class BlockDivider {
     private final Pole pole;
     private final Map<String, BlockDesign> designs = new HashMap<>();
     private final List<Group> groups = new ArrayList<>();
+    /** Pumps between two pipes, with the fluid in them. */
+    private final Map<RowTask, String> pumps = new LinkedHashMap<>();
     /** Items that inserters pass on without a belt. */
     private final Set<ItemNet> handedOver = new HashSet<>();
 
@@ -50,10 +53,27 @@ final class BlockDivider {
      */
     BlockDivider(RowDesigner designer, Collection<RowTask> tasks, List<ItemNet> nets, Pole pole, boolean isDirectAllowed, int width) {
         this.designer = designer;
-        this.tasks = tasks;
-        this.nets = nets;
         this.pole = pole;
+        this.tasks = tasks;
+        this.nets = nets.stream().flatMap(this::crackLast).toList();
         divide(isDirectAllowed, width);
+    }
+
+    /** Machines that share oil with crackers get it through a pump, see {@link CrackingLast}. */
+    private Stream<ItemNet> crackLast(ItemNet net) {
+        List<String> first = tasks.stream().filter(t -> net.consumers.contains(t.nodeId()) && !designer.isCracking(t)).map(RowTask::nodeId).toList();
+        if (net.belt != null || net.producers.isEmpty() || first.isEmpty() || first.size() == net.consumers.size()) {
+            return Stream.of(net);
+        }
+        RowTask pump = new RowTask(BuildingSite.PUMP + pumps.size(), null, 1, 1, Map.of(), Map.of(), List.of(), Map.of());
+        pumps.put(pump, net.item);
+        ItemNet rest = net.copy();
+        first.forEach(rest.consumers::remove);
+        rest.consumers.add(pump.nodeId());
+        ItemNet served = new ItemNet(net.item);
+        served.producers.add(pump.nodeId());
+        served.consumers.addAll(first);
+        return Stream.of(rest, served);
     }
 
     boolean handsOver() {
@@ -137,7 +157,7 @@ final class BlockDivider {
 
     /** Makes the blocks anew, each time without a place. */
     List<Block> blocks() {
-        return blocks(groups.stream());
+        return Stream.concat(blocks(groups.stream()).stream(), pumps.entrySet().stream().map(p -> Block.pump(p.getKey(), p.getValue(), pole))).toList();
     }
 
     private static List<Block> blocks(Stream<Group> groups) {

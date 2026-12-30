@@ -122,6 +122,8 @@ public final class GameSimulation {
         final Map<String, Double> products = new HashMap<>();
         final Map<String, Pipes> pipesIn = new HashMap<>();
         final Map<String, Pipes> pipesOut = new HashMap<>();
+        /** Where the pipes of its ingredients begin. */
+        final Map<String, Point> inlets = new HashMap<>();
         double remaining = -1;
         int crafts;
         /** Since the start, unlike {@link #crafts}. */
@@ -609,6 +611,9 @@ public final class GameSimulation {
             require(network.fluid == null || network.fluid.equals(fluids.get(i)), "pipe mixes " + network.fluid + " with " + fluids.get(i) + " at " + outside);
             network.fluid = fluids.get(i);
             connected.put(fluids.get(i), network);
+            if (connected == w.pipesIn) {
+                w.inlets.put(fluids.get(i), outside);
+            }
         }
     }
 
@@ -685,6 +690,20 @@ public final class GameSimulation {
     }
 
     /** Leftmost column that a building takes. */
+    /** Whether machines of both recipes take the fluid from the same pipe, without a pump between them that serves some of them first. */
+    public boolean sharePipe(String fluid, String firstRecipe, String secondRecipe) {
+        List<Point> second = inlets(fluid, secondRecipe).toList();
+        return inlets(fluid, firstRecipe).anyMatch(at -> {
+            Pipes segment = new Pipes();
+            fill(at, segment, false);
+            return second.stream().anyMatch(segment.tiles::contains);
+        });
+    }
+
+    private Stream<Point> inlets(String fluid, String recipe) {
+        return works.stream().filter(w -> w.process != null && w.process.recipe().id().equals(recipe) && w.inlets.containsKey(fluid)).map(w -> w.inlets.get(fluid));
+    }
+
     public int left() {
         return things.keySet().stream().mapToInt(Point::x).min().orElseThrow();
     }
