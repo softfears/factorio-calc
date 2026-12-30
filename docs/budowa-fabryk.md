@@ -74,7 +74,7 @@ dostawia się do gotowej, więc jej układ się nie zmienia.
 - Gdy piece stoją na osi fabryki (z lewej lub prawej przy poziomym busie, nad lub pod przy pionowym i zwartej), linie pieców stoją
   równolegle do busa, jedna obok drugiej, zaraz przed jego początkiem (`SmeltingFront`). Ruda wchodzi z zewnątrz, płyty wychodzą
   prosto na wejścia fabryki. Pozostałe surowce przechodzą między liniami. Wszystko zachowuje kolejność wejść, więc nic się nie
-  krzyżuje.
+  krzyżuje. Gdy na tym brzegu kończą się taśmy laboratoriów, płyty mijają je o rząd dalej. Inaczej pakiety zjeżdżałyby na płyty.
 - Fabryka zawsze zaczyna się przy piecach. Main bus z piecami z prawej biegnie więc od prawej do lewej, a z piecami na dole od dołu
   do góry (`Orientation`). Strona bloków produkcji i miejsce laboratoriów nadal liczą się na mapie. Okno przenosi laboratoria
   na nowy koniec busa, jeśli stały na poprzednim.
@@ -228,7 +228,8 @@ siedem mniejszych fabryk po 2 godzinach od 98 do 100%.
 5. Wyrób obszaru wraca na main bus i rozdziela się na swoje taśmy w balanserach (niżej).
 6. Maszyny wszystkich pakietów naukowych stoją w jednym bloku na samym dole, tuż pod końcem busa (`PackBlock`, niżej).
    Składniki pakietów zawsze idą busem.
-7. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320.
+7. Rury dostają pompy co 200 pól, bo w 2.x rurociąg może mieć najwyżej 320. Rura do bloku nie skręca tuż pod rurą, którą
+   blok wyżej oddaje płyn w tej samej kolumnie, bo w grze stykające się rury się łączą.
 
 Materiał płynie z góry na dół. Obszary stoją po stronie wybranej w oknie (`logistics.busSide`): po lewej, po prawej albo
 po obu, co jest ustawieniem domyślnym. Przy obu stronach `BusSchedule` stawia każdy następny obszar tam, gdzie może stać
