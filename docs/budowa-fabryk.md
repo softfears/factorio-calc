@@ -322,6 +322,8 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   Program liczy więc dla każdego układu, ile z planu dostaje najgorzej zaopatrzony obszar, dopóki wszyscy zapełniają swoje maszyny i taśmy
   (`BranchShares`). Liczą się tylko przedmioty, które nie powstają wprost z płyt, np. czerwone płytki i plastik. Spośród układów większych od
   najmniejszego najwyżej o 10% wygrywa ten, w którym tym obszarom brakuje najmniej, a przy remisie najmniejszy (`BusDesigner.bus`).
+  W fabryce sześciu pakietów po 75/min piece elektryczne miały przez godzinę 80% planu, a moduły 148%. Teraz oba mają 117%, a laboratoria po
+  godzinie robią o jedną trzecią więcej badań na minutę.
 - **Długa taśma na końcu nie zapełnia się pierwsza.** Taśma mieści osiem przedmiotów na pole, więc żółta taśma do pakietów na końcu busa zbiera
   ponad dwa tysiące czerwonych płytek. Z pierwszeństwem zabierała w fabryce sześciu pakietów po 10/min wszystkie płytki przez ponad godzinę:
   moduły, piece elektryczne i jednostki przetwarzające nie dostały żadnej, a laboratoria stały przez całe 80 minut próby. Tak samo siarka
