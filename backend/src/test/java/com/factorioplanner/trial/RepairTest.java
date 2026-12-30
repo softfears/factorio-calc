@@ -236,6 +236,24 @@ class RepairTest {
     }
 
     @Test
+    void anArrangementThatFailsDoesNotEndTheRepair() throws Exception {
+        Game game = new Game(p -> p.logistics().compactness() == Compactness.NORMAL ? result(1, List.of()) : result(0.6, List.of(), FEW_GEARS)) {
+            @Override
+            public CheckedBlueprint export(ExportRequest request) {
+                if (gears(request.plan()) > 0 && request.plan().logistics().compactness() != Compactness.NORMAL) {
+                    throw new IllegalStateException("overlap");
+                }
+                return super.export(request);
+            }
+        };
+
+        RepairStatus status = game.repair();
+
+        assertThat(status.attempts()).extracting(Attempt::result).contains(Result.IMPOSSIBLE);
+        assertThat(status.outcome().works()).isTrue();
+    }
+
+    @Test
     void aFactoryThatCannotBeLaidOutIsNotRepaired() {
         Game game = new Game(p -> result(1, List.of())) {
             @Override

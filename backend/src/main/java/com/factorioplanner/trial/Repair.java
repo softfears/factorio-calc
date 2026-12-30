@@ -18,6 +18,8 @@ import com.factorioplanner.trial.RepairStatus.Outcome;
 import com.factorioplanner.trial.RepairStatus.Result;
 import com.factorioplanner.trial.RepairStatus.Stage;
 import com.factorioplanner.trial.TrialController.TrialRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -35,6 +37,7 @@ import java.util.stream.Stream;
  */
 final class Repair {
 
+    private static final Logger log = LoggerFactory.getLogger(Repair.class);
     /** Differences below this are chance: whole items at the end of a measurement. */
     private static final double BETTER = 0.01;
     /** The same for everything that is missing together. */
@@ -147,10 +150,12 @@ final class Repair {
         CheckedBlueprint blueprint;
         try {
             blueprint = workshop.export(request.withPlan(plan));
-        } catch (InvalidRequestException e) {
+        } catch (InvalidRequestException | IllegalStateException e) {
             if (attempts.isEmpty()) {
                 throw e;
             }
+            // One arrangement that fails must not take the others with it.
+            log.info("A repaired factory could not be laid out: {}", e.toString());
             return ended(changes, null, null, Result.IMPOSSIBLE, 0);
         }
         if (Thread.interrupted()) {
