@@ -31,6 +31,11 @@ public final class BackgroundQueue implements AutoCloseable {
     /** Interrupts the work and drops what is waiting. */
     @Override
     public void close() {
-        worker.shutdownNow();
+        for (Runnable discarded : worker.shutdownNow()) {
+            // submit wraps the task in a Future. Tasks that never run must still reach a terminal state.
+            if (discarded instanceof Future<?> pending) {
+                pending.cancel(false);
+            }
+        }
     }
 }

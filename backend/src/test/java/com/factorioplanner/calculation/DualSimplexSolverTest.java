@@ -121,6 +121,71 @@ class DualSimplexSolverTest {
         assertThat(solver.solve(program).conflictingRows()).containsExactlyInAnyOrder(needsMore, limit);
     }
 
+    @Test
+    void doesNotDropATinyDemandAfterReachingThePrecisionLimit() {
+        LinearProgram program = new LinearProgram();
+        int large = program.addVariable(1);
+        int small = program.addVariable(1);
+        program.addAtLeast(Map.of(large, 1.0), 1e9);
+        program.addAtLeast(Map.of(small, 1.0), 1e-8);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()[large]).isEqualTo(1e9);
+        assertThat(solution.values()[small]).isCloseTo(1e-8, within(1e-16));
+    }
+
+    @Test
+    void doesNotChangeTheObjectiveToBreakTies() {
+        LinearProgram program = new LinearProgram();
+        int expensive = program.addVariable(1e-10);
+        int free = program.addVariable(0);
+        program.addAtLeast(Map.of(expensive, 1.0, free, 1.0), 1e9);
+
+        assertThat(solver.solve(program).values()).containsExactly(0.0, 1e9);
+    }
+
+    @Test
+    void aSmallPivotIsNotEvidenceOfInfeasibility() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(1);
+        int y = program.addVariable(1);
+        program.addAtLeast(Map.of(x, 1e-12, y, 1.0), 1);
+        program.addAtLeast(Map.of(y, -1.0), 0);
+        program.addAtLeast(Map.of(x, 1.0), 0);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()).containsExactly(new double[]{1e12, 0}, within(1e-3));
+    }
+
+    @Test
+    void considersASmallPivotWhenItIsCheaperThanALargeOne() {
+        LinearProgram program = new LinearProgram();
+        int free = program.addVariable(0);
+        int expensive = program.addVariable(1);
+        program.addAtLeast(Map.of(free, 1e-12, expensive, 1.0), 1);
+        program.addAtLeast(Map.of(free, 1.0), 0);
+
+        assertThat(solver.solve(program).values()).containsExactly(new double[]{1e12, 0}, within(1e-3));
+    }
+
+    @Test
+    void refusesInvalidNumbersAndVariableIndicesBeforeAddingARow() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(1);
+
+        for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertThatThrownBy(() -> program.addAtLeast(Map.of(x, 1.0), invalid)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> program.addAtLeast(Map.of(x, invalid), 1)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> program.addAtLeast(Map.of(-1, 1.0), 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> program.addAtLeast(Map.of(x + 1, 1.0), 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(program.rows()).isEmpty();
+    }
+
     record Reference(String name, List<Double> costs, List<List<Object>> rows, Double optimum) {
 
         LinearProgram program(Set<Integer> chosen) {

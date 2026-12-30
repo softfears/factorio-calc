@@ -80,6 +80,8 @@ class WorldService {
     /** Worlds that are not in the database: waiting, being read or failed. */
     private final Map<UUID, WorldStatus> open = new ConcurrentHashMap<>();
     private final Map<UUID, Reading> readings = new ConcurrentHashMap<>();
+    /** Serializes registering a saved file with closing the queue. */
+    private final Object lifecycle = new Object();
 
     /** @param save the copy of the uploaded file */
     private record Reading(Future<?> work, Path save) {
@@ -99,7 +101,16 @@ class WorldService {
 
     @PreDestroy
     void stop() {
-        queue.close();
+        synchronized (lifecycle) {
+            queue.close();
+            // The worker's finally block handles active work. A discarded task never gets there.
+            readings.forEach((id, reading) -> {
+                if (reading.work().isCancelled() && readings.remove(id, reading)) {
+                    delete(reading.save());
+                }
+            });
+            open.clear();
+        }
     }
 
     /** Takes a save, or a file written by the export mod, which needs no game to be read. */
@@ -114,9 +125,11 @@ class WorldService {
         try {
             Files.copy(content, save, StandardCopyOption.REPLACE_EXISTING);
             SaveFile header = SaveFile.read(save);
-            open.put(status.id(), status);
-            // In one step, so that work that ends at once does not leave its entry behind.
-            readings.compute(status.id(), (id, none) -> new Reading(queue.submit(() -> read(status, header, save)), save));
+            synchronized (lifecycle) {
+                open.put(status.id(), status);
+                // In one step, so that work that ends at once does not leave its entry behind.
+                readings.compute(status.id(), (id, none) -> new Reading(queue.submit(() -> read(status, header, save)), save));
+            }
         } catch (IOException | RuntimeException e) {
             open.remove(status.id());
             delete(save);
@@ -241,12 +254,14 @@ class WorldService {
 
     @Transactional
     void delete(UUID id) {
-        open.remove(id);
-        Reading reading = readings.remove(id);
-        if (reading != null) {
-            reading.work().cancel(true);
-            // Work that has not begun will never delete it.
-            delete(reading.save());
+        synchronized (lifecycle) {
+            open.remove(id);
+            Reading reading = readings.remove(id);
+            if (reading != null) {
+                reading.work().cancel(true);
+                // Work that has not begun will never delete it.
+                delete(reading.save());
+            }
         }
         repository.remove(id);
     }

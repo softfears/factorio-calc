@@ -14,7 +14,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleConsumer;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -23,12 +22,9 @@ import java.util.stream.Stream;
 public final class GameSession implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(GameSession.class);
-    private static final Pattern PROGRESS = Pattern.compile("Running update (\\d+)");
     private static final List<String> PARTS_OF_THE_GAME = List.of("elevated-rails", "quality", "recycler", "space-age");
     private static final String STEAM_ID = "427520";
     private static final long CHECK_EVERY_MS = 500;
-    /** A save can have a script that prints without end. */
-    private static final int LONGEST_OUTPUT = 4_000_000;
     /** What programs need to find their folders, libraries, language and screen. */
     private static final Pattern NEEDED_VARIABLE = Pattern.compile("""
             PATH|PATHEXT|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_.*|TZ|TMPDIR|TMP|TEMP|LD_LIBRARY_PATH|DYLD_.*|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_.*|\
@@ -131,14 +127,7 @@ public final class GameSession implements AutoCloseable {
 
     private static void follow(Process process, StringBuffer output, DoubleConsumer onUpdates) {
         try (BufferedReader lines = process.inputReader()) {
-            for (String line = lines.readLine(); line != null; line = lines.readLine()) {
-                Matcher progress = PROGRESS.matcher(line);
-                if (progress.find()) {
-                    onUpdates.accept(Double.parseDouble(progress.group(1)));
-                } else if (output.length() < LONGEST_OUTPUT) {
-                    output.append(line).append('\n');
-                }
-            }
+            GameOutput.read(lines, output, onUpdates);
         } catch (IOException e) {
             log.debug("The game closed its output", e);
         }
