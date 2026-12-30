@@ -210,11 +210,11 @@ class MainBusExportTest {
         assertThat(exported.ports()).filteredOn(p -> p.itemId().equals("coal")).hasSize(2).allMatch(p -> p.perSecond() <= 15);
     }
 
-    /** One belt is not enough, so branches take from the last one and the others fill it up. */
+    /** One belt is not enough, so branches take from the last one and the others fill it up. Ore counts on one side of a belt. */
     @ParameterizedTest
-    @CsvSource({"transport-belt, true", "turbo-transport-belt, false"})
-    void itemCanHaveManyBelts(String beltId, boolean needsMany) {
-        ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", 20).build();
+    @CsvSource({"transport-belt, 20, true", "turbo-transport-belt, 12, false"})
+    void itemCanHaveManyBelts(String beltId, int perSecond, boolean needsMany) {
+        ProductionPlan plan = plan(SPACE_AGE).perSecond("electronic-circuit", perSecond).build();
         FactoryLayout layout = new BeltChanger().change(SPACE_AGE, plan, layout(SPACE_AGE, plan, LayoutArrangement.MAIN_BUS), beltId);
         ExportedBlueprint exported = export(SPACE_AGE, plan, layout, PoleChoice.DEFAULT, FactoryPart.ALL);
 
