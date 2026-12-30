@@ -816,7 +816,6 @@ public final class GameSimulation {
         return !trains.stations.isEmpty();
     }
 
-    /** Leftmost column that a building takes. */
     /** Whether machines of both recipes take the fluid from the same pipe, without a pump between them that serves some of them first. */
     public boolean sharePipe(String fluid, String firstRecipe, String secondRecipe) {
         List<Point> second = inlets(fluid, secondRecipe).toList();
@@ -831,6 +830,7 @@ public final class GameSimulation {
         return works.stream().filter(w -> w.process != null && w.process.recipe().id().equals(recipe) && w.inlets.containsKey(fluid)).map(w -> w.inlets.get(fluid));
     }
 
+    /** Leftmost column that a building takes. */
     public int left() {
         return firstColumn;
     }

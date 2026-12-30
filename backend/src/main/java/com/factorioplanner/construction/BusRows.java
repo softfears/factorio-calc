@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
-import java.util.stream.IntStream;
 
 /** The tiles of the main bus: its belts and pipes, and the ways that cross them from west to east or back. */
 final class BusRows {

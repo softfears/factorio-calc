@@ -2,7 +2,6 @@ package com.factorioplanner.factory;
 
 import com.factorioplanner.common.Violation;
 import com.factorioplanner.factory.FullLoadSolver.FullLoad;
-import com.factorioplanner.factory.FullLoadSolver.Need;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
 
