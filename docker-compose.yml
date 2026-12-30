@@ -33,6 +33,11 @@ services:
     depends_on:
       database:
         condition: service_healthy
+    # Uploaded worlds and blueprints are opened by the real game in here, so nothing inside may gain more rights.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # 0 leaves the memory unlimited. A limit has to hold the backend and the game with the largest world.
+    mem_limit: ${BACKEND_MEMORY:-0}
     restart: unless-stopped
 
   frontend:
