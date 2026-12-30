@@ -13,7 +13,7 @@ import styles from './ModulePicker.module.css';
 
 const CATEGORIES: Record<ModuleGoal, string[]> = {
   AUTO: ['productivity', 'speed', 'efficiency', 'effectivity'],
-  FEWER_MACHINES: ['speed'],
+  FEWER_MACHINES: ['speed', 'efficiency', 'effectivity'],
   LESS_POWER: ['efficiency', 'effectivity'],
   FEWER_RESOURCES: ['productivity'],
 };

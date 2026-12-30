@@ -12,7 +12,7 @@ export const MODULE_GOALS: { id: ModuleGoal; name: string; text: string }[] = [
   {
     id: 'FEWER_MACHINES',
     name: 'Prędkość',
-    text: 'Najmniej maszyn i najmniejsza fabryka. Pobiera więcej prądu.',
+    text: 'Najmniej maszyn i najmniejsza fabryka. Zwykle pobiera więcej prądu. Zielone moduły (wydajność) trafiają tylko tam, gdzie więcej prędkości nie zmniejszyłoby już liczby maszyn: oszczędzają prąd.',
   },
   {
     id: 'LESS_POWER',
