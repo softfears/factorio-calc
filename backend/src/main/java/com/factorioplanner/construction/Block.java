@@ -19,6 +19,8 @@ import java.util.stream.IntStream;
  */
 final class Block {
 
+    private static final int PUMP_BLOCK_WIDTH = 4;
+
     /** A set of belts whose directions depend on each other. */
     static final class Flow {
         boolean isReversed;
@@ -125,6 +127,27 @@ final class Block {
     /** A square where nothing gets built for now. */
     static Block empty(int size, int left, int top) {
         return new Block(size, left, top);
+    }
+
+    /**
+     * A pump with a pole and a pipe at each end.
+     *
+     * @param task only stands for the pump in the nets of both pipes
+     */
+    static Block pump(RowTask task, String fluid, Pole pole) {
+        Block block = new Block(1 + pole.size(), 0, 0);
+        block.width = PUMP_BLOCK_WIDTH;
+        block.electricMachines.add(BuildingSite.PUMP);
+        block.entities.add(new PlacedEntity(BuildingSite.PUMP, 1, 0, 2, 1, Direction.EAST, PlacedEntity.PLAIN));
+        for (boolean isOutput : new boolean[]{false, true}) {
+            int column = isOutput ? PUMP_BLOCK_WIDTH - 1 : 0;
+            block.entities.add(PlacedEntity.small(BuildingSite.PIPE, new Tile(column, 0), Direction.NORTH, PlacedEntity.PLAIN));
+            block.trunks.add(new Trunk(block, task, fluid, isOutput, 0, column, column));
+        }
+        if (!block.addPoles(pole, 0)) {
+            throw new IllegalStateException("No room for a pole beside a pump");
+        }
+        return block;
     }
 
     boolean isEmpty() {

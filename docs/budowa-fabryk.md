@@ -347,6 +347,12 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   110 minut o 9% więcej badań. Gdy brakuje 30% wszystkiego, badań jest o 17% więcej, a gdy tylko żelaza, o 12% mniej. Przy pełnych taśmach wynik się nie zmienia. Przy sześciu pakietach z płytek korzystają jeszcze jednostki
   przetwarzające, więc podział nie jest równy: piece dostają dwa razy tyle co moduły.
   Podobna taśma z węglem i żelazem obok hut się nie sprawdziła: fioletowe ruszały wcześniej, ale badań było w sumie mniej.
+- **Taśmy zapełnione z jednej strony.** Koparki stojące po jednej stronie taśmy zapełniają tylko jej połowę. Bus liczył kiedyś na pełne taśmy z rudą,
+  węglem i kamieniem. W Factorio 2.1.28 (sześć pakietów po 60/min, piece przy busie, ruda na jednej stronie) wszystkie pakiety spadały po godzinie
+  do kilku procent planu na około pół godziny, a przy czterech pakietach po 100/min po 50 minutach. W fabryce na 150/min z centrum przepalania brakowało węgla i badań było 63%.
+  Teraz wszystko, co przychodzi prosto z koparek, liczy się na jedną stronę taśmy (`BusBuilder.suppliedLanes`, `BusModulePlanner.partsFor`), tak samo jak w
+  zwartej fabryce. Te same trzy fabryki osiągają po kolei co najmniej 83%, 88% i 95% badań po 30–40 minutach, a potem 99–100%. Main bus z piecami
+  zajmuje za to o 18–20% więcej miejsca.
 - **Zapas czerwonych pakietów.** Pakiet robiony prosto z płyt ma w main busie 25% maszyn więcej, niż wynika z planu, żeby po przestoju szybko
   nadrobił. Inne wyroby końcowe zapasu nie mają, bo zabierałyby składniki pozostałym. Zwarta fabryka nie dostaje dodatkowych pieców, więc tam
   czerwone pakiety z zapasem zabierały żelazo zielonym (97% planu) i zapasu nie ma.
@@ -360,6 +366,20 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   sięgał aż do hut i blokował 9–16% pieców, choć na dole brakowało żelaza.
 - **Huty i ruda.** Piece i taśmy z rudą są policzone na wszystkie postawione maszyny, razem z zapasem. Dopóki taśmy się
   zapełniają, każda maszyna pracuje bez przerwy i bierze więcej, niż wynika z planu.
+
+#### Krakowanie bierze olej ostatnie
+
+We wspólnej rurze każda maszyna dostaje swoją część, więc krakowanie zabierało ciężki olej smarowi. Dopóki rafinerie pracują pełną parą, starcza dla wszystkich.
+Gdy taśmy się zapełnią, rafinerie zwalniają i ciężkiego oleju jest mniej. Brakowało wtedy smaru, potem ramek robotów i żółtych pakietów. Laboratoria brały mniej
+wszystkich pakietów, więc rafinerie zwalniały jeszcze bardziej. W fabryce gracza (sześć pakietów po 150/min) badania spadały tak w Factorio 2.1.28 ze 100% w 70. minucie do
+77% w 130. minucie.
+
+Pompa trzyma rurę za sobą pełną bez względu na to, ile zostało przed nią. Dlatego maszyny, które dzielą olej z krakowaniem, dostają go przez pompę i mają pierwszeństwo.
+Nie trzeba do tego kabli ani warunków. Ta sama fabryka z jedną pompą trzyma 100% przez 150 minut.
+
+- W zwartej fabryce i we wnętrzu obszaru busa pompa ze słupem jest osobnym blokiem między dwiema rurami (`BlockDivider.crackLast`, `Block.pump`).
+- Na rurze, która biegnie main busem, `CrackingLast` wstawia pompę w gotową fabrykę. Wybiera miejsce, za którym są tylko maszyny z pierwszeństwem.
+  Jeśli go nie ma, fabryka zostaje bez pompy i mówi o tym ostrzeżenie.
 
 #### Balansery
 

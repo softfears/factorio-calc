@@ -228,6 +228,7 @@ public final class FactoryBuilder {
                 throw invalid("Linii części nie da się ułożyć z wybranymi słupami. Wybierz średnie słupy albo mniej rodzajów części.");
             }
             List<String> notes = new BuildWarnings(dataset, bare.stations(), task.nets(), bare.scarce()).listSupplies();
+            crackLast(dataset, bare, pole, notes);
             List<ProductionTarget> stocks = plan.targets().stream()
                     .map(t -> t.stock() == null ? t : new ProductionTarget(t.itemId(), t.amount(), t.unit(), Math.ceilDiv(t.stock(), parts), t.nonstop())).toList();
             List<Port> ports = new StockChests(dataset, bare.site(), pole, new InserterChooser(dataset, logistics)).build(bare.ports(), stocks, notes);
@@ -373,6 +374,7 @@ public final class FactoryBuilder {
                                              List<String> known, Extras extras) {
         CompactBuilder.Result bare = attached.factory();
         List<String> warnings = new BuildWarnings(dataset, bare.stations(), task.nets(), bare.scarce()).list(analysis);
+        crackLast(dataset, bare, pole, warnings);
         warnings.addAll(known);
         InserterChooser inserters = new InserterChooser(dataset, new LogisticsCalculator(dataset, extras.plan().logistics()));
         CompactBuilder.Result result = new CompactBuilder.Result(bare.site(),
@@ -387,6 +389,14 @@ public final class FactoryBuilder {
                     + "Wybierz linię w „Co przenieść” i wklej ją osobno, raz.");
         }
         return surrounded(dataset, result, pole, extras.plan(), omissions, warnings, task.copies(), attached.block());
+    }
+
+    /** Pipes of a main bus are laid from area to area, so a pump finds its place only when they are there. */
+    private static void crackLast(GameDataset dataset, CompactBuilder.Result factory, Pole pole, List<String> warnings) {
+        if (!new CrackingLast(factory, pole, dataset.content().pipeline().undergroundDistance(), dataset.content().defaults().conversionRecipes()).build()) {
+            warnings.add("Krakowanie ropy bierze olej z tej samej rury co inne maszyny, a na pompę nie ma tu miejsca. Gdy zabraknie smaru, "
+                    + "wstaw pompę w rurę, która prowadzi tylko do jego zakładu.");
+        }
     }
 
     /** Everything that is built around machines: the workshop for robots, the defence and roboports. */

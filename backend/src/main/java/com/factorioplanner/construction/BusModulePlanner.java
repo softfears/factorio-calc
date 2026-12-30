@@ -139,6 +139,7 @@ final class BusModulePlanner {
         copy.belt = net.belt;
         copy.isSupplied = net.isSupplied;
         copy.isDelivered = net.isDelivered;
+        copy.isOre = net.isOre;
         copy.beltsAtEnd = net.beltsAtEnd;
         return copy;
     }
@@ -161,11 +162,12 @@ final class BusModulePlanner {
     }
 
     /** So many that each part gets every item through one junction, which takes from both sides of a belt. */
-    private static int partsFor(RowTask task) {
+    private int partsFor(RowTask task) {
         double parts = (double) task.machines() / MOST_MACHINES;
         for (boolean isOutput : new boolean[]{false, true}) {
             for (String item : (isOutput ? task.outputs() : task.inputs()).keySet()) {
-                parts = Math.max(parts, task.peakRate(item, isOutput) / (task.belts().get(item).itemsPerSecond() * BusBuilder.JUNCTION_SHARE));
+                boolean isOre = !isOutput && nets.stream().anyMatch(n -> n.isOre && n.item.equals(item) && n.consumers.contains(task.nodeId()));
+                parts = Math.max(parts, task.peakRate(item, isOutput) / (task.belts().get(item).itemsPerSecond() * (isOre ? ItemNet.ORE_SHARE : BusBuilder.JUNCTION_SHARE)));
             }
         }
         return Math.min(task.machines(), (int) Math.ceil(parts - 1e-6));
