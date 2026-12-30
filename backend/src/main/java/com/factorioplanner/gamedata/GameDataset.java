@@ -110,7 +110,6 @@ public final class GameDataset {
         return Optional.ofNullable(powerSources.get(id));
     }
 
-    /** Empty for a missing id: such a plan is not tied to any planet. */
     public Optional<Defence> findDefence(String id) {
         return content.defences().stream().filter(d -> d.id().equals(id)).findFirst();
     }
@@ -119,6 +118,7 @@ public final class GameDataset {
         return content.floorings().stream().filter(f -> f.id().equals(id)).findFirst();
     }
 
+    /** Empty for a missing id: such a plan is not tied to any planet. */
     public Optional<Planet> findPlanet(String id) {
         return id == null ? Optional.empty() : Optional.ofNullable(planets.get(id));
     }

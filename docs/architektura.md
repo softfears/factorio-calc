@@ -23,8 +23,11 @@ Pakiety w `com.factorioplanner`:
 | `logistics` | przepustowość taśm, podajników i rurociągów |
 | `factory` | narysowany układ: generowanie i analiza rzeczywistego przepływu |
 | `construction` | układanie narysowanej fabryki na siatce gry: bloki maszyn, taśmy, rury, słupy |
+| `simulation` | gotowy blueprint działający według zasad gry, bez gry: taśmy, podajniki, maszyny, rury, prąd, pociągi |
+| `defence` | mury, miny i wieżyczki dookoła fabryki |
 | `blueprint` | blueprinty z gry: odczyt i zapis tekstu, dopasowanie do danych gry, zamiana na fragment układu |
 | `world` | fabryka z zapisu gry: odczyt przez Factorio, ocena, przyczyny problemów, zamiana na plan, blueprint bazy i miejsce na rozbudowę |
+| `trial` | próba blueprintu w prawdziwej grze i naprawa fabryki po próbie |
 | `project` | zapisane projekty; `persistence` to JPA, `api` to kontroler i DTO |
 | `common`, `configuration` | obsługa błędów, narzędzia wspólne, konfiguracja Springa |
 
@@ -33,6 +36,13 @@ Pakiety w `com.factorioplanner`:
 - Kontrolery tylko przekazują żądanie dalej. Encja `ProjectEntity` nie wychodzi poza `project.persistence`.
 - Błędy mają jeden format, `application/problem+json`, z listą `violations` (ścieżka i komunikat). Obsługuje je
   wyłącznie `ApiExceptionHandler`.
+- Długie prace (odczyt świata, próba, naprawa) czekają w `BackgroundQueue`, każda w swojej, po jednej naraz. Kolejka ma
+  limit, a pełna odpowiada kodem 503 zamiast przyjmować bez końca. Usunięcie świata lub próby przerywa też pracę w toku.
+- Uruchomiona gra dostaje z otoczenia tylko zmienne potrzebne do startu, więc nie zna na przykład hasła do bazy. Z jej
+  wydruku zostaje ograniczona ilość tekstu.
+- Największe klasy układania i symulacji są podzielone według tego, co wiedzą: `BlockRouter` ustala kolejność prac, a taśmy,
+  rury i szwy prowadzą `BeltRouter`, `PipeRouter` i `SeamTransfer`. `GameSimulation` składa świat z części pakietu
+  `simulation`, z których każda zna jedną rzecz z gry.
 
 ## Frontend
 
@@ -50,6 +60,11 @@ Dane z serwera są w TanStack Query, a to, co edytuje użytkownik, w Zustand. No
 jest zawsze pusta: otwarty projekt siedzi w `sessionStorage`, więc przetrwa odświeżenie karty, ale nie jej zamknięcie.
 Kopia niezapisanej pracy zostaje w `localStorage` jako szkic, do którego można wrócić z pustego ekranu albo z okna
 „Projekty”. Pamiętane jest 10 najnowszych szkiców.
+
+Duże okna trzymają stan w jednym miejscu, a resztę oddają: `ExportDialog` ma ustawienia, podsumowanie i teksty w osobnych
+plikach, `BlueprintDrawing` maluje przez `blueprintPainter`, a `FactoryPlanner` zostawia rysowanie fabryki `useGeneration`
+i działania na zaznaczeniu `useSelectionActions`. Pole `workspace` w stanie projektu zmienia się z każdym otwartym projektem.
+Odpowiedź, która wraca po otwarciu innego, jest dzięki niemu odrzucana.
 
 ## Decyzje
 

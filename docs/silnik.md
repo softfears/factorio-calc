@@ -16,6 +16,18 @@
    opis w [Linia części obok fabryki](budowa-fabryk.md#linia-części-obok-fabryki)).
 5. **Logistyka i wąskie gardła.** Taśmy, rurociągi i podajniki dla obliczonych strumieni.
 
+### Solver
+
+`DualSimplexSolver` to sympleks dualny na skróconej tablicy: kolumny zmiennych bazowych nie są przechowywane, bo i tak byłyby
+jednostkowe. Cel jest zawsze nieujemny, więc zadanie nie może być nieograniczone, a punkt startowy jest gotowy. Wynikiem jest
+rozwiązanie albo wiersz, który dowodzi sprzeczności; z niego bierze się komunikat o cyklu bez wyjścia. Na końcu
+każdy warunek jest sprawdzany z dokładnością do `1e-7` jego własnych składników, a gdy mała ilość zginęła obok ogromnej, solver
+liczy dalej z drobniejszą tolerancją. Dzięki temu 0,1 sztuki na minutę nie ginie obok miliarda. Minimalna różnica
+kosztów (`1e-9`) rozstrzyga remisy i nie zmienia wyniku. Po przekroczeniu limitu kroków solver zgłasza błąd zamiast się zapętlić.
+
+Wyniki sprawdza niezależny program HiGHS. Zadania i odpowiedzi leżą w `linear-programs.json` przy testach, a skrypt
+`tools/solver-reference/reference.py` liczy je od nowa.
+
 ### Osiągi maszyny
 
 - szybkość = szybkość maszyny × jakość × (1 + suma premii), nie mniej niż 20% wartości podstawowej
