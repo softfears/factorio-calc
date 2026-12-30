@@ -188,6 +188,22 @@ class MainBusExportTest {
         assertThat(game(VANILLA_2, plan, exported).run(600, 600).get("chemical-science-pack")).isGreaterThan(0.95 * 30 / 60);
     }
 
+    /**
+     * The only machine for pumps needs few engine units, but works ten times faster than planned until the belt to the chest is full.
+     * With priority it took all that the chemical science packs left, and the first utility science pack came after two hours.
+     */
+    @Test
+    void fastMachineOfASmallProductDoesNotGoFirst() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("chemical-science-pack", 30).perMinute("utility-science-pack", 30).stocked("pump", 2, 50)
+                .separateSmelting().build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS), PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+        GameSimulation game = game(VANILLA_2, plan, exported);
+
+        game.run(1200, 600);
+
+        assertThat(game.crafts(600).get("electric-engine-unit")).isGreaterThan(0.95 * 10 / 60);
+    }
+
     /** In the game crackers used up the heavy oil, and without lubricant all packs fell to four fifths of the plan. */
     @ParameterizedTest
     @EnumSource(FactoryStyle.class)

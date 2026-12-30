@@ -46,6 +46,11 @@ final class BusBuilder {
      */
     private static final double SMALL_SHARE = 0.1;
     /**
+     * Part of an item that such a user may take at full speed and still go first. A single machine that makes two pumps per minute can make
+     * twenty. Until the belt to their chest is full it would take all engine units that robots, and so the utility science pack, wait for.
+     */
+    private static final double MOST_OF_SMALL = 0.2;
+    /**
      * Part of what is left on a belt below which a branch gets a quarter of it instead of half. Half would starve the areas behind it
      * until the machines and belts of the branch are full, which takes most of an hour for slow products such as engine units.
      */
@@ -285,10 +290,10 @@ final class BusBuilder {
             } else {
                 boolean isFromSide = isFromSide(port, item);
                 int firstRow = isFromSide ? row + 1 : row;
-                entries[i] = needsQuarter(item, port.perSecond()) ? tapQuarter(item, edge, inputs.get(i), firstRow) : -1;
+                entries[i] = needsQuarter(item, inputs.get(i)) ? tapQuarter(item, edge, inputs.get(i), firstRow) : -1;
                 if (entries[i] < 0) {
                     entries[i] = tap(item, edge, inputs.get(i), inputs.get(i).position, port.perSecond(),
-                            item.isFluid() ? null : priority(item, edge, port.perSecond(), port.perSecond()), firstRow, true);
+                            item.isFluid() ? null : priority(item, edge, port.perSecond(), inputs.get(i)), firstRow, true);
                 }
                 if (isFromSide) {
                     site.beltTile(item.net.belt, new Tile(edge.column(inputs.get(i).position), entries[i] - 1), Direction.SOUTH);
@@ -403,8 +408,8 @@ final class BusBuilder {
     private int tapTwice(BusItem item, BusEdge edge, Gate gate, int firstRow) {
         Belt belt = item.net.belt;
         double half = gate.port.perSecond() / 2;
-        int first = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, half, gate.port.perSecond()), firstRow, !isDense);
-        int second = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, isDense ? Double.MAX_VALUE : half, gate.port.perSecond()), first + 2, true);
+        int first = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, half, gate), firstRow, !isDense);
+        int second = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, isDense ? Double.MAX_VALUE : half, gate), first + 2, true);
         for (int row = first; row < second - 1; row++) {
             site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), row), Direction.SOUTH);
         }
@@ -479,12 +484,19 @@ final class BusBuilder {
     }
 
     /** Whether half of the only belt is far more than a branch needs, while what is behind it needs far more than the other half. */
-    private static boolean needsQuarter(BusItem item, double needed) {
+    private static boolean needsQuarter(BusItem item, Gate gate) {
         if (item.isFluid() || item.lanes.size() != 1 || item.tapsLeft == 1 && !item.goesToEnd()) {
             return false;
         }
         double behind = item.demand - (item.keepsBelt ? item.net.delivery : 0);
-        return needed > item.wholeDemand * SMALL_SHARE && needed <= (needed + behind) * QUARTER_SHARE;
+        double needed = gate.port.perSecond();
+        return !isSmall(item, gate) && needed <= (needed + behind) * QUARTER_SHARE;
+    }
+
+    /** Whether the others hardly miss what an area takes, even while its machines never stop. */
+    private static boolean isSmall(BusItem item, Gate gate) {
+        double needed = gate.port.perSecond();
+        return needed <= item.wholeDemand * SMALL_SHARE && needed * gate.module.rush(item.net, false) <= item.wholeDemand * MOST_OF_SMALL;
     }
 
     /**
@@ -558,13 +570,13 @@ final class BusBuilder {
      * An area that needs only a little of the item goes first as well, because the others hardly miss it.
      *
      * @param needed what this branch needs
-     * @param whole  what its area needs, maybe through two branches
+     * @param gate   entrance of the area, which maybe gets two branches
      */
-    private static String priority(BusItem item, BusEdge edge, double needed, double whole) {
-        if (item.lanes.size() == 1 && item.demand <= whole && !item.keepsBelt && !(item.isCostly && item.goesToEnd())) {
+    private static String priority(BusItem item, BusEdge edge, double needed, Gate gate) {
+        if (item.lanes.size() == 1 && item.demand <= gate.port.perSecond() && !item.keepsBelt && !(item.isCostly && item.goesToEnd())) {
             return edge.innerSide();
         }
-        if (whole <= item.wholeDemand * SMALL_SHARE) {
+        if (isSmall(item, gate)) {
             return edge.outerSide();
         }
         return item.lanes.size() > 1 && needed > item.usableBelt() / 2 ? edge.outerSide() : null;

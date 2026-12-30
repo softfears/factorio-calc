@@ -339,6 +339,9 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   najciaśniejszym busie mają pierwszeństwo. Gdy w fabryce gracza (100 SPM) zabrakło 30% rudy miedzi, ich maszyny nie dostawały nic i
   stawały wszystkie laboratoria. Przedmiot, którego koniec busa potrzebuje najwyżej 10%, dostaje więc osobną taśmę, napełnianą
   przed wszystkimi (`BusBuilder.keepBelt`). Pierwszeństwo ma też każde odgałęzienie, które bierze najwyżej 10% przedmiotu.
+  Nie ma go jednak, gdy jego maszyny bez przerwy brałyby ponad 20% (`BusBuilder.isSmall`). Jedna maszyna na 2 pompy na minutę robi ich 20,
+  dopóki nie zapełni taśmy do skrzyni. W fabryce sześciu pakietów po 60/min z 16 częściami do budowania zabierała tak wszystkie silniki, które
+  zostawiły niebieskie pakiety, i żółte pakiety ruszały dopiero po dwóch godzinach. Takie odgałęzienie dostaje teraz ćwierć albo pół taśmy, jak inne.
   W Factorio 2.1.28 przy tym samym braku miedzi każdy pakiet osiąga potem 80–84% planu, a przy pełnych taśmach 100%.
 - **Czerwone płytki dla fioletowych pakietów.** Fioletowy pakiet potrzebuje naraz pieca elektrycznego i modułu produktywności, a na oba idzie
   tyle samo czerwonych płytek. Obszar modułów stał na busie ostatni i pierwszeństwo miały przed nim niebieskie pakiety na końcu. Gdy płytek brakowało
