@@ -9,6 +9,7 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.item.Item;
 import com.factorioplanner.logistics.Bottleneck;
 import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.production.ModuleSelection;
 import com.factorioplanner.production.ProductionPlan;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,6 +68,17 @@ class LayoutAnalyzerTest {
         assertThat(analysis.bottlenecks()).isEmpty();
         assertThat(analysis.violations()).isEmpty();
         assertThat(node(analysis, "recipe/iron-plate").utilization()).isCloseTo(0.8, within(1e-6));
+    }
+
+    /** Drawings do not name the machine, so four modules drawn for a biochamber must not land in an assembling machine. */
+    @Test
+    void olderDrawingWithABiochamberOnNauvisStillWorks() {
+        ProductionPlan seeds = plan(SPACE_AGE).on("nauvis").perMinute("tree-seed", 60).build();
+        FactoryLayout drawn = generate(SPACE_AGE, seeds);
+        MachineSetup modules = new MachineSetup(null, null, List.of(new ModuleSelection("speed-module", null, 4)), null);
+        FactoryLayout older = new FactoryLayout(drawn.nodes().stream().map(n -> "tree-seed".equals(n.recipeId())
+                ? new LayoutNode(n.id(), n.type(), n.recipeId(), n.itemId(), 1, modules, n.ratePerSecond(), n.x(), n.y()) : n).toList(), drawn.edges());
+        assertThat(node(new LayoutAnalyzer().analyze(SPACE_AGE, seeds, older), "recipe/tree-seed").machineId()).isEqualTo("biochamber");
     }
 
     @Test

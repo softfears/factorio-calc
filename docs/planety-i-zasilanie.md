@@ -17,6 +17,13 @@ Przedmiot, który na planecie dałoby się zrobić wyłącznie z dostaw, przyje�
 powstają na miejscu. Lista takich przedmiotów jest liczona przy generowaniu danych z tego, co planeta naprawdę daje.
 Receptura lub maszyna, która nie działa na danej planecie, jest dozwolona po ręcznym wyborze, ale dostaje ostrzeżenie.
 
+To, co leży na planecie (`resources`), też przychodzi z zewnątrz. Drewno na Nauvis pochodzi więc ze ściętych drzew, a nie z
+farmy, która wymaga wieży rolniczej z Gleby. Farmę można wybrać ręcznie jako recepturę drewna.
+
+Gdy recepturę wykona kilka maszyn, program sam nie bierze takiej, której nie da się zbudować na tej planecie. Na Nauvis nasiona
+drzew robi więc maszyna montażowa, a nie biochamber. Maszyna wybrana w Ustawieniach albo przy elemencie ma pierwszeństwo. Element
+narysowany wcześniej z modułami, które mieszczą się tylko w maszynie z innej planety, tę maszynę zachowuje.
+
 ### Wybór pakietów nauki
 
 „Dodaj” i „Schemat fabryki” pokazują wszystkie pakiety, które da się zrobić na danej planecie, od najniższego tieru do

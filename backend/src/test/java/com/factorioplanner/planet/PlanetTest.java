@@ -4,10 +4,13 @@ import com.factorioplanner.calculation.CalculationResult;
 import com.factorioplanner.calculation.CalculationResult.ItemBalance;
 import com.factorioplanner.calculation.CalculationResult.Step;
 import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.item.Item;
+import com.factorioplanner.production.RecipeSelector;
 import com.factorioplanner.support.Plans;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static com.factorioplanner.support.Datasets.SPACE_AGE;
 import static com.factorioplanner.support.Plans.plan;
@@ -50,6 +53,35 @@ class PlanetTest {
         CalculationResult result = on("gleba", "iron-plate");
         assertThat(recipes(result)).contains("iron-bacteria-cultivation", "spoil:iron-bacteria");
         assertThat(deliveries(result)).isEmpty();
+    }
+
+    @Test
+    void woodOnNauvisComesFromTreesAndNotFromAFarm() {
+        CalculationResult result = on("nauvis", "small-electric-pole");
+        assertThat(deliveries(result)).containsExactly("wood");
+        assertThat(result.steps()).extracting(Step::machineId).doesNotContain("agricultural-tower", "biochamber");
+        assertThat(result.notices()).extracting(CalculationResult.Notice::code).doesNotContain("OFF_PLANET_SUPPLY");
+    }
+
+    @Test
+    void machineFromAnotherPlanetIsUsedOnlyWhenChosen() {
+        Plans seeds = plan(SPACE_AGE).on("nauvis").perMinute("tree-seed", 60);
+        assertThat(calculate(seeds).steps()).extracting(Step::machineId).contains("assembling-machine-2").doesNotContain("biochamber");
+        assertThat(calculate(seeds.machine("organic", "biochamber")).steps()).extracting(Step::machineId).contains("biochamber");
+        assertThat(on("gleba", "jelly").steps()).extracting(Step::machineId).contains("biochamber");
+    }
+
+    /** Except for what only a machine from elsewhere can make, which someone has to ask for by name. */
+    @Test
+    void nothingOnNauvisNeedsMachinesFromOtherPlanetsByItself() {
+        Set<String> foreign = Set.of("agricultural-tower", "big-mining-drill", "biochamber", "captive-biter-spawner", "cryogenic-plant",
+                "electromagnetic-plant", "foundry", "recycler");
+        Planet nauvis = SPACE_AGE.findPlanet("nauvis").orElseThrow();
+        RecipeSelector recipes = new RecipeSelector(SPACE_AGE, plan(SPACE_AGE).on("nauvis").build());
+        List<String> needing = SPACE_AGE.content().items().stream().map(Item::id)
+                .filter(i -> !nauvis.imports().contains(i) && recipes.recipeFor(i, false) != null)
+                .filter(i -> on("nauvis", i).steps().stream().anyMatch(s -> foreign.contains(s.machineId()))).toList();
+        assertThat(needing).containsExactlyInAnyOrder("biter-egg", "productivity-module-3");
     }
 
     @Test

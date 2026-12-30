@@ -142,7 +142,8 @@ class PowerExtractor:
             if recipe:
                 chosen[item] = recipe
         local = self._local(chosen, usable, {*d.get("resources", []), *d.get("startedByHand", [])})
-        made = local | set(d.get("worthMaking", []))
+        # Things lying around are brought from outside, even if a farm could grow them.
+        made = (local | set(d.get("worthMaking", []))) - set(d.get("resources", []))
         sources = d["powerSources"]
         for source in self.x.definition["powerSources"]:
             if source["id"] in sources and not set(source["recipes"].values()) <= usable.keys():
