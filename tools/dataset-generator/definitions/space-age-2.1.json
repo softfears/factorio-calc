@@ -168,9 +168,6 @@
       "id": "nauvis",
       "name": "Nauvis",
       "description": "Planeta startowa: żelazo, miedź, węgiel, kamień, ropa i uran.",
-      "startedByHand": [
-        "tree-seed"
-      ],
       "powerSources": [
         "steam",
         "solar",
@@ -179,6 +176,7 @@
         "fusion"
       ],
       "resources": [
+        "wood",
         "raw-fish"
       ]
     },

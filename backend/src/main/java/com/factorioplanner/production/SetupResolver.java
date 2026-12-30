@@ -30,7 +30,7 @@ public final class SetupResolver {
     }
 
     public MachineSetup resolve(Recipe recipe, MachineSetup own) {
-        Machine machine = own.machineId() != null ? dataset.machine(own.machineId()) : chooseMachine(recipe);
+        Machine machine = own.machineId() != null ? dataset.machine(own.machineId()) : chooseMachine(recipe, orEmpty(own.modules()));
         MachineSetup shared = plan.machineSetups().getOrDefault(machine.id(), MachineSetup.EMPTY);
         List<BeaconSelection> beacons = own.beacons() != null ? own.beacons() : machine.acceptsBeacons() && !recipe.allowedEffects().isEmpty()
                 ? orEmpty(shared.beacons()) : List.of();
@@ -69,7 +69,7 @@ public final class SetupResolver {
         return orEmpty(modules).stream().filter(m -> rules.fitsMachine(m, machine, recipe)).toList();
     }
 
-    private Machine chooseMachine(Recipe recipe) {
+    private Machine chooseMachine(Recipe recipe, List<ModuleSelection> modules) {
         // The first category is the one that suits the recipe best, so a choice for a later one must not replace its default.
         for (String category : recipe.categories()) {
             String chosen = plan.machineChoices().get(category);
@@ -77,7 +77,7 @@ public final class SetupResolver {
                 return dataset.machine(chosen);
             }
             String usual = dataset.content().defaults().machines().get(category);
-            if (usual != null && fits(usual, recipe)) {
+            if (usual != null && fits(usual, recipe) && (isMadeHere(usual) || !hasLocalMachine(recipe, modules))) {
                 return dataset.machine(usual);
             }
         }
@@ -85,6 +85,21 @@ public final class SetupResolver {
         return dataset.machinesFor(recipe).stream().filter(recipes::worksHere).findFirst()
                 .or(() -> dataset.machinesFor(recipe).stream().findFirst())
                 .orElseThrow(() -> new UnknownReferenceException("maszyna dla receptury", recipe.id()));
+    }
+
+    /**
+     * Whether a machine that the player can build without visiting another planet runs the recipe by default. Modules of an
+     * element drawn for a machine with more slots have to fit as well, or else older drawings would stop working.
+     */
+    private boolean hasLocalMachine(Recipe recipe, List<ModuleSelection> modules) {
+        int count = modules.stream().mapToInt(ModuleSelection::count).sum();
+        return recipe.categories().stream().map(c -> dataset.content().defaults().machines().get(c))
+                .anyMatch(m -> m != null && fits(m, recipe) && isMadeHere(m) && dataset.machine(m).moduleSlots() >= count);
+    }
+
+    private boolean isMadeHere(String machineId) {
+        String recipe = dataset.usualRecipe(machineId);
+        return recipe == null || recipes.worksHere(dataset.recipe(recipe));
     }
 
     private boolean fits(String machineId, Recipe recipe) {
