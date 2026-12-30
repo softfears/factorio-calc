@@ -162,6 +162,53 @@ class DualSimplexSolverTest {
     }
 
     @Test
+    void proportionalTermsDoNotLeaveASpuriousPivot() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(0);
+        int y = program.addVariable(0);
+        int shortage = program.addVariable(1);
+        // The second row needs seven times the first. Scaling gives slightly different doubles for 1/5 and 7/35.
+        program.addAtLeast(Map.of(x, 5.0, y, 1.0), 10);
+        program.addAtLeast(Map.of(x, -35.0, y, -7.0, shortage, 1.0), -35);
+        program.addAtLeast(Map.of(y, 1.0), 0);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()[shortage]).isCloseTo(35, within(1e-10));
+    }
+
+    @Test
+    void aRealDifferenceBetweenAlmostProportionalRowsCanBeEssential() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(1);
+        int y = program.addVariable(0);
+        double gap = Math.scalb(1.0, -44);
+        program.addAtLeast(Map.of(x, 1.0, y, -(1 - gap)), 1);
+        program.addAtLeast(Map.of(x, -1.0, y, 1.0), 0);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()).containsExactly(1 / gap, 1 / gap);
+    }
+
+    @Test
+    void recheckingAConflictDoesNotTurnRoundOffIntoAPivot() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(0);
+        int y = program.addVariable(0);
+        int z = program.addVariable(3);
+        int w = program.addVariable(1);
+        program.addAtLeast(Map.of(x, 3.0, y, -3.0, z, 7.0, w, 7.0), 179);
+        program.addAtLeast(Map.of(y, 7.0, w, -1.0), 271);
+        int demand = program.addAtLeast(Map.of(x, 1.0), 3);
+        int limit = program.addAtLeast(Map.of(x, -1.0), -1);
+
+        assertThat(solver.solve(program).conflictingRows()).containsExactlyInAnyOrder(demand, limit);
+    }
+
+    @Test
     void considersASmallPivotWhenItIsCheaperThanALargeOne() {
         LinearProgram program = new LinearProgram();
         int free = program.addVariable(0);

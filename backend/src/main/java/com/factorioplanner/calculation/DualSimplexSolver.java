@@ -20,9 +20,19 @@ public final class DualSimplexSolver {
     private static final double FINEST_FEASIBILITY = 1e-15;
     /** Share of its own terms by which a constraint may be missed. */
     private static final double RESIDUAL = 1e-7;
+    /** Relative cancellation in a tableau update, not a lower bound on input coefficients. */
+    private static final double CANCELLATION = 2e-13;
+    /** Retain smaller differences on retry, while still filtering round-off accumulated over several pivots. */
+    private static final double FINE_CANCELLATION = 64 * Math.ulp(1.0);
 
     public LinearSolution solve(LinearProgram program) {
-        return new Tableau(program).solve();
+        Tableau tableau = new Tableau(program, CANCELLATION);
+        LinearSolution solution = tableau.solve();
+        // A near cancellation can also hide a real pivot. Confirm a conflict with a tighter tolerance.
+        if (!solution.feasible() && tableau.droppedTerm) {
+            return new Tableau(program, FINE_CANCELLATION).solve();
+        }
+        return solution;
     }
 
     /**
@@ -31,6 +41,8 @@ public final class DualSimplexSolver {
      */
     private static final class Tableau {
         private final LinearProgram program;
+        private final double cancellation;
+        private boolean droppedTerm;
         private final int variables;
         private final int constraints;
         private final double[][] a;
@@ -45,8 +57,9 @@ public final class DualSimplexSolver {
         /** Columns with something in the pivot row; most are empty. */
         private final int[] filled;
 
-        Tableau(LinearProgram program) {
+        Tableau(LinearProgram program, double cancellation) {
             this.program = program;
+            this.cancellation = cancellation;
             variables = program.costs().size();
             constraints = program.rows().size();
             a = new double[constraints][variables];
@@ -236,7 +249,14 @@ public final class DualSimplexSolver {
                 double factor = target[column];
                 if (r != row && factor != 0) {
                     for (int i = 0; i < count; i++) {
-                        target[filled[i]] = finite(target[filled[i]] - factor * pivotRow[filled[i]]);
+                        int c = filled[i];
+                        double updated = finite(target[c] - factor * pivotRow[c]);
+                        // Dividing by round-off left by nearly equal terms can corrupt the whole basis.
+                        if (updated != 0 && Math.abs(updated) <= cancellation * Math.abs(target[c])) {
+                            updated = 0;
+                            droppedTerm = true;
+                        }
+                        target[c] = updated;
                     }
                     target[column] = finite(-factor / divisor);
                     value[r] = finite(value[r] - factor * value[row]);
