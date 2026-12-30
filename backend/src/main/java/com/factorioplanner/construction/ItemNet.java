@@ -10,7 +10,7 @@ import java.util.Set;
 /** Everything connected by one item: elements that make it, elements that use it, and the world outside the blueprint. */
 final class ItemNet {
 
-    /** Part of a belt that ore can be expected to fill. */
+    /** Part of a belt that ore, coal or stone can be expected to fill. */
     static final double ORE_SHARE = 0.5;
 
     final String item;
@@ -24,7 +24,7 @@ final class ItemNet {
     double delivery;
     boolean isSupplied;
     boolean isDelivered;
-    /** Comes from outside for furnaces only. */
+    /** Comes from outside straight from drills, or for furnaces only. */
     boolean isOre;
     /** A product of a line of building parts, whose machines work as fast as inserters let them. */
     boolean isNonstop;
@@ -68,7 +68,7 @@ final class ItemNet {
 
     /**
      * Units per second to count on from one belt. Drills along one side of a belt fill only half of it, and the last
-     * furnaces of a longer line would get nothing.
+     * machines on a longer line would get nothing.
      */
     double beltRate() {
         return belt.itemsPerSecond() * (isOre ? ORE_SHARE : 1);

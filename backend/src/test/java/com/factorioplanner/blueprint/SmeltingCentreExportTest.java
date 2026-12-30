@@ -14,6 +14,7 @@ import com.factorioplanner.production.BusSide;
 import com.factorioplanner.production.Compactness;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.ModuleGoal;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.production.Smelting;
@@ -168,6 +169,27 @@ class SmeltingCentreExportTest {
         double oneSide = VANILLA_2.content().belts().stream().filter(b -> b.id().equals("transport-belt")).findFirst().orElseThrow().itemsPerSecond() / 2;
         assertThat(exported.ports()).filteredOn(p -> p.itemId().endsWith("-ore")).hasSizeGreaterThan(4)
                 .allSatisfy(p -> assertThat(p.perSecond()).isLessThanOrEqualTo(oneSide * 1.001));
+    }
+
+    /** Coal for grenades comes from drills too, and it is not for furnaces only. */
+    @Test
+    void coalOnOneSideOfItsBeltIsEnoughForAllMachines() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("grenade", 120).perMinute("steel-plate", 60).machine("smelting", "steel-furnace").build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
+
+        double oneSide = VANILLA_2.content().belts().stream().filter(b -> b.id().equals("transport-belt")).findFirst().orElseThrow().itemsPerSecond() / 2;
+        assertThat(exported.ports()).filteredOn(p -> p.itemId().equals("coal")).isNotEmpty()
+                .allSatisfy(p -> assertThat(p.perSecond()).isLessThanOrEqualTo(oneSide * 1.001));
+        assertWorks(plan, game(VANILLA_2, plan, exported), 1200);
+    }
+
+    /** Single rows of fast furnaces put all bricks on one side of a belt, and the walls need more than fits there. */
+    @ParameterizedTest
+    @CsvSource({"CENTRE_LEFT", "CENTRE_RIGHT", "CENTRE_NORTH"})
+    void linesOfFurnacesFillBothSidesOfTheirBelt(Smelting smelting) {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("stone-wall", 220).machine("smelting", "electric-furnace").modules(ModuleGoal.AUTO, 3)
+                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null, null, null, null, null)).smelting(smelting).build();
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL)), 1200);
     }
 
     /** One line above another would take at least ten rows for each belt with ore. */

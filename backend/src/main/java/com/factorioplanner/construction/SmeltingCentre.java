@@ -77,7 +77,7 @@ final class SmeltingCentre {
 
         /** Lines that join a belt come up beside it. */
         int columns() {
-            return lines.size() > 1 ? 2 : 1;
+            return lines.stream().anyMatch(l -> l.changesSides) ? 3 : lines.size() > 1 ? 2 : 1;
         }
 
         int width() {
@@ -185,13 +185,41 @@ final class SmeltingCentre {
         most = Math.max(1, Math.ceilDiv(most, folds));
         int machines = Math.max(1, (int) Math.ceil(want.perSecond() / plan.speed() - 1e-6));
         int count = Math.max(1, (int) Math.ceil((double) machines / most - NEGLIGIBLE_LINE));
+        List<SmeltingLine> lines = lines(want, machines, most, count);
+        // Of three equal lines two would share a side.
+        while (!fitsOnBothSides(lines, plan) && lines.size() < machines) {
+            lines = lines(want, machines, most, lines.size() + 1);
+        }
+        return new Bundle(want, lines);
+    }
+
+    private List<SmeltingLine> lines(Want want, int machines, int most, int count) {
         List<SmeltingLine> lines = new ArrayList<>();
         for (int left = machines, open = count; open > 0; open--) {
             int share = Math.ceilDiv(left, open);
-            lines.add(new SmeltingLine(plan, Math.min(share, most), want.before(), pole));
+            lines.add(new SmeltingLine(want.plan(), Math.min(share, most), want.before(), pole));
             left -= share;
         }
-        return new Bundle(want, lines);
+        return lines;
+    }
+
+    /**
+     * A single row of furnaces fills one side of its belt. Several such lines together can need both, so every other one then
+     * changes sides.
+     *
+     * @return whether both sides together carry what the lines make
+     */
+    private static boolean fitsOnBothSides(List<SmeltingLine> lines, Plan plan) {
+        double most = plan.mostOnOneSide() * (1 + NOTICEABLE);
+        if (lines.stream().mapToDouble(l -> l.perSecond).sum() <= most) {
+            return true;
+        }
+        double[] sides = new double[2];
+        for (int i = 0; i < lines.size(); i++) {
+            lines.get(i).changesSides = i % 2 == 1;
+            sides[i % 2] += lines.get(i).perSecond;
+        }
+        return Math.max(sides[0], sides[1]) <= most;
     }
 
     /**
@@ -417,7 +445,11 @@ final class SmeltingCentre {
         for (int i = 0; i < lines.size(); i++) {
             Tile exit = lines.get(i).exit();
             int end = i == 0 ? column : column - 1;
-            SmeltingLine.straight(site, belt, exit.next(Direction.EAST), new Tile(end - 1, exit.y()), Direction.EAST);
+            if (lines.get(i).changesSides) {
+                changeSides(site, belt, exit, end - 1);
+            } else {
+                SmeltingLine.straight(site, belt, exit.next(Direction.EAST), new Tile(end - 1, exit.y()), Direction.EAST);
+            }
             if (i > 0) {
                 site.beltTile(belt, new Tile(end, exit.y()), Direction.NORTH);
                 site.splitter(belt, new Tile(end, exit.y() - 1), Direction.NORTH, null);
@@ -429,6 +461,15 @@ final class SmeltingCentre {
                 site.beltTile(belt, new Tile(column, y), Direction.NORTH);
             }
         }
+    }
+
+    /** The belt runs into the side of a short one that goes south, which puts everything on the other side, and comes back up beside it. */
+    private static void changeSides(BuildingSite site, Belt belt, Tile exit, int column) {
+        SmeltingLine.straight(site, belt, exit.next(Direction.EAST), new Tile(column - 1, exit.y()), Direction.EAST);
+        // Without a belt behind it, this would be a corner that keeps the sides.
+        SmeltingLine.straight(site, belt, new Tile(column, exit.y() - 1), new Tile(column, exit.y()), Direction.SOUTH);
+        site.beltTile(belt, new Tile(column, exit.y() + 1), Direction.EAST);
+        site.beltTile(belt, new Tile(column + 1, exit.y() + 1), Direction.NORTH);
     }
 
     /** From the top of a rising belt to the port of the factory, below everything that comes down on the way. */
