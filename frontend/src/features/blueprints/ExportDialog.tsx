@@ -624,7 +624,10 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               <p className={styles.steps}>
                 {!book && !placed && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
                 Układ na
-                siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. Piece w grze nie mają
+                siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. {isCity
+                  ? 'Jest ich o 15–50% więcej, niż wymaga plan, bo miasto musi najpierw zapełnić skrzynie na stacjach. '
+                  : 'Tam, gdzie plan zajmuje je cały czas, jest ich o około 5% więcej, żeby fabryka szybciej się rozpędziła. '}
+                Piece w grze nie mają
                 takiego ustawienia: same zaczną wytapiać to, co przywiezie taśma.
               </p>
               {base && site.isPossible && <BesideBase base={base} site={site} surfaceName={surfaceName} />}

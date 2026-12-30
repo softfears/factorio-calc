@@ -414,7 +414,9 @@ Bloki laboratoriów dostają pakiety pociągami. Miejsce laboratoriów, centrum 
 Miasto ma więcej maszyn na półprodukty, niż wymaga plan: tyle, ile naraz zużyją wszyscy odbiorcy pracujący pełną parą, czyli od 15%
 do 50% więcej. Pakiety do laboratoriów mają 30% zapasu, a inne fabryki 5%. Skrzynie i pociągi mieszczą dużo więcej niż taśmy i to wszystko
 trzeba najpierw wyprodukować. Dopóki szybkie maszyny zapełniają swoje skrzynie, najwolniejszy pakiet dostaje za mało. Równy zapas 30%
-na wszystkim nie pomagał, bo odbiorcy przyspieszali razem z dostawcami. Te maszyny mieszczą się prawie zawsze w tych samych blokach.
+na wszystkim nie pomagał, bo odbiorcy przyspieszali razem z dostawcami. Te maszyny mieszczą się prawie zawsze w tych samych blokach. Taśmy w bloku są
+liczone na 15% większy strumień, a podajniki między skrzyniami a taśmą na 30%, bo inaczej to one ograniczały zapasowe maszyny: jedyny blok
+z układami elektronicznymi robił równo 30 na sekundę, czyli tyle, ile plan, i żółte pakiety spadały na godzinę do 50%.
 
 Miasto na małe ilości rusza najdłużej, bo jego skrzynie i taśmy są tak samo długie. Sześć pakietów po 30/min dochodziło w symulacji do celu
 ponad 2 godziny, a miasto z samych części do budowania zapełniło ostatnią skrzynię (rozdzielacze, 2/min) po 140 minutach.
@@ -808,13 +810,22 @@ City blocks sprawdzono w 2.1.28 z jeżdżącymi pociągami:
 
 | Miasto | Bok bloku | Wynik względem planu |
 |---|---|---|
+| Sześć pakietów po 60/min z laboratoriami, szybkie taśmy | 128 | 95% w 60. minucie, 100% od 70. |
+| Sześć pakietów po 60/min, Space Age, gotowe płyty, roboty, niebieskie taśmy | 160 | każdy pakiet 99–109% od 100. minuty |
+| Trzy pakiety po 60/min z laboratoriami | 96 | 98% w 40. minucie, 100% od 50. |
+
+Te próby są sprzed ostatnich zmian w zapasach i priorytetach:
+
+| Miasto | Bok bloku | Wynik względem planu |
+|---|---|---|
 | Koła zębate | 96 | 102% |
-| Trzy pakiety po 60/min z laboratoriami | 96 | 99,7% w 80. minucie |
-| To samo, Space Age, niebieskie taśmy i moduły | 96 | 99,8% w 90. minucie |
+| Trzy pakiety po 60/min z laboratoriami, Space Age, niebieskie taśmy i moduły | 96 | 99,8% w 90. minucie |
 | Trzy pakiety po 100/min z laboratoriami, Space Age | 160 | 99,5% w 80. minucie |
 | Czerwone, zielone i wojskowe po 45/min, żółte taśmy i moduły | 128 | cały plan w 90. minucie |
 | Dwa pakiety po 60/min z laboratoriami, wklejone w sześciu częściach | 128 | 99% w 50. minucie |
-| Sześć pakietów po 60/min z laboratoriami | 128 | 99% w 130. minucie |
+
+Miasta z losowymi ustawieniami: 245 bez błędu połączeń, a z 14 rozegranych w symulacji każde robiło cały plan, najwolniejsze po 2,5 godziny.
+Symulacja nie zna korków i czasu przejazdu. W grze nie sprawdzono miasta z obroną, z podłożem ani na planetach innych niż Nauvis.
 
 W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 

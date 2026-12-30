@@ -51,7 +51,7 @@ describe('preview of a blueprint', () => {
   });
 
   it('tells tracks, signals and trains apart', () => {
-    expect(['straight-rail', 'curved-rail-a', 'locomotive', 'cargo-wagon', 'fluid-wagon'].map((name) => entityKind(name))).toEqual(['rail', 'rail', 'locomotive', 'wagon', 'wagon']);
-    expect(entityKind('rail-signal')).toBe('other');
+    expect(['straight-rail', 'curved-rail-a', 'locomotive', 'cargo-wagon', 'fluid-wagon'].map((name) => entityKind(name, false))).toEqual(['rail', 'rail', 'locomotive', 'wagon', 'wagon']);
+    expect(entityKind('rail-signal', false)).toBe('other');
   });
 });

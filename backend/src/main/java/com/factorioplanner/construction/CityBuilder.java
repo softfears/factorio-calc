@@ -194,8 +194,11 @@ final class CityBuilder {
                 return null;
             }
         }
-        CompactBuilder.Result factory = new CompactBuilder(designer, part.tasks(), part.nets(), pole, pipeReach, CompactBuilder.NARROWEST, Compactness.NORMAL, null).part(copies);
-        return factory == null ? null : CityBlock.factory(factory);
+        // The belts carry what the spare machines make too.
+        double pace = part.pace(1 + LEAST_SPARE);
+        CityWork.Part faster = part.faster(pace);
+        CompactBuilder.Result factory = new CompactBuilder(designer, faster.tasks(), faster.nets(), pole, pipeReach, CompactBuilder.NARROWEST, Compactness.NORMAL, null).part(copies);
+        return factory == null ? null : CityBlock.factory(factory, pace);
     }
 
     private boolean isGood(CityBlock block) {

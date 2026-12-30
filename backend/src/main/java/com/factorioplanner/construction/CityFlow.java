@@ -29,6 +29,8 @@ final class CityFlow {
     /** Next to nothing is collected longer, and one train is enough for it. */
     private static final double SLOW = 0.2;
     private static final double SECONDS_PER_SLOW_LOAD = 240;
+    /** The machines behind a station can work faster than planned, and inserters must not hold them back. */
+    private static final double SPARE_ARMS = 1.3;
     /** The rarer a train comes, the longer it may stand. Fewer inserters then mean fewer chests, in which nothing useful lies. */
     private static final double LEAST_SECONDS_AT_PLATFORM = 20;
     private static final double MOST_SECONDS_AT_PLATFORM = 60;
@@ -105,7 +107,8 @@ final class CityFlow {
         int trains = kind == Kind.UNLOAD ? 0 : perSecond <= SLOW ? 1 : TRAINS;
         String name = kind == Kind.LOAD ? load : unload;
         // The nearest of several empty stations would get every train. A small user needs one only now and then, so it is served first.
-        double share = Math.min(1, perSecond / mostUsed.getOrDefault(item, perSecond));
+        double most = mostUsed.getOrDefault(item, 0.0);
+        double share = most > 0 ? Math.min(1, perSecond / most) : 1;
         int urgency = (int) Math.round(MOST_URGENCY - (MOST_URGENCY - LEAST_URGENCY) * share);
         int room = lot + Math.clamp((int) Math.ceil(SECONDS_FOR_DELIVERY * perSecond), 1, lot);
         if (belt == null) {
@@ -115,7 +118,7 @@ final class CityFlow {
         double lotPerWagon = (double) lot / CityYard.WAGONS;
         double atPlatform = Math.clamp(SHARE_AT_PLATFORM * lot / perSecond, LEAST_SECONDS_AT_PLATFORM, MOST_SECONDS_AT_PLATFORM);
         int stacks = Math.ceilDiv((int) Math.ceil(lotPerWagon * (kind == Kind.LOAD ? 1 : CityYard.WAGONS)), stackSize(item));
-        InserterChooser.Choice beside = arms(perWagon, stacks);
+        InserterChooser.Choice beside = arms(perWagon * SPARE_ARMS, stacks);
         InserterChooser.Choice atTrain = arms(Math.max(perWagon, lotPerWagon / atPlatform), stacks);
         int chests = Math.clamp(Math.max(Math.max(beside.nearCount(), atTrain.nearCount()), Math.ceilDiv(stacks, CHEST_SLOTS)), 1, CityYard.MOST_CHESTS);
         return new CityStop(kind, item, name, perSecond, lot, chests, Math.min(CHEST_SLOTS, Math.ceilDiv(stacks, chests)), atTrain.near(), beside.near(), belt, order, trains, room, urgency);

@@ -30,6 +30,15 @@ final class CityWork {
             return (int) nets.stream().filter(n -> n.isDelivered).count();
         }
 
+        /** How much faster than planned all machines can work together, at most {@code most} times. */
+        double pace(double most) {
+            return Math.clamp(1 / tasks.stream().mapToDouble(RowTask::utilization).max().orElse(1), 1, most);
+        }
+
+        Part faster(double pace) {
+            return new Part(tasks.stream().map(t -> t.part(t.nodeId(), t.machines(), t.utilization() * pace)).toList(), nets.stream().map(n -> n.faster(pace)).toList());
+        }
+
         /** Tiles below the machines alone. */
         double area() {
             return tasks.stream().mapToDouble(t -> (double) t.machines() * t.width() * t.height()).sum();

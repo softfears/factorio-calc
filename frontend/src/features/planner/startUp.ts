@@ -36,7 +36,7 @@ export const FACTORY_NOTES: Record<FactoryType, FactoryNote> = {
     name: 'City blocks',
     when: 'Gdy masz dużo wolnego miejsca, odkryte pociągi i chcesz fabrykę bez końca powiększać. Brakuje czegoś? Dostawiasz kolejny taki sam blok, a pociągi same zaczną do niego jeździć.',
     drawback: 'Zajmuje zdecydowanie najwięcej miejsca i potrzebuje mnóstwa torów, lokomotyw i skrzyń. Na małą produkcję się nie opłaca.',
-    start: 'W próbie trzy pakiety po 60 na minutę doszły do pełnego tempa po około 70 minutach gry.',
+    start: 'W próbach trzy pakiety po 60 na minutę doszły do pełnego tempa po około 40 minutach gry, a sześć po około 70. Mała produkcja rusza jeszcze wolniej, bo stacje są tak samo duże.',
     reason: 'Każda stacja najpierw zapełnia swoje skrzynie, a pociąg rusza dopiero z pełnym ładunkiem. Paczki powstają więc na końcu, gdy wszystkie wcześniejsze bloki mają już zapas.',
   },
   FACTORIES: {

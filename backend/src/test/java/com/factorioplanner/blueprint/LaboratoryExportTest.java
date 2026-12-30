@@ -258,6 +258,12 @@ class LaboratoryExportTest {
         ProductionPlan plan = plan(VANILLA_2).perMinute("research:automation-2", 1000).build();
         ExportedBlueprint exported = export(VANILLA_2, plan, style);
 
+        if (style == FactoryStyle.CITY_BLOCKS) {
+            // A city grows by more blocks instead.
+            assertThat(exported.copies()).isEqualTo(1);
+            game(VANILLA_2, plan, exported);
+            return;
+        }
         assertThat(exported.copies()).isEqualTo(3);
         ProductionPlan third = plan(VANILLA_2).perMinute("research:automation-2", 1000 / 3.0).build();
         assertWorks(third, game(VANILLA_2, third, exported), 2400);

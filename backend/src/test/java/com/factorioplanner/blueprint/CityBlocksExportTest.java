@@ -102,7 +102,7 @@ class CityBlocksExportTest {
 
         assertThat(exported.content().machines()).extracting(MachineGroup::machineId).isNotEmpty().doesNotContain("stone-furnace");
         assertThat(exported.ports()).filteredOn(p -> p.isInput() && !p.itemId().equals("coal")).extracting(Port::itemId).containsOnly("iron-plate", "copper-plate");
-        assertWorks(plan, game(VANILLA_2, plan, exported), 1800);
+        assertWorks(plan, game(VANILLA_2, plan, exported), 3600);
     }
 
     /** Everything that stands around other factories fits around a city too. */

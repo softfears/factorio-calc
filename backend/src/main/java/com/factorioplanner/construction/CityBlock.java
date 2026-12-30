@@ -70,14 +70,15 @@ final class CityBlock {
         return new CityBlock(Use.DEPARTURE, hauls, List.of(), null, null, null);
     }
 
-    static CityBlock factory(CompactBuilder.Result factory) {
-        return new CityBlock(Use.FACTORY, hauls(factory, true, Comparator.comparingInt(Port::x)), hauls(factory, false, Comparator.comparingInt(Port::x).reversed()),
+    /** @param pace how many times faster than planned the factory was built for */
+    static CityBlock factory(CompactBuilder.Result factory, double pace) {
+        return new CityBlock(Use.FACTORY, hauls(factory, true, pace, Comparator.comparingInt(Port::x)), hauls(factory, false, pace, Comparator.comparingInt(Port::x).reversed()),
                 factory, null, null);
     }
 
-    private static List<Haul> hauls(CompactBuilder.Result factory, boolean isInput, Comparator<Port> order) {
+    private static List<Haul> hauls(CompactBuilder.Result factory, boolean isInput, double pace, Comparator<Port> order) {
         return factory.ports().stream().filter(p -> p.isInput() == isInput).sorted(order)
-                .map(p -> new Haul(isInput ? Kind.UNLOAD : Kind.LOAD, p.itemId(), p.perSecond(), factory.site().at(new Tile(p.x(), p.y())).map(PlacedEntity::name)
+                .map(p -> new Haul(isInput ? Kind.UNLOAD : Kind.LOAD, p.itemId(), p.perSecond() / pace, factory.site().at(new Tile(p.x(), p.y())).map(PlacedEntity::name)
                         .filter(n -> n.startsWith(BuildingSite.PIPE)).isPresent() ? null : beltOf(factory, p.itemId()), new Tile(p.x(), p.y()))).toList();
     }
 
