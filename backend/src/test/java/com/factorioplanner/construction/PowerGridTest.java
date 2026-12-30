@@ -29,6 +29,19 @@ class PowerGridTest {
         assertThat(grid.wires()).hasSize((int) poles - 1);
     }
 
+    /** The shortest way leads above the block, where the belts of the bus end. */
+    @Test
+    void polesStayInTheRowsThatAreMeantForThem() {
+        Pole substation = new Pole("substation", null, 2, 18, 9);
+        site.add(substation.at(new Tile(0, 0)));
+        site.add(building(3, 0, 24, 30));
+        site.add(substation.at(new Tile(28, 0)));
+
+        assertThat(new PowerGrid(site, substation, 0, Integer.MAX_VALUE).connect()).isTrue();
+
+        assertThat(site.entities()).hasSizeGreaterThan(4).allMatch(e -> e.top() >= 0);
+    }
+
     private static PlacedEntity building(int left, int top, int width, int height) {
         return new PlacedEntity("building", left, top, width, height, Direction.NORTH, new PlacedEntity.Plain());
     }

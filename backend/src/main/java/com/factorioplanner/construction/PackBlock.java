@@ -260,7 +260,8 @@ final class PackBlock {
         BuildingSite site = new BuildingSite();
         arrangement.blocks().forEach(b -> b.build(site));
         List<Port> ports = router.build(site);
-        if (!new PowerGrid(site, pole).connect()) {
+        // The bus ends right above the first row.
+        if (!new PowerGrid(site, pole, entrances.isEmpty() ? Integer.MIN_VALUE : -offset.y(), Integer.MAX_VALUE).connect()) {
             return Optional.empty();
         }
         BuildingSite placed = new BuildingSite();

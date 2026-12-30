@@ -27,10 +27,23 @@ final class PowerGrid {
 
     private final BuildingSite site;
     private final Pole pole;
+    private final int firstRow;
+    private final int lastRow;
 
     PowerGrid(BuildingSite site, Pole pole) {
+        this(site, pole, Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    /** Leaves the rows outside free, because another part of the factory is going to stand there. */
+    PowerGrid(BuildingSite site, Pole pole, int firstRow, int lastRow) {
         this.site = site;
         this.pole = pole;
+        this.firstRow = firstRow;
+        this.lastRow = lastRow;
+    }
+
+    private boolean isFree(Tile corner) {
+        return pole.at(corner).tiles().stream().allMatch(t -> t.y() >= firstRow && t.y() <= lastRow && site.isFree(t));
     }
 
     private boolean isPole(PlacedEntity entity) {
@@ -149,7 +162,7 @@ final class PowerGrid {
         for (int x = from.left() - reach; x <= from.left() + reach; x++) {
             for (int y = from.top() - reach; y <= from.top() + reach; y++) {
                 double left = Math.hypot(x - to.left(), y - to.top());
-                if (pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree) && Math.hypot(x - from.left(), y - from.top()) <= pole.wireReach() && left < shortest) {
+                if (isFree(new Tile(x, y)) && Math.hypot(x - from.left(), y - from.top()) <= pole.wireReach() && left < shortest) {
                     shortest = left;
                     best = new Tile(x, y);
                 }
@@ -165,7 +178,7 @@ final class PowerGrid {
         Set<Tile> open = new LinkedHashSet<>();
         for (int y = area.y() - reach; y < area.y() + area.height() + reach; y++) {
             for (int x = area.x() - reach; x < area.x() + area.width() + reach; x++) {
-                if (pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree)) {
+                if (isFree(new Tile(x, y))) {
                     open.add(new Tile(x, y));
                 }
             }

@@ -1004,7 +1004,8 @@ final class BusBuilder {
             }
         }
         rows.build();
-        return pumps.stream().allMatch(this::power) && new PowerGrid(site, pole).connect()
+        // The packs are made right below.
+        return pumps.stream().allMatch(this::power) && new PowerGrid(site, pole, Integer.MIN_VALUE, bottom).connect()
                 ? new CompactBuilder.Result(site, ports, Collections.unmodifiableList(stations), scarce) : null;
     }
 }
