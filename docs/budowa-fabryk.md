@@ -1,7 +1,7 @@
 # Main bus i blueprinty
 
 Zasady, według których planer rysuje main bus i odczytuje blueprinty. Rady dla gracza są w zakładce Poradnik
-(`frontend/src/features/guide/guideContent.ts`), razem ze źródłami.
+(`frontend/src/features/guide`, opis w `docs/poradnik.md`), razem ze źródłami.
 
 ## Co trafia na magistralę
 

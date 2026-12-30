@@ -144,6 +144,8 @@ export interface Belt {
   name: string;
   itemsPerSecond: number;
   undergroundId?: string;
+  /** Tiles from the entrance to the farthest exit. */
+  undergroundDistance?: number;
   splitterId?: string;
   icon?: IconPosition;
 }
@@ -153,6 +155,8 @@ export interface Inserter {
   name: string;
   cycleTicks: number;
   bulk?: boolean;
+  /** Things that it holds beyond what research allows. */
+  stackSizeBonus?: number;
   icon?: IconPosition;
 }
 
@@ -171,6 +175,9 @@ export interface ElectricPole {
   size: number;
   /** Reach of the powered square from the centre, in tiles. */
   supplyDistance: number;
+  /** Longest wire to another pole of the same kind. */
+  wireReach?: number;
+  icon?: IconPosition;
 }
 
 /** The building in which flying robots live. Distances go from its centre to the edges of the squares that it covers. */
