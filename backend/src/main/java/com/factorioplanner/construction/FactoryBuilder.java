@@ -101,7 +101,11 @@ public final class FactoryBuilder {
         ProductionPlan plan = orientation.beforeTurns(planned);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Centre centre = null;
-        if (plan.smelting().isCentre() && part != FactoryPart.WITHOUT_SMELTING) {
+        boolean isCity = style == FactoryStyle.CITY_BLOCKS;
+        if (isCity && dataset.content().gameVersion().startsWith("1.")) {
+            throw invalid("City blocks działają od Factorio 2.0, bo starsza gra ma inne tory. Wybierz zwartą fabrykę albo main bus.");
+        }
+        if (plan.smelting().isCentre() && !isCity && part != FactoryPart.WITHOUT_SMELTING) {
             BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, turns).task();
             BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, turns).task();
             if (!rest.tasks().isEmpty() && !furnaces.tasks().isEmpty()) {
@@ -130,10 +134,12 @@ public final class FactoryBuilder {
         if (centre != null) {
             checkDataset(dataset, centre.furnaces().nets());
         }
-        Pole pole = pole(dataset, poles);
+        boolean hasOtherPoles = isCity && poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE);
+        Pole pole = pole(dataset, hasOtherPoles ? PoleChoice.DEFAULT : poles);
         int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
         boolean fitsLine = true;
-        int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
+        // Several blocks with laboratories share the packs of a city.
+        int copies = Math.max(isCity ? 1 : whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
         while (true) {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
@@ -245,7 +251,7 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory build(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
                                             FactoryStyle style, Extras extras) {
-        if (task.tasks().isEmpty()) {
+        if (task.tasks().isEmpty() && style != FactoryStyle.CITY_BLOCKS) {
             return finish(dataset, task, centre, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()), extras);
         }
         if (style == FactoryStyle.MAIN_BUS) {
@@ -261,6 +267,9 @@ public final class FactoryBuilder {
             return finish(dataset, task, centre, analysis, designer, pole, pressed.factory(),
                     isMovable ? FactoryPress.press(dataset, attached, pole, extras.plan()) : attached, extras);
         }
+        if (style == FactoryStyle.CITY_BLOCKS) {
+            return city(dataset, task, analysis, designer, pole, poles, extras);
+        }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, extras.plan().logistics().compactness(),
                 robotNeeds(dataset, pole, extras.plan().robots())).build();
@@ -271,6 +280,26 @@ public final class FactoryBuilder {
             throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
         }
         return buildRows(dataset, task, centre, analysis, designer, pole, extras);
+    }
+
+    /** The city with the smallest area, or the one with blocks of the size that the player wants. */
+    private static ConstructedFactory city(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles, Extras extras) {
+        Integer wished = extras.plan().logistics().cityBlockSize();
+        LogisticsCalculator logistics = new LogisticsCalculator(dataset, extras.plan().logistics());
+        CompactBuilder.Result city = null;
+        for (int size : wished == null ? CityBuilder.SIZES : List.of(wished)) {
+            CompactBuilder.Result found = new CityBuilder(dataset, designer, logistics, pole, size).build(task, packs(dataset));
+            if (found != null && (city == null || Area.around(found.site().entities()).tiles().count() < Area.around(city.site().entities()).tiles().count())) {
+                city = found;
+            }
+        }
+        if (city == null) {
+            throw invalid(wished == null ? "Tej fabryki nie da się podzielić na city blocks. Wybierz zwartą fabrykę albo main bus."
+                    : "Ta fabryka nie mieści się w blokach " + wished + " na " + wished + ". Wybierz większe bloki.");
+        }
+        List<String> known = poles.poleId() == null || poles.poleId().equals(ROOMY_LAYOUT_POLE) ? List.of()
+                : List.of("City blocks zawsze mają średnie słupy w blokach i duże wzdłuż torów. Wybrane słupy tu nie pasują.");
+        return finish(dataset, task, analysis, pole, new LaboratoryField.Attached(city, null), known, extras);
     }
 
     private static RobotNeeds robotNeeds(GameDataset dataset, Pole pole, RobotNetwork robots) {
@@ -368,7 +397,7 @@ public final class FactoryBuilder {
         }
         Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
-                List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots());
+                List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots(), result.site().signalWires());
     }
 
     /** @param ports of the factory, from now on outside the defence */

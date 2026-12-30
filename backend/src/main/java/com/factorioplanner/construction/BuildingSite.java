@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,14 +27,42 @@ final class BuildingSite {
     private final Set<Tile> reserved = new HashSet<>();
     private final List<Area> rooms = new ArrayList<>();
 
+    /** A red wire. The outputs of combinators have connections of their own. */
+    record RedWire(PlacedEntity from, boolean isFromOutput, PlacedEntity to, boolean isToOutput) {
+    }
+
+    private final List<RedWire> redWires = new ArrayList<>();
+
+    void redWire(PlacedEntity from, boolean isFromOutput, PlacedEntity to, boolean isToOutput) {
+        redWires.add(new RedWire(from, isFromOutput, to, isToOutput));
+    }
+
+    /** The red wires by the positions of what they join in {@link #entities}. */
+    List<ConstructedFactory.SignalWire> signalWires() {
+        Map<PlacedEntity, Integer> positions = new IdentityHashMap<>();
+        for (int i = 0; i < entities.size() && !redWires.isEmpty(); i++) {
+            positions.put(entities.get(i), i);
+        }
+        return redWires.stream().map(w -> new ConstructedFactory.SignalWire(positions.get(w.from()), w.isFromOutput(), positions.get(w.to()), w.isToOutput())).toList();
+    }
+
     BuildingSite copy() {
         BuildingSite copy = new BuildingSite();
         entities.forEach(copy::add);
         copy.rooms.addAll(rooms);
+        copy.redWires.addAll(redWires);
         return copy;
     }
 
     void add(PlacedEntity entity) {
+        if (entity.details() instanceof PlacedEntity.Rail) {
+            addRail(entity);
+            return;
+        }
+        if (entity.details() instanceof PlacedEntity.RollingStock) {
+            entities.add(entity);
+            return;
+        }
         for (Tile tile : entity.tiles()) {
             PlacedEntity other = taken.put(tile, entity);
             if (other != null) {
@@ -41,6 +70,16 @@ final class BuildingSite {
             }
         }
         entities.add(entity);
+    }
+
+    private void addRail(PlacedEntity rail) {
+        for (Tile tile : RailShape.tiles(rail)) {
+            PlacedEntity other = taken.putIfAbsent(tile, rail);
+            if (other != null && !(other.details() instanceof PlacedEntity.Rail)) {
+                throw new IllegalStateException("The track runs into " + other.name() + " at " + tile);
+            }
+        }
+        entities.add(rail);
     }
 
     void add(String name, Tile tile, Direction direction, Details details) {

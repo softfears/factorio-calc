@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Min;
  * @param compactness    how much empty space an exported factory may have; {@code null} means {@link Compactness#TIGHT}
  * @param packBlockStyle matters only for science packs at a main bus; {@code null} means {@link PackBlockStyle#PUZZLE}
  * @param busDirection   matters only for a factory with a main bus; {@code null} means {@link BusDirection#VERTICAL}
+ * @param cityBlockSize  side of a city block in tiles: 96, 128 or 160; {@code null} for the one that takes the least land
  */
 public record LogisticsSettings(
         String beltId,
@@ -22,7 +23,8 @@ public record LogisticsSettings(
         Compactness compactness,
         PackBlockStyle packBlockStyle,
         BusDirection busDirection,
-        String bestInserterId) {
+        String bestInserterId,
+        @Min(96) @Max(160) Integer cityBlockSize) {
 
     public static final LogisticsSettings DEFAULT = new LogisticsSettings(null, null, null, null, null, null, null, null);
 
@@ -31,16 +33,27 @@ public record LogisticsSettings(
         this(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, null);
     }
 
+    public LogisticsSettings(String beltId, Integer beltStackSize, String inserterId, Integer inserterCapacityLevel, BusSide busSide, Compactness compactness,
+                             PackBlockStyle packBlockStyle, BusDirection busDirection, String bestInserterId) {
+        this(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, null);
+    }
+
     public LogisticsSettings {
         beltStackSize = beltStackSize == null ? 1 : beltStackSize;
         inserterCapacityLevel = inserterCapacityLevel == null ? 0 : inserterCapacityLevel;
         busSide = busSide == null ? BusSide.BOTH : busSide;
         compactness = compactness == null ? Compactness.TIGHT : compactness;
         packBlockStyle = packBlockStyle == null ? PackBlockStyle.PUZZLE : packBlockStyle;
+        // Tracks and the map's chunks need multiples of 32.
+        cityBlockSize = cityBlockSize == null ? null : Math.ceilDiv(cityBlockSize, 32) * 32;
         busDirection = busDirection == null ? BusDirection.VERTICAL : busDirection;
     }
 
     public LogisticsSettings withBusSide(BusSide side) {
-        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, side, compactness, packBlockStyle, busDirection, bestInserterId);
+        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, side, compactness, packBlockStyle, busDirection, bestInserterId, cityBlockSize);
+    }
+
+    public LogisticsSettings withCityBlockSize(Integer blockSize) {
+        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, blockSize);
     }
 }

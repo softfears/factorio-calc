@@ -13,6 +13,12 @@ import com.factorioplanner.construction.PlacedEntity.OfferChest;
 import com.factorioplanner.construction.PlacedEntity.Plain;
 import com.factorioplanner.construction.PlacedEntity.PoleKind;
 import com.factorioplanner.construction.PlacedEntity.RobotRequest;
+import com.factorioplanner.construction.PlacedEntity.Arithmetic;
+import com.factorioplanner.construction.PlacedEntity.CargoChest;
+import com.factorioplanner.construction.PlacedEntity.Rail;
+import com.factorioplanner.construction.PlacedEntity.RollingStock;
+import com.factorioplanner.construction.PlacedEntity.TrainOrder;
+import com.factorioplanner.construction.PlacedEntity.TrainStop;
 import com.factorioplanner.construction.PlacedEntity.Sign;
 import com.factorioplanner.construction.PlacedEntity.SplitterPriority;
 import com.factorioplanner.construction.PlacedEntity.StockChest;
@@ -50,6 +56,16 @@ public final class BlueprintWriter {
     private static final int BEACON_MODULE_INVENTORY = 1;
     /** Copper wire of a pole in {@code defines.wire_connector_id}. */
     private static final int COPPER = 5;
+    /** Red wire of a building, and of the output of a combinator. */
+    private static final int RED = 1;
+    private static final int RED_OUTPUT = 3;
+    private static final int FUEL_INVENTORY = 1;
+    private static final int FUEL_ON_START = 50;
+    /** Pieces of fuel in a locomotive below which it goes to refuel. */
+    private static final int LEAST_FUEL = 20;
+    private static final int TICKS_PER_SECOND = 60;
+    /** A train that waits this long although nothing is loaded or unloaded goes on. */
+    private static final int PATIENCE_SECONDS = 30;
     private static final int MOST_ICONS = 4;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -144,7 +160,11 @@ public final class BlueprintWriter {
             numbers[i] = entities.size() + 1;
             ObjectNode node = entities.addObject().put("entity_number", numbers[i]).put("name", entity.name());
             node.putObject("position").put("x", entity.centreX() - left).put("y", entity.centreY() - top);
-            if (entity.direction() != Direction.NORTH) {
+            if (entity.details() instanceof Rail(int sixteenth)) {
+                node.put("direction", sixteenth);
+            } else if (entity.details() instanceof RollingStock) {
+                node.put("orientation", entity.direction().ordinal() / 4.0);
+            } else if (entity.direction() != Direction.NORTH) {
                 node.put("direction", entity.direction().ordinal() * (modern ? 4 : 2));
             }
             writeDetails(node, entity, modern);
@@ -154,6 +174,9 @@ public final class BlueprintWriter {
         if (modern) {
             ArrayNode copper = blueprint.putArray("wires");
             wires.forEach(w -> copper.addArray().add(numbers[w.from()]).add(COPPER).add(numbers[w.to()]).add(COPPER));
+            factory.signalWires().stream().filter(w -> numbers[w.from()] > 0 && numbers[w.to()] > 0)
+                    .forEach(w -> copper.addArray().add(numbers[w.from()]).add(w.isFromOutput() ? RED_OUTPUT : RED).add(numbers[w.to()]).add(w.isToOutput() ? RED_OUTPUT : RED));
+            writeTrains(blueprint, factory.entities(), numbers);
         } else {
             wires.forEach(w -> {
                 written.get(w.from()).withArray("neighbours").add(numbers[w.to()]);
@@ -163,6 +186,60 @@ public final class BlueprintWriter {
         if (ground != null) {
             writeTiles(blueprint.putArray("tiles"), ground);
         }
+    }
+
+    /** What the trains do and which wagons hang together. Wagons follow their locomotive in the list. */
+    private static void writeTrains(ObjectNode blueprint, List<PlacedEntity> entities, int[] numbers) {
+        ArrayNode schedules = null;
+        ArrayNode couplings = null;
+        for (int i = 0; i < numbers.length; i++) {
+            if (numbers[i] == 0 || !(entities.get(i).details() instanceof RollingStock(TrainOrder order)) || order == null) {
+                continue;
+            }
+            if (schedules == null) {
+                schedules = blueprint.putArray("schedules");
+                couplings = blueprint.putArray("stock_connections");
+            }
+            ObjectNode entry = schedules.addObject();
+            entry.putArray("locomotives").add(numbers[i]);
+            writeSchedule(entry.putObject("schedule"), order);
+            for (int at = i; ; at++) {
+                boolean hasNext = at + 1 < numbers.length && numbers[at + 1] > 0 && entities.get(at + 1).details() instanceof RollingStock(TrainOrder next) && next == null;
+                ObjectNode coupling = couplings.addObject().put("stock", numbers[at]);
+                if (at > i) {
+                    coupling.put("front", numbers[at - 1]);
+                }
+                if (!hasNext) {
+                    break;
+                }
+                coupling.put("back", numbers[at + 1]);
+            }
+        }
+    }
+
+    private static void writeSchedule(ObjectNode schedule, TrainOrder order) {
+        ArrayNode records = schedule.putArray("records");
+        ObjectNode loaded = addStop(records, order.load()).addObject().put("type", order.isFluid() ? "fluid_count" : "item_count").put("compare_type", "or");
+        ObjectNode condition = loaded.putObject("condition");
+        ObjectNode signal = condition.putObject("first_signal");
+        if (order.isFluid()) {
+            signal.put("type", "fluid");
+        }
+        signal.put("name", order.itemId());
+        condition.put("constant", order.cargo()).put("comparator", "≥");
+        ArrayNode unloaded = addStop(records, order.unload());
+        unloaded.addObject().put("type", "empty").put("compare_type", "or");
+        ObjectNode interrupt = schedule.putArray("interrupts").addObject().put("name", "Tankowanie");
+        ObjectNode lowFuel = interrupt.putArray("conditions").addObject().put("type", "fuel_item_count_any").put("compare_type", "or").putObject("condition");
+        lowFuel.put("constant", LEAST_FUEL).put("comparator", "<").putObject("first_signal").put("name", order.fuelId());
+        ArrayNode refuelled = addStop(interrupt.putArray("targets"), order.refuel());
+        refuelled.addObject().put("type", "fuel_full").put("compare_type", "or");
+        refuelled.addObject().put("type", "inactivity").put("compare_type", "or").put("ticks", PATIENCE_SECONDS * TICKS_PER_SECOND);
+    }
+
+    /** @return the conditions under which the train leaves */
+    private static ArrayNode addStop(ArrayNode records, String station) {
+        return records.addObject().put("station", station).putArray("wait_conditions");
     }
 
     private static void writeTiles(ArrayNode tiles, Ground ground) {
@@ -241,6 +318,39 @@ public final class BlueprintWriter {
                 ObjectNode behaviour = node.putObject("control_behavior").put("connect_to_logistic_network", true);
                 ObjectNode condition = behaviour.putObject("logistic_condition").put("constant", count).put("comparator", "<");
                 condition.putObject("first_signal").put("type", "item").put("name", itemId);
+            }
+            case Rail rail -> {
+            }
+            case CargoChest(int slots) -> node.put("bar", slots);
+            case TrainStop(String station, Integer limit) -> {
+                node.put("station", station);
+                if (limit != null) {
+                    node.put("manual_trains_limit", limit);
+                } else {
+                    ObjectNode behaviour = node.putObject("control_behavior").put("set_trains_limit", true).put("set_priority", true);
+                    behaviour.putObject("trains_limit_signal").put("type", "virtual").put("name", "signal-L");
+                    behaviour.putObject("priority_signal").put("type", "virtual").put("name", "signal-P");
+                }
+            }
+            case RollingStock(TrainOrder order) -> {
+                if (order != null) {
+                    ObjectNode request = node.putArray("items").addObject();
+                    request.putObject("id").put("name", order.fuelId());
+                    request.putObject("items").putArray("in_inventory").addObject().put("inventory", FUEL_INVENTORY).put("stack", 0).put("count", FUEL_ON_START);
+                }
+            }
+            case Arithmetic(String input, PlacedEntity.SignalKind kind, String operation, int constant, String output) -> {
+                ObjectNode work = node.putObject("control_behavior").putObject("arithmetic_conditions");
+                ObjectNode operand = work.putObject("first_signal");
+                switch (kind) {
+                    case ITEM -> {
+                    }
+                    case FLUID -> operand.put("type", "fluid");
+                    case VIRTUAL -> operand.put("type", "virtual");
+                }
+                operand.put("name", input);
+                work.put("second_constant", constant).put("operation", operation);
+                work.putObject("output_signal").put("type", "virtual").put("name", output);
             }
             case Sign sign -> {
                 node.put("text", sign.text()).put("always_show", true);

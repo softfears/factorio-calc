@@ -118,7 +118,7 @@ public final class PlantBuilder {
             throw invalid("Wybrane słupy nie łączą całej elektrowni w jedną sieć. Wybierz słupy o większym zasięgu.");
         }
         site.releaseReserved();
-        return Signs.add(dataset, new ConstructedFactory(List.copyOf(site.entities()), grid.wires(), ports, List.of(), List.of(), copies, null, null, null));
+        return Signs.add(dataset, new ConstructedFactory(List.copyOf(site.entities()), grid.wires(), ports, List.of(), List.of(), copies, null, null, null, List.of()));
     }
 
     /** Where {@link #joinWater} puts pipes. */

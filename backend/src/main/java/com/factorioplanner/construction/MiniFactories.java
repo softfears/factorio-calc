@@ -48,6 +48,11 @@ final class MiniFactories {
                 && Stream.concat(net.producers.stream(), net.consumers.stream()).map(homeOf::get).distinct().count() == 1;
     }
 
+    /** The factory in which these machines of {@link #tasks} work. */
+    String home(String id) {
+        return homeOf.get(id);
+    }
+
     // --- who works where -------------------------------------------------------------------------
 
     private Set<String> findHomes(String id, Set<String> asked) {

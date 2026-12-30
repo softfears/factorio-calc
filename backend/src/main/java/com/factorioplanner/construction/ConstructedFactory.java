@@ -18,15 +18,17 @@ import java.util.stream.Stream;
  * @param block     where the laboratories stand; {@code null} without them
  * @param defence   what protects it; {@code null} when nothing does
  * @param robots    the network of robots; {@code null} without it
+ * @param signalWires red wires between chests, combinators and stations
  */
 public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, List<Port> ports, List<Omission> omissions,
-                                 List<String> warnings, int copies, LaboratoryBlock block, BuiltDefence defence, RobotService robots) {
+                                 List<String> warnings, int copies, LaboratoryBlock block, BuiltDefence defence, RobotService robots,
+                                 List<SignalWire> signalWires) {
 
     public static final String CONSTRUCTION_ROBOT = "construction-robot";
     public static final String LOGISTIC_ROBOT = "logistic-robot";
 
     ConstructedFactory with(List<PlacedEntity> newEntities) {
-        return new ConstructedFactory(newEntities, wires, ports, omissions, warnings, copies, block, defence, robots);
+        return new ConstructedFactory(newEntities, wires, ports, omissions, warnings, copies, block, defence, robots, signalWires);
     }
 
     /** The same factory running from left to right instead of from top to bottom. */
@@ -34,7 +36,11 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
         return new ConstructedFactory(entities.stream().map(PlacedEntity::turned).toList(), wires,
                 ports.stream().map(Port::turned).sorted(Comparator.comparing(Port::isInput).reversed().thenComparingInt(Port::x).thenComparingInt(Port::y)).toList(),
                 omissions, warnings, copies, block == null ? null : block.turned(), defence == null ? null : defence.turned(),
-                robots == null ? null : robots.turned());
+                robots == null ? null : robots.turned(), signalWires);
+    }
+
+    /** Between two buildings by their position in the list. The outputs of combinators have connections of their own. */
+    public record SignalWire(int from, boolean isFromOutput, int to, boolean isToOutput) {
     }
 
     public record Wire(int from, int to) {
