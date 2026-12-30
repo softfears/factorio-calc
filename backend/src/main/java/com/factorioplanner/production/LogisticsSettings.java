@@ -55,6 +55,10 @@ public record LogisticsSettings(
         return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, side, compactness, packBlockStyle, busDirection, bestInserterId, cityBlockSize, cityBlocks);
     }
 
+    public LogisticsSettings withCompactness(Compactness changed) {
+        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, changed, packBlockStyle, busDirection, bestInserterId, cityBlockSize, cityBlocks);
+    }
+
     public LogisticsSettings withCityBlockSize(Integer blockSize) {
         return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, blockSize, cityBlocks);
     }

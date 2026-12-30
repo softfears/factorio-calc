@@ -26,12 +26,12 @@ import java.util.stream.StreamSupport;
  * @param faultCount   all of them
  * @param emptyBeacons beacons without modules, which only take electricity
  */
-record ConnectionCheck(State state, int machines, List<ConnectionFault> faults, int faultCount, int emptyBeacons) {
+public record ConnectionCheck(State state, int machines, List<ConnectionFault> faults, int faultCount, int emptyBeacons) {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionCheck.class);
     private static final int SHOWN = 20;
 
-    enum State {
+    public enum State {
         FINE, FAULTY,
         /** Something is laid in a way that the game does not allow or this check does not know. */
         UNKNOWN

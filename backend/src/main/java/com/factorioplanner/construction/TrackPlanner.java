@@ -44,7 +44,7 @@ final class TrackPlanner {
     }
 
     private static double capacity(ItemNet net) {
-        return net.belt.itemsPerSecond() * USABLE_SHARE * (1 + TOLERANCE);
+        return net.belt.itemsPerSecond() * USABLE_SHARE * (1 + TOLERANCE) / net.reserve;
     }
 
     // --- sources ---------------------------------------------------------------------------------

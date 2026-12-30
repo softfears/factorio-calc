@@ -6,15 +6,18 @@ import { ItemIcon } from '../../components/GameIcon';
 import { Meter } from '../../components/Meter';
 import { useGameIndex } from '../../hooks/useGameData';
 import { isOver, useTrial } from '../../hooks/useTrial';
+import { useRepair } from '../../hooks/useRepair';
 import { useUnitOf } from '../../hooks/useUnitOf';
-import type { ConnectionCheck, ExportedBlueprint } from '../../types/blueprint';
-import type { ProductionPlan } from '../../types/plan';
+import type { ConnectionCheck, ExportedBlueprint, ExportedFactory } from '../../types/blueprint';
+import type { RepairChanges } from '../../types/repair';
 import type { Supply, TrialProduct, TrialReport, TrialStatus } from '../../types/trial';
 import type { Finding, Place } from '../../types/world';
+import { useRepairStore } from '../../stores/repairStore';
 import { formatInteger, formatRate, plural } from '../../utils/format';
 import { ErrorBanner } from '../calculation/Messages';
 import { buildingName } from '../world/findingTexts';
 import { FindingList } from '../world/FindingList';
+import { Repaired, RepairErrors, RepairOffer, RepairProgress } from './RepairPanel';
 import { faultText, shareOf, shortInputsText, shownShare, STAGES, SUPPLIES, verdictOf } from './trialTexts';
 import styles from './blueprints.module.css';
 
@@ -51,7 +54,7 @@ function Connections({ check, onMark }: MarkProps & { check: ConnectionCheck }) 
       {state === 'FAULTY' && (
         <>
           <Warning>
-            Miejsca, które nie będą działać: {formatInteger(faultCount)}. Zmień ułożenie lub kompaktowość po lewej, a blueprint ułoży się inaczej.
+            Miejsca, które nie będą działać: {formatInteger(faultCount)}. Kliknij „Napraw fabrykę” albo zmień ułożenie lub kompaktowość po lewej, a blueprint ułoży się inaczej.
           </Warning>
           <ul className={styles.faults}>
             {shown.map((fault, at) => (
@@ -138,9 +141,20 @@ function Report({ status, report, supply, marks, onMark }: MarkProps & { status:
   );
 }
 
-/** Whether the blueprint is going to work: connections checked every time, and a trial in the real game on request. */
-export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { exported: ExportedBlueprint; plan: ProductionPlan }) {
+interface BlueprintTestProps extends MarkProps {
+  exported: ExportedBlueprint;
+  factory: ExportedFactory;
+  /** Puts a repaired factory in the place of this one, or without a blueprint the one from before the repair. */
+  onChangeFactory: (changes: RepairChanges, blueprint?: ExportedBlueprint) => void;
+}
+
+/** Whether the blueprint is going to work: connections checked every time, a trial in the real game on request, and a repair when either fails. */
+export function BlueprintTest({ exported, factory, marks, onMark, onChangeFactory }: BlueprintTestProps) {
+  const { plan } = factory;
   const { trial, status, start, stop } = useTrial();
+  const repairing = useRepair(factory, onChangeFactory);
+  const { repair } = repairing;
+  const isRepairing = repair !== undefined && !repair.finished && !repairing.status.error && repairing.status.data?.stage !== 'FAILED';
   const [supply, setSupply] = useState<Supply>(trial?.supply ?? 'FULL');
   const current = trial ? status.data : undefined;
   const isOther = trial !== undefined && trial.text !== exported.text;
@@ -149,12 +163,23 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
   /** Trains leave with full loads only, so a city takes long to start, and it has no quick trial with items on the belts. */
   const isCity = exported.content.others.some(({ name }) => name === 'locomotive');
   const isStarting = current?.stage === 'STARTING' && !isOther;
+  /** With less than it needs, no factory makes the whole plan. */
+  const isRepairable = exported.check.state === 'FAULTY' || (!isOther && current?.report?.works === false && trial?.supply !== 'REDUCED');
+  const undoRepair = () => {
+    onChangeFactory(repair?.finished ? repair.before : { reinforcement: { machines: {}, belts: {} }, compactness: plan.logistics.compactness, cityBlockSize: plan.logistics.cityBlockSize });
+    useRepairStore.getState().remember(undefined);
+  };
+  const repairStart = () => repairing.start.mutate(trial && !isOther ? trial.supply : supply === 'REDUCED' ? 'FULL' : supply);
   if (exported.content.machines.length === 0) return null;
   return (
     <section className={styles.test}>
       <h3>Czy ta fabryka zadziała</h3>
       <Connections check={exported.check} marks={marks} onMark={onMark} />
-      {isRunning ? (
+      <RepairErrors repairing={repairing} />
+      {!isRepairing && <Repaired repairing={repairing} isCurrent={!isOther} reinforcement={plan.reinforcement} onUndo={undoRepair} />}
+      {isRepairing ? (
+        <RepairProgress repairing={repairing} />
+      ) : isRunning ? (
         <div className={styles.trialRun} role="status">
           <div className={styles.trialHead}>
             <strong>{STAGES[current?.stage ?? 'WAITING']}</strong>
@@ -178,6 +203,7 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
           {trial && status.error && <ErrorBanner error={status.error} />}
           {!isOther && trial && current?.stage === 'FAILED' && <Warning>{current.problem ?? STAGES.FAILED}</Warning>}
           {!isOther && trial && current?.report && <Report status={current} report={current.report} supply={trial.supply} marks={marks} onMark={onMark} />}
+          {isRepairable && <RepairOffer isPending={repairing.start.isPending} onStart={repairStart} />}
           {isStarting && (
             <div className={styles.trialRun} role="status">
               <div className={styles.trialHead}>

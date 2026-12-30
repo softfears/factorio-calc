@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Field } from '../../components/fields';
 import type { FactoryStyle } from '../../types/blueprint';
 import type { Compactness } from '../../types/plan';
-import { compactnessOf } from '../../utils/bus';
+import { COMPACTNESS_NAMES, compactnessOf } from '../../utils/bus';
 import styles from './planner.module.css';
 
 /** Blocks of a city have a fixed size. */
@@ -12,7 +12,7 @@ export type PackedStyle = Exclude<FactoryStyle, 'CITY_BLOCKS'>;
 const LEVELS: { value: Compactness; name: string; hints: Record<PackedStyle, string> }[] = [
   {
     value: 'LOOSE',
-    name: 'Luźny',
+    name: COMPACTNESS_NAMES.LOOSE,
     hints: {
       MAIN_BUS: 'Każdy blok stoi przy samym busie, ma na nim własną taśmę i wolne pasy wokół siebie. Najwięcej miejsca na późniejsze zmiany.',
       COMPACT: 'Między maszynami jest miejsce, żeby przejść i coś potem dostawić.',
@@ -20,7 +20,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<PackedStyle, str
   },
   {
     value: 'NORMAL',
-    name: 'Zwykły',
+    name: COMPACTNESS_NAMES.NORMAL,
     hints: {
       MAIN_BUS: 'Bloki, które robią to samo, dzielą taśmy busa i stoją bliżej siebie. Około jednej czwartej mniejszy niż luźny.',
       COMPACT: 'Mniejsze przerwy. Program bierze pierwsze dobre ułożenie, więc jest gotowe najszybciej.',
@@ -28,7 +28,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<PackedStyle, str
   },
   {
     value: 'TIGHT',
-    name: 'Ciasny',
+    name: COMPACTNESS_NAMES.TIGHT,
     hints: {
       MAIN_BUS: 'Małe bloki stoją też jeden za drugim, a puste pasy między blokami znikają. Około 40% mniejszy niż luźny.',
       COMPACT: 'Program ściska fabrykę, aż nie da się już zabrać żadnego rzędu ani kolumny pól.',
@@ -36,7 +36,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<PackedStyle, str
   },
   {
     value: 'TIGHTEST',
-    name: 'Najciaśniejszy',
+    name: COMPACTNESS_NAMES.TIGHTEST,
     hints: {
       MAIN_BUS: 'Fabryka ściśnięta także na szerokość, najmniejsza z wielu prób. Prawie o połowę mniejsza niż luźna, ale układa się dłużej i trudno coś potem dostawić.',
       COMPACT: 'Program ściska jak przy „Ciasny”, ale próbuje dłużej. Układanie trwa kilka razy dłużej, a fabryka wychodzi zwykle tylko trochę mniejsza.',

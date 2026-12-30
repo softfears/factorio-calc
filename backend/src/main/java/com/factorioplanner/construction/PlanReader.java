@@ -15,6 +15,7 @@ import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.machine.MachineKind;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.Reinforcement;
 import com.factorioplanner.recipe.Ingredient;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
@@ -53,6 +54,7 @@ final class PlanReader {
     private final Map<String, EdgeState> flows;
     private final List<LayoutEdge> edges;
     private final Set<String> nonstopParts;
+    private final Reinforcement reinforcement;
 
     final Map<String, RowTask> tasks = new LinkedHashMap<>();
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
@@ -63,6 +65,7 @@ final class PlanReader {
     /** @param turns see {@link Laboratories} */
     PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part, int turns) {
         this.dataset = dataset;
+        this.reinforcement = plan.reinforcement() == null ? Reinforcement.NONE : plan.reinforcement();
         this.logistics = new LogisticsCalculator(dataset, plan.logistics());
         this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
         this.nonstopParts = layout.nonstopPartsLine();
@@ -342,6 +345,7 @@ final class PlanReader {
     }
 
     private void complete(ItemNet net) {
+        net.reserve = 1 + reinforcement.ofBelts(net.item);
         if (dataset.item(net.item).isSolid() && net.belt == null) {
             net.belt = logistics.defaultBelt();
         }

@@ -113,6 +113,12 @@ record RowTask(String nodeId, Process process, int machines, double utilization,
         return part(nodeId, count, utilization * machines / count);
     }
 
+    /** The same work with more machines, however little they have to do. */
+    RowTask reinforced(double share) {
+        int count = (int) Math.ceil(machines * (1 + share) - 1e-6);
+        return count == machines ? this : part(nodeId, count, utilization * machines / count);
+    }
+
     Machine machine() {
         return process.performance().machine();
     }

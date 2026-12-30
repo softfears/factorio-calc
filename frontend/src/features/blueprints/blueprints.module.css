@@ -535,6 +535,67 @@ p + .supplies {
   }
 }
 
+.repairOffer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.repairOffer p {
+  flex: 1 1 280px;
+}
+
+.repaired {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.repairStage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.repairStage svg {
+  flex: none;
+}
+
+.turning {
+  animation: turn 1.2s linear infinite;
+}
+
+.attempts {
+  display: grid;
+  gap: 4px;
+  color: var(--text-muted);
+}
+
+.fixes {
+  width: 100%;
+}
+
+.fixes summary {
+  cursor: pointer;
+}
+
+.fixes p {
+  margin: 10px 0 6px;
+}
+
+.fixes ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px 16px;
+}
+
+.fixes li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .cityGuide {
   margin-bottom: 14px;
   padding: 12px 14px;

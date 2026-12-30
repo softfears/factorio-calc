@@ -141,10 +141,12 @@ class TrialTest {
     void buildingsThatDidNotFitAreReported() throws Exception {
         TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 1)), List.of(), 1, false, Supply.FULL);
 
-        Report report = TrialRunner.report(trial, new ObjectMapper().readTree("{\"failed\": {\"pipe\": 2}, \"lostPorts\": 1}"), false, null, true, GameVersion.find("2.1.28").orElseThrow(), null);
+        Report report = TrialRunner.report(trial, new ObjectMapper().readTree("{\"failed\": {\"pipe\": 2}, \"lostPorts\": 1}"), new ObjectMapper().readTree("{\"short\": {\"iron-gear-wheel\": 150}}"), false, null, true, GameVersion.find("2.1.28").orElseThrow(), null);
 
         assertThat(report.notBuilt()).containsEntry("pipe", 2);
         assertThat(report.lostPorts()).isEqualTo(1);
+        // A pack takes one gear.
+        assertThat(report.shortItems()).containsEntry("iron-gear-wheel", 0.5);
     }
 
     /** Needs an installed game, so it is skipped without {@code FACTORIO_EXECUTABLE}. */
@@ -156,8 +158,8 @@ class TrialTest {
         TrialCase trial = new TrialCase(VANILLA_2, new TrialRequest(plan, exported.text(), exported.ports(), exported.stocks(), 1, false, Supply.FULL),
                 new ProductionCalculator(new DesignedPace()).calculate(VANILLA_2, plan));
 
-        TrialStatus status = new TrialRunner(new TrialProperties(60, Duration.ofMinutes(5)), new WorldAssessor()).run(Path.of(System.getenv("FACTORIO_EXECUTABLE")),
-                VANILLA_2, trial, new TrialStatus(UUID.randomUUID(), Stage.WAITING, 0, 60, trial.goals(), null, null), s -> { });
+        TrialStatus status = new TrialRunner(new TrialProperties(60, Duration.ofMinutes(5), 9), new WorldAssessor()).run(Path.of(System.getenv("FACTORIO_EXECUTABLE")),
+                VANILLA_2, trial, new TrialStatus(UUID.randomUUID(), Stage.WAITING, 0, 60, trial.goals(), null, null), true, s -> { });
 
         assertThat(status.report().works()).as(status.toString()).isTrue();
         assertThat(status.report().startMinutes()).isBetween(5, 60);

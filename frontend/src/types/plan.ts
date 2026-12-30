@@ -122,6 +122,14 @@ export interface ModuleStrategy {
   tier?: number;
 }
 
+/** What an exported factory gets beyond its plan after a repair: shares, so 0.2 means 20% more. */
+export interface Reinforcement {
+  /** By recipe id. */
+  machines: Record<string, number>;
+  /** By item id. */
+  belts: Record<string, number>;
+}
+
 export interface ProductionPlan {
   datasetId: string;
   targets: ProductionTarget[];
@@ -157,4 +165,6 @@ export interface ProductionPlan {
   modules?: ModuleStrategy;
   /** Side of the exported factory with a separate line of building parts; the left or the right one when missing. */
   partsLineSide?: LaboratorySide;
+  /** Nothing when missing. */
+  reinforcement?: Reinforcement;
 }

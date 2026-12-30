@@ -3,6 +3,7 @@ package com.factorioplanner.configuration;
 import com.factorioplanner.blueprint.BlueprintDecoder;
 import com.factorioplanner.blueprint.BlueprintExporter;
 import com.factorioplanner.blueprint.BlueprintImporter;
+import com.factorioplanner.blueprint.BlueprintPress;
 import com.factorioplanner.blueprint.BlueprintWriter;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.DesignedPace;
@@ -14,6 +15,7 @@ import com.factorioplanner.factory.LayoutBalancer;
 import com.factorioplanner.factory.LayoutCompleter;
 import com.factorioplanner.factory.LayoutGenerator;
 import com.factorioplanner.factory.LayoutOptimizer;
+import com.factorioplanner.gamedata.DatasetRegistry;
 import com.factorioplanner.world.PowerSurvey;
 import com.factorioplanner.world.WorldAssessor;
 import com.factorioplanner.world.WorldPlan;
@@ -74,6 +76,11 @@ class EngineConfiguration {
     @Bean
     BlueprintExporter blueprintExporter(LayoutAnalyzer analyzer, BlueprintDecoder decoder, BlueprintImporter importer) {
         return new BlueprintExporter(new FactoryBuilder(analyzer), new BlueprintWriter(), decoder, importer);
+    }
+
+    @Bean
+    BlueprintPress blueprintPress(DatasetRegistry registry, BlueprintDecoder decoder, BlueprintExporter exporter) {
+        return new BlueprintPress(registry, decoder, exporter);
     }
 
     @Bean

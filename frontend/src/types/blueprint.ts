@@ -1,5 +1,5 @@
 import type { FactoryLayout } from './layout';
-import type { MachineSetup } from './plan';
+import type { MachineSetup, ProductionPlan } from './plan';
 
 /** Blueprints copied from the game (`/api/v1/blueprints`). */
 
@@ -195,4 +195,14 @@ export interface ExportedBlueprint {
   /** Chests in which finished products wait, each with room for `count` items. */
   stocks: { itemId: string; count: number; x: number; y: number }[];
   check: ConnectionCheck;
+}
+
+/** A factory with all the choices that decide how its blueprint is laid out. */
+export interface ExportedFactory {
+  plan: ProductionPlan;
+  layout: FactoryLayout;
+  name: string;
+  poles: PoleChoice;
+  part: FactoryPart;
+  style: FactoryStyle;
 }
