@@ -109,6 +109,9 @@ final class SmeltingFront {
         int beyond = Math.max(factory.right(), shift - stack.top());
         int[] to = strands.stream().mapToInt(s -> s.port() == null ? beyond : s.port().x()).toArray();
         int[] heights = heights(strands, from, to);
+        if (endsInBelt(connections)) {
+            heights = IntStream.of(heights).map(h -> h == 0 ? 0 : h + 1).toArray();
+        }
         int top = factory.y() - Math.max(1, IntStream.of(heights).max().orElseThrow());
         int down = top - 1 - out;
         lying.entities().forEach(e -> site.add(e.turned().turned().turned().moved(shift, down)));
@@ -120,6 +123,15 @@ final class SmeltingFront {
             lead(strands.get(i), from[i], top, factory.y() - heights[i], to[i]);
         }
         return true;
+    }
+
+    /**
+     * Whether a belt just stops at the edge of the factory, like the last one between laboratories. One that goes sideways
+     * right above would take its items.
+     */
+    private boolean endsInBelt(List<Port> connections) {
+        return site.entities().stream().anyMatch(e -> e.top() == factory.y() && e.direction() == Direction.NORTH && e.name().endsWith("-belt")
+                && connections.stream().noneMatch(p -> p.edge() == Edge.NORTH && p.x() == e.left()));
     }
 
     /** From west to east. Plates that leave the blueprint go out to the east. */
