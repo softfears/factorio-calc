@@ -886,7 +886,7 @@ czekał na stal, dopóki wcześniejsze nie zebrały swoich zapasów. Próby bez 
 Laboratoria sprawdzono w 2.1.28 bez premii z badań: dwa i trzy pakiety w obu układach, fabryka z pakietami, których badanie
 nie używa, moduły w laboratoriach i sześć pakietów po 60/min przy main busie. Poza przypadkiem z wojskowym badania szły w tempie
 co najmniej 98% planu, od około 40 minut gry dla dwóch pakietów do 100 minut dla sześciu. W grze nie sprawdzono biolabu ani wersji 1.1.
-Zwarta fabryka z sześcioma pakietami osiąga cel po około 80 minutach gry przy 60 SPM i po 140 przy 10 SPM. Jedna z części fabryki
+Zwarta fabryka z sześcioma pakietami osiąga cel po około 80 minutach gry przy 60 SPM i po 35–80 przy 10 SPM (po 140, zanim tworzenie fabryki samo dobierało ilości). Jedna z części fabryki
 na 1000 SPM dała 98% (zwarta) i 100% (main bus). Trzy pakiety w obu układach i same laboratoria sprawdzono z laboratoriami po
 każdej z czterech stron, a zwartą fabrykę także z blokiem przesuniętym nad lewy górny róg: wszędzie 100% planu.
 Laboratoria policzone dla cyklu 60 s sprawdzono z technologiami o takim cyklu: dwa pakiety po 60/min w obu układach i cztery po

@@ -22,7 +22,7 @@ export const FACTORY_NOTES: Record<FactoryType, FactoryNote> = {
     drawback: 'Maszyny stoją ciasno, więc trudno coś potem dostawić albo zmienić.',
     start: 'Sześć pakietów po 60 na minutę doszło w próbach do pełnego tempa po około 80 minutach gry.',
     reason:
-      'Taśmy są krótkie, ale każda maszyna najpierw zbiera zapas składników. Najdłużej trwa to przy układach zaawansowanych. Wolna fabryka zbiera zapas jeszcze dłużej: przy 10 pakietach na minutę zajęło to około 140 minut.',
+      'Taśmy są krótkie, ale każda maszyna najpierw zbiera zapas składników. Najdłużej trwa to przy układach zaawansowanych. Mała fabryka też potrzebuje czasu: przy 10 pakietach na minutę miała 90% po pół godzinie, a pełne tempo po 35–80 minutach.',
   },
   MAIN_BUS: {
     name: 'Main bus',
