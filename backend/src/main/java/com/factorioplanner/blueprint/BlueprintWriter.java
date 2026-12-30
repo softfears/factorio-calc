@@ -61,8 +61,9 @@ public final class BlueprintWriter {
     private static final int RED_OUTPUT = 3;
     private static final int FUEL_INVENTORY = 1;
     private static final int FUEL_ON_START = 50;
-    /** Pieces of fuel in a locomotive below which it goes to refuel. */
-    private static final int LEAST_FUEL = 20;
+    /** Pieces of fuel in a locomotive below which it refuels if there is a free place, and below which it waits for one. */
+    private static final int GOOD_FUEL = 80;
+    private static final int LEAST_FUEL = 35;
     private static final int TICKS_PER_SECOND = 60;
     /** A train that waits this long although nothing is loaded or unloaded goes on. */
     private static final int PATIENCE_SECONDS = 30;
@@ -217,6 +218,11 @@ public final class BlueprintWriter {
         }
     }
 
+    private static void addFuelBelow(ArrayNode conditions, String fuelId, int amount) {
+        ObjectNode condition = conditions.addObject().put("type", "fuel_item_count_any").put("compare_type", "and").putObject("condition");
+        condition.put("constant", amount).put("comparator", "<").putObject("first_signal").put("name", fuelId);
+    }
+
     private static void writeSchedule(ObjectNode schedule, TrainOrder order) {
         ArrayNode records = schedule.putArray("records");
         ObjectNode loaded = addStop(records, order.load()).addObject().put("type", order.isFluid() ? "fluid_count" : "item_count").put("compare_type", "or");
@@ -230,8 +236,14 @@ public final class BlueprintWriter {
         ArrayNode unloaded = addStop(records, order.unload());
         unloaded.addObject().put("type", "empty").put("compare_type", "or");
         ObjectNode interrupt = schedule.putArray("interrupts").addObject().put("name", "Tankowanie");
-        ObjectNode lowFuel = interrupt.putArray("conditions").addObject().put("type", "fuel_item_count_any").put("compare_type", "or").putObject("condition");
-        lowFuel.put("constant", LEAST_FUEL).put("comparator", "<").putObject("first_signal").put("name", order.fuelId());
+        // A loaded train could find all its destinations full and block the pumps for everyone, so only empty ones refuel.
+        // Their loading station always has a place for them.
+        ArrayNode reasons = interrupt.putArray("conditions");
+        reasons.addObject().put("type", "empty").put("compare_type", "or");
+        addFuelBelow(reasons, order.fuelId(), GOOD_FUEL);
+        reasons.addObject().put("type", "specific_destination_not_full").put("compare_type", "and").put("station", order.refuel());
+        reasons.addObject().put("type", "empty").put("compare_type", "or");
+        addFuelBelow(reasons, order.fuelId(), LEAST_FUEL);
         ArrayNode refuelled = addStop(interrupt.putArray("targets"), order.refuel());
         refuelled.addObject().put("type", "fuel_full").put("compare_type", "or");
         refuelled.addObject().put("type", "inactivity").put("compare_type", "or").put("ticks", PATIENCE_SECONDS * TICKS_PER_SECOND);

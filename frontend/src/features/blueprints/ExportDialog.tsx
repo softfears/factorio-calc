@@ -35,6 +35,7 @@ import { DefencePicker } from '../defence/DefencePicker';
 import { DefenceSummary } from '../defence/DefenceSummary';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
+import { CityBlockPicker } from '../planner/CityBlockPicker';
 import { CompactnessSlider } from '../planner/CompactnessSlider';
 import { FactoryNotes } from '../planner/FactoryNotes';
 import { factoryTypeOf } from '../planner/startUp';
@@ -51,6 +52,7 @@ import { BlueprintDrawing } from './BlueprintDrawing';
 import { BlueprintTest } from './BlueprintTest';
 import { BesideBase, PlacedGuide } from './BesideBase';
 import { BookGuide } from './BookGuide';
+import { CityGuide } from './CityGuide';
 import { NeededParts } from './NeededParts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
 import { useSite } from './useSite';
@@ -290,6 +292,10 @@ const STYLES: Record<FactoryStyle, { ports: string; wait: string }> = {
     ports: 'Wejścia są u góry, wyjścia u dołu. Main bus możesz w grze przedłużyć w dół i dostawić obok kolejne bloki.',
     wait: 'Układam main bus i bloki produkcji obok niego.',
   },
+  CITY_BLOCKS: {
+    ports: 'Wejścia są u góry, wyjścia u dołu. Kolejne bloki możesz w grze dostawić z każdej strony, łącząc tory na skrzyżowaniach.',
+    wait: 'Układam bloki, tory i stacje.',
+  },
 };
 
 const TRANSFERS = [
@@ -333,14 +339,15 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const lineNodes = useMemo(() => new Set(layout.groups?.filter(({ id }) => id.startsWith(PARTS_LINE)).flatMap(({ nodeIds }) => nodeIds)), [layout]);
   /** A line of building parts is always arranged in the same way. */
   const isLineAlone = lineNodes.size > 0 && layout.nodes.every(({ id }) => lineNodes.has(id));
-  const style = isLineAlone ? 'COMPACT' : (chosenStyle ?? styleOf(layout));
+  const style = isLineAlone ? 'COMPACT' : (chosenStyle ?? styleOf(layout, plan.logistics));
   const drawnDirection = style === 'MAIN_BUS' ? busDirectionOf(busDirection) : undefined;
-  const furnaceSide = centreSide(plan.smelting, drawnDirection);
+  const isCity = style === 'CITY_BLOCKS';
+  const furnaceSide = isCity ? undefined : centreSide(plan.smelting, drawnDirection);
   const partName = (factory?.name ?? name) + PARTS[part].suffix;
   const [copied, setCopied] = useState<'done' | 'failed'>();
   const exporting = useQuery({
-    queryKey: ['blueprint-export', plan, layout, partName, poles, part, style],
-    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, { poles, part, style }, signal),
+    queryKey: ['blueprint-export', plan, layout, partName, isCity ? undefined : poles, part, style],
+    queryFn: ({ signal }) => blueprintApi.export(plan, layout, partName, { poles: isCity ? {} : poles, part, style }, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -429,7 +436,9 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 ? 'Linia części to jeden blok. Każdy rodzaj części ma w nim swoją sekcję, a skrzynie stoją wzdłuż przejścia w środku.'
                 : style === 'MAIN_BUS'
                   ? busHint(busSideOf(busSide), busDirectionOf(busDirection), runsBackwards(plan.smelting, busDirectionOf(busDirection)))
-                  : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
+                  : isCity
+                    ? 'Kwadratowe bloki, a między nimi tory. Surowce wchodzą taśmami i rurami do bloków u góry, pociągi rozwożą je dalej, a gotowe rzeczy wychodzą z bloków na dole.'
+                    : 'Maszyny stoją jedna przy drugiej na jak najmniejszej powierzchni, połączone krótkimi taśmami.'}
             </p>
             {style === 'MAIN_BUS' && (
               <>
@@ -452,14 +461,24 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 />
               </>
             )}
-            <CompactnessSlider
-              style={style}
-              compactness={plan.logistics.compactness}
-              onChange={(compactness) => {
-                updatePlan({ logistics: { ...plan.logistics, compactness } });
-                setCopied(undefined);
-              }}
-            />
+            {style === 'CITY_BLOCKS' ? (
+              <CityBlockPicker
+                size={plan.logistics.cityBlockSize}
+                onChange={(cityBlockSize) => {
+                  updatePlan({ logistics: { ...plan.logistics, cityBlockSize } });
+                  setCopied(undefined);
+                }}
+              />
+            ) : (
+              <CompactnessSlider
+                style={style}
+                compactness={plan.logistics.compactness}
+                onChange={(compactness) => {
+                  updatePlan({ logistics: { ...plan.logistics, compactness } });
+                  setCopied(undefined);
+                }}
+              />
+            )}
             {style === 'MAIN_BUS' && hasPackBlock && (
               <PackBlockPicker
                 style={plan.logistics.packBlockStyle}
@@ -496,8 +515,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 setCopied(undefined);
               }}
             />
-            <p className={styles.hint}>{isCentre(plan.smelting) ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
-            {plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
+            <p className={styles.hint}>{isCentre(plan.smelting) && !isCity ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
+            {!isCity && plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
               <Field label="Gdzie mają stać piece">
                 <Segmented
                   label="Gdzie mają stać piece"
@@ -521,13 +540,17 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               setCopied(undefined);
             }}
           />
-          <PoleFields
-            poles={poles}
-            onChange={(chosen) => {
-              setPoles(chosen);
-              setCopied(undefined);
-            }}
-          />
+          {isCity ? (
+            <p className={styles.hint}>Słupy dobiera program: średnie w blokach i duże wzdłuż torów.</p>
+          ) : (
+            <PoleFields
+              poles={poles}
+              onChange={(chosen) => {
+                setPoles(chosen);
+                setCopied(undefined);
+              }}
+            />
+          )}
           {hasLabs && (
             <>
               <section className={styles.style}>
@@ -540,10 +563,12 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                   }}
                 />
               </section>
-              <section className={styles.style}>
-                <h3>Gdzie mają stać laboratoria</h3>
-                <LabPlacePicker place={plan.laboratoryPlace} onChange={labs.move} />
-              </section>
+              {!isCity && (
+                <section className={styles.style}>
+                  <h3>Gdzie mają stać laboratoria</h3>
+                  <LabPlacePicker place={plan.laboratoryPlace} onChange={labs.move} />
+                </section>
+              )}
             </>
           )}
           {lineNodes.size > 0 && !isLineAlone && part !== 'SMELTING' && (
@@ -626,6 +651,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                   )}
                 </div>
               )}
+              {isCity && <CityGuide />}
               {exported.copies > 1 && (
                 <p className={styles.steps}>
                   <strong>
@@ -637,7 +663,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               )}
               {hasLabs && (
                 <p className={styles.steps}>
-                  Pakiety jadą do laboratoriów wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie
+                  {isCity ? 'Pakiety przyjeżdżają do laboratoriów pociągami. ' : ''}
+                  {isCity ? 'Na miejscu jadą' : 'Pakiety jadą do laboratoriów'} wspólnymi taśmami, po dwa rodzaje na taśmie, każdy na swoim pasie. Blueprint nie
                   zapamiętuje badania, więc technologię wybierz w grze (klawisz T). Możesz ją zmieniać bez przebudowy.
                 </p>
               )}

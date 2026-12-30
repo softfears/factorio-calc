@@ -45,9 +45,12 @@ public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 60_000;
+    /** Half of a city are tracks. It is pasted square by square, and two smaller cities would need more land and trains. */
+    private static final int LARGEST_CITY = 120_000;
     /** About as many machines as fit in a blueprint of that size; with a main bus there are many more belts. */
     private static final int MOST_MACHINES = 4_500;
     private static final int MOST_MACHINES_ON_BUS = 1_700;
+    private static final int MOST_MACHINES_IN_CITY = 1_800;
     private static final int EDGE = 4;
     private static final String ROOMY_LAYOUT_POLE = "medium-electric-pole";
 
@@ -139,7 +142,11 @@ public final class FactoryBuilder {
         int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
         boolean fitsLine = true;
         // Several blocks with laboratories share the packs of a city.
-        int copies = Math.max(isCity ? 1 : whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
+        int copies = Math.max(isCity ? 1 : whole.partsForPacks(), Math.ceilDiv(machines, switch (style) {
+            case COMPACT -> MOST_MACHINES;
+            case MAIN_BUS -> MOST_MACHINES_ON_BUS;
+            case CITY_BLOCKS -> MOST_MACHINES_IN_CITY;
+        }));
         while (true) {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
@@ -147,7 +154,8 @@ public final class FactoryBuilder {
             Extras extras = new Extras(plan, hasLine ? partsLine(dataset, plan, split.line(), analysis, pole) : null, split, part, turns);
             ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, extras);
             int size = factory.entities().size();
-            if (size <= LARGEST_FACTORY) {
+            int largest = isCity ? LARGEST_CITY : LARGEST_FACTORY;
+            if (size <= largest) {
                 for (int turn = 0; turn < turns; turn++) {
                     factory = factory.turned();
                 }
@@ -158,9 +166,9 @@ public final class FactoryBuilder {
                 continue;
             }
             if (whole.machines() <= copies) {
-                throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
+                throw invalid("Ta fabryka ma ponad " + largest + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
             }
-            copies = Math.max(copies + 1, (int) Math.ceil((double) copies * size / LARGEST_FACTORY));
+            copies = Math.max(copies + 1, (int) Math.ceil((double) copies * size / largest));
         }
     }
 
@@ -286,13 +294,9 @@ public final class FactoryBuilder {
     private static ConstructedFactory city(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles, Extras extras) {
         Integer wished = extras.plan().logistics().cityBlockSize();
         LogisticsCalculator logistics = new LogisticsCalculator(dataset, extras.plan().logistics());
-        CompactBuilder.Result city = null;
-        for (int size : wished == null ? CityBuilder.SIZES : List.of(wished)) {
-            CompactBuilder.Result found = new CityBuilder(dataset, designer, logistics, pole, size).build(task, packs(dataset));
-            if (found != null && (city == null || Area.around(found.site().entities()).tiles().count() < Area.around(city.site().entities()).tiles().count())) {
-                city = found;
-            }
-        }
+        CompactBuilder.Result city = (wished == null ? CityBuilder.SIZES : List.of(wished)).parallelStream()
+                .map(size -> new CityBuilder(dataset, designer, logistics, pole, size).build(task)).filter(Objects::nonNull)
+                .min(Comparator.comparingLong(found -> Area.around(found.site().entities()).tiles().count())).orElse(null);
         if (city == null) {
             throw invalid(wished == null ? "Tej fabryki nie da się podzielić na city blocks. Wybierz zwartą fabrykę albo main bus."
                     : "Ta fabryka nie mieści się w blokach " + wished + " na " + wished + ". Wybierz większe bloki.");

@@ -35,7 +35,8 @@ public record BlueprintContent(
      * @param x       left edge in tiles, counted from the left edge of the blueprint
      * @param turns   quarter turns clockwise from north
      * @param groupId machine group; {@code null} for other entities
+     * @param track   direction of a piece of railway in sixteenths of a turn; {@code null} for anything else
      */
-    public record DrawnEntity(String name, double x, double y, int width, int height, int turns, String groupId) {
+    public record DrawnEntity(String name, double x, double y, int width, int height, int turns, String groupId, Integer track) {
     }
 }

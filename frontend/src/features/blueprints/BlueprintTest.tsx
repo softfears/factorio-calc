@@ -146,6 +146,8 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
   const isOther = trial !== undefined && trial.text !== exported.text;
   // The report comes before the second game has ended.
   const isRunning = trial !== undefined && !status.error && !(current && (isOver(current) || current.report));
+  /** Trains leave with full loads only, so a city takes long to start, and it has no quick trial with items on the belts. */
+  const isCity = exported.content.others.some(({ name }) => name === 'locomotive');
   const isStarting = current?.stage === 'STARTING' && !isOther;
   if (exported.content.machines.length === 0) return null;
   return (
@@ -165,7 +167,7 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
             <>
               <Meter share={current.minutes / current.totalMinutes} label="Czas próby" />
               <p className={styles.hint}>
-                Minęło {formatInteger(current.minutes)} min gry. Fabryka zaczęła z małym zapasem na taśmach. Próba skończy się, gdy będzie wiadomo, czy trzyma plan bez niego, najpóźniej po {formatInteger(current.totalMinutes)} min.
+                Minęło {formatInteger(current.minutes)} min gry. {isCity ? 'Miasto z pociągami rozpędza się ponad godzinę gry. Próba skończy się, gdy dojdzie do planu,' : 'Fabryka zaczęła z małym zapasem na taśmach. Próba skończy się, gdy będzie wiadomo, czy trzyma plan bez niego,'} najpóźniej po {formatInteger(current.totalMinutes)} min.
               </p>
               <Products products={current.products} />
             </>
@@ -196,7 +198,7 @@ export function BlueprintTest({ exported, plan, marks, onMark }: MarkProps & { e
             </Button>
           </div>
           <p className={styles.hint}>
-            Program postawi {exported.copies > 1 ? 'jedną z tych fabryk' : 'tę fabrykę'} w prawdziwym Factorio w tle i puści ją w przyspieszeniu. Werdykt jest po kilkunastu sekundach, a dla bardzo dużej fabryki po minucie lub dwóch. Możesz w tym czasie zamknąć to okno.
+            Program postawi {exported.copies > 1 ? 'jedną z tych fabryk' : 'tę fabrykę'} w prawdziwym Factorio w tle i puści ją w przyspieszeniu. {isCity ? 'Miasto z pociągami rozpędza się ponad godzinę gry, więc werdykt jest po kilku minutach, a dla dużego miasta nawet po dwudziestu.' : 'Werdykt jest po kilkunastu sekundach, a dla bardzo dużej fabryki po minucie lub dwóch.'} Możesz w tym czasie zamknąć to okno.
           </p>
         </>
       )}

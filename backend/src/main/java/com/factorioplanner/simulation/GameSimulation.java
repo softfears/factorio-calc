@@ -16,6 +16,7 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.recipe.Recipe;
 import com.factorioplanner.recipe.RecipeKind;
 import com.factorioplanner.simulation.ConnectionFault.Kind;
+import com.factorioplanner.simulation.TrainStations.Station;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
@@ -37,10 +38,12 @@ import java.util.stream.Stream;
  * Runs the JSON of a blueprint by the rules of the game: belts with two lanes, side-loading, splitters, underground
  * belts, inserters, pipes and poles. It knows nothing about the code that made the blueprint.
  *
- * <p>Simplified: inserters pick up without chasing items, fluids spread at once, underground belts take no time.
+ * <p>Simplified: inserters pick up without chasing items, fluids spread at once, underground belts take no time, and what one
+ * station of an item loads is at once at all others that unload it.
  */
 public final class GameSimulation {
 
+    private static final String TANK = "storage-tank";
     private static final double MOST_WAITING = 4;
     private static final int[] DX = {0, 1, 0, -1};
     private static final int[] DY = {-1, 0, 1, 0};
@@ -143,9 +146,16 @@ public final class GameSimulation {
     private static final class Chest {
         int items;
         int room;
+        /** What trains bring to and from it; {@code null} for an ordinary chest. */
+        Station station;
     }
 
+    /** All chests at stations of one item. Trains are fast enough to make them one chest. */
+    private final Map<String, Chest> pools = new LinkedHashMap<>();
+    private final TrainStations trains;
+
     private static final class Arm {
+        Chest fromChest;
         Chest toChest;
         BeltTile fromBelt;
         BeltTile toBelt;
@@ -177,6 +187,9 @@ public final class GameSimulation {
     private final Map<String, Double> usedPerSecond = new HashMap<>();
     /** Items that the users outside would take at this moment. */
     private final Map<String, Double> wanted = new HashMap<>();
+    private final Set<Point> tracks = new HashSet<>();
+    private int firstColumn = Integer.MAX_VALUE;
+    private int firstRow = Integer.MAX_VALUE;
     private boolean isCounting;
     /** Turrets with a chest of their own. */
     private final Set<Thing> supplied = new HashSet<>();
@@ -191,9 +204,14 @@ public final class GameSimulation {
         this.plan = plan;
         this.directionsPerTurn = dataset.content().gameVersion().startsWith("1") ? 2 : 4;
         List<Thing> all = new ArrayList<>();
+        this.trains = new TrainStations(blueprint, directionsPerTurn);
         for (JsonNode entity : blueprint.path("entities")) {
-            all.add(place(entity));
+            Thing thing = place(entity);
+            if (thing != null) {
+                all.add(thing);
+            }
         }
+        all.forEach(this::readStationChest);
         all.forEach(this::readBelts);
         connectBelts();
         all.forEach(this::readMachine);
@@ -219,14 +237,26 @@ public final class GameSimulation {
         if (thing.name.endsWith("splitter")) {
             size = List.of(2, 1);
         }
-        if (thing.name.equals("pump")) {
+        if (thing.name.equals("pump") || thing.name.endsWith("-combinator")) {
             size = List.of(1, 2);
+        }
+        if (thing.name.equals("train-stop") || TrainStations.isTrackOrTrain(thing.name)) {
+            size = List.of(2, 2);
+        }
+        if (thing.name.equals(TANK)) {
+            size = List.of(3, 3);
         }
         boolean isTurned = thing.direction % 2 == 1;
         thing.width = size.get(isTurned ? 1 : 0);
         thing.height = size.get(isTurned ? 0 : 1);
         double left = json.path("position").path("x").asDouble() - thing.width / 2.0;
         double top = json.path("position").path("y").asDouble() - thing.height / 2.0;
+        firstColumn = Math.min(firstColumn, (int) Math.floor(left));
+        firstRow = Math.min(firstRow, (int) Math.floor(top));
+        if (TrainStations.isTrackOrTrain(thing.name)) {
+            tracks.add(new Point((int) Math.floor(left), (int) Math.floor(top)));
+            return null;
+        }
         require(left == Math.rint(left) && top == Math.rint(top), thing.name + " is off the grid");
         thing.left = (int) left;
         thing.top = (int) top;
@@ -389,15 +419,23 @@ public final class GameSimulation {
                 pickup = pickup.next(thing.direction);
                 drop = drop.next(dropDirection);
             }
-            if (readSupply(things.get(pickup), things.get(drop), lanes.get(pickup), lanes.get(drop))) {
+            Chest source = chests.get(things.get(pickup));
+            Chest target = chests.get(things.get(drop));
+            boolean isAtTrain = source != null && source.station != null && things.get(drop) == null || target != null && target.station != null && things.get(pickup) == null;
+            if (isAtTrain) {
+                require(tracks.stream().anyMatch(t -> isWithin(t, thing.left, thing.top, 3)), "inserter at " + at + " is not beside a track");
+                return;
+            }
+            if (source == null && target == null && readSupply(things.get(pickup), things.get(drop), lanes.get(pickup), lanes.get(drop))) {
                 return;
             }
             arm.fromBelt = lanes.get(pickup);
             arm.from = worksOf.get(things.get(pickup));
             arm.toBelt = lanes.get(drop);
             arm.to = worksOf.get(things.get(drop));
-            arm.toChest = chest(things.get(drop));
-            require((arm.fromBelt != null) != (arm.from != null) && Stream.of(arm.toBelt, arm.to, arm.toChest).filter(Objects::nonNull).count() == 1,
+            arm.fromChest = source;
+            arm.toChest = target != null ? target : chest(things.get(drop));
+            require(Stream.of(arm.fromBelt, arm.from, arm.fromChest).filter(Objects::nonNull).count() == 1 && Stream.of(arm.toBelt, arm.to, arm.toChest).filter(Objects::nonNull).count() == 1,
                     "inserter at " + at + " has nothing to work with");
             if (arm.toBelt != null) {
                 require((arm.toBelt.direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
@@ -410,6 +448,23 @@ public final class GameSimulation {
             arm.halfTurnSteps = inserter.cycleTicks() / 2.0 / TICKS_PER_STEP;
             arms.add(arm);
         });
+    }
+
+    private static boolean isWithin(Point corner, int x, int y, int distance) {
+        return Math.abs(corner.x - x) <= distance && Math.abs(corner.y - y) <= distance;
+    }
+
+    private void readStationChest(Thing thing) {
+        Station station = thing.name.equals("steel-chest") ? trains.at(thing.left, thing.top) : null;
+        if (station == null) {
+            return;
+        }
+        String item = station.item();
+        Chest pool = pools.computeIfAbsent(item == null ? station.name() : item, i -> new Chest());
+        pool.station = station;
+        int stackSize = item == null ? CHEST_ROOM : Objects.requireNonNullElse(dataset.item(item).stackSize(), CHEST_ROOM);
+        pool.room += thing.json.path("bar").asInt() * stackSize;
+        chests.put(thing, pool);
     }
 
     // --- defence ---------------------------------------------------------------------------------
@@ -432,7 +487,7 @@ public final class GameSimulation {
 
     /** As if the player took everything out of the chests again and again. */
     public void emptyChests() {
-        chests.values().forEach(c -> c.room = Integer.MAX_VALUE);
+        chests.values().stream().filter(c -> c.station == null).forEach(c -> c.room = Integer.MAX_VALUE);
     }
 
     /** Items in the ordinary chest at this tile. */
@@ -552,6 +607,9 @@ public final class GameSimulation {
             return;
         }
         network.tiles.add(at);
+        if (things.get(at).name.equals(TANK)) {
+            fillTank(things.get(at), network, crossesPumps);
+        }
         for (int direction = 0; direction < 4; direction++) {
             if (opens(at, direction) && opens(at.next(direction), (direction + 2) % 4)) {
                 fill(at.next(direction), network, crossesPumps);
@@ -574,8 +632,37 @@ public final class GameSimulation {
         }
     }
 
+    /** All of the tank, and what trains fill from it or empty into it. */
+    private void fillTank(Thing tank, Pipes network, boolean crossesTrains) {
+        for (int x = 0; x < tank.width; x++) {
+            for (int y = 0; y < tank.height; y++) {
+                fill(new Point(tank.left + x, tank.top + y), network, crossesTrains);
+            }
+        }
+        Station station = trains.at(tank.left + 1, tank.top + 1);
+        require(station != null, "tank at " + tank.left + "," + tank.top + " belongs to no station");
+        require(network.fluid == null || network.fluid.equals(station.item()), "pipe mixes " + network.fluid + " with " + station.item());
+        network.fluid = station.item();
+        for (Thing other : new HashSet<>(things.values())) {
+            if (crossesTrains && other.name.equals(TANK) && !network.tiles.contains(new Point(other.left, other.top))) {
+                Station its = trains.at(other.left + 1, other.top + 1);
+                if (its != null && station.item().equals(its.item())) {
+                    fill(new Point(other.left, other.top), network, true);
+                }
+            }
+        }
+    }
+
     private boolean opens(Point at, int direction) {
         Thing thing = things.get(at);
+        if (thing != null && thing.name.equals(TANK)) {
+            // Two opposite corners have two openings each.
+            boolean isWest = at.x == thing.left;
+            boolean isNorth = at.y == thing.top;
+            boolean isCorner = (isWest || at.x == thing.left + 2) && (isNorth || at.y == thing.top + 2);
+            boolean isFirst = thing.direction % 2 == 0;
+            return isCorner && (isWest == isNorth) == isFirst && (direction == (isWest ? 3 : 1) || direction == (isNorth ? 0 : 2));
+        }
         if (thing != null && thing.name.equals("pump")) {
             return direction % 2 == thing.direction % 2;
         }
@@ -642,40 +729,51 @@ public final class GameSimulation {
     private void checkPower(List<Thing> all, JsonNode blueprint) {
         Map<Integer, Thing> poles = new LinkedHashMap<>();
         Map<Integer, Integer> network = new HashMap<>();
-        ElectricPole kind = null;
-        int level = 0;
+        Map<Thing, ElectricPole> kinds = new HashMap<>();
+        Map<Thing, Integer> levels = new HashMap<>();
         for (int i = 0; i < all.size(); i++) {
             Thing thing = all.get(i);
             ElectricPole pole = findPole(thing.name).orElse(null);
             if (pole != null) {
-                kind = pole;
-                level = dataset.quality(thing.json.path("quality").asText(null)).level();
+                kinds.put(thing, pole);
+                levels.put(thing, dataset.quality(thing.json.path("quality").asText(null)).level());
                 poles.put(i + 1, thing);
                 network.put(i + 1, i + 1);
             }
         }
         List<int[]> wires = new ArrayList<>();
-        blueprint.path("wires").forEach(w -> wires.add(new int[]{w.get(0).asInt(), w.get(2).asInt()}));
+        // Red and green wires do not carry power.
+        Map<Integer, Integer> byNumber = new HashMap<>();
+        poles.forEach((index, thing) -> byNumber.put(thing.json.path("entity_number").asInt(index), index));
+        blueprint.path("wires").forEach(w -> {
+            if (byNumber.containsKey(w.get(0).asInt()) && byNumber.containsKey(w.get(2).asInt())) {
+                wires.add(new int[]{byNumber.get(w.get(0).asInt()), byNumber.get(w.get(2).asInt())});
+            }
+        });
         poles.forEach((number, thing) -> thing.json.path("neighbours").forEach(n -> wires.add(new int[]{number, n.asInt()})));
         for (int[] wire : wires) {
             Thing a = poles.get(wire[0]);
             Thing b = poles.get(wire[1]);
-            require(Math.hypot(a.left - b.left, a.top - b.top) <= kind.wireReach() + 2 * level, "wire is too long");
+            require(Math.hypot(a.left + a.width / 2.0 - b.left - b.width / 2.0, a.top + a.height / 2.0 - b.top - b.height / 2.0)
+                    <= Math.min(kinds.get(a).wireReach() + 2 * levels.get(a), kinds.get(b).wireReach() + 2 * levels.get(b)) + 1e-9, "wire is too long");
             int from = network.get(wire[0]);
             int to = network.get(wire[1]);
             network.replaceAll((k, v) -> v == from ? to : v);
         }
         require(new HashSet<>(network.values()).size() == 1, "poles are not one network");
         for (Thing thing : all) {
-            boolean needsPower = thing.name.equals("pump") || dataset.findInserter(thing.name).isPresent() || findBeacon(thing.name).isPresent()
+            boolean needsPower = thing.name.equals("pump") || thing.name.endsWith("-combinator") || dataset.findInserter(thing.name).isPresent() || findBeacon(thing.name).isPresent()
                     || dataset.findDefence(thing.name).filter(Defence::electric).isPresent()
                     || dataset.findMachine(thing.name).filter(m -> m.energy().activeWatts() > 0 && m.energy().fuelCategories().isEmpty()).isPresent();
-            double reach = kind.supplyDistance() + level;
-            double middle = kind.size() / 2.0;
-            require(!needsPower || poles.values().stream().anyMatch(p -> p.left + middle - reach < thing.left + thing.width
-                    && p.left + middle + reach > thing.left && p.top + middle - reach < thing.top + thing.height
-                    && p.top + middle + reach > thing.top), "no power for " + thing.name + " at " + thing.left + "," + thing.top);
+            require(!needsPower || poles.values().stream().anyMatch(p -> powers(p, kinds.get(p).supplyDistance() + levels.get(p), thing)),
+                    "no power for " + thing.name + " at " + thing.left + "," + thing.top);
         }
+    }
+
+    private static boolean powers(Thing pole, double reach, Thing thing) {
+        double x = pole.left + pole.width / 2.0;
+        double y = pole.top + pole.height / 2.0;
+        return x - reach < thing.left + thing.width && x + reach > thing.left && y - reach < thing.top + thing.height && y + reach > thing.top;
     }
 
     /** Whether some inserter moves items straight from a machine with one recipe to a machine with the other. */
@@ -684,13 +782,18 @@ public final class GameSimulation {
                 && a.from.process.recipe().id().equals(fromRecipe) && a.to.process.recipe().id().equals(toRecipe));
     }
 
+    /** Whether some items travel by train. */
+    public boolean hasTrains() {
+        return !trains.stations.isEmpty();
+    }
+
     /** Leftmost column that a building takes. */
     public int left() {
-        return things.keySet().stream().mapToInt(Point::x).min().orElseThrow();
+        return firstColumn;
     }
 
     public int top() {
-        return things.keySet().stream().mapToInt(Point::y).min().orElseThrow();
+        return firstRow;
     }
 
     // --- edges of the blueprint ------------------------------------------------------------------
@@ -855,11 +958,15 @@ public final class GameSimulation {
         private final Map<Works, List<Arm>> emptiers = new HashMap<>();
         private final Map<Works, Set<Recipe>> recipes = new HashMap<>();
         private final Set<Pipes> filled = new HashSet<>();
+        private final Map<Chest, Set<String>> stored = new HashMap<>();
+        private final Map<Chest, List<Arm>> unloaders = new HashMap<>();
         private final Set<Works> ready = new HashSet<>();
 
         Connections() {
             arms.forEach(a -> {
-                if (a.fromBelt != null) {
+                if (a.fromChest != null) {
+                    unloaders.computeIfAbsent(a.fromChest, c -> new ArrayList<>()).add(a);
+                } else if (a.fromBelt != null) {
                     takers.computeIfAbsent(a.fromBelt, t -> new ArrayList<>()).add(a);
                 } else {
                     emptiers.computeIfAbsent(a.from, w -> new ArrayList<>()).add(a);
@@ -921,6 +1028,10 @@ public final class GameSimulation {
         private void hand(Arm arm, String item) {
             if (arm.toBelt != null) {
                 put(arm.toBelt, arm.dropLane, item);
+            } else if (arm.toChest != null && arm.toChest.station != null) {
+                if (stored.computeIfAbsent(arm.toChest, c -> new HashSet<>()).add(item)) {
+                    unloaders.getOrDefault(arm.toChest, List.of()).forEach(a -> hand(a, item));
+                }
             } else if (arm.to != null && received.computeIfAbsent(arm.to, w -> new HashSet<>()).add(item)) {
                 if (arm.to.process == null) {
                     dataset.recipes().stream().filter(r -> arm.to.machine.canRun(r) && r.consumes(item)).findFirst()
@@ -957,6 +1068,13 @@ public final class GameSimulation {
                     faults.add(new ConnectionFault(kind, own.size() == 1 ? own.iterator().next().id() : null, w.machine.id(), missing, w.thing.left, w.thing.top));
                 }
             }
+            pools.forEach((name, pool) -> {
+                Set<String> found = stored.getOrDefault(pool, Set.of());
+                if (found.size() != 1 || pool.station.item() != null && !found.contains(pool.station.item())) {
+                    faults.add(new ConnectionFault(Kind.WRONG_CARGO, null, null, Stream.concat(Stream.ofNullable(pool.station.item()), found.stream().sorted()).toList(),
+                            pool.station.left(), pool.station.top()));
+                }
+            });
             carried.forEach((tile, sides) -> {
                 for (int side : new int[]{LEFT, RIGHT}) {
                     if (sides.get(side).size() > 1) {
@@ -1177,14 +1295,14 @@ public final class GameSimulation {
         if (!arm.isLoaded) {
             // Over a belt the hand waits until it is full, even if the machine then gets more than it asks for. From a machine it takes what is ready.
             while (arm.count < arm.hand) {
-                String item = arm.from != null ? takeProduct(arm) : takeFromBelt(arm);
+                String item = arm.fromChest != null ? takeFromChest(arm) : arm.from != null ? takeProduct(arm) : takeFromBelt(arm);
                 if (item == null) {
                     break;
                 }
                 arm.held = item;
                 arm.count++;
             }
-            if (arm.count == arm.hand || arm.count > 0 && arm.from != null) {
+            if (arm.count == arm.hand || arm.count > 0 && arm.fromBelt == null) {
                 arm.isLoaded = true;
                 arm.wait += arm.halfTurnSteps - 1;
             }
@@ -1198,6 +1316,14 @@ public final class GameSimulation {
             arm.isLoaded = false;
             arm.wait += arm.halfTurnSteps - 1;
         }
+    }
+
+    private static String takeFromChest(Arm arm) {
+        if (arm.fromChest.items == 0) {
+            return null;
+        }
+        arm.fromChest.items--;
+        return arm.fromChest.station.item();
     }
 
     /** From a laboratory an inserter takes the packs that wait there. */

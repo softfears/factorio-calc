@@ -2,6 +2,7 @@ package com.factorioplanner.construction;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,17 +12,27 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
- * Divides a plan among city blocks. A block makes one product together with the parts that only it needs, as in
- * {@link MiniFactories}. Machines that cannot do without each other share a block as well: those that supply each other in a
- * circle, and refineries with the machines that crack what they have too much of.
+ * Divides a plan among city blocks. A block makes one product. Parts made of a single material, such as gears, are made in
+ * every block that needs them. Machines that cannot do without each other share a block as well: those that supply each other
+ * in a circle, and refineries with the machines that crack what they have too much of. Where there is room left, a block also
+ * takes in the machines that work for it alone, which saves trains.
  */
 final class CityWork {
 
     /** Machines of one block, or of one of several equal blocks. */
     record Part(List<RowTask> tasks, List<ItemNet> nets) {
 
-        int stations() {
-            return (int) nets.stream().filter(n -> n.isSupplied || n.isDelivered).count();
+        int brought() {
+            return (int) nets.stream().filter(n -> n.isSupplied).count();
+        }
+
+        int taken() {
+            return (int) nets.stream().filter(n -> n.isDelivered).count();
+        }
+
+        /** Tiles below the machines alone. */
+        double area() {
+            return tasks.stream().mapToDouble(t -> (double) t.machines() * t.width() * t.height()).sum();
         }
     }
 
@@ -30,9 +41,12 @@ final class CityWork {
     private final MiniFactories factories;
     private final Map<String, String> homeOf = new LinkedHashMap<>();
 
-    /** @param isCracking whether the machines only turn what is left of one fluid into another one */
-    CityWork(Collection<RowTask> tasks, List<ItemNet> nets, List<String> packs, Predicate<RowTask> isCracking) {
-        this.factories = new MiniFactories(tasks, nets, packs);
+    /**
+     * @param isCracking whether the machines only turn what is left of one fluid into another one
+     * @param hasRoom    whether one block is enough for a part
+     */
+    CityWork(Collection<RowTask> tasks, List<ItemNet> nets, Predicate<RowTask> isCracking, Predicate<Part> hasRoom) {
+        this.factories = MiniFactories.separate(tasks, nets);
         factories.tasks.keySet().forEach(id -> homeOf.put(id, factories.home(id)));
         for (ItemNet net : factories.nets) {
             if (net.belt == null) {
@@ -42,6 +56,11 @@ final class CityWork {
         }
         while (joinCircle()) {
             // Blocks that supply each other in a circle become one.
+        }
+        Map<Set<String>, Boolean> known = new HashMap<>();
+        Predicate<Part> remembered = part -> known.computeIfAbsent(part.tasks().stream().map(RowTask::nodeId).collect(Collectors.toSet()), ids -> hasRoom.test(part));
+        while (takeIn(remembered)) {
+            // One supplier after the other moves in with its only user.
         }
     }
 
@@ -69,6 +88,23 @@ final class CityWork {
                     merge(home, user);
                     return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private boolean takeIn(Predicate<Part> hasRoom) {
+        for (ItemNet net : factories.nets) {
+            Set<String> makers = net.producers.stream().map(homeOf::get).collect(Collectors.toSet());
+            Set<String> users = net.consumers.stream().map(homeOf::get).collect(Collectors.toSet());
+            if (net.isSupplied || net.isDelivered || makers.size() != 1 || users.size() != 1 || makers.equals(users)) {
+                continue;
+            }
+            String maker = makers.iterator().next();
+            String user = users.iterator().next();
+            if (hasRoom.test(part(factories.tasks.values().stream().filter(t -> homeOf.get(t.nodeId()).equals(maker) || homeOf.get(t.nodeId()).equals(user)).toList()))) {
+                merge(user, maker);
+                return true;
             }
         }
         return false;

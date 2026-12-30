@@ -23,6 +23,7 @@ final class MiniFactories {
     /** Another kind of machine joins the only factory that needs its product up to this many machines. */
     private static final int MOST_MACHINES = 80;
 
+    private final int mostMachines;
     private final Map<String, RowTask> whole = new LinkedHashMap<>();
     private final List<ItemNet> wholeNets;
     /** Factories by the machines that work in them. */
@@ -35,6 +36,17 @@ final class MiniFactories {
 
     /** @param packs in the order in which those that need the same parts look for a common factory */
     MiniFactories(Collection<RowTask> tasks, List<ItemNet> nets, List<String> packs) {
+        this(tasks, nets, packs, MOST_MACHINES);
+    }
+
+    /** Every kind of machine on its own, and only parts made of a single material stand where they are needed. */
+    static MiniFactories separate(Collection<RowTask> tasks, List<ItemNet> nets) {
+        return new MiniFactories(tasks, nets, List.of(), 0);
+    }
+
+    /** @param mostMachines in a factory that takes in another kind of machine that works for nobody else */
+    private MiniFactories(Collection<RowTask> tasks, List<ItemNet> nets, List<String> packs, int mostMachines) {
+        this.mostMachines = mostMachines;
         tasks.forEach(t -> whole.put(t.nodeId(), t));
         this.wholeNets = nets;
         whole.keySet().forEach(id -> findHomes(id, new LinkedHashSet<>()));
@@ -72,7 +84,7 @@ final class MiniFactories {
         asked.remove(id);
         Set<String> found = own;
         if (!users.isEmpty() && !isFurnace(task) && products.stream().noneMatch(n -> n.isDelivered || n.isSupplied)) {
-            boolean hasRoom = users.size() == 1 && size(users.iterator().next()) + task.machines() <= MOST_MACHINES;
+            boolean hasRoom = users.size() == 1 && size(users.iterator().next()) + task.machines() <= mostMachines;
             if (hasRoom || products.stream().allMatch(this::isMadeAnywhere)) {
                 found = users;
             }

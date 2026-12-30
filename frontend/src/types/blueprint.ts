@@ -23,6 +23,8 @@ export interface DrawnEntity {
   /** Quarter turns clockwise from north. */
   turns: number;
   groupId?: string;
+  /** Direction of a piece of railway in sixteenths of a turn. */
+  track?: number;
 }
 
 export interface BlueprintContent {
@@ -116,8 +118,11 @@ export interface OmittedMachines {
 /** Furnaces can be left out of a blueprint or get one of their own. */
 export type FactoryPart = 'ALL' | 'WITHOUT_SMELTING' | 'SMELTING';
 
-/** `COMPACT` packs all machines together, `MAIN_BUS` puts production areas beside long parallel belts. */
-export type FactoryStyle = 'COMPACT' | 'MAIN_BUS';
+/**
+ * `COMPACT` packs all machines together, `MAIN_BUS` puts production areas beside long parallel belts, and `CITY_BLOCKS`
+ * connects square blocks with trains.
+ */
+export type FactoryStyle = 'COMPACT' | 'MAIN_BUS' | 'CITY_BLOCKS';
 
 /** Where the player puts ammunition for turrets. */
 export interface AmmoSupply {
@@ -148,7 +153,7 @@ export interface BlueprintBook {
 
 /** A place that can never work, however long the factory runs. */
 export interface ConnectionFault {
-  kind: 'LACKS_INGREDIENTS' | 'GETS_NOTHING' | 'GETS_A_MIXTURE' | 'BLOCKS_THE_BELT';
+  kind: 'LACKS_INGREDIENTS' | 'GETS_NOTHING' | 'GETS_A_MIXTURE' | 'BLOCKS_THE_BELT' | 'WRONG_CARGO';
   recipeId?: string;
   /** Missing when it is about a belt. */
   machineId?: string;

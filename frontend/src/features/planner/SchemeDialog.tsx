@@ -7,6 +7,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import { routeHref } from '../../hooks/useRoute';
 import { useBase } from '../../hooks/useWorlds';
 import { useProjectStore } from '../../stores/projectStore';
+import type { FactoryStyle } from '../../types/blueprint';
 import type { LayoutArrangement } from '../../types/layout';
 import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
 import { drawnLineOf, ownImports, partGroupsFor, partsLinePlans, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
@@ -32,6 +33,7 @@ import { InserterPicker } from './InserterPicker';
 import { PartPicker } from './PartPicker';
 import { PartsLinePicker } from './PartsLinePicker';
 import { PartsLineSidePicker } from './PartsLineSidePicker';
+import { CityBlockPicker } from './CityBlockPicker';
 import { CompactnessSlider } from './CompactnessSlider';
 import { PackBlockPicker } from './PackBlockPicker';
 import { BusDirectionPicker } from './BusDirectionPicker';
@@ -182,6 +184,11 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     isPowerDecided,
   });
   const busDirection = arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined;
+  const style: FactoryStyle | undefined = arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : draft.logistics.cityBlocks && !isPartsBeside ? 'CITY_BLOCKS' : 'COMPACT');
+  const chooseStyle = (next: FactoryStyle) => {
+    setArrangement(next === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN');
+    setDraft((current) => ({ ...current, logistics: { ...current.logistics, cityBlocks: next === 'CITY_BLOCKS' || undefined } }));
+  };
   const hasPackBlock = goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId));
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
@@ -265,8 +272,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
             <StylePicker
               busSide={draft.logistics.busSide}
               busDirection={draft.logistics.busDirection}
-              style={arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT')}
-              onChange={(style) => setArrangement(style === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN')}
+              style={style}
+              onChange={chooseStyle}
             />
           )}
           {goalId === PARTS && !isPartsBeside && <p className={styles.note}>Do fabryki części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył w próbach 3–4 razy więcej taśm.</p>}
@@ -284,11 +291,20 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
               />
             </>
           )}
-          <CompactnessSlider
-            style={arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT'}
-            compactness={draft.logistics.compactness}
-            onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
-          />
+          {style === 'CITY_BLOCKS' ? (
+            <CityBlockPicker
+              size={draft.logistics.cityBlockSize}
+              onChange={(cityBlockSize) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, cityBlockSize } }))}
+            />
+          ) : (
+            style && (
+              <CompactnessSlider
+                style={style}
+                compactness={draft.logistics.compactness}
+                onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
+              />
+            )
+          )}
         </div>
       )}
       {arrangement === 'MAIN_BUS' && hasPackBlock && (
@@ -299,8 +315,8 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
           onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
         />
       )}
-      {arrangement && (
-        <FactoryNotes type={factoryTypeOf(arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : 'COMPACT', hasPackBlock ? { style: draft.logistics.packBlockStyle } : undefined)} />
+      {style && (
+        <FactoryNotes type={factoryTypeOf(style, hasPackBlock ? { style: draft.logistics.packBlockStyle } : undefined)} />
       )}
       {goalId !== ONLY_POWER && hasRobots(draft, index) && (
         <>
@@ -362,6 +378,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
             <SmeltingPicker
               smelting={draft.smelting}
               direction={busDirection}
+              isCity={style === 'CITY_BLOCKS'}
               onChange={(smelting) => setDraft((current) => moveFurnaces(current, smelting, busDirection))}
             />
           )}

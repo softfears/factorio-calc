@@ -22,7 +22,12 @@ final class EntityFootprints {
             Map.entry("roboport", List.of(4, 4)), Map.entry("lab", List.of(3, 3)), Map.entry("radar", List.of(3, 3)),
             Map.entry("steam-engine", List.of(3, 5)), Map.entry("steam-turbine", List.of(3, 5)),
             Map.entry("solar-panel", List.of(3, 3)), Map.entry("accumulator", List.of(2, 2)),
-            Map.entry("train-stop", List.of(2, 2)));
+            Map.entry("train-stop", List.of(2, 2)), Map.entry("arithmetic-combinator", List.of(1, 2)),
+            Map.entry("decider-combinator", List.of(1, 2)), Map.entry("selector-combinator", List.of(1, 2)),
+            Map.entry("straight-rail", List.of(2, 2)), Map.entry("half-diagonal-rail", List.of(2, 2)),
+            Map.entry("curved-rail-a", List.of(2, 2)), Map.entry("curved-rail-b", List.of(2, 2)),
+            Map.entry("locomotive", List.of(2, 6)), Map.entry("cargo-wagon", List.of(2, 6)), Map.entry("fluid-wagon", List.of(2, 6)),
+            Map.entry("artillery-wagon", List.of(2, 6)));
 
     private EntityFootprints() {
     }

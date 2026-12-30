@@ -72,8 +72,9 @@ describe('main bus', () => {
   });
 
   it('is exported with a main bus only when the drawing has one', () => {
-    expect(styleOf(layout)).toBe('MAIN_BUS');
-    expect(styleOf({ nodes: [node('gears', {})], edges: [] })).toBe('COMPACT');
+    expect(styleOf(layout, {})).toBe('MAIN_BUS');
+    expect(styleOf({ nodes: [node('gears', {})], edges: [] }, {})).toBe('COMPACT');
+    expect(styleOf({ nodes: [node('gears', {})], edges: [] }, { cityBlocks: true })).toBe('CITY_BLOCKS');
   });
 
   it('ends all lanes behind the last block', () => {

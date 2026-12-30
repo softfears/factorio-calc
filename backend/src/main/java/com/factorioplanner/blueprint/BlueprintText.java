@@ -19,10 +19,15 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
@@ -41,6 +46,15 @@ public final class BlueprintText {
      */
     private static final int GRID = 20_000;
     private static final int MAXIMUM_JSON_BYTES = 256 * 1024 * 1024;
+    /** Connection points of wires below this one are for circuits. */
+    private static final int COPPER = 5;
+    /** Most entities, and most tiles from one end to the other. */
+    private static final int SMALL_CIRCUIT = 50;
+    private static final String COUPLINGS = "stock_connections";
+    private static final List<String> COUPLED = List.of("stock", "front", "back");
+    private static final String SCHEDULES = "schedules";
+    private static final String LOCOMOTIVES = "locomotives";
+    private static final Comparator<Part> IN_ORDER = Comparator.comparingInt(Part::row).thenComparingInt(Part::column);
     /** Entity numbers of circuit connections before 2.0. */
     private static final String NUMBER = "entity_id";
 
@@ -196,7 +210,11 @@ public final class BlueprintText {
         private final JsonNode first;
         private final Map<Integer, Placed> entities = new LinkedHashMap<>();
         private final List<int[]> wires = new ArrayList<>();
+        /** Which vehicles hang together, and what trains do. */
+        private final List<ObjectNode> couplings = new ArrayList<>();
+        private final List<ObjectNode> schedules = new ArrayList<>();
         private final List<Placed> tiles = new ArrayList<>();
+        private final Map<Placed, Part> kept;
         private final int left;
         private final int top;
 
@@ -216,6 +234,23 @@ public final class BlueprintText {
                 for (JsonNode wire : piece.content.path("wires")) {
                     wires.add(new int[]{wire.get(0).asInt() + offset, wire.get(1).asInt(), wire.get(2).asInt() + offset, wire.get(3).asInt()});
                 }
+                for (JsonNode node : piece.content.path(COUPLINGS)) {
+                    ObjectNode copy = node.deepCopy();
+                    for (String end : COUPLED) {
+                        if (copy.has(end)) {
+                            copy.put(end, copy.get(end).asInt() + offset);
+                        }
+                    }
+                    couplings.add(copy);
+                }
+                for (JsonNode node : piece.content.path(SCHEDULES)) {
+                    ObjectNode copy = node.deepCopy();
+                    ArrayNode locomotives = copy.putArray(LOCOMOTIVES);
+                    for (JsonNode number : node.path(LOCOMOTIVES)) {
+                        locomotives.add(number.asInt() + offset);
+                    }
+                    schedules.add(copy);
+                }
                 for (JsonNode node : piece.content.path("tiles")) {
                     Placed tile = piece.placed(node.deepCopy());
                     if (covered.add(key(tile.x(), tile.y()))) {
@@ -234,6 +269,7 @@ public final class BlueprintText {
             // Rails stand only on every second tile, so blueprints may move by even numbers alone.
             this.left = even(all.stream().mapToDouble(Placed::x).min().orElse(0));
             this.top = even(all.stream().mapToDouble(Placed::y).min().orElse(0));
+            this.kept = keptTogether();
         }
 
         private static long key(double x, double y) {
@@ -263,7 +299,42 @@ public final class BlueprintText {
             node.forEach(child -> shift(child, offset));
         }
 
+        /**
+         * Trains must not be cut in two, and circuit wires between two blueprints are lost, so the entities of one train or
+         * one small circuit all go to the last of their squares. Large circuits run through a whole base.
+         */
+        private Map<Placed, Part> keptTogether() {
+            List<Integer> numbers = List.copyOf(entities.keySet());
+            Map<Integer, Integer> positions = new HashMap<>();
+            numbers.forEach(n -> positions.put(n, positions.size()));
+            Links trains = new Links(numbers.size());
+            for (ObjectNode coupling : couplings) {
+                int[] ends = COUPLED.stream().filter(coupling::has).mapToInt(end -> coupling.get(end).asInt()).filter(positions::containsKey).map(positions::get).toArray();
+                IntStream.range(1, ends.length).forEach(i -> trains.join(ends[0], ends[i]));
+            }
+            Links circuits = new Links(numbers.size());
+            wires.stream().filter(w -> w[1] < COPPER && positions.containsKey(w[0]) && positions.containsKey(w[2]))
+                    .forEach(w -> circuits.join(positions.get(w[0]), positions.get(w[2])));
+            Map<Placed, Part> kept = new IdentityHashMap<>();
+            Stream.concat(trains.groups().stream(), circuits.groups().stream().filter(g -> g.size() <= SMALL_CIRCUIT && isNarrow(g.stream().map(i -> entities.get(numbers.get(i))).toList()))).forEach(group -> {
+                List<Placed> members = group.stream().map(i -> entities.get(numbers.get(i))).toList();
+                Part last = members.stream().map(this::squareOf).max(IN_ORDER).orElseThrow();
+                members.stream().filter(m -> !squareOf(m).equals(last)).forEach(m -> kept.put(m, last));
+            });
+            return kept;
+        }
+
+        private static boolean isNarrow(List<Placed> placed) {
+            return Stream.<ToDoubleFunction<Placed>>of(Placed::x, Placed::y).map(p -> placed.stream().mapToDouble(p).summaryStatistics())
+                    .allMatch(s -> s.getMax() - s.getMin() <= SMALL_CIRCUIT);
+        }
+
         private Part partOf(Placed placed) {
+            Part other = kept.get(placed);
+            return other != null ? other : squareOf(placed);
+        }
+
+        private Part squareOf(Placed placed) {
             return new Part((int) Math.floor((placed.x() - left) / SQUARE), (int) Math.floor((placed.y() - top) / SQUARE));
         }
 
@@ -271,12 +342,12 @@ public final class BlueprintText {
             Set<Part> parts = new HashSet<>();
             entities.values().forEach(e -> parts.add(partOf(e)));
             tiles.forEach(t -> parts.add(partOf(t)));
-            return parts.stream().sorted(Comparator.comparingInt(Part::row).thenComparingInt(Part::column)).toList();
+            return parts.stream().sorted(IN_ORDER).toList();
         }
 
         /** Copper wires come back by themselves when poles are built, circuit wires do not. */
         int cutWires() {
-            return (int) wires.stream().filter(w -> w[1] < 5 && entities.containsKey(w[0]) && entities.containsKey(w[2])
+            return (int) wires.stream().filter(w -> w[1] < COPPER && entities.containsKey(w[0]) && entities.containsKey(w[2])
                     && !partOf(entities.get(w[0])).equals(partOf(entities.get(w[2])))).count();
         }
 
@@ -317,6 +388,7 @@ public final class BlueprintText {
                 ArrayNode list = page.putArray("wires");
                 kept.forEach(w -> list.addArray().add(numbers.get(w[0])).add(w[1]).add(numbers.get(w[2])).add(w[3]));
             }
+            writeTrains(page, numbers);
             List<Placed> floor = tiles.stream().filter(t -> part == null || part.equals(partOf(t))).toList();
             if (!floor.isEmpty()) {
                 ArrayNode list = page.putArray("tiles");
@@ -327,6 +399,42 @@ public final class BlueprintText {
                 });
             }
             return page;
+        }
+
+        private void writeTrains(ObjectNode page, Map<Integer, Integer> numbers) {
+            ArrayNode coupled = JSON.createArrayNode();
+            for (ObjectNode coupling : couplings) {
+                if (numbers.containsKey(coupling.path(COUPLED.getFirst()).asInt())) {
+                    ObjectNode copy = coupling.deepCopy();
+                    for (String end : COUPLED) {
+                        Integer number = numbers.get(copy.path(end).asInt());
+                        if (number == null) {
+                            copy.remove(end);
+                        } else {
+                            copy.put(end, number);
+                        }
+                    }
+                    coupled.add(copy);
+                }
+            }
+            ArrayNode planned = JSON.createArrayNode();
+            for (ObjectNode schedule : schedules) {
+                List<Integer> present = new ArrayList<>();
+                schedule.path(LOCOMOTIVES).forEach(n -> present.add(numbers.get(n.asInt())));
+                present.removeIf(Objects::isNull);
+                if (!present.isEmpty()) {
+                    ObjectNode copy = schedule.deepCopy();
+                    ArrayNode locomotives = copy.putArray(LOCOMOTIVES);
+                    present.forEach(locomotives::add);
+                    planned.add(copy);
+                }
+            }
+            if (!coupled.isEmpty()) {
+                page.set(COUPLINGS, coupled);
+            }
+            if (!planned.isEmpty()) {
+                page.set(SCHEDULES, planned);
+            }
         }
 
         private static void position(ObjectNode node, Placed placed, int cornerX, int cornerY) {

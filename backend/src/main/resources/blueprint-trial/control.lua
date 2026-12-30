@@ -25,6 +25,8 @@ local FLUID_REST = 10
 local SETTLED = 0.02
 local SETTLED_WINDOWS = 6
 local STEADY_WINDOWS = 3
+-- Trains leave only with a full load, so a city makes its first products after more than an hour.
+local SETTLED_WINDOWS_WITH_TRAINS = 24
 -- An item made by so much more than it is used gathers on belts.
 local FILLING = 0.05
 -- Full belts of ore hide for a while that too little of it comes.
@@ -106,9 +108,11 @@ local function prepare_force(force)
   end
 end
 
-local function insert_modules(surface)
+-- Modules, and the first fuel of locomotives.
+local function insert_requested(surface)
   for _, proxy in pairs(surface.find_entities_filtered{type = "item-request-proxy"}) do
-    local inventory = proxy.proxy_target.get_module_inventory()
+    local target = proxy.proxy_target
+    local inventory = target.type == "locomotive" and target.get_fuel_inventory() or target.get_module_inventory()
     if inventory then
       if v2 then
         for _, plan in pairs(proxy.insert_plan) do
@@ -227,6 +231,10 @@ local function add_power(surface, force)
   return count
 end
 
+local TRAINS = {["locomotive"] = true, ["cargo-wagon"] = true, ["fluid-wagon"] = true, ["artillery-wagon"] = true}
+local TRACKS = {["straight-rail"] = true, ["half-diagonal-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["curved-rail"] = true}
+local function build_step(kind) return TRACKS[kind] and 1 or TRAINS[kind] and 3 or 2 end
+
 local function build()
   local inventory = game.create_inventory(1)
   local stack = inventory[1]
@@ -239,15 +247,19 @@ local function build()
   if v2 then arguments.build_mode = defines.build_mode.forced else arguments.force_build = true end
   local wanted, built, failed = {}, {}, {}
   for _, e in pairs(entities) do add(wanted, e.name) end
-  for _, ghost in pairs(stack.build_blueprint(arguments)) do
-    if ghost.valid and ghost.type == "entity-ghost" then
-      local _, entity = ghost.revive()
-      if entity then built[#built + 1] = entity; add(wanted, entity.name, -1) end
+  local ghosts = stack.build_blueprint(arguments)
+  -- Stations and signals need tracks beside them, and trains need all of their track.
+  for step = 1, 3 do
+    for _, ghost in pairs(ghosts) do
+      if ghost.valid and ghost.type == "entity-ghost" and build_step(ghost.ghost_type) == step then
+        local _, entity = ghost.revive()
+        if entity then built[#built + 1] = entity; add(wanted, entity.name, -1) end
+      end
     end
   end
   for name, count in pairs(wanted) do if count > 0 then failed[name] = count end end
   inventory.destroy()
-  insert_modules(surface)
+  insert_requested(surface)
 
   local left, top = math.huge, math.huge
   for _, entity in pairs(built) do
@@ -258,6 +270,8 @@ local function build()
     end
   end
   local networks = add_power(surface, force)
+  local locomotives = surface.find_entities_filtered{type = "locomotive"}
+  for _, locomotive in pairs(locomotives) do locomotive.train.manual_mode = false end
   start_up(surface)
   local is_stocked = next(case.belts) ~= nil
 
@@ -277,7 +291,7 @@ local function build()
     local entity = at(c.x, c.y, {"container", "logistic-container"})
     if entity then chests[#chests + 1] = {entity = entity, item = c.item, rate = c.rate / 60, credit = 0} else lost = lost + 1 end
   end
-  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, came = {}, went = {}, batches = batches_of(surface), machines = machines_of(surface), is_stocked = is_stocked, short = {}, looks = {}, parts = {}, totals = {}, flows = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
+  return {surface = surface, force = force, ports = ports, chests = chests, left = left, top = top, moved = {}, used = {}, came = {}, went = {}, batches = batches_of(surface), machines = machines_of(surface), is_stocked = is_stocked, has_trains = #locomotives > 0, short = {}, looks = {}, parts = {}, totals = {}, flows = {}, history = {}, start = game.tick, finish = game.tick + case.totalTicks,
     facts = {wanted = #entities, built = #built, failed = failed, networks = networks, lostPorts = lost, left = left, top = top}}
 end
 
@@ -507,7 +521,7 @@ end
 
 local function has_settled(factory)
   local history = factory.history
-  if #history < SETTLED_WINDOWS or next(factory.short) or factory.is_starting then return false end
+  if #history < (factory.has_trains and SETTLED_WINDOWS_WITH_TRAINS or SETTLED_WINDOWS) or next(factory.short) or factory.is_starting then return false end
   for key in pairs(case.goals) do
     if not is_steady(history, key) then return false end
     -- As long as a product has not come out, it may still be on its way.

@@ -36,6 +36,8 @@ final class CityBlock {
 
     /** Tiles from the middle of a street that belong to it. */
     static final int STREET = 6;
+    /** Rows in which two packs meet on their common belt. */
+    private static final int MEETING = 3;
     /** Rows that a line needs to pass the pipes below the last tanks. */
     private static final int BELOW_TANKS = 2;
 
@@ -112,18 +114,34 @@ final class CityBlock {
     }
 
     private Yards yards(Ground ground) {
-        return new Yards(yard(ground, brought, false).build(), yard(ground, taken, true).build());
+        // Where items come from outside, the trains turn their back on the edge of the city and drive straight to the blocks.
+        return new Yards(yard(ground, atNorth(), false).build(), yard(ground, atSouth(), true).build());
     }
 
-    private static CityYard yard(Ground ground, List<Haul> hauls, boolean isTurned) {
+    /** Stations in the north, which the trains reach from the south and leave to the south. */
+    List<Haul> atNorth() {
+        return use == Use.ARRIVAL ? taken : use == Use.DEPARTURE ? List.of() : brought;
+    }
+
+    /** Stations in the south, which the trains reach from the north and leave to the north. */
+    List<Haul> atSouth() {
+        return use == Use.ARRIVAL ? List.of() : use == Use.DEPARTURE ? brought : taken;
+    }
+
+    private CityYard yard(Ground ground, List<Haul> hauls, boolean isTurned) {
         List<CityStop> stops = hauls.stream().map(h -> h.kind() == Kind.FUEL ? ground.flow().fuelStop(h.perSecond())
                 : ground.flow().stop(h.kind(), h.item(), h.perSecond(), h.belt())).toList();
-        return new CityYard(ground.frame(isTurned), ground.rails(), stops, ground.pole(), ground.pipeReach());
+        return new CityYard(ground.frame(isTurned), ground.rails(), stops, column(hauls, 0, ground.size()), isAtEdge(), ground.pole(), ground.pipeReach());
+    }
+
+    private boolean isAtEdge() {
+        return use == Use.ARRIVAL || use == Use.DEPARTURE;
     }
 
     /** Looks for a place for the machines between the stations. @return whether there is one */
     boolean fits(Ground ground) {
-        if (Math.max(brought.size(), taken.size()) > CityYard.mostStations(ground.size())) {
+        if (Math.max(brought.size(), taken.size()) > CityYard.mostStations(ground.size())
+                || !brought.isEmpty() && !taken.isEmpty() && CityYard.track(brought.size()) + CityYard.track(taken.size()) > ground.size()) {
             return false;
         }
         yards(ground);
@@ -137,8 +155,8 @@ final class CityBlock {
         int least = STREET - area.x();
         int most = size - STREET - area.right();
         // Straight lines from the stations to the machines are the shortest.
-        double wished = Stream.concat(IntStream.range(0, brought.size()).mapToObj(i -> CityYard.column(i) - brought.get(i).end().x()),
-                IntStream.range(0, taken.size()).mapToObj(i -> size - 1 - CityYard.column(i) - taken.get(i).end().x())).mapToInt(i -> i).average().orElse(0);
+        double wished = Stream.concat(IntStream.range(0, brought.size()).mapToObj(i -> column(brought, i, size) - brought.get(i).end().x()),
+                IntStream.range(0, taken.size()).mapToObj(i -> size - 1 - column(taken, i, size) - taken.get(i).end().x())).mapToInt(i -> i).average().orElse(0);
         for (int x : IntStream.rangeClosed(least, most).boxed().sorted(Comparator.comparingDouble(x -> Math.abs(x - wished))).toList()) {
             shift = new Tile(x, 0);
             int first = brought.isEmpty() ? STREET : below(brought) + rows(channel(brought, false, size));
@@ -149,7 +167,7 @@ final class CityBlock {
             }
             for (int above : new int[]{slack / 2, 0, slack}) {
                 shift = new Tile(x, first + above - area.y());
-                if (entities.stream().flatMap(e -> e.moved(shift.x(), shift.y()).tiles().stream())
+                if (areFree(ground, brought, false) && areFree(ground, taken, true) && entities.stream().flatMap(e -> e.moved(shift.x(), shift.y()).tiles().stream())
                         .allMatch(t -> ground.site().isFree(new Tile(ground.left() + t.x(), ground.top() + t.y())))) {
                     return true;
                 }
@@ -159,8 +177,8 @@ final class CityBlock {
     }
 
     private boolean placeLaboratories(Ground ground) {
-        int left = CityYard.column(brought.size()) + 1;
-        int top = below(brought) + 1;
+        int left = column(brought, brought.size(), ground.size()) + 1;
+        int top = below(brought) + MEETING;
         int right = left + layout.width();
         int bottom = top + layout.height();
         shift = new Tile(left, Math.max(top, (top + ground.size() - STREET - layout.height()) / 2));
@@ -177,13 +195,18 @@ final class CityBlock {
                 connect(yards.north(), brought, false, ground.size());
                 connect(yards.south(), taken, true, ground.size());
             }
-            case ARRIVAL -> passStreet(yards.south(), ground.size());
-            case DEPARTURE -> passStreet(yards.north(), ground.size());
+            case ARRIVAL -> passStreet(yards.north(), ground.size());
+            case DEPARTURE -> passStreet(yards.south(), ground.size());
             case LABORATORIES -> buildLaboratories(ground, yards.north());
         }
     }
 
     // --- from the stations to the machines -------------------------------------------------------
+
+    /** Column of a line at the stations. Those to laboratories are in the west, because the laboratories take the rest of the block. */
+    private int column(List<Haul> hauls, int number, int size) {
+        return (use == Use.LABORATORIES ? CityYard.FIRST_COLUMN : CityYard.firstColumn(hauls.size(), size)) + CityYard.COLUMN_PITCH * number;
+    }
 
     /** First row of the lines, counted from the street at the stations. */
     private static int below(List<Haul> hauls) {
@@ -203,15 +226,15 @@ final class CityBlock {
         int[] rows = new int[hauls.size()];
         int[] ends = hauls.stream().mapToInt(h -> end(h, isTurned, size).x()).toArray();
         for (int i = hauls.size() - 1; i >= 0; i--) {
-            for (int other = i + 1; other < hauls.size() && ends[i] > CityYard.column(i); other++) {
-                if (CityYard.column(other) <= ends[i] + 1) {
+            for (int other = i + 1; other < hauls.size() && ends[i] > column(hauls, i, size); other++) {
+                if (column(hauls, other, size) <= ends[i] + 1) {
                     rows[i] = Math.max(rows[i], rows[other] + spacing(hauls.get(i), hauls.get(other)));
                 }
             }
         }
         for (int i = 0; i < hauls.size(); i++) {
-            for (int other = 0; other < i && ends[i] < CityYard.column(i); other++) {
-                if (CityYard.column(other) >= ends[i] - 1) {
+            for (int other = 0; other < i && ends[i] < column(hauls, i, size); other++) {
+                if (column(hauls, other, size) >= ends[i] - 1) {
                     rows[i] = Math.max(rows[i], rows[other] + spacing(hauls.get(i), hauls.get(other)));
                 }
             }
@@ -229,40 +252,66 @@ final class CityBlock {
     }
 
     private void connect(List<CityLine> lines, List<Haul> hauls, boolean isTurned, int size) {
-        if (hauls.isEmpty()) {
-            return;
+        List<List<Tile>> ways = ways(hauls, isTurned, size);
+        for (int i = 0; i < lines.size(); i++) {
+            lines.get(i).lay(ways.get(i));
         }
+    }
+
+    /** The corners of all lines from the stations to the machines. */
+    private List<List<Tile>> ways(List<Haul> hauls, boolean isTurned, int size) {
         int[] rows = channel(hauls, isTurned, size);
+        List<List<Tile>> ways = new ArrayList<>();
         for (int i = 0; i < hauls.size(); i++) {
             Tile end = end(hauls.get(i), isTurned, size);
-            int row = below(hauls) + rows[i];
-            int column = CityYard.column(i);
+            int column = column(hauls, i, size);
             List<Tile> corners = new ArrayList<>(List.of(new Tile(column, CityYard.height(hauls.size()))));
             if (end.x() != column) {
+                int row = below(hauls) + rows[i];
                 corners.add(new Tile(column, row));
                 corners.add(new Tile(end.x(), row));
             }
             corners.add(new Tile(end.x(), end.y() - 1));
-            lines.get(i).lay(corners);
+            ways.add(corners);
         }
+        return ways;
+    }
+
+    /** Whether nothing stands in the way of the lines, such as the bends of the last track. */
+    private boolean areFree(Ground ground, List<Haul> hauls, boolean isTurned) {
+        CityFrame frame = ground.frame(isTurned);
+        return ways(hauls, isTurned, ground.size()).stream().allMatch(way -> IntStream.range(1, way.size())
+                .allMatch(i -> new Area(Math.min(way.get(i - 1).x(), way.get(i).x()), Math.min(way.get(i - 1).y(), way.get(i).y()),
+                        Math.abs(way.get(i).x() - way.get(i - 1).x()) + 1, Math.abs(way.get(i).y() - way.get(i - 1).y()) + 1).tiles().allMatch(frame::isFree)));
     }
 
     // --- in and out of the city ------------------------------------------------------------------
 
-    /** Rows behind the street in which a line ends, counted from the other side of the block. */
-    static final int OUTSIDE = STREET - 1;
+    /** Where the line of a station meets the world outside. */
+    static Tile outside(int number, int stations, int size) {
+        return new Tile(CityYard.outwardColumn(number, stations, size), -STREET);
+    }
 
-    /** Below both tracks of the street behind the block. Between them the line comes up, since slow belts do not reach farther. */
+    /** Below both tracks of the street in the north. Between them the line comes up, since slow belts do not reach farther. */
     private static void passStreet(List<CityLine> lines, int size) {
         for (int i = 0; i < lines.size(); i++) {
             CityLine line = lines.get(i);
-            int column = CityYard.column(i);
-            line.lay(List.of(new Tile(column, CityYard.height(lines.size())), new Tile(column, size - STREET)));
-            line.dive(new Tile(column, size - 5), new Tile(column, size - 2));
-            straight(line, new Tile(column, size - 1));
-            straight(line, new Tile(column, size));
-            line.dive(new Tile(column, size + 1), new Tile(column, size + 4));
-            straight(line, new Tile(column, size + OUTSIDE));
+            Tile end = outside(i, lines.size(), size);
+            int column = end.x();
+            Tile last = new Tile(column, CityYard.track(0) - 2);
+            Tile entrance = new Tile(column, STREET - 2);
+            if (line.isPipe()) {
+                line.pipeBetween(last, entrance, Direction.NORTH);
+            } else {
+                for (int row = last.y() - 1; row > entrance.y(); row--) {
+                    straight(line, new Tile(column, row));
+                }
+            }
+            line.dive(entrance, new Tile(column, 1));
+            straight(line, new Tile(column, 0));
+            straight(line, new Tile(column, -1));
+            line.dive(new Tile(column, -2), new Tile(column, 1 - STREET));
+            straight(line, end);
         }
     }
 
@@ -270,7 +319,7 @@ final class CityBlock {
         if (line.isPipe()) {
             line.pipe(tile);
         } else {
-            line.belt(tile, Direction.SOUTH);
+            line.belt(tile, Direction.NORTH);
         }
     }
 
@@ -284,7 +333,7 @@ final class CityBlock {
         int number = 0;
         for (PackLine pair : laboratories.lines()) {
             CityLine west = lines.get(number);
-            int column = CityYard.column(number);
+            int column = column(brought, number, ground.size());
             int below = shift.y() + LaboratoryField.HEADER * (laboratories.lines().size() - 1 - order.size());
             Tile start = new Tile(ground.left() + shift.x(), ground.top() + below);
             int common = pair.east() == null ? column : column + 1;

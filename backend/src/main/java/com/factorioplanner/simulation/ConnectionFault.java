@@ -20,7 +20,9 @@ public record ConnectionFault(Kind kind, String recipeId, String machineId, List
         /** Such a machine gets ingredients of several recipes. */
         GETS_A_MIXTURE,
         /** An item on a shared belt that nothing further on takes. */
-        BLOCKS_THE_BELT
+        BLOCKS_THE_BELT,
+        /** Trains find nothing at the stations of an item, or something else. The first item is the right one. */
+        WRONG_CARGO
     }
 
     @Override
@@ -30,6 +32,7 @@ public record ConnectionFault(Kind kind, String recipeId, String machineId, List
             case LACKS_INGREDIENTS -> place + " never gets " + items;
             case GETS_NOTHING -> place + " gets nothing";
             case GETS_A_MIXTURE -> place + " gets ingredients of several recipes";
+            case WRONG_CARGO -> "trains for " + items + " get the wrong cargo or none at " + x + "," + y;
             case BLOCKS_THE_BELT -> items.getFirst() + " blocks " + items.subList(1, items.size()) + " at " + x + "," + y;
         };
     }

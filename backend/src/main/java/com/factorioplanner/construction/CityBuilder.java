@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -30,15 +31,18 @@ final class CityBuilder {
     /** Sides of a block that the player can choose: three, four and five chunks. */
     static final List<Integer> SIZES = List.of(96, 128, 160);
 
-    private static final int[] WIDTHS = {CompactBuilder.NARROWEST, 30, 48};
     /** Tiles of a block that machines can really take, next to belts, inserters and poles. */
     private static final double MOST_COVERED = 0.75;
+    /** Part of them that several kinds of machines may take together. */
+    private static final double SHARED = 0.4;
     private static final double MORE_BLOCKS = 1.2;
+    private static final double CAUTION = 0.9;
+    private static final double MOST_EXCESS = 4;
     private static final int MOST_COPIES = 60;
     private static final double LEAST_FLOW = 1e-9;
     /** Fuel that a train burns per second on average, in pieces of coal. */
     private static final double FUEL_PER_TRAIN = 0.06;
-    private static final int TRAINS_PER_FUEL_STATION = 30;
+    private static final int TRAINS_PER_FUEL_STATION = 20;
     /** From the middle of a crossing to the first pole of a street. */
     private static final int FIRST_POLE = 12;
     private static final int POLE_DISTANCE = 28;
@@ -68,11 +72,12 @@ final class CityBuilder {
     }
 
     /** @return {@code null} when something does not fit in blocks of this size */
-    CompactBuilder.Result build(BuildTask task, List<String> packs) {
+    CompactBuilder.Result build(BuildTask task) {
         List<CityBlock> blocks = new ArrayList<>();
         if (!task.tasks().isEmpty()) {
             Set<String> cracking = Set.copyOf(dataset.content().defaults().conversionRecipes());
-            List<CityWork.Part> parts = new CityWork(task.tasks().values(), task.nets(), packs, t -> cracking.contains(t.process().recipe().id())).parts();
+            List<CityWork.Part> parts = new CityWork(task.tasks().values(), task.nets(), t -> cracking.contains(t.process().recipe().id()),
+                    this::hasRoom).parts();
             List<List<CityBlock>> found = parts.parallelStream().map(this::blocks).toList();
             if (found.contains(List.<CityBlock>of())) {
                 return null;
@@ -94,13 +99,10 @@ final class CityBuilder {
 
     /** Equal blocks that share the work, as few as possible. Empty when even many are not enough. */
     private List<CityBlock> blocks(CityWork.Part part) {
-        double area = part.tasks().stream().mapToDouble(t -> (double) t.machines() * t.width() * t.height()).sum();
-        int inside = size - 2 * CityBlock.STREET;
-        double open = MOST_COVERED * inside * Math.max(1, size - CityYard.height(part.stations() - 1) - CityYard.height(1));
         int machines = part.tasks().stream().mapToInt(RowTask::machines).max().orElseThrow();
-        for (int copies = Math.max(1, (int) (area / open)); copies <= MOST_COPIES; copies = Math.max(copies + 1, (int) (copies * MORE_BLOCKS))) {
-            CityBlock block = block(part, copies);
-            if (block != null) {
+        for (int copies = Math.max(1, (int) (part.area() / open(part))); copies <= MOST_COPIES; ) {
+            CityBlock block = design(part, copies);
+            if (block != null && isGood(block)) {
                 List<CityBlock> blocks = new ArrayList<>();
                 IntStream.range(0, copies).forEach(i -> blocks.add(block));
                 return blocks;
@@ -108,11 +110,29 @@ final class CityBuilder {
             if (copies > machines) {
                 break;
             }
+            // Building a factory takes long, so one that is far too large says how many blocks to try next.
+            double excess = block == null ? MORE_BLOCKS : CAUTION * Area.around(block.factory.site().entities()).tiles().count() / (open(part) / MOST_COVERED);
+            copies = Math.max(copies + 1, (int) (copies * Math.min(excess, MOST_EXCESS)));
         }
         return List.of();
     }
 
-    private CityBlock block(CityWork.Part part, int copies) {
+    /** Tiles between the stations that machines can take. */
+    private double open(CityWork.Part part) {
+        return MOST_COVERED * (size - 2 * CityBlock.STREET) * Math.max(1, size - CityYard.height(part.brought()) - CityYard.height(part.taken()));
+    }
+
+    private boolean hasRoom(CityWork.Part part) {
+        return part.brought() + part.taken() <= stationsPerBlock() && part.area() <= SHARED * open(part) && Optional.ofNullable(design(part, 1)).filter(this::isGood).isPresent();
+    }
+
+    /** With more of them there would be little room for machines. */
+    private int stationsPerBlock() {
+        return size / 32 + 2;
+    }
+
+    /** @return {@code null} when the machines cannot be connected */
+    private CityBlock design(CityWork.Part part, int copies) {
         // More than one station for an item does not help: the block would only be more crowded.
         for (ItemNet net : part.nets()) {
             double most = Math.max(net.isSupplied ? net.supply : 0, net.isDelivered ? net.delivery : 0) / copies;
@@ -120,20 +140,12 @@ final class CityBuilder {
                 return null;
             }
         }
-        for (int width : WIDTHS) {
-            CompactBuilder.Result factory = new CompactBuilder(designer, part.tasks(), part.nets(), pole, pipeReach, width, Compactness.NORMAL, null).part(copies);
-            if (factory == null) {
-                continue;
-            }
-            CityBlock block = CityBlock.factory(factory);
-            if (block.hauls().anyMatch(h -> h.perSecond() > flow().capacity(h.item(), h.belt()))) {
-                return null;
-            }
-            if (block.fits(trial(block))) {
-                return block;
-            }
-        }
-        return null;
+        CompactBuilder.Result factory = new CompactBuilder(designer, part.tasks(), part.nets(), pole, pipeReach, CompactBuilder.NARROWEST, Compactness.NORMAL, null).part(copies);
+        return factory == null ? null : CityBlock.factory(factory);
+    }
+
+    private boolean isGood(CityBlock block) {
+        return block.hauls().allMatch(h -> h.perSecond() <= flow().capacity(h.item(), h.belt())) && block.fits(trial(block));
     }
 
     /** An empty block to try things out. */
@@ -165,7 +177,7 @@ final class CityBuilder {
 
     /** Each has a site of its own, on which it is built once. */
     private CityBlock laboratory(Laboratories part, int room) {
-        int width = size - CityYard.column(2 * part.lines().size()) - CityBlock.STREET;
+        int width = size - CityYard.FIRST_COLUMN - CityYard.COLUMN_PITCH * 2 * part.lines().size() - CityBlock.STREET;
         return CityBlock.laboratories(part, LaboratoryLayout.create(dataset, part, designer.inserters(), pole, width, room));
     }
 
@@ -216,22 +228,26 @@ final class CityBuilder {
         });
         long trains = CityFlow.TRAINS * (arriving.size() + blocks.stream().mapToLong(b -> b.taken.size()).sum());
         int fuelStations = (int) Math.ceilDiv(trains, TRAINS_PER_FUEL_STATION);
+        // Every block gets some of the stations for fuel, so that the trains do not all meet in one place.
+        int blocksOfStations = Math.ceilDiv(arriving.size() + fuelStations, CityYard.mostStations(size));
+        List<List<Haul>> arrivals = shared(arriving, blocksOfStations);
         for (int i = 0; i < fuelStations; i++) {
-            arriving.add(new Haul(Kind.FUEL, flow().fuel(), trains * FUEL_PER_TRAIN / fuelStations, logistics.defaultBelt(), null));
+            arrivals.stream().min(Comparator.comparingInt(List::size)).orElseThrow()
+                    .add(new Haul(Kind.FUEL, flow().fuel(), trains * FUEL_PER_TRAIN / fuelStations, logistics.defaultBelt(), null));
         }
-        shared(arriving).forEach(hauls -> blocks.add(CityBlock.arrival(hauls)));
-        shared(leaving).forEach(hauls -> blocks.add(CityBlock.departure(hauls)));
+        arrivals.forEach(hauls -> blocks.add(CityBlock.arrival(hauls)));
+        shared(leaving, Math.ceilDiv(leaving.size(), CityYard.mostStations(size))).forEach(hauls -> blocks.add(CityBlock.departure(hauls)));
     }
 
     private static boolean isDelivered(BuildTask task, String item) {
         return task.nets().stream().anyMatch(n -> n.item.equals(item) && n.isDelivered) && task.laboratories().lines().stream().noneMatch(l -> l.carries(item));
     }
 
-    private List<List<Haul>> shared(List<Haul> hauls) {
-        int most = CityYard.mostStations(size);
+    /** The same number of stations for every block, in their order. */
+    private static List<List<Haul>> shared(List<Haul> hauls, int blocks) {
         List<List<Haul>> shares = new ArrayList<>();
-        for (int i = 0; i < hauls.size(); i += most) {
-            shares.add(hauls.subList(i, Math.min(hauls.size(), i + most)));
+        for (int i = 0; i < blocks; i++) {
+            shares.add(new ArrayList<>(hauls.subList(hauls.size() * i / blocks, hauls.size() * (i + 1) / blocks)));
         }
         return shares;
     }
@@ -274,7 +290,7 @@ final class CityBuilder {
         }
         List<Haul> hauls = block.hauls().toList();
         for (int i = 0; i < hauls.size(); i++) {
-            Tile end = ground.frame(isArrival).place(new Tile(CityYard.column(i), size + CityBlock.OUTSIDE));
+            Tile end = ground.frame(!isArrival).place(CityBlock.outside(i, hauls.size(), size));
             ports.add(new Port(hauls.get(i).item(), isArrival, hauls.get(i).perSecond(), end.x(), end.y()));
         }
     }
@@ -296,8 +312,8 @@ final class CityBuilder {
                     street(site, rails, x, y, Direction.SOUTH);
                     CityBlock west = column == 0 ? null : map.at(column - 1, row);
                     CityBlock east = column == map.columns() ? null : map.at(column, row);
-                    signals(site, rails, new Tile(x, y + size), Direction.SOUTH, west == null ? 0 : west.taken.size(), west == null ? 0 : west.brought.size());
-                    signals(site, rails, new Tile(x, y), Direction.NORTH, east == null ? 0 : east.brought.size(), east == null ? 0 : east.taken.size());
+                    signals(site, rails, new Tile(x, y + size), Direction.SOUTH, west == null ? 0 : west.atSouth().size(), west == null ? 0 : west.atNorth().size());
+                    signals(site, rails, new Tile(x, y), Direction.NORTH, east == null ? 0 : east.atNorth().size(), east == null ? 0 : east.atSouth().size());
                 }
             }
         }

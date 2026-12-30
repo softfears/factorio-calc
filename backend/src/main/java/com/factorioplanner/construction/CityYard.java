@@ -16,7 +16,7 @@ import java.util.List;
  * no track ever crosses the oncoming one.
  *
  * <p>The cargo is handled south of the track. Belts and pipes to the machines leave in the west, below the waiting train,
- * and dive below the tracks of the stations between them and the middle of the block.
+ * and dive below the tracks of the stations between them and where they go.
  */
 final class CityYard {
 
@@ -33,8 +33,10 @@ final class CityYard {
     static final int PITCH = 8;
     /** Rows below the middle of a track in which its belts leave. */
     private static final int LEAVING = 6;
-    private static final int FIRST_COLUMN = 20;
-    private static final int COLUMN_PITCH = 3;
+    static final int FIRST_COLUMN = 20;
+    static final int COLUMN_PITCH = 3;
+    /** Tiles from the middle of the stations to the last line, behind the chests of a train. */
+    private static final int NEAREST_LINE = 27;
 
     /** Tiles west of the middle of the station, where the train stops. */
     private static final int LOCOMOTIVE = 3;
@@ -53,8 +55,16 @@ final class CityYard {
     private final int pipeReach;
     /** Column of the middle of the stations. */
     private final int platform;
+    private final int firstColumn;
+    private final boolean isOutward;
 
-    CityYard(CityFrame frame, RailNet rails, List<CityStop> stops, Pole pole, int pipeReach) {
+    /**
+     * @param firstColumn of the lines
+     * @param isOutward   whether the lines leave the block across the street in the north, and not to its middle
+     */
+    CityYard(CityFrame frame, RailNet rails, List<CityStop> stops, int firstColumn, boolean isOutward, Pole pole, int pipeReach) {
+        this.isOutward = isOutward;
+        this.firstColumn = firstColumn;
         this.frame = frame;
         this.rails = rails;
         this.stops = stops;
@@ -78,17 +88,27 @@ final class CityYard {
 
     /** How many stations have room for their belts beside each other and for their tracks. */
     static int mostStations(int size) {
-        int columns = (platform(size) - 27 - FIRST_COLUMN) / COLUMN_PITCH + 1;
+        int columns = (platform(size) - NEAREST_LINE - FIRST_COLUMN) / COLUMN_PITCH + 1;
         // The tracks join the street before the next crossing.
         int tracks = (size - RailNet.CROSSING - 4 - RailShape.TURN - FIRST_TRACK) / PITCH + 1;
         return Math.min(columns, tracks);
     }
 
-    static int column(int number) {
-        return FIRST_COLUMN + COLUMN_PITCH * number;
+    /** Column of the first line when the lines leave as near to the platforms as possible, so that belts are short. */
+    static int firstColumn(int stations, int size) {
+        return platform(size) - NEAREST_LINE - COLUMN_PITCH * (stations - 1);
     }
 
-    /** Builds everything. The lines start at {@link #end}. */
+    /** Column of a line that leaves the block. The lines pass the stations before theirs in the west. */
+    static int outwardColumn(int number, int stations, int size) {
+        return firstColumn(stations, size) + COLUMN_PITCH * (stations - 1 - number);
+    }
+
+    private int column(int number) {
+        return firstColumn + COLUMN_PITCH * (isOutward ? stops.size() - 1 - number : number);
+    }
+
+    /** Builds everything. The lines go on below {@link #height}, or above the first track. */
     List<CityLine> build() {
         List<CityLine> lines = new ArrayList<>();
         for (int i = 0; i < stops.size(); i++) {
@@ -105,25 +125,49 @@ final class CityYard {
             } else {
                 buildChests(stop, line, y, column(i));
             }
-            for (int below = i + 1; below < stops.size(); below++) {
-                // Under the next track and on to the one after it.
-                Tile exit = new Tile(column(i), track(below) + 1);
-                line.dive(new Tile(column(i), track(below) - 2), exit);
-                if (stop.isFluid()) {
-                    line.pipeBetween(exit, new Tile(column(i), track(below) + LEAVING), Direction.SOUTH);
-                } else {
-                    for (int row = track(below) + 2; row < track(below) + LEAVING; row++) {
-                        line.belt(new Tile(column(i), row), Direction.SOUTH);
-                    }
-                }
+            if (isOutward) {
+                passNorth(line, i);
+            } else {
+                passSouth(line, i);
             }
         }
         return lines;
     }
 
-    /** First tile of a line that the yard leaves to the block. */
-    Tile end(int number) {
-        return new Tile(column(number), height(stops.size()));
+    /** Under the tracks of all stations below. */
+    private void passSouth(CityLine line, int number) {
+        int column = column(number);
+        for (int below = number + 1; below < stops.size(); below++) {
+            // Under the next track and on to the one after it.
+            Tile exit = new Tile(column, track(below) + 1);
+            line.dive(new Tile(column, track(below) - 2), exit);
+            if (line.isPipe()) {
+                line.pipeBetween(exit, new Tile(column, track(below) + LEAVING), Direction.SOUTH);
+            } else {
+                for (int row = track(below) + 2; row < track(below) + LEAVING; row++) {
+                    line.belt(new Tile(column, row), Direction.SOUTH);
+                }
+            }
+        }
+    }
+
+    /** Under its own track and those of all stations above. */
+    private void passNorth(CityLine line, int number) {
+        int column = column(number);
+        // The station has laid the row in which the line turns.
+        int bend = track(number) + (line.isPipe() ? LEAVING - 1 : LEAVING - 2);
+        for (int above = number; above >= 0; above--) {
+            Tile entrance = new Tile(column, track(above) + 1);
+            if (line.isPipe()) {
+                line.pipeBetween(new Tile(column, bend), entrance, Direction.NORTH);
+            } else {
+                for (int row = bend - 1; row > entrance.y(); row--) {
+                    line.belt(new Tile(column, row), Direction.NORTH);
+                }
+            }
+            bend = track(above) - 2;
+            line.dive(entrance, new Tile(column, bend));
+        }
     }
 
     // --- track -----------------------------------------------------------------------------------
@@ -211,11 +255,11 @@ final class CityYard {
         int last = platform - BACK_WAGON - MOST_CHESTS + 1;
         if (!stop.isInward()) {
             // The belt comes from below. A splitter gives half to each wagon.
-            line.belt(new Tile(column, y + 5), Direction.SOUTH);
-            line.belt(new Tile(column, y + 4), Direction.WEST);
-            splitter(stop, column + 1, y + 4, Direction.EAST);
-            eastward(stop, column + 2, back, y + 4);
-            eastward(stop, column + 2, front - MOST_CHESTS, y + 5);
+            startToStation(line, column, y);
+            eastward(stop, column + 1, last - 3, y + 4);
+            splitter(stop, last - 2, y + 4, Direction.EAST);
+            eastward(stop, last - 1, back, y + 4);
+            eastward(stop, last - 1, front - MOST_CHESTS, y + 5);
             tile(stop, front - MOST_CHESTS + 1, y + 5, Direction.NORTH);
             eastward(stop, front - MOST_CHESTS + 1, front, y + 4);
             return;
@@ -231,16 +275,29 @@ final class CityYard {
         tile(stop, last - 3, y + 3, Direction.SOUTH);
         westward(stop, last - 2, last - 3, y + 4);
         splitter(stop, last - 4, y + 4, Direction.WEST);
-        westward(stop, last - 5, column, y + 4);
-        tile(stop, column - 1, y + 4, Direction.SOUTH);
-        tile(stop, column - 1, y + 5, Direction.EAST);
-        westward(stop, last - 5, column + 1, y + 5);
-        line.belt(new Tile(column, y + 5), Direction.SOUTH);
+        // Both halves enter the belt to the machines from the side.
+        tile(stop, last - 5, y + 4, Direction.NORTH);
+        tile(stop, last - 5, y + 3, Direction.WEST);
+        tile(stop, last - 6, y + 3, Direction.SOUTH);
+        tile(stop, last - 5, y + 5, Direction.WEST);
+        tile(stop, last - 6, y + 5, Direction.NORTH);
+        westward(stop, last - 6, column + 1, y + 4);
+        line.belt(new Tile(column, y + 4), isOutward ? Direction.NORTH : Direction.SOUTH);
+        if (!isOutward) {
+            line.belt(new Tile(column, y + 5), Direction.SOUTH);
+        }
+    }
+
+    /** The first tiles of a line that brings items to the station. */
+    private void startToStation(CityLine line, int column, int y) {
+        line.belt(new Tile(column, y + 4), Direction.WEST);
+        if (!isOutward) {
+            line.belt(new Tile(column, y + 5), Direction.SOUTH);
+        }
     }
 
     private void buildFuel(CityStop stop, CityLine line, int y, int column) {
-        line.belt(new Tile(column, y + 5), Direction.SOUTH);
-        line.belt(new Tile(column, y + 4), Direction.WEST);
+        startToStation(line, column, y);
         int front = platform - LOCOMOTIVE - 1;
         eastward(stop, column + 1, front, y + 4);
         for (int x = front; x > front - 3; x--) {

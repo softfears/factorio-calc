@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Min;
  * @param packBlockStyle matters only for science packs at a main bus; {@code null} means {@link PackBlockStyle#PUZZLE}
  * @param busDirection   matters only for a factory with a main bus; {@code null} means {@link BusDirection#VERTICAL}
  * @param cityBlockSize  side of a city block in tiles: 96, 128 or 160; {@code null} for the one that takes the least land
+ * @param cityBlocks     whether the player wants to export the factory as a city; {@code null} means no
  */
 public record LogisticsSettings(
         String beltId,
@@ -24,7 +25,8 @@ public record LogisticsSettings(
         PackBlockStyle packBlockStyle,
         BusDirection busDirection,
         String bestInserterId,
-        @Min(96) @Max(160) Integer cityBlockSize) {
+        @Min(96) @Max(160) Integer cityBlockSize,
+        Boolean cityBlocks) {
 
     public static final LogisticsSettings DEFAULT = new LogisticsSettings(null, null, null, null, null, null, null, null);
 
@@ -35,7 +37,7 @@ public record LogisticsSettings(
 
     public LogisticsSettings(String beltId, Integer beltStackSize, String inserterId, Integer inserterCapacityLevel, BusSide busSide, Compactness compactness,
                              PackBlockStyle packBlockStyle, BusDirection busDirection, String bestInserterId) {
-        this(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, null);
+        this(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, null, null);
     }
 
     public LogisticsSettings {
@@ -50,10 +52,10 @@ public record LogisticsSettings(
     }
 
     public LogisticsSettings withBusSide(BusSide side) {
-        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, side, compactness, packBlockStyle, busDirection, bestInserterId, cityBlockSize);
+        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, side, compactness, packBlockStyle, busDirection, bestInserterId, cityBlockSize, cityBlocks);
     }
 
     public LogisticsSettings withCityBlockSize(Integer blockSize) {
-        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, blockSize);
+        return new LogisticsSettings(beltId, beltStackSize, inserterId, inserterCapacityLevel, busSide, compactness, packBlockStyle, busDirection, bestInserterId, blockSize, cityBlocks);
     }
 }

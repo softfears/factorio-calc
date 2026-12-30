@@ -60,7 +60,13 @@ export interface LogisticsSettings {
   compactness?: Compactness;
   /** `PUZZLE` when missing. Does not change any amounts. */
   packBlockStyle?: PackBlockStyle;
+  /** The factory is exported as city blocks. Does not change any amounts. */
+  cityBlocks?: boolean;
+  /** Side of a block in tiles; the program chooses when missing. */
+  cityBlockSize?: CityBlockSize;
 }
+
+export type CityBlockSize = 96 | 128 | 160;
 
 /** The factory's own power plant. */
 export interface PowerSettings {

@@ -18,8 +18,9 @@ record Blueprint(String label, List<String> book, List<Entity> entities) {
      * @param recipeId     {@code null} when the game does not store one, as with furnaces and drills
      * @param requests     items the entity asks for: modules, but also fuel or ammunition
      * @param isExit       whether this is the end of an underground belt where items come up
+     * @param track        direction of a piece of railway in sixteenths of a turn; {@code null} for anything else
      */
     record Entity(String name, double x, double y, int quarterTurns, String recipeId, String qualityId,
-                  List<ModuleSelection> requests, boolean isExit) {
+                  List<ModuleSelection> requests, boolean isExit, Integer track) {
     }
 }
