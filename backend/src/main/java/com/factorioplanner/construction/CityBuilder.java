@@ -31,6 +31,11 @@ final class CityBuilder {
     /** Sides of a block that the player can choose: three, four and five chunks. */
     static final List<Integer> SIZES = List.of(96, 128, 160);
 
+    /**
+     * Machines beyond the planned work. Chests and trains keep much more in stock than belts do, and everything that is on its
+     * way has to be made first.
+     */
+    private static final double SPARE = 0.15;
     /** Tiles of a block that machines can really take, next to belts, inserters and poles. */
     private static final double MOST_COVERED = 0.75;
     /** Part of them that several kinds of machines may take together. */
@@ -76,7 +81,7 @@ final class CityBuilder {
         List<CityBlock> blocks = new ArrayList<>();
         if (!task.tasks().isEmpty()) {
             Set<String> cracking = Set.copyOf(dataset.content().defaults().conversionRecipes());
-            List<CityWork.Part> parts = new CityWork(task.tasks().values(), task.nets(), t -> cracking.contains(t.process().recipe().id()),
+            List<CityWork.Part> parts = new CityWork(withSpare(task), task.nets(), t -> cracking.contains(t.process().recipe().id()),
                     this::hasRoom).parts();
             List<List<CityBlock>> found = parts.parallelStream().map(this::blocks).toList();
             if (found.contains(List.<CityBlock>of())) {
@@ -93,6 +98,12 @@ final class CityBuilder {
         }
         addOutside(blocks, task);
         return build(blocks, task);
+    }
+
+    /** Not for the products, see {@link PlanReader}. */
+    private static List<RowTask> withSpare(BuildTask task) {
+        Set<String> products = task.nets().stream().filter(n -> n.isDelivered).flatMap(n -> n.producers.stream()).collect(Collectors.toSet());
+        return task.tasks().values().stream().map(t -> products.contains(t.nodeId()) ? t : t.withSpare(SPARE)).toList();
     }
 
     // --- blocks ----------------------------------------------------------------------------------
@@ -320,23 +331,32 @@ final class CityBuilder {
     }
 
     /**
-     * Signals between two crossings, so that several trains can drive on a street. They stand after the tracks that join the
-     * street and before those that leave it, and a train that waits at one of them never reaches back into a crossing.
+     * Signals between two crossings, so that several trains can drive on a street. A train that waits at one of them never
+     * reaches back into a crossing. Where tracks to stations leave the street or join it, there is only room for a signal
+     * before each of them.
      *
      * @param crossing the one that the trains drive to
      * @param leaving  how many tracks to stations leave the street
      * @param joining  how many come from other stations
      */
     private void signals(BuildingSite site, RailNet rails, Tile crossing, Direction heading, int leaving, int joining) {
-        Direction right = heading.turned(1);
-        int nearest = Math.max(FIRST_SIGNAL, leaving == 0 ? 0 : CityYard.track(leaving - 1) + RailShape.TURN + 3);
-        int farthest = Math.min(size - FIRST_SIGNAL, joining == 0 ? size : size - CityYard.track(joining - 1) - RailShape.TURN - 3);
+        List<Integer> places = new ArrayList<>();
+        for (int i = 0; i < leaving; i++) {
+            places.add(CityYard.track(i) + RailShape.TURN);
+        }
+        for (int i = 0; i < joining; i++) {
+            places.add(size - CityYard.track(i) - RailShape.TURN);
+        }
+        int nearest = Math.max(FIRST_SIGNAL, leaving == 0 ? 0 : CityYard.track(leaving - 1) + RailShape.TURN + SIGNAL_DISTANCE);
+        int farthest = Math.min(size - FIRST_SIGNAL, joining == 0 ? size : size - CityYard.track(joining - 1) - RailShape.TURN - SIGNAL_DISTANCE);
         for (int distance = nearest; distance <= farthest; distance += SIGNAL_DISTANCE) {
+            places.add(distance);
+        }
+        Direction right = heading.turned(1);
+        for (int distance : places) {
             Tile place = CityLine.step(new Tile(crossing.x() + RailNet.LANE * right.dx, crossing.y() + RailNet.LANE * right.dy), heading, -distance);
-            if (rails.hasRoomForSignal(place.x(), place.y(), heading)) {
+            if (distance >= FIRST_SIGNAL && distance <= size - FIRST_SIGNAL && rails.hasRoomForSignal(place.x(), place.y(), heading)) {
                 rails.signal(null, false, place.x(), place.y(), heading);
-            } else {
-                distance += 2 - SIGNAL_DISTANCE;
             }
         }
     }

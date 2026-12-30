@@ -168,8 +168,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     PlacedEntity turned() {
         // The game does not turn these.
         boolean isRigid = details instanceof PoleKind || details instanceof Sign || details instanceof LaboratoryWork || details instanceof BeaconWork
-                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest || details instanceof StockChest;
-        return new PlacedEntity(name, top, -left - width, height, width, isRigid ? direction : direction.turned(Direction.LEFT_TURN), details);
+                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest || details instanceof StockChest
+                || details instanceof CargoChest || details instanceof Rail;
+        Details turned = details instanceof Rail(int sixteenth) ? new Rail((sixteenth + 12) % 16) : details;
+        return new PlacedEntity(name, top, -left - width, height, width, isRigid ? direction : direction.turned(Direction.LEFT_TURN), turned);
     }
 
     /** After half a turn around the corner between the tiles. Unlike in a mirror, everything keeps working. */

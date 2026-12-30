@@ -145,13 +145,14 @@ wszystkie budynki, jedna sieć elektryczna i żadna taśma podziemna nie został
 „Przenieś do gry” wysyła plan i schemat do `POST /api/v1/blueprints/export`. Pakiet `construction` układa fabrykę na
 siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależnie od zestawu danych.
 
-### Dwa układy
+### Trzy układy
 
-W oknach „Dodaj”, „Schemat fabryki” i „Przenieś do gry” wybiera się jeden z dwóch układów (`FactoryStyle`):
+W oknach „Dodaj”, „Schemat fabryki” i „Przenieś do gry” wybiera się jeden z trzech układów (`FactoryStyle`):
 
 - **Main bus**: równoległe taśmy z materiałami i obszary obok, z których każdy bierze z nich to, czego potrzebuje. Łatwo
   go rozbudować, ale zajmuje dużo miejsca.
 - **Zwarta fabryka**: maszyny jak najbliżej siebie, bez wspólnych taśm.
+- **City blocks**: kwadratowe bloki rozdzielone torami, między którymi wszystko wożą pociągi. Tylko dla gry 2.x, bo 1.1 ma inne tory.
 
 Bez wskazania układu eksport idzie za rysunkiem: plan z elementem `BUS` daje main bus, każdy inny zwartą fabrykę.
 
@@ -371,6 +372,40 @@ potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.c
 Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyło trzy czwarte taśmy.
 Tyle przechodzi tam, gdzie dwie taśmy wchodzą w trzecią z boków.
 Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem.
+
+### City blocks
+
+Gracze dzielą taką bazę na kwadraty o boku będącym wielokrotnością chunka (32 pola). Każdy kwadrat robi jedną rzecz i ma własne
+stacje, a dookoła biegnie dwutorowa ulica. Gdy czegoś brakuje, wkleja się obok drugi taki sam blok. `CityBuilder` robi to samo:
+
+1. `CityWork` dzieli maszyny na części, każda na jeden wyrób. Kable miedziane i inne rzeczy, których nie opłaca się wozić, powstają w
+   bloku, który ich używa. Małe części trafiają do wspólnego bloku, a za duże dzielą się na kilka jednakowych bloków.
+2. Wnętrze bloku układa `CompactBuilder`, tak jak zwartą fabrykę.
+3. `CityYard` stawia stacje jedna pod drugą, co 8 pól. Przywożenie jest u góry bloku, wywożenie u dołu.
+4. `CityMap` ustawia bloki tak, żeby pociągi jeździły jak najkrócej. W górnym rzędzie są bloki, do których gracz doprowadza
+   surowce, a w dolnym te, z których odbiera produkty.
+5. `RailNet` kładzie ulice, skrzyżowania i sygnały, a `CityPower` duże słupy.
+
+Bok bloku to 96, 128 albo 160 pól (`logistics.cityBlockSize`), licząc od środka ulicy do środka następnej. Bez wyboru program buduje
+miasto w każdym rozmiarze i bierze to, które zajmuje najmniej miejsca. Miasto może mieć 120 000 budynków, a inne fabryki 60 000.
+
+#### Pociągi
+
+- Każdy pociąg ma lokomotywę i dwa wagony i wozi jeden przedmiot. Na każdą stację załadunku przypadają dwa: jeden się ładuje, drugi
+  wiezie towar albo czeka za nim.
+- Stacje tego samego przedmiotu mają tę samą nazwę, dlatego dostawiony blok działa bez zmian w rozkładach.
+- Stacja rozładunku liczy, ile pełnych ładunków zmieści się w jej skrzyniach, i na tyle pociągów ustawia limit. Im ma mniej, tym
+  wyższy ma priorytet, więc towar jedzie najpierw tam, gdzie go brakuje. Robią to trzy kombinatory arytmetyczne.
+- Ruch jest prawostronny. Tor stacji odchodzi od ulicy w prawo i w prawo do niej wraca, więc żaden pociąg nie przecina drogi jadącym z przeciwka.
+- Przed skrzyżowaniem stoi sygnał łańcuchowy, a za nim jest miejsce na cały pociąg. Pociąg nie wjedzie na skrzyżowanie, którego nie może opuścić.
+- Stacje dla surowców są zwrócone wyjazdem do środka miasta. W pierwszej wersji pociągi wyjeżdżały na ulicę na skraju i przy sześciu
+  pakietach stało tam w korku średnio 25 ze 157.
+- Tankują tylko puste pociągi, na stacjach „Tankowanie”. Załadowany mógłby zastać wszystkie cele pełne i zablokować dystrybutor
+  reszcie. Z tego powodu stanęło całe miasto w jednej z pierwszych prób.
+
+Bloki laboratoriów dostają pakiety pociągami. Miejsce laboratoriów, centrum przepalania i kierunek busa nie mają tu znaczenia, więc okno ich nie pokazuje.
+
+Części książki schematów nie rozcinają pociągów ani przewodów kombinatorów: całość trafia do ostatniej z części, na których leży.
 
 ### Fabryka części do budowania
 
@@ -710,7 +745,7 @@ przy każdym ułożeniu i, po kliknięciu, próba w prawdziwym Factorio.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
-modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 60 000 budynków.
+modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 60 000 budynków, a miasto 120 000.
 
 ### Wyjaśnienia dla gracza
 

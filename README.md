@@ -55,7 +55,8 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    poprzednimi. „Optymalizuj” dopasowuje całą fabrykę do celów i zablokowanych wartości, tak aby nigdzie niczego nie brakowało, „Uzupełnij składniki” dobudowuje
    produkcję aż do surowców. Przy pakietach nauki można od razu dodać laboratoria: pakiety jadą do nich po dwa rodzaje na taśmie, a blok ma jeden z sześciu schematów, także z beaconami. Są też grupy, kopiowanie między projektami i kosztorys z postępem budowy. Program liczy
    rzeczywisty przepływ przez narysowane maszyny i linie. Rodzaj taśm wybiera się przy dodawaniu fabryki i zmienia
-   jednym kliknięciem w gotowej. „Przenieś do gry” układa gotową fabrykę na siatce Factorio i
+   jednym kliknięciem w gotowej. „Przenieś do gry” układa gotową fabrykę na siatce Factorio
+   jako zwartą fabrykę, main bus albo city blocks z pociągami i
    daje blueprint z maszynami, taśmami, podajnikami, rurami, wybranymi słupami i podłożem (cegły albo beton), po którym chodzi się szybciej.
    Na życzenie dokłada roboporty, z których roboty naprawiają i odbudowują całą fabrykę, a także
    skrzynie z jej produktami i warsztat, który robi z nich części zapasowe.

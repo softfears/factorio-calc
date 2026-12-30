@@ -87,8 +87,15 @@ Pola całego prostokąta fabryki ze średnimi słupami, z hutą w środku. „Lu
 Dziesięć razy mniej da się osiągnąć dopiero mocniejszym sprzętem: modułami, beaconami, szybszymi maszynami i taśmami.
 Przy tych samych maszynach same maszyny zajmują już dużą część pola.
 
+## 9. City blocks
+
+Bok bloku to wielokrotność chunka, a wszystkie pociągi mają tę samą długość. Sygnał łańcuchowy stoi przed skrzyżowaniem, zwykły za nim, a za
+skrzyżowaniem musi zmieścić się cały pociąg. Szczegóły są w [opisie budowy fabryk](budowa-fabryk.md#city-blocks).
+
 ## Źródła
 
+- [City blocks: rozmiar i sygnały](https://factorio-wiki.pages.dev/en/logistics/city-block-layout) i
+  [Forum Factorio: rozmiar bloku](https://forums.factorio.com/viewtopic.php?p=581810).
 - [FactorioAccess, Chapter 12: Factory building guidance](https://github-wiki-see.page/m/Factorio-Access/FactorioAccess/wiki/Chapter-12-%E2%80%90-Factory-building-guidance):
   podwójne linie ze wspólnymi taśmami, dwa przedmioty na taśmie, długie podajniki, podawanie bezpośrednie, słupy między
   maszynami.

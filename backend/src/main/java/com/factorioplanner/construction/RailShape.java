@@ -19,7 +19,9 @@ final class RailShape {
     static final int TURN = 13;
 
     /** Half of the width of the track with a little room for the trains. */
-    private static final double HALF_WIDTH = 0.95;
+    private static final double HALF_WIDTH = 0.8;
+    /** From the middle of a track to the middle of a signal: half of each. */
+    private static final double SIGNAL_ROOM = 1;
 
     /**
      * A piece of the turn from north to east.
@@ -70,15 +72,39 @@ final class RailShape {
         return point;
     }
 
+    /** Both ends of a curved piece, counted from its middle. */
+    private static int[][] ends(PlacedEntity rail) {
+        int sixteenth = ((Rail) rail.details()).sixteenth();
+        Piece piece = RIGHT_TURN.stream().filter(p -> p.name().equals(rail.name()) && p.sixteenth() % 4 == sixteenth % 4).findFirst().orElseThrow();
+        int turns = Math.floorMod(sixteenth - piece.sixteenth(), 16) / 4;
+        return new int[][]{turned(piece.fromX(), piece.fromY(), turns), turned(piece.toX(), piece.toY(), turns)};
+    }
+
+    /** Whether a signal in the middle of the tile does not touch a curved piece, although both need the same tile. */
+    static boolean leavesRoomForSignal(PlacedEntity rail, Tile tile) {
+        double x = tile.x() + 0.5 - rail.centreX();
+        double y = tile.y() + 0.5 - rail.centreY();
+        if (Math.abs(x) > 6 || Math.abs(y) > 6) {
+            return true;
+        }
+        if (isStraight(rail.name())) {
+            return !rail.tiles().contains(tile);
+        }
+        int[][] ends = ends(rail);
+        double alongX = ends[1][0] - ends[0][0];
+        double alongY = ends[1][1] - ends[0][1];
+        double share = ((x - ends[0][0]) * alongX + (y - ends[0][1]) * alongY) / (alongX * alongX + alongY * alongY);
+        double nearest = Math.clamp(share, 0, 1);
+        return Math.hypot(x - ends[0][0] - nearest * alongX, y - ends[0][1] - nearest * alongY) >= SIGNAL_ROOM;
+    }
+
     static Set<Tile> tiles(PlacedEntity rail) {
         if (isStraight(rail.name())) {
             return new LinkedHashSet<>(rail.tiles());
         }
-        int sixteenth = ((Rail) rail.details()).sixteenth();
-        Piece piece = RIGHT_TURN.stream().filter(p -> p.name().equals(rail.name()) && p.sixteenth() % 4 == sixteenth % 4).findFirst().orElseThrow();
-        int turns = Math.floorMod(sixteenth - piece.sixteenth(), 16) / 4;
-        int[] from = turned(piece.fromX(), piece.fromY(), turns);
-        int[] to = turned(piece.toX(), piece.toY(), turns);
+        int[][] ends = ends(rail);
+        int[] from = ends[0];
+        int[] to = ends[1];
         Set<Tile> tiles = new LinkedHashSet<>();
         double length = Math.hypot(to[0] - from[0], to[1] - from[1]);
         double acrossX = (from[1] - to[1]) / length;

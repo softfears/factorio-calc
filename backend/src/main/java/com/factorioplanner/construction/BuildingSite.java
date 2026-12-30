@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 /** The grid on which the factory is laid out. Two buildings can never share a tile. */
 final class BuildingSite {
@@ -54,6 +55,17 @@ final class BuildingSite {
         return copy;
     }
 
+    /** Everything that stands on another site, with its wires. @param change where it goes from there */
+    void addAll(BuildingSite other, UnaryOperator<PlacedEntity> change) {
+        Map<PlacedEntity, PlacedEntity> changed = new IdentityHashMap<>();
+        for (PlacedEntity entity : other.entities) {
+            PlacedEntity placed = change.apply(entity);
+            changed.put(entity, placed);
+            add(placed);
+        }
+        other.redWires.forEach(w -> redWires.add(new RedWire(changed.get(w.from()), w.isFromOutput(), changed.get(w.to()), w.isToOutput())));
+    }
+
     void add(PlacedEntity entity) {
         if (entity.details() instanceof PlacedEntity.Rail) {
             addRail(entity);
@@ -65,7 +77,8 @@ final class BuildingSite {
         }
         for (Tile tile : entity.tiles()) {
             PlacedEntity other = taken.put(tile, entity);
-            if (other != null) {
+            // A signal is small enough to stand between tracks that bend.
+            if (other != null && !(other.details() instanceof PlacedEntity.Rail && entity.name().equals(RailNet.SIGNAL))) {
                 throw new IllegalStateException(entity.name() + " and " + other.name() + " overlap at " + tile);
             }
         }

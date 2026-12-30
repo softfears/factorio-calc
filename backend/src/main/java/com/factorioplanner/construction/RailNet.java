@@ -9,6 +9,7 @@ import java.util.Set;
  */
 final class RailNet {
 
+    static final String SIGNAL = "rail-signal";
     /** From the middle of a street to the middle of a track. */
     static final int LANE = 3;
     /** From the middle of a crossing to where its turns begin. */
@@ -53,12 +54,14 @@ final class RailNet {
      */
     void signal(CityFrame frame, boolean isChain, int x, int y, Direction heading) {
         Tile tile = besideTrack(x, y, heading);
-        PlacedEntity signal = PlacedEntity.small(isChain ? "rail-chain-signal" : "rail-signal", tile, heading.opposite(), PlacedEntity.PLAIN);
+        PlacedEntity signal = PlacedEntity.small(isChain ? "rail-chain-signal" : SIGNAL, tile, heading.opposite(), PlacedEntity.PLAIN);
         site.add(frame == null ? signal : frame.place(signal));
     }
 
     boolean hasRoomForSignal(int x, int y, Direction heading) {
-        return site.isFree(besideTrack(x, y, heading));
+        Tile tile = besideTrack(x, y, heading);
+        return site.isFree(tile) || site.at(tile).filter(e -> e.details() instanceof PlacedEntity.Rail).isPresent()
+                && laid.stream().allMatch(rail -> RailShape.leavesRoomForSignal(rail, tile));
     }
 
     /** From the middle of the track one and a half tiles to the right and half a tile back. */

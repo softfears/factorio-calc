@@ -60,7 +60,9 @@ public final class BlueprintWriter {
     private static final int RED = 1;
     private static final int RED_OUTPUT = 3;
     private static final int FUEL_INVENTORY = 1;
-    private static final int FUEL_ON_START = 50;
+    private static final int FUEL_STACK = 50;
+    /** With only one of them all trains would drive to the stations for fuel first. */
+    private static final int STACKS_ON_START = 2;
     /** Pieces of fuel in a locomotive below which it refuels if there is a free place, and below which it waits for one. */
     private static final int GOOD_FUEL = 80;
     private static final int LEAST_FUEL = 35;
@@ -348,7 +350,10 @@ public final class BlueprintWriter {
                 if (order != null) {
                     ObjectNode request = node.putArray("items").addObject();
                     request.putObject("id").put("name", order.fuelId());
-                    request.putObject("items").putArray("in_inventory").addObject().put("inventory", FUEL_INVENTORY).put("stack", 0).put("count", FUEL_ON_START);
+                    ArrayNode places = request.putObject("items").putArray("in_inventory");
+                    for (int stack = 0; stack < STACKS_ON_START; stack++) {
+                        places.addObject().put("inventory", FUEL_INVENTORY).put("stack", stack).put("count", FUEL_STACK);
+                    }
                 }
             }
             case Arithmetic(String input, PlacedEntity.SignalKind kind, String operation, int constant, String output) -> {
