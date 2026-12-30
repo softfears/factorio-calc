@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FactoryLayout, LayoutAnalysis, LayoutNode, NodeState } from '../types/layout';
-import { buildList, missingIngredients, scopeBalance } from './estimate';
+import { buildList, missingIngredients, needsFitting, scopeBalance } from './estimate';
 import { fragmentFromText, fragmentOf, fragmentToText } from './fragment';
 import { addGroup, groupBox } from './groups';
 import { addNode, insertFragment, removeElements } from './layoutEdit';
@@ -176,5 +176,17 @@ describe('estimate', () => {
       ).shortages;
     expect(shortages(1)).toEqual([]);
     expect(shortages(0.5)).toHaveLength(1);
+  });
+
+  it('offers fitting for a missed target or a shortage without targets, not for a small reserve', () => {
+    const user = { ...state('gear', 1), utilization: 1, fullInputs: [{ itemId: 'iron-plate', perSecond: 10 }], fullOutputs: [] };
+    const nodes: LayoutNode[] = [plate, { id: 'gear', type: 'MACHINES', recipeId: 'gear', machineCount: 1, x: 0, y: 0 }];
+    const isNeeded = (targets: LayoutAnalysis['targets'], states = [state('plate', 4), user]) =>
+      needsFitting({ nodes, edges: [] }, { ...analysis, nodes: states, targets });
+    const target = { nodeId: 't', itemId: 'gear', demanded: 1 };
+    expect(isNeeded([{ ...target, delivered: 0.5 }])).toBe(true);
+    expect(isNeeded([{ ...target, delivered: 1 }])).toBe(false);
+    expect(isNeeded([])).toBe(true);
+    expect(isNeeded([], [state('plate', 4)])).toBe(false);
   });
 });

@@ -29,7 +29,7 @@ Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smel
   z lewej, z prawej, nad nią albo pod nią. Ich zasady opisuje następny rozdział.
 - **Osobno**: schemat nie pokazuje pieców ani kopalń, które pracują tylko dla nich. Płyty wchodzą do fabryki gotowe, a
   podsumowanie i kosztorys liczą je jako dostawę. W projekcie piece zostają jako grupa „Przepalanie” połączona z resztą,
-  więc „Optymalizuj” nadal je dobiera, a moc całej fabryki je obejmuje. Znikają z projektu dopiero wtedy, gdy ze schematu
+  więc „Dopasuj ilości” nadal je dobiera, a moc całej fabryki je obejmuje. Znikają z projektu dopiero wtedy, gdy ze schematu
   usunięto wszystko, co zasilały. Ramkę na schemacie przywraca `SHOW_SEPARATE_SMELTING` w `utils/smeltingGroup.ts`. Okno eksportu podaje wtedy dwa blueprinty: „Bez pieców”,
   do którego doprowadza się płyty, i „Same piece”. Przełącznik działa też dla fabryk narysowanych ręcznie.
   Okno wyboru fabryki pokazuje wtedy same koparki. Rodzaj pieców zmienia się w Ustawieniach, a ich moduły w zakładce
@@ -486,7 +486,7 @@ Przy każdej innej fabryce okno „Dodaj” pyta, czy postawić obok linię czę
 
 - **Nie dzieli z fabryką niczego poza prądem.** Ma własne wejścia rudy i własne piece, także gdy fabryka dostaje gotowe płyty. Pełne skrzynie nie zatrzymają więc fabryki, a opróżnianie ich jej nie spowalnia.
   - Płyty i półprodukty, które fabryka ma dostawać z zewnątrz (`importedItems`), linia i tak robi sama (`ownImports`). Z zewnątrz bierze tylko płyny i to, czego na tej planecie nie da się zrobić.
-  - „Uzupełnij składniki” i „Optymalizuj” nigdy nie łączą linii z fabryką (`LayoutCompleter`). Brakujące piece dostawia się w tym bloku, w którym ich brakuje.
+  - „Uzupełnij składniki” i „Dopasuj ilości” nigdy nie łączą linii z fabryką (`LayoutCompleter`). Brakujące piece dostawia się w tym bloku, w którym ich brakuje.
   - „Schemat fabryki” rysuje linię od nowa jako linię (`drawnLineOf`). Jej części nie trafiają na main bus razem z celami z kalkulatora.
   - „Części do budowania” dodane obok innej fabryki też są takim blokiem, w grupie `group/parts-line-stock-…`. Od linii różni je to, że maszyny mają tylko zapełnić skrzynie na czas, więc mogą czekać na składniki. Sama fabryka części w zwartym układzie również zawsze ma piece u siebie.
 - **Maszyny części pracują bez przerwy**, dopóki w skrzyni jest miejsce. Cel z polem `nonstop` podnosi ilość do tego, co robią całe maszyny (`NonstopTargets`), a cały łańcuch przed nimi jest liczony na tę ilość.

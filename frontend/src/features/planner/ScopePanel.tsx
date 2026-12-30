@@ -9,7 +9,7 @@ import { useUnitOf } from '../../hooks/useUnitOf';
 import { showError, useToastStore } from '../../stores/toastStore';
 import type { Amount } from '../../types/calculation';
 import type { FactoryLayout, LayoutAnalysis, LayoutGroup } from '../../types/layout';
-import { buildList, missingIngredients, reachesTargets, scopeBalance, type BuildEntry } from '../../utils/estimate';
+import { buildList, missingIngredients, needsFitting, reachesTargets, scopeBalance, type BuildEntry } from '../../utils/estimate';
 import { formatInteger, formatPercent, formatPower, formatRate, plural } from '../../utils/format';
 import { renameGroup } from '../../utils/groups';
 import calculation from '../calculation/calculation.module.css';
@@ -45,7 +45,7 @@ function Streams({ title, note, amounts, critical }: { title: string; note?: str
 
 function Balance({ layout, analysis, scope, isBusy, onOptimize, onShrink }: ScopeProps & Pick<ScopePanelProps, 'isBusy' | 'onOptimize' | 'onShrink'>) {
   const { products, external, shortages } = scopeBalance(layout, analysis, scope);
-  if (products.length + external.length + shortages.length === 0) return null;
+  if (products.length + external.length + shortages.length === 0 && !needsFitting(layout, analysis)) return null;
   const isEnough = reachesTargets(analysis);
   return (
     <>
@@ -55,10 +55,10 @@ function Balance({ layout, analysis, scope, isBusy, onOptimize, onShrink }: Scop
         amounts={shortages}
         critical={!isEnough}
       />
-      {shortages.length > 0 && (
+      {(shortages.length > 0 || needsFitting(layout, analysis)) && (
         <div className={styles.optimize}>
           <Button variant="primary" icon={Gauge} disabled={isBusy} onClick={onOptimize}>
-            {scope ? 'Optymalizuj całą fabrykę' : 'Optymalizuj'}
+            {scope ? 'Dopasuj całą fabrykę' : 'Dopasuj ilości'}
           </Button>
           <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy. Tam, gdzie jedna maszyna to i tak za dużo, starcza na cztery razy więcej, niż wymagają cele.</p>
         </div>

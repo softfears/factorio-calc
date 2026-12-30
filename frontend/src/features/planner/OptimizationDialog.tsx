@@ -18,7 +18,7 @@ function verdict({ targets, machines }: OptimizationReport): string {
   if (after < total) return `Fabryka osiąga ${formatInteger(after)} z ${goals}, a przed zmianą ${formatInteger(before)}.`;
   if (before < total) return `Fabryka osiąga teraz wszystkie cele, a wcześniej ${formatInteger(before)} z ${goals}.`;
   if (machines.after > machines.before) {
-    return 'Cele były osiągnięte już wcześniej i nadal są. Dołożone maszyny to zapas: fabryka szybciej się rozpędza, ale nie zrobi więcej, niż wymagają cele.';
+    return 'Cele były osiągnięte już wcześniej i nadal są. Dołożone maszyny to zapas: fabryka zwykle szybciej się rozpędza, ale nie zrobi więcej, niż wymagają cele.';
   }
   return 'Cele były osiągnięte już wcześniej i nadal są.';
 }
@@ -73,7 +73,7 @@ export function OptimizationDialog({ report, onUndo, onClose }: OptimizationDial
   const { added, removed, machines, lines, peakWatts, conflicts } = report;
   return (
     <Dialog
-      title="Co zmieniła optymalizacja"
+      title="Co zmieniło dopasowanie"
       width={added.length > 0 && removed.length > 0 ? 860 : 560}
       onClose={onClose}
       footer={

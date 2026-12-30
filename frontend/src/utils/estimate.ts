@@ -87,6 +87,10 @@ export const reachesTarget = ({ delivered, demanded }: LayoutAnalysis['targets']
 
 export const reachesTargets = ({ targets }: LayoutAnalysis): boolean => targets.length > 0 && targets.every(reachesTarget);
 
+/** A target is missed or, without targets, machines lack something. A factory that only has little in reserve is fine. */
+export const needsFitting = (layout: FactoryLayout, analysis: LayoutAnalysis): boolean =>
+  !reachesTargets(analysis) && (analysis.targets.length > 0 || scopeBalance(layout, analysis).shortages.length > 0);
+
 export function scopeBalance(layout: FactoryLayout, analysis: LayoutAnalysis, scope?: ReadonlySet<string>): ScopeBalance {
   const machines = new Set(layout.nodes.filter(({ id, type }) => type === 'MACHINES' && (!scope || scope.has(id))).map(({ id }) => id));
   const made = new Map<string, number>();

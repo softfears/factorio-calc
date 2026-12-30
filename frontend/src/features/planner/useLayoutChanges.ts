@@ -22,7 +22,7 @@ interface Completion {
 
 const say = (message: string, tone: 'info' | 'success' | 'error' = 'success') => useToastStore.getState().show({ tone, message });
 
-function sayConflicts({ conflicts }: LayoutChange) {
+export function sayConflicts({ conflicts }: Pick<LayoutChange, 'conflicts'>) {
   const [first] = conflicts;
   if (!first) return;
   const more = conflicts.length - 1;
@@ -86,8 +86,10 @@ export function useLayoutChanges(sizeOf: SizeOf, onAdded: (nodeIds: string[], su
       if (isChanged) {
         const shown = [shownLayout(drawn), shownLayout(change.layout)] as const;
         setReport(optimizationReport({ layout: shown[0], analysis: before }, { layout: shown[1], analysis: after }, change.conflicts));
-      } else if (change.conflicts.length > 0) sayConflicts(change);
-      else say('Fabryka jest już dopasowana. Nie trzeba nic dokładać.', 'info');
+      } else if (change.conflicts.length > 0) {
+        sayConflicts(change);
+        if (drawn.nodes.some(({ lock }) => lock)) say('Liczby wpisane ręcznie są zablokowane. Kliknij kłódkę na elemencie, żeby program mógł je zmienić.', 'info');
+      } else say('Fabryka jest już dopasowana. Nie trzeba nic dokładać.', 'info');
     },
     onError: showError,
   });

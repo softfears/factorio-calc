@@ -58,7 +58,7 @@ final class BuildWarnings {
 
     List<String> list(LayoutAnalysis analysis) {
         if (analysis.targets().stream().anyMatch(t -> t.delivered() < t.demanded() * NEARLY)) {
-            warnings.add("Narysowana fabryka nie osiąga wszystkich celów, więc blueprint też ich nie osiągnie. Najpierw użyj „Optymalizuj”.");
+            warnings.add("Narysowana fabryka nie osiąga wszystkich celów, więc blueprint też ich nie osiągnie. Najpierw użyj „Dopasuj ilości”.");
         }
         return listSupplies();
     }
