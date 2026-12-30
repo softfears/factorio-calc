@@ -3,6 +3,7 @@ package com.factorioplanner.factory;
 import com.factorioplanner.common.Violation;
 import com.factorioplanner.factory.FullLoadSolver.FullLoad;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Bottleneck;
 import com.factorioplanner.production.ProductionPlan;
 
 import java.util.ArrayList;
@@ -39,7 +40,7 @@ public final class LayoutOptimizer {
         LayoutChange completed = completer.complete(dataset, plan, layout, Set.of(), true);
         LayoutChange balanced = balancer.balance(dataset, plan, completed.layout());
 
-        FactoryLayout current = balanced.layout();
+        FactoryLayout current = withoutLosses(layout, balanced);
         FullLoad load = null;
         for (int i = 0; i < MAXIMUM_PASSES; i++) {
             LayoutModel model = new LayoutModel(dataset, plan, current);
@@ -51,6 +52,32 @@ public final class LayoutOptimizer {
             current = grown;
         }
         return new LayoutChange(current, completed.addedNodeIds(), conflicts(dataset, plan, current, balanced.conflicts(), load));
+    }
+
+    /**
+     * Machines that already stand in the game stay even if fewer would do, because pulling them down is only work. When not every
+     * target can be reached, nothing at all gets smaller: the balance then favours some targets, and the others would lose what they had.
+     */
+    private static FactoryLayout withoutLosses(FactoryLayout drawn, LayoutChange balanced) {
+        boolean isEverythingReached = balanced.conflicts().isEmpty();
+        Map<String, LayoutNode> nodes = new HashMap<>();
+        drawn.nodes().forEach(n -> nodes.put(n.id(), n));
+        Map<String, Integer> lines = new HashMap<>();
+        drawn.edges().forEach(e -> lines.put(e.id(), e.lines()));
+        return new FactoryLayout(balanced.layout().nodes().stream().map(n -> {
+            LayoutNode before = nodes.get(n.id());
+            if (before == null) {
+                return n;
+            }
+            if (n.machineCount() != null && before.machineCount() != null) {
+                int built = before.builtCount() == null ? 0 : before.builtCount();
+                int least = isEverythingReached ? Math.min(built, before.machineCount()) : before.machineCount();
+                return least > n.machineCount() ? n.withMachineCount(least) : n;
+            }
+            return !isEverythingReached && n.lines() != null && before.lines() != null && before.lines() > n.lines() ? n.withLines(before.lines()) : n;
+        }).toList(), balanced.layout().edges().stream()
+                .map(e -> isEverythingReached ? e : e.withLines(Math.max(e.lines(), lines.getOrDefault(e.id(), 1)))).toList(),
+                balanced.layout().groups());
     }
 
     private static FactoryLayout grow(LayoutModel model, FullLoad load, FactoryLayout layout) {
@@ -104,6 +131,15 @@ public final class LayoutOptimizer {
                             + "produkt uboczny, którego nikt w całości nie odbiera. Podłącz dla niego odbiorcę lub kraking i sprawdź blokady."));
                 }
             });
+        }
+        if (conflicts.isEmpty()) {
+            // Supplies are enough, and still the factory may stand: a product without any connection fills its machines.
+            for (Bottleneck limit : new LayoutAnalyzer().analyze(dataset, plan, layout).bottlenecks()) {
+                if (limit.severity() == Bottleneck.Severity.CRITICAL) {
+                    String advice = limit.type() == Bottleneck.Type.BLOCKED_OUTPUT ? " Podłącz odbiorcę, na przykład kraking, albo odbiór nadwyżki." : "";
+                    conflicts.add(new Violation(limit.elementId(), limit.message() + advice));
+                }
+            }
         }
         return conflicts;
     }

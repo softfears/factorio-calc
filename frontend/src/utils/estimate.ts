@@ -83,8 +83,9 @@ const RESERVE = 2;
 /** Differences below this share come from rounding, not from the factory. */
 const REACHED = 0.9999;
 
-export const reachesTargets = ({ targets }: LayoutAnalysis): boolean =>
-  targets.length > 0 && targets.every(({ delivered, demanded }) => delivered >= demanded * REACHED);
+export const reachesTarget = ({ delivered, demanded }: LayoutAnalysis['targets'][number]): boolean => delivered >= demanded * REACHED;
+
+export const reachesTargets = ({ targets }: LayoutAnalysis): boolean => targets.length > 0 && targets.every(reachesTarget);
 
 export function scopeBalance(layout: FactoryLayout, analysis: LayoutAnalysis, scope?: ReadonlySet<string>): ScopeBalance {
   const machines = new Set(layout.nodes.filter(({ id, type }) => type === 'MACHINES' && (!scope || scope.has(id))).map(({ id }) => id));

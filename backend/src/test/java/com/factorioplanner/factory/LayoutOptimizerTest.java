@@ -173,6 +173,57 @@ class LayoutOptimizerTest {
         });
     }
 
+    /** Pulling down what already stands in the game would be work for nothing. */
+    @Test
+    void builtMachinesAreNotTakenAway() {
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").perMinute("automation-science-pack", 45).build();
+        FactoryLayout generated = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+        String packs = "recipe/automation-science-pack";
+        int needed = count(generated, packs);
+
+        for (Integer built : new Integer[] {null, needed + 3, needed + 20}) {
+            FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().map(n -> !n.id().equals(packs) ? n
+                    : new LayoutNode(n.id(), n.type(), n.recipeId(), null, needed + 7, n.setup(), null, null, null, null, built, 0, 0)).toList(), generated.edges());
+
+            FactoryLayout after = optimizer.optimize(SPACE_AGE, plan, drawn).layout();
+
+            assertThat(count(after, packs)).isEqualTo(built == null ? needed : Math.min(built, needed + 7));
+            assertThat(optimizer.optimize(SPACE_AGE, plan, after).layout()).isEqualTo(after);
+        }
+    }
+
+    /** The balance serves some targets first when there is not enough for all. The others must not end up with less than before. */
+    @Test
+    void lockedSupplierCostsNoTargetWhatItHad() {
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").perMinute("chemical-science-pack", 60).perMinute("production-science-pack", 60)
+                .perMinute("utility-science-pack", 60).build();
+        FactoryLayout generated = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+        FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().map(n -> !n.id().equals("recipe/advanced-circuit") ? n
+                : machines(n.id(), n.recipeId(), n.machineCount() / 3, COUNT)).toList(), generated.edges());
+
+        LayoutChange change = optimizer.optimize(SPACE_AGE, plan, drawn);
+
+        Map<String, Double> before = new HashMap<>();
+        analyze(SPACE_AGE, plan, drawn).targets().forEach(t -> before.put(t.nodeId(), t.delivered()));
+        assertThat(change.conflicts()).isNotEmpty();
+        assertThat(analyze(SPACE_AGE, plan, change.layout()).targets()).hasSize(3)
+                .allSatisfy(t -> assertThat(t.delivered()).as(t.itemId()).isGreaterThan(before.get(t.nodeId()) * 0.999));
+    }
+
+    /** Every machine has its ingredients here, and still nothing comes out. */
+    @Test
+    void byProductWithoutAnyUserIsNamed() {
+        ProductionPlan plan = plan(SPACE_AGE).on("nauvis").perMinute("chemical-science-pack", 60).build();
+        FactoryLayout generated = generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan));
+        String cracking = "recipe/heavy-oil-cracking";
+        FactoryLayout drawn = new FactoryLayout(generated.nodes().stream().filter(n -> !n.id().equals(cracking)).toList(),
+                generated.edges().stream().filter(e -> !e.source().equals(cracking) && !e.target().equals(cracking)).toList());
+        assertThat(drawn.nodes()).hasSize(generated.nodes().size() - 1);
+
+        assertThat(optimizer.optimize(SPACE_AGE, plan, drawn).conflicts()).first()
+                .satisfies(c -> assertThat(c.message()).contains("Heavy oil").contains("kraking"));
+    }
+
     /** The second factory was drawn separately and got a prefix when it was added next to the first. */
     @Test
     void plantsOfTwoFactoriesShareTheDemand() {

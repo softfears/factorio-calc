@@ -71,6 +71,7 @@ import { FlowEdge } from './FlowEdge';
 import { NODE_WIDTH, nodeSize, type CanvasNode, type FactoryFlowEdge } from './flowTypes';
 import { GroupNode } from './GroupNode';
 import { EdgeInspector, NodeInspector, PlannerHelp } from './PlannerInspector';
+import { OptimizationDialog } from './OptimizationDialog';
 import { PlannerToolbar } from './PlannerToolbar';
 import styles from './planner.module.css';
 import { SchemeDialog, type SchemeChoice } from './SchemeDialog';
@@ -596,6 +597,16 @@ export function FactoryPlanner() {
             openAddition('FACTORY', { x: 0, y: 0 });
           }}
           onClose={() => setOpened(undefined)}
+        />
+      )}
+      {changes.report && (
+        <OptimizationDialog
+          report={changes.report}
+          onUndo={() => {
+            undo();
+            changes.closeReport();
+          }}
+          onClose={changes.closeReport}
         />
       )}
       {importing && (

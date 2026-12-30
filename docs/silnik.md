@@ -142,6 +142,13 @@ W kroku 3 nic się nie zmniejsza, a przyrost jest możliwie mały względem tego
 fabryką. Zablokowane elementy i limity dostaw zostają, a program mówi, czego przez nie nadal zabraknie. Fabryka robi tyle
 samo co wcześniej, jeśli ma podany cel. Zapas maszyn kosztuje miejsce i moc szczytową.
 
+Krok 2 może zabrać maszyny, bo dopasowuje liczby także w dół, na przykład po zmniejszeniu celu. Wyjątkiem są maszyny
+zablokowane i te oznaczone jako zbudowane: stoją już w grze, więc ich zabranie byłoby tylko dodatkową pracą.
+
+Po każdej zmianie program pokazuje okno „Co zmieniła optymalizacja”: ile celów fabryka osiągała wcześniej i ile teraz, liczbę
+maszyn, linii i szczytowy pobór mocy przed i po, osobno etapy powiększone i pomniejszone oraz wszystkie sprzeczności. Sama
+suma ukrywała zabrane maszyny, gdy w innym miejscu przybyło ich więcej. „Cofnij zmiany” przywraca poprzedni schemat.
+
 **Zmniejsz do minimum** w podsumowaniu wykonuje sam bilans, dla tych, którzy wolą mniej maszyn. Cele są wtedy nadal
 osiągnięte, dlatego podsumowanie pisze o braku zapasu, a nie o niedoborze. „Za mało przy pełnej pracy” zostaje dla fabryk,
 które celów nie osiągają albo ich nie mają. Dostawa narysowana na schemacie liczy się w tej liście tak samo jak produkcja.
