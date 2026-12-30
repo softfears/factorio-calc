@@ -396,14 +396,28 @@ miasto w każdym rozmiarze i bierze to, które zajmuje najmniej miejsca. Miasto 
 - Stacje tego samego przedmiotu mają tę samą nazwę, dlatego dostawiony blok działa bez zmian w rozkładach.
 - Stacja rozładunku liczy, ile pełnych ładunków zmieści się w jej skrzyniach, i na tyle pociągów ustawia limit. Im ma mniej, tym
   wyższy ma priorytet, więc towar jedzie najpierw tam, gdzie go brakuje. Robią to trzy kombinatory arytmetyczne.
+- Spośród pustych stacji pierwszeństwo ma najmniejszy odbiorca: priorytet pustej stacji to od 100 u największego do 200 u
+  najmniejszego. Przy równych priorytetach pociąg jedzie do najbliższej, a w mieście z czterema pakietami jedyny blok z podajnikami przez
+  to przez 40 minut nie dostał ani jednego układu. Jeden ładunek starcza mu na długo, więc pozostali prawie na tym nie tracą.
+- Stacja zamawia następny ładunek, gdy zapasu zostało na 4 minuty, a największe wcześniej, gdy mieści się drugi cały ładunek. Gdy każda
+  trzymała dwa ładunki, mali odbiorcy gromadzili towar na godziny.
 - Ruch jest prawostronny. Tor stacji odchodzi od ulicy w prawo i w prawo do niej wraca, więc żaden pociąg nie przecina drogi jadącym z przeciwka.
 - Przed skrzyżowaniem stoi sygnał łańcuchowy, a za nim jest miejsce na cały pociąg. Pociąg nie wjedzie na skrzyżowanie, którego nie może opuścić.
+- Między torami stacji stoją sygnały, więc pociąg wyjeżdżający z jednej nie wstrzymuje pozostałych.
 - Stacje dla surowców są zwrócone wyjazdem do środka miasta. W pierwszej wersji pociągi wyjeżdżały na ulicę na skraju i przy sześciu
   pakietach stało tam w korku średnio 25 ze 157.
 - Tankują tylko puste pociągi, na stacjach „Tankowanie”. Załadowany mógłby zastać wszystkie cele pełne i zablokować dystrybutor
   reszcie. Z tego powodu stanęło całe miasto w jednej z pierwszych prób.
 
 Bloki laboratoriów dostają pakiety pociągami. Miejsce laboratoriów, centrum przepalania i kierunek busa nie mają tu znaczenia, więc okno ich nie pokazuje.
+
+Miasto ma więcej maszyn na półprodukty, niż wymaga plan: tyle, ile naraz zużyją wszyscy odbiorcy pracujący pełną parą, czyli od 15%
+do 50% więcej. Pakiety do laboratoriów mają 30% zapasu, a inne fabryki 5%. Skrzynie i pociągi mieszczą dużo więcej niż taśmy i to wszystko
+trzeba najpierw wyprodukować. Dopóki szybkie maszyny zapełniają swoje skrzynie, najwolniejszy pakiet dostaje za mało. Równy zapas 30%
+na wszystkim nie pomagał, bo odbiorcy przyspieszali razem z dostawcami. Te maszyny mieszczą się prawie zawsze w tych samych blokach.
+
+Miasto na małe ilości rusza najdłużej, bo jego skrzynie i taśmy są tak samo długie. Sześć pakietów po 30/min dochodziło w symulacji do celu
+ponad 2 godziny, a miasto z samych części do budowania zapełniło ostatnią skrzynię (rozdzielacze, 2/min) po 140 minutach.
 
 Części książki schematów nie rozcinają pociągów ani przewodów kombinatorów: całość trafia do ostatniej z części, na których leży.
 
@@ -789,6 +803,18 @@ przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. 
 
 Styl „Minifabryki przy szynie” sprawdzono tak samo („Ciasny”, sześć pakietów po 60/min, szybkie taśmy, z laboratoriami): 100% tempa
 badań od 50. minuty i równo przez co najmniej 80 minut.
+
+City blocks sprawdzono w 2.1.28 z jeżdżącymi pociągami:
+
+| Miasto | Bok bloku | Wynik względem planu |
+|---|---|---|
+| Koła zębate | 96 | 102% |
+| Trzy pakiety po 60/min z laboratoriami | 96 | 99,7% w 80. minucie |
+| To samo, Space Age, niebieskie taśmy i moduły | 96 | 99,8% w 90. minucie |
+| Trzy pakiety po 100/min z laboratoriami, Space Age | 160 | 99,5% w 80. minucie |
+| Czerwone, zielone i wojskowe po 45/min, żółte taśmy i moduły | 128 | cały plan w 90. minucie |
+| Dwa pakiety po 60/min z laboratoriami, wklejone w sześciu częściach | 128 | 99% w 50. minucie |
+| Sześć pakietów po 60/min z laboratoriami | 128 | 99% w 130. minucie |
 
 W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 

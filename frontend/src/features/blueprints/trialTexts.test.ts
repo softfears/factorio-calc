@@ -54,4 +54,8 @@ describe('faultText', () => {
   it('says what a stray item holds up', () => {
     expect(faultText({ kind: 'BLOCKS_THE_BELT', items: ['a', 'b'], x: 0, y: 0 }, index)).toBe('Taśma: [a] nie ma dalej odbiorcy i zatrzyma [b]');
   });
+
+  it('says which station gets nothing', () => {
+    expect(faultText({ kind: 'WRONG_CARGO', items: ['a'], x: 0, y: 0 }, index)).toBe('Stacja: pociągi nie przywiozą tu [a] albo przywiozą coś innego');
+  });
 });

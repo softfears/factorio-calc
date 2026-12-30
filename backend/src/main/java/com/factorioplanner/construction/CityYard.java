@@ -208,14 +208,16 @@ final class CityYard {
 
     /**
      * Tells how many whole loads fit in the chests, so that a train only comes when it can be emptied, and sends it first to
-     * the station that has the least.
+     * the station that has the least. Among empty ones the smallest user comes first.
      */
     private void buildCounter(CityStop stop, PlacedEntity station, int y) {
-        int room = 2 * stop.lot();
+        int room = stop.room();
         SignalKind kind = stop.isFluid() ? SignalKind.FLUID : SignalKind.ITEM;
         PlacedEntity missing = combinator(platform - 6, y, new Arithmetic(stop.itemId(), kind, "-", room, "signal-A"));
         PlacedEntity loads = combinator(platform - 5, y, new Arithmetic("signal-A", SignalKind.VIRTUAL, "/", -stop.lot(), "signal-L"));
-        PlacedEntity priority = combinator(platform - 4, y, new Arithmetic("signal-A", SignalKind.VIRTUAL, "/", -Math.ceilDiv(room, 100), "signal-P"));
+        // Combinators only know whole numbers.
+        PlacedEntity priority = combinator(platform - 4, y, room <= stop.urgency() ? new Arithmetic("signal-A", SignalKind.VIRTUAL, "*", -(stop.urgency() / room), "signal-P")
+                : new Arithmetic("signal-A", SignalKind.VIRTUAL, "/", -Math.ceilDiv(room, stop.urgency()), "signal-P"));
         frame.site().redWire(missing, true, loads, false);
         frame.site().redWire(loads, false, priority, false);
         frame.site().redWire(loads, true, priority, true);

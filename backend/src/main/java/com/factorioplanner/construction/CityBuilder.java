@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.IntStream;
 
 /**
@@ -33,9 +34,17 @@ final class CityBuilder {
 
     /**
      * Machines beyond the planned work. Chests and trains keep much more in stock than belts do, and everything that is on its
-     * way has to be made first.
+     * way has to be made first. Until the chests are full, all users of an item take as much as their machines can, and the
+     * slowest one gets too little. So every maker keeps up with all its users at full speed, within these limits.
      */
-    private static final double SPARE = 0.15;
+    private static final double LEAST_SPARE = 0.15;
+    private static final double MOST_SPARE = 0.5;
+    /** More than the users take, so that their chests fill up. */
+    private static final double SPARE_ABOVE_USERS = 0.05;
+    /** Laboratories hold packs for many minutes in themselves and on their belts. */
+    private static final double SPARE_PACKS = 0.3;
+    /** So much more can arrive from outside while the city fills its chests. */
+    private static final double SPARE_SUPPLY = 0.25;
     /** Tiles of a block that machines can really take, next to belts, inserters and poles. */
     private static final double MOST_COVERED = 0.75;
     /** Part of them that several kinds of machines may take together. */
@@ -102,8 +111,42 @@ final class CityBuilder {
 
     /** Not for the products, see {@link PlanReader}. */
     private static List<RowTask> withSpare(BuildTask task) {
-        Set<String> products = task.nets().stream().filter(n -> n.isDelivered).flatMap(n -> n.producers.stream()).collect(Collectors.toSet());
-        return task.tasks().values().stream().map(t -> products.contains(t.nodeId()) ? t : t.withSpare(SPARE)).toList();
+        Set<String> packs = task.laboratories().lines().stream().flatMap(l -> Stream.of(l.west(), l.east())).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> products = task.nets().stream().filter(n -> n.isDelivered && !packs.contains(n.item)).flatMap(n -> n.producers.stream()).collect(Collectors.toSet());
+        Map<String, RowTask> tasks = new LinkedHashMap<>(task.tasks());
+        // From the products back to the ores: a pass settles at least one more step, and in a loop the limits do.
+        for (boolean isSettled = false; !isSettled; ) {
+            isSettled = true;
+            for (RowTask planned : task.tasks().values()) {
+                if (products.contains(planned.nodeId())) {
+                    continue;
+                }
+                double spare = task.nets().stream().filter(n -> n.producers.contains(planned.nodeId()))
+                        .mapToDouble(n -> packs.contains(n.item) ? SPARE_PACKS : demand(n, task.tasks(), tasks) - 1 + SPARE_ABOVE_USERS).max().orElse(0);
+                RowTask spared = planned.withSpare(Math.clamp(spare, LEAST_SPARE, MOST_SPARE));
+                if (spared.machines() > tasks.get(planned.nodeId()).machines()) {
+                    tasks.put(planned.nodeId(), spared);
+                    isSettled = false;
+                }
+            }
+        }
+        return List.copyOf(tasks.values());
+    }
+
+    /** How much more than planned the machines that use the item take at full speed. */
+    private static double demand(ItemNet net, Map<String, RowTask> planned, Map<String, RowTask> spared) {
+        double use = 0;
+        double most = 0;
+        for (String consumer : net.consumers) {
+            RowTask user = planned.get(consumer);
+            if (user != null) {
+                double rate = user.process().consumption().getOrDefault(net.item, 0.0) * user.process().performance().craftsPerSecond();
+                double work = user.machines() * user.utilization();
+                use += rate * work;
+                most += rate * Math.min(spared.get(consumer).machines(), work * (1 + MOST_SPARE));
+            }
+        }
+        return use > 0 ? most / use : 1;
     }
 
     // --- blocks ----------------------------------------------------------------------------------
@@ -232,7 +275,7 @@ final class CityBuilder {
                 most = Math.min(most, belt.itemsPerSecond() * ItemNet.ORE_SHARE);
             }
             double rate = Math.max(LEAST_FLOW, Math.abs(perSecond));
-            int stations = Math.max(1, (int) Math.ceil(rate / most - 1e-6));
+            int stations = Math.max(1, (int) Math.ceil(rate * (isArriving ? 1 + SPARE_SUPPLY : 1) / most - 1e-6));
             for (int i = 0; i < stations; i++) {
                 (isArriving ? arriving : leaving).add(new Haul(isArriving ? Kind.LOAD : Kind.UNLOAD, item, rate / stations, belt, null));
             }
@@ -268,7 +311,7 @@ final class CityBuilder {
     private CompactBuilder.Result build(List<CityBlock> blocks, BuildTask task) {
         CityMap map = CityMap.arrange(blocks);
         CityFlow flow = flow();
-        blocks.stream().flatMap(CityBlock::hauls).filter(h -> h.kind() == Kind.LOAD).forEach(h -> flow.load(h.item(), h.perSecond()));
+        blocks.stream().flatMap(CityBlock::hauls).filter(h -> h.kind() != Kind.FUEL).forEach(flow::plan);
         BuildingSite site = new BuildingSite();
         RailNet rails = new RailNet(site);
         List<Port> ports = new ArrayList<>();

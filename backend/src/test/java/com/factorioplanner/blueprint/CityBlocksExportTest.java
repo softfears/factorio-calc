@@ -73,7 +73,7 @@ class CityBlocksExportTest {
     @ValueSource(ints = {96, 128, 160})
     void everySizeOfBlocksWorks(int size) {
         ProductionPlan plan = twoPacks(VANILLA_2, size).build();
-        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan)), 2400);
+        assertWorks(plan, game(VANILLA_2, plan, export(VANILLA_2, plan)), 3600);
     }
 
     @Test

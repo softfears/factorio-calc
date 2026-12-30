@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -148,9 +149,21 @@ public final class GameSimulation {
         int room;
         /** What trains bring to and from it; {@code null} for an ordinary chest. */
         Station station;
+        /** Stations to which trains bring a whole load at once, first to the most urgent one. Nothing else for a chest where trains load. */
+        final List<Outlet> outlets = new ArrayList<>();
     }
 
-    /** All chests at stations of one item. Trains are fast enough to make them one chest. */
+    /** Chests of one station that unloads. */
+    private static final class Outlet {
+        final Chest chest = new Chest();
+        Station station;
+
+        double urgency() {
+            return Math.floor(station.urgency() * (station.room() - chest.items));
+        }
+    }
+
+    /** All chests at stations that load an item. Trains wait at them, and the way does not take any time. */
     private final Map<String, Chest> pools = new LinkedHashMap<>();
     private final TrainStations trains;
 
@@ -462,6 +475,17 @@ public final class GameSimulation {
         String item = station.item();
         Chest pool = pools.computeIfAbsent(item == null ? station.name() : item, i -> new Chest());
         pool.station = station;
+        if (station.kind() == TrainStations.Kind.UNLOAD) {
+            Outlet outlet = pool.outlets.stream().filter(o -> o.station.equals(station)).findFirst().orElseGet(() -> {
+                Outlet added = new Outlet();
+                added.station = station;
+                added.chest.station = station;
+                pool.outlets.add(added);
+                return added;
+            });
+            chests.put(thing, outlet.chest);
+            return;
+        }
         int stackSize = item == null ? CHEST_ROOM : Objects.requireNonNullElse(dataset.item(item).stackSize(), CHEST_ROOM);
         pool.room += thing.json.path("bar").asInt() * stackSize;
         chests.put(thing, pool);
@@ -1031,6 +1055,7 @@ public final class GameSimulation {
             } else if (arm.toChest != null && arm.toChest.station != null) {
                 if (stored.computeIfAbsent(arm.toChest, c -> new HashSet<>()).add(item)) {
                     unloaders.getOrDefault(arm.toChest, List.of()).forEach(a -> hand(a, item));
+                    arm.toChest.outlets.stream().flatMap(o -> unloaders.getOrDefault(o.chest, List.of()).stream()).forEach(a -> hand(a, item));
                 }
             } else if (arm.to != null && received.computeIfAbsent(arm.to, w -> new HashSet<>()).add(item)) {
                 if (arm.to.process == null) {
@@ -1129,6 +1154,7 @@ public final class GameSimulation {
         }
         works.forEach(this::work);
         arms.forEach(this::move);
+        pools.values().forEach(GameSimulation::sendTrains);
         for (Pipes network : networks) {
             if (network.isDrain) {
                 double taken = usedPerSecond.containsKey(network.fluid) ? Math.min(network.amount, wanted.getOrDefault(network.fluid, 0.0)) : network.amount;
@@ -1136,6 +1162,17 @@ public final class GameSimulation {
                 count(network.fluid, taken);
                 network.amount -= taken;
             }
+        }
+    }
+
+    private static void sendTrains(Chest pool) {
+        for (Outlet to; !pool.outlets.isEmpty() && pool.items >= pool.outlets.getFirst().station.lot(); ) {
+            to = pool.outlets.stream().filter(o -> o.chest.items + o.station.lot() <= o.station.room()).max(Comparator.comparingDouble(Outlet::urgency)).orElse(null);
+            if (to == null) {
+                return;
+            }
+            pool.items -= to.station.lot();
+            to.chest.items += to.station.lot();
         }
     }
 

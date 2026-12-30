@@ -16,9 +16,11 @@ import com.factorioplanner.logistics.Inserter;
  * @param belt       {@code null} for a fluid
  * @param order      what the trains that belong here do; {@code null} where they only come by
  * @param trains     how many belong here
+ * @param room       at a station that unloads: trains are ordered while a whole load is missing to this many items
+ * @param urgency    priority of a station that unloads while it is empty
  */
 record CityStop(Kind kind, String itemId, String station, double perSecond, int lot, int chests, int slots, Inserter wagonArm, Inserter beltArm, Belt belt,
-                TrainOrder order, int trains) {
+                TrainOrder order, int trains, int room, int urgency) {
 
     enum Kind {
         /** Takes the item from the block to the trains. */

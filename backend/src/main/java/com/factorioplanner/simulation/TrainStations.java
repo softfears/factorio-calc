@@ -21,8 +21,17 @@ final class TrainStations {
 
     private static final Set<String> STOCK = Set.of("locomotive", "cargo-wagon", "fluid-wagon");
 
-    /** @param item what is loaded or unloaded; {@code null} at a station for fuel */
-    record Station(String name, Kind kind, String item, int left, int top, int direction) {
+    /**
+     * @param item    what is loaded or unloaded; {@code null} at a station for fuel
+     * @param lot     what one train brings
+     * @param room    where trains unload: one is ordered while its whole load is missing to this many items
+     * @param urgency where trains unload: priority for every missing item
+     */
+    record Station(String name, Kind kind, String item, int left, int top, int direction, int lot, int room, double urgency) {
+
+        Station with(int room, double urgency) {
+            return new Station(name, kind, item, left, top, direction, lot, room, urgency);
+        }
 
         /** Whether a building at this tile serves the train at the station. The track is to the left of the station. */
         boolean serves(int x, int y) {
@@ -39,11 +48,13 @@ final class TrainStations {
         Map<String, String> loaded = new HashMap<>();
         Map<String, String> unloaded = new HashMap<>();
         Set<String> refuelling = new HashSet<>();
+        Map<String, Integer> lots = new HashMap<>();
         for (JsonNode entry : blueprint.path("schedules")) {
             JsonNode records = entry.path("schedule").path("records");
             String item = records.path(0).at("/wait_conditions/0/condition/first_signal/name").asText();
             loaded.put(records.path(0).path("station").asText(), item);
             unloaded.put(records.path(1).path("station").asText(), item);
+            lots.put(item, records.path(0).at("/wait_conditions/0/condition/constant").asInt());
             entry.at("/schedule/interrupts").forEach(i -> i.path("targets").forEach(t -> refuelling.add(t.path("station").asText())));
         }
         Set<String> served = new HashSet<>();
@@ -58,8 +69,10 @@ final class TrainStations {
             }
             served.add(name);
             stations.add(new Station(name, kind, kind == Kind.LOAD ? loaded.get(name) : unloaded.get(name), entity.path("position").path("x").asInt() - 1,
-                    entity.path("position").path("y").asInt() - 1, entity.path("direction").asInt() / directionsPerTurn));
+                    entity.path("position").path("y").asInt() - 1, entity.path("direction").asInt() / directionsPerTurn,
+                    kind == Kind.FUEL ? 0 : lots.get(kind == Kind.LOAD ? loaded.get(name) : unloaded.get(name)), 0, 0));
         }
+        readOrders(blueprint);
         for (Set<String> wanted : List.of(loaded.keySet(), unloaded.keySet(), refuelling)) {
             for (String name : wanted) {
                 if (!served.contains(name)) {
@@ -67,6 +80,36 @@ final class TrainStations {
                 }
             }
         }
+    }
+
+    /** Combinators beside a station tell how much it wants and how urgently. */
+    private void readOrders(JsonNode blueprint) {
+        Map<Station, Integer> rooms = new HashMap<>();
+        Map<Station, Double> urgencies = new HashMap<>();
+        for (JsonNode entity : blueprint.path("entities")) {
+            if (entity.path("name").asText().equals("arithmetic-combinator")) {
+                JsonNode work = entity.at("/control_behavior/arithmetic_conditions");
+                Station station = at((int) Math.floor(entity.at("/position/x").asDouble()), (int) Math.floor(entity.at("/position/y").asDouble()));
+                if (station == null) {
+                    throw new BrokenBlueprintException("combinator belongs to no station");
+                }
+                double constant = work.path("second_constant").asDouble();
+                if (work.path("operation").asText().equals("-")) {
+                    rooms.put(station, (int) constant);
+                } else if (work.at("/output_signal/name").asText().equals("signal-P")) {
+                    urgencies.put(station, work.path("operation").asText().equals("*") ? -constant : -1 / constant);
+                }
+            }
+        }
+        stations.replaceAll(s -> {
+            if (s.kind() != Kind.UNLOAD) {
+                return s;
+            }
+            if (!rooms.containsKey(s) || !urgencies.containsKey(s)) {
+                throw new BrokenBlueprintException("nothing tells trains when to come to the station " + s.name());
+            }
+            return s.with(rooms.get(s), urgencies.get(s));
+        });
     }
 
     /** Tracks lie across each other, and trains stand on them. */
