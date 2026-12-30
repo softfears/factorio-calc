@@ -258,4 +258,18 @@ class SmeltingCentreExportTest {
         assertThat(exported.warnings()).anyMatch(w -> w.contains("Połącz w grze"));
         assertThat(exported.ports().stream().collect(Collectors.partitioningBy(Port::isInput)).get(false)).hasSizeGreaterThan(1);
     }
+
+    /** Water and oil pass the furnaces and then cross the whole factory. Without a pump they would spread over 325 tiles. */
+    @Test
+    void pipesThatPassTheFurnacesGetPumpsWhenTheyAreTooLong() {
+        Plans plan = plan(VANILLA_2).machine("crafting", "assembling-machine-2").smelting(Smelting.CENTRE_LEFT)
+                .logistics(new LogisticsSettings("fast-transport-belt", null, null, null, BusSide.LEFT, Compactness.TIGHT, null, BusDirection.HORIZONTAL));
+        List.of("automation", "logistic", "military", "chemical").forEach(pack -> plan.perMinute(pack + "-science-pack", 400));
+        ProductionPlan built = plan.perMinute("uranium-fuel-cell", 1).build();
+
+        ExportedBlueprint exported = export(VANILLA_2, built, FactoryStyle.MAIN_BUS, FactoryPart.ALL);
+
+        assertThat(exported.warnings()).noneMatch(w -> w.contains("kratek bez pompy"));
+        game(VANILLA_2, built, exported);
+    }
 }

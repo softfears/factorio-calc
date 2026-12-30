@@ -213,6 +213,8 @@ public final class GameSimulation {
     /** Belt tiles on which ammunition is put. */
     private final Set<BeltTile> loaded = new HashSet<>();
     private final Set<Pipes> fuelled = new HashSet<>();
+    /** One tile of each pipe that is too long to work. */
+    private final List<Point> longPipes = new ArrayList<>();
 
     public GameSimulation(GameDataset dataset, ProductionPlan plan, JsonNode blueprint) {
         this.dataset = dataset;
@@ -597,7 +599,7 @@ public final class GameSimulation {
             }
         }
         if (!dataset.content().gameVersion().startsWith("1")) {
-            checkPipeLengths();
+            findLongPipes();
         }
         for (Works w : works) {
             if (w.process != null) {
@@ -612,8 +614,8 @@ public final class GameSimulation {
         }
     }
 
-    /** Pipes without a pump between them work only up to a limited size. */
-    private void checkPipeLengths() {
+    /** Pipes without a pump between them work only up to a limited size. In longer ones everything stands still. */
+    private void findLongPipes() {
         Set<Point> seen = new HashSet<>();
         for (Point at : pipes.keySet()) {
             if (seen.contains(at) || things.get(at).name.equals("pump")) {
@@ -624,7 +626,9 @@ public final class GameSimulation {
             seen.addAll(segment.tiles);
             int width = segment.tiles.stream().mapToInt(Point::x).max().orElseThrow() - segment.tiles.stream().mapToInt(Point::x).min().orElseThrow();
             int height = segment.tiles.stream().mapToInt(Point::y).max().orElseThrow() - segment.tiles.stream().mapToInt(Point::y).min().orElseThrow();
-            require(Math.max(width, height) < LARGEST_PIPELINE, "pipeline too long at " + at);
+            if (Math.max(width, height) >= LARGEST_PIPELINE) {
+                longPipes.add(at);
+            }
         }
     }
 
@@ -1104,6 +1108,8 @@ public final class GameSimulation {
 
         List<ConnectionFault> faults() {
             List<ConnectionFault> faults = new ArrayList<>();
+            longPipes.forEach(at -> faults.add(new ConnectionFault(Kind.PIPE_TOO_LONG, null, null,
+                    pipes.get(at).fluid == null ? List.of() : List.of(pipes.get(at).fluid), at.x, at.y)));
             for (Works w : works.stream().filter(w -> !servedByRobots.contains(w)).toList()) {
                 Set<Recipe> own = recipes.getOrDefault(w, Set.of());
                 List<String> missing = missing(w);

@@ -52,6 +52,25 @@ class ConnectionCheckTest {
         });
     }
 
+    /** Checked in Factorio 2.1.28: 320 tiles in a row work, 321 do not. */
+    @Test
+    void aPipeThatIsTooLongIsFound() {
+        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, withPipe(320)).state()).isEqualTo(State.FINE);
+
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, withPipe(321));
+
+        assertThat(check.state()).isEqualTo(State.FAULTY);
+        assertThat(check.faults()).extracting(ConnectionFault::kind).containsExactly(Kind.PIPE_TOO_LONG);
+    }
+
+    private static JsonNode withPipe(int length) {
+        JsonNode blueprint = ExportedGames.json(EXPORTED);
+        for (int i = 0; i < length; i++) {
+            ((ArrayNode) blueprint.path("entities")).addObject().put("name", "pipe").putObject("position").put("x", 500.5 + i).put("y", 500.5);
+        }
+        return blueprint;
+    }
+
     /** The export must not fail because of the check. */
     @Test
     void aBlueprintThatTheCheckDoesNotUnderstandIsUnknown() {
