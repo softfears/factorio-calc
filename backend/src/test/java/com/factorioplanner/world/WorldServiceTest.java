@@ -137,6 +137,23 @@ class WorldServiceTest {
     }
 
     @Test
+    void stoppingClearsWaitingWorldsAndInterruptsTheActiveRead() throws Exception {
+        CompletableFuture<Path> playing = playUntil(new CountDownLatch(1));
+        upload();
+        Path active = playing.get();
+        upload();
+        upload();
+
+        service.stop();
+
+        assertThat(service.list()).isEmpty();
+        while (java.nio.file.Files.exists(active)) {
+            Thread.sleep(5);
+        }
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void anErrorDoesNotLeaveAWorldBeingReadForever() throws Exception {
         when(runner.run(any(), any(), any(), any())).thenThrow(new StackOverflowError());
         upload();

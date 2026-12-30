@@ -48,7 +48,12 @@ final class Surroundings {
         }
     }
 
+    void stopCounting() {
+        isCounting = false;
+    }
+
     void startCounting() {
+        delivered.clear();
         isCounting = true;
     }
 

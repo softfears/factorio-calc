@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
@@ -42,6 +43,21 @@ class BackgroundQueueTest {
             gate.countDown();
             instead.get();
         }
+    }
+
+    @Test
+    void closingCancelsWaitingWork() throws Exception {
+        Future<?> waiting;
+        try (BackgroundQueue queue = new BackgroundQueue("test", 2)) {
+            queue.submit(this::hold);
+            started.await();
+            waiting = queue.submit(() -> {
+                throw new AssertionError("Waiting task must not run");
+            });
+        }
+        assertThat(waiting.isDone()).isTrue();
+        assertThat(waiting.isCancelled()).isTrue();
+        assertThatThrownBy(waiting::get).isInstanceOf(CancellationException.class);
     }
 
     @Test

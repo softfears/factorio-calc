@@ -121,6 +121,118 @@ class DualSimplexSolverTest {
         assertThat(solver.solve(program).conflictingRows()).containsExactlyInAnyOrder(needsMore, limit);
     }
 
+    @Test
+    void doesNotDropATinyDemandAfterReachingThePrecisionLimit() {
+        LinearProgram program = new LinearProgram();
+        int large = program.addVariable(1);
+        int small = program.addVariable(1);
+        program.addAtLeast(Map.of(large, 1.0), 1e9);
+        program.addAtLeast(Map.of(small, 1.0), 1e-8);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()[large]).isEqualTo(1e9);
+        assertThat(solution.values()[small]).isCloseTo(1e-8, within(1e-16));
+    }
+
+    @Test
+    void doesNotChangeTheObjectiveToBreakTies() {
+        LinearProgram program = new LinearProgram();
+        int expensive = program.addVariable(1e-10);
+        int free = program.addVariable(0);
+        program.addAtLeast(Map.of(expensive, 1.0, free, 1.0), 1e9);
+
+        assertThat(solver.solve(program).values()).containsExactly(0.0, 1e9);
+    }
+
+    @Test
+    void aSmallPivotIsNotEvidenceOfInfeasibility() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(1);
+        int y = program.addVariable(1);
+        program.addAtLeast(Map.of(x, 1e-12, y, 1.0), 1);
+        program.addAtLeast(Map.of(y, -1.0), 0);
+        program.addAtLeast(Map.of(x, 1.0), 0);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()).containsExactly(new double[]{1e12, 0}, within(1e-3));
+    }
+
+    @Test
+    void proportionalTermsDoNotLeaveASpuriousPivot() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(0);
+        int y = program.addVariable(0);
+        int shortage = program.addVariable(1);
+        // The second row needs seven times the first. Scaling gives slightly different doubles for 1/5 and 7/35.
+        program.addAtLeast(Map.of(x, 5.0, y, 1.0), 10);
+        program.addAtLeast(Map.of(x, -35.0, y, -7.0, shortage, 1.0), -35);
+        program.addAtLeast(Map.of(y, 1.0), 0);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()[shortage]).isCloseTo(35, within(1e-10));
+    }
+
+    @Test
+    void aRealDifferenceBetweenAlmostProportionalRowsCanBeEssential() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(1);
+        int y = program.addVariable(0);
+        double gap = Math.scalb(1.0, -44);
+        program.addAtLeast(Map.of(x, 1.0, y, -(1 - gap)), 1);
+        program.addAtLeast(Map.of(x, -1.0, y, 1.0), 0);
+
+        LinearSolution solution = solver.solve(program);
+
+        assertThat(solution.feasible()).isTrue();
+        assertThat(solution.values()).containsExactly(1 / gap, 1 / gap);
+    }
+
+    @Test
+    void recheckingAConflictDoesNotTurnRoundOffIntoAPivot() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(0);
+        int y = program.addVariable(0);
+        int z = program.addVariable(3);
+        int w = program.addVariable(1);
+        program.addAtLeast(Map.of(x, 3.0, y, -3.0, z, 7.0, w, 7.0), 179);
+        program.addAtLeast(Map.of(y, 7.0, w, -1.0), 271);
+        int demand = program.addAtLeast(Map.of(x, 1.0), 3);
+        int limit = program.addAtLeast(Map.of(x, -1.0), -1);
+
+        assertThat(solver.solve(program).conflictingRows()).containsExactlyInAnyOrder(demand, limit);
+    }
+
+    @Test
+    void considersASmallPivotWhenItIsCheaperThanALargeOne() {
+        LinearProgram program = new LinearProgram();
+        int free = program.addVariable(0);
+        int expensive = program.addVariable(1);
+        program.addAtLeast(Map.of(free, 1e-12, expensive, 1.0), 1);
+        program.addAtLeast(Map.of(free, 1.0), 0);
+
+        assertThat(solver.solve(program).values()).containsExactly(new double[]{1e12, 0}, within(1e-3));
+    }
+
+    @Test
+    void refusesInvalidNumbersAndVariableIndicesBeforeAddingARow() {
+        LinearProgram program = new LinearProgram();
+        int x = program.addVariable(1);
+
+        for (double invalid : new double[]{Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            assertThatThrownBy(() -> program.addAtLeast(Map.of(x, 1.0), invalid)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> program.addAtLeast(Map.of(x, invalid), 1)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> program.addAtLeast(Map.of(-1, 1.0), 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> program.addAtLeast(Map.of(x + 1, 1.0), 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(program.rows()).isEmpty();
+    }
+
     record Reference(String name, List<Double> costs, List<List<Object>> rows, Double optimum) {
 
         LinearProgram program(Set<Integer> chosen) {

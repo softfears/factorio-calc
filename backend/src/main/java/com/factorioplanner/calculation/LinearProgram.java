@@ -26,7 +26,19 @@ public final class LinearProgram {
 
     /** @return index of the new row */
     public int addAtLeast(Map<Integer, Double> coefficients, double bound) {
-        rows.add(new Row(Map.copyOf(coefficients), bound));
+        if (!Double.isFinite(bound)) {
+            throw new IllegalArgumentException("Bound must be a finite number: " + bound);
+        }
+        Map<Integer, Double> row = Map.copyOf(coefficients);
+        row.forEach((variable, coefficient) -> {
+            if (variable < 0 || variable >= costs.size()) {
+                throw new IllegalArgumentException("Unknown variable: " + variable);
+            }
+            if (!Double.isFinite(coefficient)) {
+                throw new IllegalArgumentException("Coefficient must be finite: " + coefficient);
+            }
+        });
+        rows.add(new Row(row, bound));
         return rows.size() - 1;
     }
 

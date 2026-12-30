@@ -224,6 +224,21 @@ class GameSimulationTest {
         assertThat((game.arrivedAt(0, 8) - before) / 60.0).isCloseTo(5, within(0.1));
     }
 
+    @Test
+    void returnsTheRateOfTheCurrentMeasurementButKeepsCumulativeTileCounters() {
+        belt(0, 0, 8);
+        GameSimulation game = game();
+        game.supply("iron-plate", 0, 0);
+        game.collect("iron-plate", 0, 8);
+
+        assertThat(game.run(20, 60).get("iron-plate")).isCloseTo(15, within(0.2));
+        int before = game.arrivedAt(0, 8);
+        game.limitUse("iron-plate", 5);
+
+        assertThat(game.run(10, 60).get("iron-plate")).isCloseTo(5, within(0.2));
+        assertThat((game.arrivedAt(0, 8) - before) / 60.0).isCloseTo(5, within(0.2));
+    }
+
     /** A walk through the pipes that calls itself for every tile runs out of room for calls. */
     @Test
     void aPipeOfAnyLengthCanBeFollowed() {

@@ -211,9 +211,13 @@ public final class GameSimulation {
 
     // --- running ---------------------------------------------------------------------------------
 
-    /** @return units per second that left the blueprint after the warm-up */
+    /** @return units per second that left the blueprint during this measurement, excluding its warm-up */
     public Map<String, Double> run(int warmUpSeconds, int seconds) {
+        if (warmUpSeconds < 0 || seconds <= 0) {
+            throw new IllegalArgumentException("Warm-up must be non-negative and measurement time must be positive");
+        }
         checkDeadEnds();
+        outside.stopCounting();
         for (int i = 0; i < warmUpSeconds * STEPS_PER_SECOND; i++) {
             step();
         }
@@ -298,12 +302,12 @@ public final class GameSimulation {
         return storage.at(grid.at(new Tile(x, y))).items();
     }
 
-    /** Number of items that left the blueprint at this tile since the warm-up. */
+    /** Cumulative number of items that left this tile in all measured intervals, excluding warm-ups. */
     public int arrivedAt(int x, int y) {
         return belts.at(new Tile(x, y)).arrived();
     }
 
-    /** Number of items that a supplied belt has taken since the warm-up. */
+    /** Cumulative number of items supplied at this tile in all measured intervals, excluding warm-ups. */
     public int enteredAt(int x, int y) {
         return belts.at(new Tile(x, y)).entered();
     }
@@ -314,7 +318,7 @@ public final class GameSimulation {
         return tile == null ? Set.of() : Stream.of(tile.slots).flatMap(Stream::of).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
-    /** Crafts per second by recipe since the warm-up, to see where a factory got stuck. */
+    /** Crafts per second by recipe over all measured intervals; seconds is their total duration. */
     public Map<String, Double> crafts(int seconds) {
         Map<String, Double> crafts = new TreeMap<>();
         works.stream().filter(w -> w.process() != null).forEach(w -> crafts.merge(w.process().recipe().id(), (double) w.crafts() / seconds, Double::sum));
