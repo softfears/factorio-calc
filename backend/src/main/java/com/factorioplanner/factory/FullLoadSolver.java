@@ -16,6 +16,9 @@ import java.util.function.Predicate;
  * Finds the smallest growth of a drawing that lets every machine work without a break. Nothing gets smaller here:
  * machines at least reach what the placed ones can do, and those with a lock stay exactly there.
  *
+ * <p>A machine that the targets need only for a small part of its time does not have to be kept busy. One assembling
+ * machine makes nuclear fuel for fifty reactors, and feeding it without a break would take dozens of centrifuges.
+ *
  * <p>Enough of everything is not all, because a by-product that nobody takes stops its machine. So the same drawing also
  * has to keep all final products busy while whatever is made gets used, which is what cracking is for.
  *
@@ -27,6 +30,8 @@ final class FullLoadSolver {
     private static final double MISSING = 1e4;
     private static final double GROWTH = 1;
     private static final double MOVEMENT = 1e-7;
+    /** How many times what the targets need a machine may take. Rounding up any element of two or more machines stays below it. */
+    private static final double RESERVE = 2;
 
     /** An ingredient or a target that cannot be supplied in full. */
     record Need(String nodeId, String itemId) {
@@ -34,14 +39,16 @@ final class FullLoadSolver {
 
     /**
      * @param crafts  crafts per second by machine node
+     * @param work    crafts per second by machine node for which there have to be ingredients
      * @param flows   units per second by connection
      * @param missing missing share by need
      * @param idle    share of time that makers of final products stand still, although it need not be an ingredient that is missing
      */
-    record FullLoad(Map<String, Double> crafts, Map<String, Double> flows, Map<Need, Double> missing, Map<String, Double> idle) {
+    record FullLoad(Map<String, Double> crafts, Map<String, Double> work, Map<String, Double> flows, Map<Need, Double> missing, Map<String, Double> idle) {
     }
 
     private final LayoutModel model;
+    private final Map<String, Double> needed;
     private final LinearProgram program = new LinearProgram();
     private final Map<String, Integer> growth = new LinkedHashMap<>();
     private final Map<String, Integer> flows = new LinkedHashMap<>();
@@ -51,8 +58,15 @@ final class FullLoadSolver {
     private final Map<String, Integer> moved = new LinkedHashMap<>();
     private final Map<String, Integer> idle = new LinkedHashMap<>();
 
+    /** Every machine has to work without a break. */
     FullLoadSolver(LayoutModel model) {
+        this(model, Map.of());
+    }
+
+    /** @param needed crafts per second that the targets need, by machine node; the others have to work without a break */
+    FullLoadSolver(LayoutModel model, Map<String, Double> needed) {
         this.model = model;
+        this.needed = needed;
     }
 
     FullLoad solve() {
@@ -77,7 +91,15 @@ final class FullLoadSolver {
         missing.forEach((need, v) -> missingShares.put(need, values[v]));
         Map<String, Double> idleShares = new LinkedHashMap<>();
         idle.forEach((id, v) -> idleShares.put(id, values[v]));
-        return new FullLoad(crafts, flowRates, missingShares, idleShares);
+        Map<String, Double> work = new LinkedHashMap<>();
+        model.processes.keySet().forEach(id -> work.put(id, work(id)));
+        return new FullLoad(crafts, work, flowRates, missingShares, idleShares);
+    }
+
+    /** What the placed machines do when everybody is busy. */
+    private double work(String id) {
+        double placed = placed(id);
+        return needed.containsKey(id) ? Math.min(placed, RESERVE * needed.get(id)) : placed;
     }
 
     /** Processes without a machine have no size of their own and only follow their users. */
@@ -88,10 +110,18 @@ final class FullLoadSolver {
 
     private void addMachines(String id, Process process) {
         double placed = placed(id);
+        double work = work(id);
         boolean mayGrow = model.nodes.get(id).lock() == null;
+        int more = -1;
         if (mayGrow) {
             double single = process.performance() == null ? 1 : process.performance().craftsPerSecond();
             growth.put(id, program.addVariable(GROWTH / Math.max(placed, single)));
+            more = growth.get(id);
+            if (work < placed) {
+                // The time that is left has to be used up before another machine is added.
+                more = program.addVariable(MOVEMENT);
+                program.addAtLeast(Map.of(growth.get(id), 1.0, more, -1.0), work - placed);
+            }
         }
         for (String item : process.items()) {
             double net = process.net(item);
@@ -102,13 +132,13 @@ final class FullLoadSolver {
             }
             if (net > 0) {
                 row.replaceAll((k, v) -> -v);
-            } else if (placed > 0) {
-                allowMissing(row, new Need(id, item), -net * placed);
+            } else if (work > 0) {
+                allowMissing(row, new Need(id, item), -net * work);
             }
             if (mayGrow) {
-                row.put(growth.get(id), net);
+                row.put(more, net);
             }
-            program.addAtLeast(row, -net * placed);
+            program.addAtLeast(row, -net * work);
         }
     }
 
@@ -141,10 +171,11 @@ final class FullLoadSolver {
             }
             program.addAtLeast(limit, -placed);
         }
-        if (placed > 0 && isFinal(id)) {
+        double work = work(id);
+        if (work > 0 && isFinal(id)) {
             int share = program.addVariable(MISSING);
             idle.put(id, share);
-            program.addAtLeast(Map.of(crafts, 1.0, share, placed), placed);
+            program.addAtLeast(Map.of(crafts, 1.0, share, work), work);
         }
         for (String item : process.items()) {
             double net = process.net(item);

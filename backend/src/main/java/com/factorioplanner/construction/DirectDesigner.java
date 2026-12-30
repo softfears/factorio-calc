@@ -127,6 +127,10 @@ final class DirectDesigner {
     private double shortage(int rows) {
         double made = 0;
         for (int i = 0; i < rows; i++) {
+            // Rounding can leave a short row of users without any maker, and what the other rows have to spare never gets there.
+            if (makers(rows, i) == 0) {
+                return 1;
+            }
             made += Math.min(makers(rows, i) * maker.fullRate(item, true), part(user.machines(), rows, i) * user.fullRate(item, false));
         }
         return 1 - made / (user.machines() * user.plannedRate(item, false));

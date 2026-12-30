@@ -23,7 +23,7 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** After optimising, no machine waits for an ingredient even when all of them work without a break. */
+/** After optimising, no machine waits for an ingredient even when all of them work without a break, or twice as much as they have to. */
 class LayoutOptimizerTest {
 
     private static final NodeLock COUNT = new NodeLock(null, null);
@@ -54,14 +54,17 @@ class LayoutOptimizerTest {
         return new LayoutAnalyzer().analyze(dataset, plan, layout);
     }
 
-    /** Items that placed machines use faster than placed machines make them, unless they are delivered as well. */
+    /**
+     * Items that placed machines use faster than placed machines make them, unless they are delivered as well. Machines that
+     * work less than half of the time are not expected to use more than twice as much as now.
+     */
     private static Set<String> shortages(LayoutAnalysis analysis, FactoryLayout layout) {
         Map<String, Double> made = new HashMap<>();
         Map<String, Double> used = new HashMap<>();
         for (NodeState state : analysis.nodes()) {
             if (state.machineId() != null) {
                 state.fullOutputs().forEach(a -> made.merge(a.itemId(), a.perSecond(), Double::sum));
-                state.fullInputs().forEach(a -> used.merge(a.itemId(), a.perSecond(), Double::sum));
+                state.fullInputs().forEach(a -> used.merge(a.itemId(), a.perSecond() * Math.min(1, 2 * state.utilization()), Double::sum));
             }
         }
         Set<String> shortages = new HashSet<>();
@@ -104,6 +107,21 @@ class LayoutOptimizerTest {
                 assertThat(analysis.generatedWatts()).isGreaterThan(analysis.peakElectricWatts() * 0.999);
             }
         }
+    }
+
+    /** One assembling machine makes fuel for fifty reactors. Kept busy, it alone took 129 centrifuges and 430 drills. */
+    @ParameterizedTest
+    @CsvSource({"nuclear, 60, automation-science-pack", ", 1, tank", ", 5, assembling-machine-3"})
+    void barelyUsedMachinesAreNotKeptBusy(String power, double perMinute, String item) {
+        Plans goal = plan(SPACE_AGE).on("nauvis").perMinute(item, perMinute);
+        ProductionPlan plan = (power == null ? goal : goal.poweredBy(PowerSettings.of(power))).build();
+        FactoryLayout smallest = balancer.balance(SPACE_AGE, plan, generator.generate(SPACE_AGE, plan, calculator.calculate(SPACE_AGE, plan))).layout();
+
+        FactoryLayout optimized = optimizer.optimize(SPACE_AGE, plan, smallest).layout();
+
+        assertThat(analyze(SPACE_AGE, plan, optimized).targets()).allSatisfy(t -> assertThat(t.delivered()).isGreaterThan(t.demanded() * 0.999));
+        smallest.nodes().stream().filter(n -> n.machineCount() != null).forEach(n ->
+                assertThat(count(optimized, n.id())).as(n.id()).isLessThanOrEqualTo(2 * n.machineCount() + 1));
     }
 
     @Test
