@@ -1,6 +1,7 @@
 import { BookOpen, Boxes, Calculator, Cog, Factory, FolderOpen, Globe, LayoutDashboard, Pencil, Save, Settings, Workflow, Zap } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { Toasts } from '../../components/Toasts';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useProjectActions } from '../../hooks/useProjects';
@@ -58,20 +59,23 @@ function saveState(projectId: string | undefined, dirty: boolean): string {
 function TopBar() {
   const { name, dirty, projectId } = useProjectStore();
   const route = useRoute();
-  const { save } = useProjectActions();
+  const { save, isSaving } = useProjectActions();
   const [dialog, setDialog] = useState<'projects' | 'details'>();
-  const { mutate: saveProject, isPending } = save;
+  const latestSave = useRef(save);
+  useEffect(() => {
+    latestSave.current = save;
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        saveProject();
+        latestSave.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [saveProject]);
+  }, []);
 
   return (
     <header className={styles.top}>
@@ -88,8 +92,8 @@ function TopBar() {
         variant="primary"
         icon={Save}
         title="Zapisz (Ctrl+S)"
-        disabled={isPending || (!dirty && projectId !== undefined)}
-        onClick={() => saveProject()}
+        disabled={isSaving || (!dirty && projectId !== undefined)}
+        onClick={save}
       >
         Zapisz
       </Button>
@@ -100,11 +104,14 @@ function TopBar() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const route = useRoute();
   return (
     <div className={styles.shell}>
       <Navigation />
       <TopBar />
-      <main className={styles.content}>{children}</main>
+      <main className={styles.content}>
+        <ErrorBoundary key={route}>{children}</ErrorBoundary>
+      </main>
       <Toasts />
     </div>
   );

@@ -31,15 +31,24 @@ describe('project store', () => {
   it('is clean after a save', () => {
     store().updatePlan({ includeFuel: false });
     expect(store().dirty).toBe(true);
-    store().markSaved(saved(0), contentOf(store()));
+    store().markSaved(saved(0), contentOf(store()), store().workspace);
     expect(store()).toMatchObject({ dirty: false, projectId: 'p1', version: 0 });
   });
 
   it('keeps edits made while the save was running unsaved', () => {
     const sent = contentOf(store());
     store().updatePlan({ includeFuel: false });
-    store().markSaved(saved(3), sent);
+    store().markSaved(saved(3), sent, store().workspace);
     expect(store()).toMatchObject({ dirty: true, version: 3 });
+  });
+
+  it('leaves a project opened during a save alone, so that it cannot overwrite the saved one', () => {
+    const { workspace } = store();
+    const sent = contentOf(store());
+    const answer = saved(3);
+    store().open({ ...saved(7), id: 'p2' });
+    store().markSaved(answer, sent, workspace);
+    expect(store()).toMatchObject({ projectId: 'p2', version: 7 });
   });
 
   it('starts a new project without a trace of the previous one', () => {

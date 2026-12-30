@@ -36,6 +36,18 @@ describe('project between visits', () => {
     expect((await visit()).store()).toMatchObject({ plan: { targets: [] }, dirty: false });
   });
 
+  it('keeps working when the project no longer fits in the browser', async () => {
+    const { store } = await visit();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(sessionStorage, 'setItem').mockImplementation((key) => {
+      if (key === KEY) throw new DOMException('Full', 'QuotaExceededError');
+    });
+    expect(() => store().updatePlan({ targets: [target('coal')] })).not.toThrow();
+    expect(store().plan.targets).toHaveLength(1);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('gives unsaved work back once', async () => {
     (await visit()).store().updatePlan({ targets: [target('coal')] });
     const { store, listDrafts } = await visit();

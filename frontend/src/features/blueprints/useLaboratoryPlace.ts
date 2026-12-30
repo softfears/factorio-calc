@@ -10,16 +10,13 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.closest('textarea, input:not([type=checkbox], [type=radio], [type=range])') !== null;
 
 /** Places of the laboratories chosen since the window was opened, with Ctrl+Z and Ctrl+Y to move between them. */
-export function useLaboratoryPlace(isActive: boolean, onChange: () => void) {
+export function useLaboratoryPlace(isActive: boolean) {
   const { plan, updatePlan } = useProjectStore();
   const place: Place = plan.laboratoryPlace;
   const [history, setHistory] = useState<History<Place>>(NO_HISTORY);
   /** Grows with every step, so that a block still shown where it was dropped jumps back. */
   const [steps, setSteps] = useState(0);
-  const show = (next: Place) => {
-    updatePlan({ laboratoryPlace: next });
-    onChange();
-  };
+  const show = (next: Place) => updatePlan({ laboratoryPlace: next });
   const go = (step: typeof stepBack) => () => {
     const taken = step(history, place);
     if (!taken) return;

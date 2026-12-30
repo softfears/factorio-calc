@@ -101,7 +101,12 @@ const tabStorage: PersistStorage<SavedState> = {
     const text = JSON.stringify(value);
     if (isUnsavedWork(value.state)) writeDraft(tabId(), text);
     else removeDraft(tabId());
-    sessionStorage.setItem(name, text);
+    try {
+      sessionStorage.setItem(name, text);
+    } catch (error) {
+      // The edit itself must not fail; only a reload would lose it.
+      console.warn('The project does not fit in the storage of the tab.', error);
+    }
   },
   removeItem: (name) => sessionStorage.removeItem(name),
 };
