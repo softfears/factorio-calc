@@ -173,6 +173,18 @@ class MainBusExportTest {
         assertThat(made.get("production-science-pack")).isPositive();
     }
 
+    /**
+     * Machines for electric engine units got half of all engine units until their long belt was full. They need a quarter, and chemical
+     * science packs stood at three quarters of the plan for that long, in a large factory for most of an hour.
+     */
+    @Test
+    void smallUserDoesNotTakeHalfOfAScarceItem() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("chemical-science-pack", 30).perMinute("utility-science-pack", 30).separateSmelting().build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS), PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+
+        assertThat(game(VANILLA_2, plan, exported).run(600, 600).get("chemical-science-pack")).isGreaterThan(0.95 * 30 / 60);
+    }
+
     /** One belt is not enough, so branches take from the last one and the others fill it up. */
     @ParameterizedTest
     @CsvSource({"transport-belt, true", "turbo-transport-belt, false"})

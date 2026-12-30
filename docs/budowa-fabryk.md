@@ -306,6 +306,12 @@ całość, a miejsca na roboporty zostają wolne. Gdyby po ściśnięciu nie da�
   taśmy, a ostatnie nie dostawały nic przez ponad godzinę gry: tak brakowało układów zaawansowanych w pakietach
   chemicznych. Bez niego odgałęzienie dostaje od razu pół taśmy, a więcej, gdy inni mają dość. Priorytet zostaje tylko tam,
   gdzie obszar stale potrzebuje ponad pół taśmy.
+- **Ćwierć taśmy dla małego odbiorcy.** Gdy przedmiot ma na busie jedną taśmę, a obszar potrzebuje od 10% wszystkiego do 30% tego,
+  co jest na taśmie, połowa to dla niego za dużo, a dla reszty za mało. Odgałęzienie ma wtedy trzy rozdzielacze: drugi dzieli
+  odgałęzioną połowę jeszcze raz, a trzeci oddaje jedną z części na bus (`BusBuilder.tapQuarter`). Gdy jedna strona ma dość, druga dostaje
+  więcej, jak zwykle. Przy połowie maszyny do jednostek silnikowych elektrycznych zapełniały najpierw swoją długą taśmę
+  (ok. 370 silników), a niebieskie pakiety stały przez 40 minut na trzech czwartych planu. W Factorio 2.1.28 sześć pakietów po 30/min
+  z laboratoriami robi przez 90 minut o 30% więcej badań, a przy 100/min laboratoria mają pełne tempo po 40 zamiast po 60 minutach.
 - **Koniec busa.** Gdy przedmiot ma na busie już tylko jedną taśmę, pierwszeństwo ma to, co jest za odgałęzieniem, o ile potrzebuje
   nie więcej niż sam obszar. Bez tego po kilku odgałęzieniach do pakietów na końcu dochodziła resztka i czekały, aż inni
   zapełnią swoje taśmy.
