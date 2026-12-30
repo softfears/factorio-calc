@@ -9,43 +9,32 @@ import { useBase } from '../../hooks/useWorlds';
 import { useProjectStore } from '../../stores/projectStore';
 import type { FactoryStyle } from '../../types/blueprint';
 import type { LayoutArrangement } from '../../types/layout';
-import type { DefenceSettings, ModuleStrategy, PowerSettings, ProductionPlan } from '../../types/plan';
+import type { LogisticsSettings, PowerSettings, ProductionPlan } from '../../types/plan';
 import { drawnLineOf, ownImports, partGroupsFor, partsLinePlans, stockTargets, withPipedFluids, type PartRates, type PartStock } from '../../utils/buildingParts';
-import { defenceOf, defencesFor } from '../../utils/defences';
-import { flooringOf, flooringsFor } from '../../utils/floorings';
+import { defencesFor } from '../../utils/defences';
+import { flooringsFor } from '../../utils/floorings';
 import { withinModuleLevel } from '../../utils/moduleChoice';
 import { extensionOf, laboratoriesSoFar, packsSoFar } from '../../utils/extension';
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, usualCycle, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
-import { busDirectionOf, moveFurnaces, needsPacks, turnBus } from '../../utils/bus';
+import { needsPacks } from '../../utils/bus';
 import { sciencePacksFor } from '../../utils/sciencePacks';
-import { DefencePicker } from '../defence/DefencePicker';
-import { ModulePicker } from '../equipment/ModulePicker';
-import { FlooringPicker } from '../flooring/FlooringPicker';
-import { BeltPicker } from '../logistics/BeltPicker';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
 import { RobotPicker } from '../robots/RobotPicker';
-import { SmeltingEquipment } from '../smelting/SmeltingEquipment';
-import { AssemblerPicker } from './AssemblerPicker';
-import { InserterPicker } from './InserterPicker';
 import { PartPicker } from './PartPicker';
 import { PartsLinePicker } from './PartsLinePicker';
 import { PartsLineSidePicker } from './PartsLineSidePicker';
-import { CityBlockPicker } from './CityBlockPicker';
-import { CompactnessSlider } from './CompactnessSlider';
-import { PackBlockPicker } from './PackBlockPicker';
-import { BusDirectionPicker } from './BusDirectionPicker';
-import { BusSidePicker } from './BusSidePicker';
 import { FactoryNotes } from './FactoryNotes';
 import { factoryTypeOf } from './startUp';
 import { ConfirmChoices } from './ConfirmChoices';
 import { BasePanel, ExtensionSummary, SparePicker, type BaseUse } from './BasePanel';
-import { missingChoices } from './missingChoices';
+import { missingChoices, type SchemeAnswers } from './missingChoices';
+import { LayoutOptions } from './LayoutOptions';
+import { decisionsOf, SchemeEquipment, type Decision } from './SchemeEquipment';
 import { PackPicker } from './PackPicker';
 import { SpmPicker } from './SpmPicker';
-import { SmeltingPicker } from './SmeltingPicker';
 import styles from './planner.module.css';
 import { starterGoals, toTargets } from './starterGoals';
 import { StylePicker } from './StylePicker';
@@ -55,6 +44,7 @@ const PACKS = 'packs';
 const PARTS = 'parts';
 const CALCULATOR = 'calculator';
 const ONLY_POWER = 'power';
+const GOAL_KINDS: Record<string, SchemeAnswers['goal']> = { [PACKS]: 'PACKS', [PARTS]: 'PARTS', [CALCULATOR]: 'CALCULATOR', [ONLY_POWER]: 'POWER' };
 
 export interface SchemeChoice {
   /** Settings of the project with the goals of this factory. */
@@ -99,7 +89,6 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const extended = baseUse === 'EXTEND' ? base : undefined;
   const [fromBase, setFromBase] = useState<ReadonlySet<string>>(new Set());
   const { power } = draft;
-  const setPower = (next: PowerSettings | undefined) => setDraft((current) => ({ ...current, power: next }));
   const hasTargets = plan.targets.length > 0;
   const [goalId, setGoalId] = useState(wantedParts ? PARTS : mode === 'replace' && hasTargets ? CALCULATOR : PACKS);
   const [perMinute, setPerMinute] = useState<number>();
@@ -113,10 +102,12 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const [hasLine, setHasLine] = useState<boolean | undefined>(redrawnLine && true);
   const [partRates, setPartRates] = useState<PartRates>(redrawnLine?.rates ?? { unit: rateUnit, amounts: new Map() });
   /** Settings of the project that are already there count as chosen. */
-  const [isFlooringDecided, setIsFlooringDecided] = useState(flooringOf(plan, index) !== undefined);
-  const [isDefenceDecided, setIsDefenceDecided] = useState(defenceOf(plan, index) !== undefined);
-  const [isModulesDecided, setIsModulesDecided] = useState(plan.modules !== undefined);
-  const [isPowerDecided, setIsPowerDecided] = useState(plan.power !== undefined);
+  const [decided, setDecided] = useState<ReadonlySet<Decision>>(() => decisionsOf(plan, index));
+  const decide = (decision: Decision, change: Partial<ProductionPlan>) => {
+    setDraft((current) => ({ ...current, ...change }));
+    setDecided((current) => new Set(current).add(decision));
+  };
+  const setLogistics = (change: Partial<LogisticsSettings>) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, ...change } }));
   /** Nothing means the usual one for the chosen packs. */
   const [chosenCycle, setChosenCycle] = useState<number>();
 
@@ -153,7 +144,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const floorings = flooringsFor(draft, index);
   const canDefend = defencesFor(draft, index).length > 0;
   const missing = missingChoices({
-    goal: goalId === PACKS ? 'PACKS' : goalId === PARTS ? 'PARTS' : goalId === CALCULATOR ? 'CALCULATOR' : goalId === ONLY_POWER ? 'POWER' : 'PRODUCTS',
+    goal: GOAL_KINDS[goalId] ?? 'PRODUCTS',
     hasPacks: wanted.length > 0,
     hasEnough: extension !== undefined && extension.targets.length === 0,
     perMinute,
@@ -175,39 +166,25 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
     hasInserter: draft.logistics.bestInserterId !== undefined,
     hasBelt: draft.logistics.beltId !== undefined,
     hasSmelting: isPartsBlock || draft.smelting !== undefined,
-    isModulesDecided,
+    isModulesDecided: decided.has('modules'),
     lacksModuleTier: draft.modules !== undefined && draft.modules.tier === undefined,
     canPave: floorings.length > 0,
-    isFlooringDecided,
+    isFlooringDecided: decided.has('flooring'),
     canDefend,
-    isDefenceDecided,
-    isPowerDecided,
+    isDefenceDecided: decided.has('defence'),
+    isPowerDecided: decided.has('power'),
   });
-  const busDirection = arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined;
   const style: FactoryStyle | undefined = arrangement && (arrangement === 'MAIN_BUS' ? 'MAIN_BUS' : draft.logistics.cityBlocks && !isPartsBeside ? 'CITY_BLOCKS' : 'COMPACT');
   const chooseStyle = (next: FactoryStyle) => {
     setArrangement(next === 'MAIN_BUS' ? 'MAIN_BUS' : 'CHAIN');
-    setDraft((current) => ({ ...current, logistics: { ...current.logistics, cityBlocks: next === 'CITY_BLOCKS' || undefined } }));
+    setLogistics({ cityBlocks: next === 'CITY_BLOCKS' || undefined });
   };
   const hasPackBlock = goalId === PACKS || targets.some(({ itemId }) => needsPacks(itemId));
   const replacesTargets = mode === 'replace' && hasTargets && goalId !== CALCULATOR;
 
   const choosePower = (next: PowerSettings | undefined) => {
-    setPower(next);
-    setIsPowerDecided(true);
+    decide('power', { power: next });
     if (!next && goalId === ONLY_POWER) setGoalId(PACKS);
-  };
-  const chooseModules = (modules: ModuleStrategy | undefined) => {
-    setDraft((current) => ({ ...current, modules }));
-    setIsModulesDecided(true);
-  };
-  const chooseFlooring = (flooringId: string | undefined) => {
-    setDraft((current) => ({ ...current, flooringId }));
-    setIsFlooringDecided(true);
-  };
-  const chooseDefence = (defence: DefenceSettings | undefined) => {
-    setDraft((current) => ({ ...current, defence }));
-    setIsDefenceDecided(true);
   };
   const draw = () => {
     if (!arrangement) return;
@@ -279,42 +256,7 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
           {goalId === PARTS && !isPartsBeside && <p className={styles.note}>Do fabryki części lepsza jest zwarta fabryka. Main bus dla tych samych części zużył w próbach 3–4 razy więcej taśm.</p>}
         </div>
       </div>
-      {arrangement && (
-        <div className={styles.arrangementOptions}>
-          {arrangement === 'MAIN_BUS' && (
-            <>
-              <BusDirectionPicker direction={draft.logistics.busDirection} smelting={draft.smelting} onChange={(direction) => setDraft((current) => turnBus(current, direction))} />
-              <BusSidePicker
-                side={draft.logistics.busSide}
-                direction={draft.logistics.busDirection}
-                onChange={(busSide) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, busSide } }))}
-              />
-            </>
-          )}
-          {style === 'CITY_BLOCKS' ? (
-            <CityBlockPicker
-              size={draft.logistics.cityBlockSize}
-              onChange={(cityBlockSize) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, cityBlockSize } }))}
-            />
-          ) : (
-            style && (
-              <CompactnessSlider
-                style={style}
-                compactness={draft.logistics.compactness}
-                onChange={(compactness) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, compactness } }))}
-              />
-            )
-          )}
-        </div>
-      )}
-      {arrangement === 'MAIN_BUS' && hasPackBlock && (
-        <PackBlockPicker
-          style={draft.logistics.packBlockStyle}
-          direction={draft.logistics.busDirection}
-          smelting={draft.smelting}
-          onChange={(packBlockStyle) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, packBlockStyle } }))}
-        />
-      )}
+      {style && <LayoutOptions draft={draft} style={style} hasPackBlock={hasPackBlock} onChange={setDraft} />}
       {style && (
         <FactoryNotes type={factoryTypeOf(style, hasPackBlock ? { style: draft.logistics.packBlockStyle } : undefined)} />
       )}
@@ -349,62 +291,18 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
           <PartsLineSidePicker side={draft.partsLineSide} onChange={(partsLineSide) => setDraft((current) => ({ ...current, partsLineSide }))} />
         </>
       )}
-      {goalId !== ONLY_POWER && (
-        <div className={styles.schemeRow}>
-          <div>
-            <h3 id="scheme-assemblers" className={styles.dialogPart}>Maszyny montażowe</h3>
-            <AssemblerPicker plan={draft} onChange={setDraft} />
-          </div>
-          <div>
-            <h3 id="scheme-inserters" className={styles.dialogPart}>Najlepsze podajniki, jakie masz</h3>
-            <InserterPicker
-              inserterId={draft.logistics.bestInserterId}
-              onChange={(bestInserterId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, bestInserterId } }))}
-            />
-          </div>
-        </div>
-      )}
-      <h3 id="scheme-belts" className={styles.dialogPart}>Jakie taśmy</h3>
-      <BeltPicker
-        beltId={draft.logistics.beltId}
-        onChange={(beltId) => setDraft((current) => ({ ...current, logistics: { ...current.logistics, beltId } }))}
+      <SchemeEquipment
+        draft={draft}
+        chosen={chosen}
+        decided={decided}
+        style={style}
+        hasFactory={goalId !== ONLY_POWER}
+        isPartsBlock={isPartsBlock}
+        onChange={setDraft}
+        onDecide={decide}
       />
-      {goalId !== ONLY_POWER && (
-        <>
-          <h3 id="scheme-smelting" className={styles.dialogPart}>Przepalanie rudy</h3>
-          {isPartsBlock ? (
-            <p className={styles.note}>Piece staną w fabryce części, więc doprowadzasz do niej rudę.</p>
-          ) : (
-            <SmeltingPicker
-              smelting={draft.smelting}
-              direction={busDirection}
-              isCity={style === 'CITY_BLOCKS'}
-              onChange={(smelting) => setDraft((current) => moveFurnaces(current, smelting, busDirection))}
-            />
-          )}
-          <SmeltingEquipment plan={chosen} onChange={setDraft} />
-          <h3 id="scheme-modules" className={styles.dialogPart}>Moduły w maszynach</h3>
-          <ModulePicker plan={chosen} isUndecided={!isModulesDecided} onChange={chooseModules} />
-          <div className={styles.wideParts}>
-            {floorings.length > 0 && (
-              <>
-                <h3 id="scheme-flooring" className={styles.dialogPart}>Podłoże pod fabryką</h3>
-                <FlooringPicker plan={draft} isUndecided={!isFlooringDecided} onChange={chooseFlooring} />
-                <p className={styles.note}>Trafi do blueprintu pod całą fabrykę. Liczbę sztuk pokaże okno eksportu.</p>
-              </>
-            )}
-            {canDefend && (
-              <>
-                <h3 id="scheme-defence" className={styles.dialogPart}>Obrona wokół fabryki</h3>
-                <DefencePicker plan={draft} isUndecided={!isDefenceDecided} onChange={chooseDefence} />
-                <p className={styles.note}>Trafi do blueprintu dookoła całej fabryki. Możesz zaznaczyć kilka rodzajów. Taśmy i rury fabryki przejdą pod spodem.</p>
-              </>
-            )}
-          </div>
-        </>
-      )}
       <h3 id="scheme-power" className={styles.dialogPart}>Skąd prąd</h3>
-      <PowerEditor plan={plan} power={power} isUndecided={!isPowerDecided} onChange={choosePower} />
+      <PowerEditor plan={plan} power={power} isUndecided={!decided.has('power')} onChange={choosePower} />
       {mode === 'add' && !isEmpty && (
         <p className={styles.note}>
           {base && !extended ? 'Nowa fabryka zastąpi na rysunku obecną bazę. Bazę przywrócisz przyciskiem Cofnij.' : 'Nowa fabryka stanie pod obecną, jako osobna grupa. To, co już narysowane, zostaje bez zmian.'}

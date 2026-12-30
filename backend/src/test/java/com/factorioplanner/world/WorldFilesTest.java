@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class WorldFilesTest {
 
     /** The beginning of a save as the game writes it. */
-    private static byte[] header(int major, int minor, int patch, String... mods) {
+    static byte[] header(int major, int minor, int patch, String... mods) {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         for (int part : new int[]{major, minor, patch, 0}) {
             bytes.write(part);

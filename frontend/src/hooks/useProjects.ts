@@ -6,6 +6,7 @@ import { showError, useToastStore } from '../stores/toastStore';
 import { downloadBlob, projectFileName } from '../utils/files';
 
 const PROJECTS = ['projects'];
+const SAVE = ['save-project'];
 
 export function useProjectList(enabled: boolean) {
   return useQuery({ queryKey: PROJECTS, queryFn: ({ signal }) => projectApi.list(signal), enabled });
@@ -17,23 +18,25 @@ export function useProjectActions() {
   const notify = (message: string) => useToastStore.getState().show({ tone: 'success', message });
 
   const save = useMutation({
+    mutationKey: SAVE,
+    onMutate: () => useProjectStore.getState().workspace,
     mutationFn: async () => {
       const state = useProjectStore.getState();
       const content = contentOf(state);
-      const { projectId, version } = state;
+      const { projectId, version, workspace } = state;
       const project =
         projectId !== undefined && version !== undefined
           ? await projectApi.update(projectId, version, content)
           : await projectApi.create(content);
-      useProjectStore.getState().markSaved(project, content);
+      useProjectStore.getState().markSaved(project, content, workspace);
       return project;
     },
     onSuccess: (project) => {
       notify(`Zapisano projekt „${project.name}”.`);
       return refreshList();
     },
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 404) {
+    onError: (error, _, workspace) => {
+      if (error instanceof ApiError && error.status === 404 && useProjectStore.getState().workspace === workspace) {
         useProjectStore.getState().detach();
         showError(new Error('Tego projektu nie ma już na serwerze. Zapisz ponownie, aby utworzyć go od nowa.'));
       } else {
@@ -41,6 +44,11 @@ export function useProjectActions() {
       }
     },
   });
+
+  /** A second save before the first one is answered would create the project twice or collide with itself. */
+  const saveOnce = () => {
+    if (client.isMutating({ mutationKey: SAVE }) === 0) save.mutate();
+  };
 
   const open = useMutation({
     mutationFn: projectApi.get,
@@ -97,5 +105,5 @@ export function useProjectActions() {
     onError: showError,
   });
 
-  return { save, open, duplicate, remove, exportFile, importFile };
+  return { save: saveOnce, isSaving: save.isPending, open, duplicate, remove, exportFile, importFile };
 }

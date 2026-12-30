@@ -1,8 +1,13 @@
 package com.factorioplanner.project.persistence;
 
 import com.factorioplanner.common.ConflictException;
+import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.project.Project;
 import com.factorioplanner.project.ProjectRepository;
+import com.factorioplanner.project.ProjectSummary;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,14 +19,26 @@ import java.util.UUID;
 class JpaProjectRepository implements ProjectRepository {
 
     private final ProjectJpaRepository jpa;
+    private final ObjectMapper json;
 
-    JpaProjectRepository(ProjectJpaRepository jpa) {
+    JpaProjectRepository(ProjectJpaRepository jpa, ObjectMapper json) {
         this.jpa = jpa;
+        this.json = json;
     }
 
     @Override
-    public List<Project> findAll() {
-        return jpa.findAllByOrderByUpdatedAtDesc().stream().map(JpaProjectRepository::toDomain).toList();
+    public List<ProjectSummary> summaries() {
+        return jpa.summaries().stream().map(r -> new ProjectSummary(r.getId(), r.getName(), r.getDescription(), r.getDatasetId(),
+                targets(r.getTargets()), r.getUpdatedAt())).toList();
+    }
+
+    private List<ProductionTarget> targets(String text) {
+        try {
+            return json.readValue(text, new TypeReference<>() {
+            });
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("The database has targets that cannot be read", e);
+        }
     }
 
     @Override

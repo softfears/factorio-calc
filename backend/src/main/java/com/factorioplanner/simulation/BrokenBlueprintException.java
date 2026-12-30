@@ -6,4 +6,10 @@ public final class BrokenBlueprintException extends RuntimeException {
     BrokenBlueprintException(String message) {
         super(message);
     }
+
+    static void require(boolean condition, String message) {
+        if (!condition) {
+            throw new BrokenBlueprintException(message);
+        }
+    }
 }

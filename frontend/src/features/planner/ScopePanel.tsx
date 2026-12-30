@@ -14,7 +14,7 @@ import { formatInteger, formatPercent, formatPower, formatRate, plural } from '.
 import { renameGroup } from '../../utils/groups';
 import calculation from '../calculation/calculation.module.css';
 import { DrawnBelts } from '../logistics/DrawnBelts';
-import { LayoutSummary } from './PlannerInspector';
+import { LayoutSummary } from './LayoutSummary';
 import styles from './tools.module.css';
 
 type Tab = 'summary' | 'estimate';

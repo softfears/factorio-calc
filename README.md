@@ -17,7 +17,7 @@ Porty i hasło bazy zmienisz w pliku `.env` (wzór: `.env.example`).
 
 ## Uruchomienie lokalne
 
-Potrzebne są Java 21, Maven 3.9, Node.js 22.12 lub nowszy oraz PostgreSQL 16.
+Potrzebne są Java 21, Maven 3.9, Node.js 22.18 lub nowszy oraz PostgreSQL 16.
 
 ```bash
 docker compose up -d database          # albo własny PostgreSQL z bazą factory_planner

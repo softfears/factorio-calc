@@ -48,8 +48,8 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public List<Project> list() {
-        return projects.findAll();
+    public List<ProjectSummary> list() {
+        return projects.summaries();
     }
 
     @Transactional(readOnly = true)

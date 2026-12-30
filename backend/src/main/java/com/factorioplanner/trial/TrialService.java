@@ -1,6 +1,7 @@
 package com.factorioplanner.trial;
 
 import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.common.BackgroundQueue;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.common.NotFoundException;
 import com.factorioplanner.gamedata.DatasetRegistry;
@@ -22,8 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /** Tries blueprints one after another in the background. Results are kept until the program is closed. */
@@ -32,13 +31,15 @@ class TrialService {
 
     private static final Logger log = LoggerFactory.getLogger(TrialService.class);
     private static final int KEPT = 20;
+    /** Each holds a whole blueprint and may take twenty minutes. */
+    private static final int LONGEST_QUEUE = 10;
 
     private final GameLibrary library;
     private final TrialRunner runner;
     private final DatasetRegistry datasets;
     private final ProductionCalculator calculator;
     private final TrialProperties properties;
-    private final ExecutorService queue = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().name("trials").daemon().unstarted(r));
+    private final BackgroundQueue queue = new BackgroundQueue("trials", LONGEST_QUEUE);
     /** From the oldest. Guarded by itself, like the work. */
     private final Map<UUID, TrialStatus> trials = new LinkedHashMap<>();
     /** The blueprints of these trials. */
@@ -55,7 +56,7 @@ class TrialService {
 
     @PreDestroy
     void stop() {
-        queue.shutdownNow();
+        queue.close();
     }
 
     TrialStatus start(TrialRequest request) {
@@ -68,12 +69,13 @@ class TrialService {
         }
         TrialStatus status = new TrialStatus(UUID.randomUUID(), Stage.WAITING, 0, properties.gameMinutes(), trial.goals(), null, null);
         synchronized (trials) {
+            // First, because a full queue refuses it. The work cannot show anything before this block ends.
+            work.put(status.id(), queue.submit(() -> run(dataset, trial, status)));
             trials.put(status.id(), status);
             List<UUID> old = trials.values().stream().filter(t -> t.stage().isOver()).map(TrialStatus::id).toList();
             old.stream().limit(Math.max(0, trials.size() - KEPT)).forEach(trials::remove);
             texts.keySet().retainAll(trials.keySet());
             texts.put(status.id(), request.text());
-            work.put(status.id(), queue.submit(() -> run(dataset, trial, status)));
         }
         return status;
     }
@@ -116,7 +118,7 @@ class TrialService {
             show(status.failed("Nie udało się pobrać albo uruchomić Factorio. Sprawdź połączenie z internetem i miejsce na dysku, a potem spróbuj ponownie."));
         } catch (InterruptedException e) {
             log.debug("A trial was stopped");
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             log.error("Could not try a blueprint", e);
             show(status.failed("Wystąpił nieoczekiwany błąd podczas próby. Szczegóły są w logach backendu."));
         } finally {

@@ -47,10 +47,12 @@ export function useFlowView({ layout, plan, index, analysis, onLayoutChange }: F
   const data = useMemo(() => {
     const states = byId(analysis?.nodes);
     const lengths = laneLengths(layout, NODE_WIDTH);
+    const edgesOf = new Map<string, LayoutEdge[]>(layout.nodes.map(({ id }) => [id, []]));
+    for (const edge of layout.edges) for (const end of new Set([edge.source, edge.target])) edgesOf.get(end)?.push(edge);
     return new Map<string, FactoryNodeData>(
       layout.nodes.map((node) => {
         const state = states.get(node.id);
-        const edges = layout.edges.filter((edge) => edge.source === node.id || edge.target === node.id);
+        const edges = edgesOf.get(node.id) ?? [];
         const ports = portsOf(node, edges, index, plan, state?.machineId ?? node.setup?.machineId);
         const supplied = new Set(edges.filter((edge) => edge.target === node.id).map((edge) => edge.itemId));
         const unsupplied = ports.inputs.filter((itemId) => !supplied.has(itemId));

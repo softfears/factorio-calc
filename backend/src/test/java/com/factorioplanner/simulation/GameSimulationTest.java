@@ -205,6 +205,32 @@ class GameSimulationTest {
         game.supply("iron-plate", 0, 0);
         game.collect("iron-plate", 0, 8);
 
-        assertThatThrownBy(() -> game.run(0, 1)).isInstanceOf(BrokenBlueprintException.class).hasMessageContaining("nowhere at Point[x=1, y=8]");
+        assertThatThrownBy(() -> game.run(0, 1)).isInstanceOf(BrokenBlueprintException.class).hasMessageContaining("nowhere at 1,8");
+    }
+
+    /** Users who come later do not pay back what was taken away before. */
+    @Test
+    void aLimitCountsFromTheMomentItIsSet() {
+        belt(0, 0, 8);
+        GameSimulation game = game();
+        game.supply("iron-plate", 0, 0);
+        game.collect("iron-plate", 0, 8);
+        game.run(20, 60);
+
+        game.limitUse("iron-plate", 5);
+        int before = game.arrivedAt(0, 8);
+        game.run(0, 60);
+
+        assertThat((game.arrivedAt(0, 8) - before) / 60.0).isCloseTo(5, within(0.1));
+    }
+
+    /** A walk through the pipes that calls itself for every tile runs out of room for calls. */
+    @Test
+    void aPipeOfAnyLengthCanBeFollowed() {
+        for (int x = 0; x < 30_000; x++) {
+            put("pipe", x + 0.5, 30.5, 0);
+        }
+
+        assertThat(game().brokenConnections()).extracting(ConnectionFault::kind).containsExactly(ConnectionFault.Kind.PIPE_TOO_LONG);
     }
 }

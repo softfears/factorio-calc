@@ -2,7 +2,6 @@ package com.factorioplanner.project.api;
 
 import com.factorioplanner.factory.FactoryLayout;
 import com.factorioplanner.production.ProductionPlan;
-import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.project.PlanetFactory;
 import com.factorioplanner.project.Project;
 import com.factorioplanner.project.ProjectService.Draft;
@@ -17,25 +16,11 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Stream;
 
 /** Shapes of projects in the REST API. */
 final class ProjectDtos {
 
     private ProjectDtos() {
-    }
-
-    record ProjectSummary(
-            UUID id, String name, String description, String datasetId, List<ProductionTarget> targets, Instant updatedAt) {
-
-        static ProjectSummary of(Project p) {
-            return new ProjectSummary(p.id(), p.name(), p.description(), p.plan().datasetId(), targets(p), p.updatedAt());
-        }
-
-        private static List<ProductionTarget> targets(Project p) {
-            return Stream.concat(Stream.of(p.plan()), p.otherFactories().stream().map(PlanetFactory::plan))
-                    .flatMap(plan -> plan.targets().stream()).toList();
-        }
     }
 
     record ProjectResponse(

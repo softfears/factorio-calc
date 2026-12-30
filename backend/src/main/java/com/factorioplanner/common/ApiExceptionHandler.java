@@ -41,6 +41,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                 "Projekt został w międzyczasie zmieniony. Wczytaj go ponownie, zanim zapiszesz zmiany.", List.of());
     }
 
+    @ExceptionHandler(BusyException.class)
+    ProblemDetail busy(BusyException e) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Kolejka jest pełna", e.getMessage(), List.of());
+    }
+
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception e) {
         log.error("Unexpected error", e);

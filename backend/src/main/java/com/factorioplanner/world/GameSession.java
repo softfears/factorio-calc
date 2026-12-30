@@ -27,6 +27,13 @@ public final class GameSession implements AutoCloseable {
     private static final List<String> PARTS_OF_THE_GAME = List.of("elevated-rails", "quality", "recycler", "space-age");
     private static final String STEAM_ID = "427520";
     private static final long CHECK_EVERY_MS = 500;
+    /** A save can have a script that prints without end. */
+    private static final int LONGEST_OUTPUT = 4_000_000;
+    /** What programs need to find their folders, libraries, language and screen. */
+    private static final Pattern NEEDED_VARIABLE = Pattern.compile("""
+            PATH|PATHEXT|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_.*|TZ|TMPDIR|TMP|TEMP|LD_LIBRARY_PATH|DYLD_.*|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_.*|\
+            SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|OS|USERNAME|USERPROFILE|USERDOMAIN|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PUBLIC|ALLUSERSPROFILE|\
+            PROGRAMDATA|PROGRAMFILES.*|PROGRAMW6432|COMMONPROGRAM.*|COMPUTERNAME|NUMBER_OF_PROCESSORS|PROCESSOR_.*""", Pattern.CASE_INSENSITIVE);
 
     private final Path game;
     private final Path folder;
@@ -34,9 +41,14 @@ public final class GameSession implements AutoCloseable {
     public GameSession(Path game) throws IOException {
         this.game = game.toAbsolutePath();
         this.folder = Files.createTempDirectory("factorio-world-");
-        Files.createDirectories(mods());
-        Files.writeString(folder.resolve("config.ini"), "[path]%nread-data=%s%nwrite-data=%s%n".formatted(data(), folder));
-        Files.writeString(folder.resolve("steam_appid.txt"), STEAM_ID);
+        try {
+            Files.createDirectories(mods());
+            Files.writeString(folder.resolve("config.ini"), "[path]%nread-data=%s%nwrite-data=%s%n".formatted(data(), folder));
+            Files.writeString(folder.resolve("steam_appid.txt"), STEAM_ID);
+        } catch (IOException | RuntimeException e) {
+            close();
+            throw e;
+        }
     }
 
     public Path mods() {
@@ -89,9 +101,9 @@ public final class GameSession implements AutoCloseable {
         ProcessBuilder builder = new ProcessBuilder(Stream.concat(Stream.of(game.toString(),
                 "--config", folder.resolve("config.ini").toString(), "--mod-directory", mods().toString()), arguments.stream()).toList())
                 .directory(folder.toFile()).redirectErrorStream(true);
-        // Saves and blueprints come from outside, so the game does not get the settings of the server.
+        // Saves and blueprints come from outside, so the game does not get passwords and other settings of the server.
         Map<String, String> environment = builder.environment();
-        environment.keySet().removeIf(name -> name.startsWith("DB_") || name.startsWith("SPRING_"));
+        environment.keySet().removeIf(name -> !NEEDED_VARIABLE.matcher(name).matches());
         // Without it a game from Steam closes and asks Steam to open it again, without these arguments.
         environment.put("SteamAppId", STEAM_ID);
 
@@ -123,7 +135,7 @@ public final class GameSession implements AutoCloseable {
                 Matcher progress = PROGRESS.matcher(line);
                 if (progress.find()) {
                     onUpdates.accept(Double.parseDouble(progress.group(1)));
-                } else {
+                } else if (output.length() < LONGEST_OUTPUT) {
                     output.append(line).append('\n');
                 }
             }

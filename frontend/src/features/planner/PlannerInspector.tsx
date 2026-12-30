@@ -1,11 +1,11 @@
-import { Locate, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Field, NumberField, Select } from '../../components/fields';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
 import { useGameIndex } from '../../hooks/useGameData';
 import { useUnitOf } from '../../hooks/useUnitOf';
 import { useProjectStore } from '../../stores/projectStore';
-import type { FactoryLayout, LayoutAnalysis, LayoutNode } from '../../types/layout';
+import type { FactoryLayout, LayoutNode } from '../../types/layout';
 import type { MachineSetup } from '../../types/plan';
 import { beltTiers, planBeltId } from '../../utils/belts';
 import { formatInteger, formatNumber, formatPercent, formatPower, formatRate, fromUnit, toUnit, unitLabel } from '../../utils/format';
@@ -13,12 +13,9 @@ import { FLOW_STATUS_LABELS } from '../../utils/labels';
 import { changeEdge, changeNode } from '../../utils/layoutEdit';
 import { countEdit } from '../../utils/nodeEdits';
 import calculation from '../calculation/calculation.module.css';
-import { BottleneckList } from '../calculation/Messages';
 import { SetupEditor } from '../equipment/SetupEditor';
 import { RecipeFormula } from '../recipes/RecipeFormula';
 import type { FactoryNodeData, FlowEdgeData } from './flowTypes';
-import styles from './planner.module.css';
-import tools from './tools.module.css';
 
 interface EditProps {
   layout: FactoryLayout;
@@ -230,107 +227,6 @@ export function EdgeInspector({ data, layout, onChange, onDelete }: { data: Flow
       <Button variant="danger" icon={Trash2} onClick={onDelete}>
         Usuń połączenie
       </Button>
-    </div>
-  );
-}
-
-const GESTURES = [
-  ['Połącz', 'przeciągnij od złącza do złącza z tym samym przedmiotem'],
-  ['Dodaj', 'przycisk Dodaj stawia kolejną fabrykę z wybranymi pakietami, dwuklik otwiera katalog'],
-  ['Dołóż kolejny etap', 'upuść połączenie na pustym miejscu'],
-  ['Zmień liczbę', 'kliknij ją na maszynach. Wpisana wartość zostaje zablokowana'],
-  ['Dopasuj ilości', 'pojawia się, gdy po ręcznych zmianach albo wklejeniu czegoś brakuje. Nowa fabryka ma dobrane ilości od razu'],
-  ['Uzupełnij składniki', 'klawisz A dobudowuje produkcję aż do surowców'],
-  ['Kopiuj i wklej', 'Ctrl+C, Ctrl+X i Ctrl+V, także między projektami'],
-  ['Dodaj blueprint', 'skopiuj go w Factorio (Eksportuj do tekstu) i wklej tu Ctrl+V albo upuść na schemat'],
-  ['Przenieś do gry', 'pokazuje prawdziwy układ na siatce gry i daje blueprint z maszynami, taśmami, rurami i słupami'],
-  ['Edytuj', 'kliknij maszyny lub linię przepływu, prawy przycisk otwiera menu'],
-  ['Zaznacz kilka', 'Shift i przeciągnięcie albo Ctrl i kliknięcie'],
-  ['Usuń', 'klawisz Delete'],
-] as const;
-
-/** How to work with the canvas. */
-export function PlannerHelp() {
-  return (
-    <details className={styles.help} open>
-      <summary>Obsługa schematu</summary>
-      <dl>
-        {GESTURES.map(([action, gesture]) => (
-          <div key={action}>
-            <dt>{action}</dt>
-            <dd>{gesture}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  );
-}
-
-const countMachines = ({ nodes }: FactoryLayout) => nodes.reduce((sum, { machineCount = 0 }) => sum + machineCount, 0);
-
-/** What the drawn factory achieves as a whole. */
-export function LayoutSummary({ layout, shown, analysis, onLocate }: {
-  layout: FactoryLayout;
-  shown: FactoryLayout;
-  analysis: LayoutAnalysis;
-  onLocate: (elementId: string) => void;
-}) {
-  const index = useGameIndex();
-  const unitOf = useUnitOf();
-  const hiddenMachines = countMachines(layout) - countMachines(shown);
-  return (
-    <div className={calculation.inspector}>
-      <div className={calculation.part}>
-        <h2 className={calculation.headName}>Narysowana fabryka</h2>
-        <dl className={calculation.facts}>
-          <dt>Maszyny</dt>
-          <dd>{formatInteger(analysis.machines - hiddenMachines)}</dd>
-          <dt>Średni pobór mocy</dt>
-          <dd>{formatPower(analysis.averageElectricWatts)}</dd>
-          <dt>Szczytowy pobór mocy</dt>
-          <dd>{formatPower(analysis.peakElectricWatts)}</dd>
-          <dt className={calculation.nested}>maszyny</dt>
-          <dd>{formatPower(analysis.peakElectricWatts - analysis.inserterWatts)}</dd>
-          <dt className={calculation.nested}>podajniki</dt>
-          <dd>{formatPower(analysis.inserterWatts)}</dd>
-          {analysis.generatedWatts > 0 && (
-            <>
-              <dt>Moc elektrowni</dt>
-              <dd className={analysis.generatedWatts < analysis.peakElectricWatts ? tools.critical : undefined}>{formatPower(analysis.generatedWatts)}</dd>
-            </>
-          )}
-          {analysis.accumulators > 0 && (
-            <>
-              <dt>Akumulatory na przerwy</dt>
-              <dd>{formatInteger(analysis.accumulators)}</dd>
-            </>
-          )}
-        </dl>
-        {hiddenMachines > 0 && <p className={calculation.sub}>Moc obejmuje też osobne piece i ich koparki.</p>}
-      </div>
-      {analysis.targets.length > 0 && (
-        <div className={calculation.part}>
-          <h3 className={calculation.partTitle}>Osiągana produkcja</h3>
-          {analysis.targets.map((target) => (
-            <div key={target.nodeId} className={calculation.amount}>
-              <ItemIcon id={target.itemId} size={20} />
-              <span>{index.itemName(target.itemId)}</span>
-              <span>
-                {formatRate(target.delivered, unitOf(target.itemId))}
-                <span className={calculation.sub}> z {formatRate(target.demanded, unitOf(target.itemId))}</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className={calculation.part}>
-        <h3 className={calculation.partTitle}>Wąskie gardła</h3>
-        <BottleneckList
-          bottlenecks={analysis.bottlenecks}
-          limit={20}
-          action={{ icon: Locate, label: 'Pokaż na schemacie', run: (entry) => onLocate(entry.elementId) }}
-        />
-      </div>
     </div>
   );
 }

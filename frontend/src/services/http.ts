@@ -23,12 +23,18 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+const TOO_LARGE = 413;
+
+function fallbackMessage(status: number): string {
+  if (status === TOO_LARGE) return 'Te dane są za duże, żeby serwer je przyjął.';
+  return status >= 500 ? 'Serwer obliczeń nie odpowiada poprawnie.' : `Żądanie odrzucone (kod ${status}).`;
+}
+
 async function toError(response: Response): Promise<ApiError> {
   const isJson = response.headers.get('content-type')?.includes('json') ?? false;
-  const problem = isJson ? ((await response.json()) as { detail?: string; violations?: Violation[] }) : {};
-  const fallback =
-    response.status >= 500 ? 'Serwer obliczeń nie odpowiada poprawnie.' : `Żądanie odrzucone (kod ${response.status}).`;
-  return new ApiError(response.status, problem.detail ?? fallback, problem.violations);
+  // A proxy can cut the answer short; the status still says what happened.
+  const problem = isJson ? ((await response.json().catch(() => ({}))) as { detail?: string; violations?: Violation[] }) : {};
+  return new ApiError(response.status, problem.detail ?? fallbackMessage(response.status), problem.violations);
 }
 
 export async function send(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<Response> {

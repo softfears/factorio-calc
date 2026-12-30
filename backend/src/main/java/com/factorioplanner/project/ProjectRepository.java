@@ -7,7 +7,8 @@ import java.util.UUID;
 /** Storage as the domain sees it. */
 public interface ProjectRepository {
 
-    List<Project> findAll();
+    /** From the last changed. */
+    List<ProjectSummary> summaries();
 
     Optional<Project> find(UUID id);
 

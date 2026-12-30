@@ -146,6 +146,25 @@ class PlannerApiIT {
         mvc.perform(delete("/api/v1/projects/" + copy.get("id").asText())).andExpect(status().isNoContent());
     }
 
+    /** The list is read without the drawings, by a query of its own. */
+    @Test
+    void theListHasTheTargetsOfAllPlanets() throws Exception {
+        String vulcanus = PLAN.replace("vanilla-2.1", "space-age-2.1").replace("electronic-circuit", "iron-plate")
+                .replace("\"targets\"", "\"planetId\": \"vulcanus\", \"targets\"");
+        JsonNode created = read(send(post("/api/v1/projects"), "{\"name\": \"Dwie planety\", \"plan\": " + PLAN.replace("vanilla-2.1", "space-age-2.1")
+                + ", \"otherFactories\": [{\"plan\": " + vulcanus + "}]}").andExpect(status().isCreated()));
+        String url = "/api/v1/projects/" + created.get("id").asText();
+
+        JsonNode first = read(mvc.perform(get("/api/v1/projects")).andExpect(status().isOk())).get(0);
+        assertThat(first.get("id")).isEqualTo(created.get("id"));
+        assertThat(first.get("updatedAt")).isEqualTo(created.get("updatedAt"));
+        assertThat(first.get("datasetId").asText()).isEqualTo("space-age-2.1");
+        assertThat(first.get("targets")).hasSize(2);
+        assertThat(first.get("targets").get(0)).isEqualTo(created.at("/plan/targets/0"));
+        assertThat(first.get("targets").get(1)).isEqualTo(created.at("/otherFactories/0/plan/targets/0"));
+        mvc.perform(delete(url)).andExpect(status().isNoContent());
+    }
+
     @Test
     void exportedFileCanBeImported() throws Exception {
         JsonNode created = createProject("Eksport / test");

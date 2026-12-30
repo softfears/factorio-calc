@@ -20,6 +20,8 @@ interface ProjectState extends ProjectContent, History {
   projectId?: string;
   version?: number;
   dirty: boolean;
+  /** Another object whenever another project takes the place of the open one, so that late answers do not land in it. */
+  workspace: object;
   /** History of the factories that are not open, by planet. */
   otherHistories: Map<string | undefined, History>;
 
@@ -31,8 +33,11 @@ interface ProjectState extends ProjectContent, History {
   settle: (planetId: string | undefined) => void;
   /** Shows the factory of another planet, or an empty one with the same preferences. */
   openPlanet: (planetId: string | undefined) => void;
-  /** Takes over the version after a save. Edits made while the save was running stay unsaved. */
-  markSaved: (project: Project, sent: ProjectContent) => void;
+  /**
+   * Takes over the version after a save. Edits made while the save was running stay unsaved, and a project opened in the
+   * meantime is left alone.
+   */
+  markSaved: (project: Project, sent: ProjectContent, workspace: object) => void;
   /** The project no longer exists on the server; keeps the content as a new one. */
   detach: () => void;
   describe: (name: string, description: string) => void;
@@ -48,7 +53,7 @@ interface ProjectState extends ProjectContent, History {
 }
 
 const NO_HISTORY: History = { undoStack: [], redoStack: [] };
-const freshHistory = () => ({ ...NO_HISTORY, otherHistories: new Map<string | undefined, History>() });
+const freshHistory = () => ({ ...NO_HISTORY, otherHistories: new Map<string | undefined, History>(), workspace: {} });
 
 /** A planet that was only looked at leaves nothing in the project. */
 const hasContent = ({ plan, layout }: PlanetFactory) => hasGoals(plan) || (layout?.nodes.length ?? 0) > 0 || plan.power !== undefined;
@@ -123,18 +128,22 @@ export const useProjectStore = create<ProjectState>()(
           };
         }),
 
-      markSaved: (project, sent) =>
-        set((state) => ({
-          projectId: project.id,
-          version: project.version,
-          dirty:
-            state.name !== sent.name ||
-            state.description !== sent.description ||
-            state.plan !== sent.plan ||
-            state.layout !== sent.layout ||
-            state.otherFactories !== sent.otherFactories ||
-            state.settings !== sent.settings,
-        })),
+      markSaved: (project, sent, workspace) =>
+        set((state) =>
+          state.workspace !== workspace
+            ? state
+            : {
+                projectId: project.id,
+                version: project.version,
+                dirty:
+                  state.name !== sent.name ||
+                  state.description !== sent.description ||
+                  state.plan !== sent.plan ||
+                  state.layout !== sent.layout ||
+                  state.otherFactories !== sent.otherFactories ||
+                  state.settings !== sent.settings,
+              },
+        ),
 
       detach: () => set({ projectId: undefined, version: undefined, dirty: true }),
 
