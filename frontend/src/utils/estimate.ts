@@ -78,7 +78,7 @@ export interface ScopeBalance {
 const NOTICEABLE = 1e-3;
 
 /** How many times what the targets need a machine may take before it counts as a shortage. Follows the backend. */
-const RESERVE = 2;
+const RESERVE = 4;
 
 /** Differences below this share come from rounding, not from the factory. */
 const REACHED = 0.9999;

@@ -23,7 +23,7 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** After optimising, no machine waits for an ingredient even when all of them work without a break, or twice as much as they have to. */
+/** After optimising, no machine waits for an ingredient even when all of them work without a break, or four times as much as they have to. */
 class LayoutOptimizerTest {
 
     private static final NodeLock COUNT = new NodeLock(null, null);
@@ -56,7 +56,7 @@ class LayoutOptimizerTest {
 
     /**
      * Items that placed machines use faster than placed machines make them, unless they are delivered as well. Machines that
-     * work less than half of the time are not expected to use more than twice as much as now.
+     * work less than a quarter of the time are not expected to use more than four times as much as now.
      */
     private static Set<String> shortages(LayoutAnalysis analysis, FactoryLayout layout) {
         Map<String, Double> made = new HashMap<>();
@@ -64,7 +64,7 @@ class LayoutOptimizerTest {
         for (NodeState state : analysis.nodes()) {
             if (state.machineId() != null) {
                 state.fullOutputs().forEach(a -> made.merge(a.itemId(), a.perSecond(), Double::sum));
-                state.fullInputs().forEach(a -> used.merge(a.itemId(), a.perSecond() * Math.min(1, 2 * state.utilization()), Double::sum));
+                state.fullInputs().forEach(a -> used.merge(a.itemId(), a.perSecond() * Math.min(1, 4 * state.utilization()), Double::sum));
             }
         }
         Set<String> shortages = new HashSet<>();
@@ -121,7 +121,7 @@ class LayoutOptimizerTest {
 
         assertThat(analyze(SPACE_AGE, plan, optimized).targets()).allSatisfy(t -> assertThat(t.delivered()).isGreaterThan(t.demanded() * 0.999));
         smallest.nodes().stream().filter(n -> n.machineCount() != null).forEach(n ->
-                assertThat(count(optimized, n.id())).as(n.id()).isLessThanOrEqualTo(2 * n.machineCount() + 1));
+                assertThat(count(optimized, n.id())).as(n.id()).isLessThanOrEqualTo(4 * n.machineCount() + 1));
     }
 
     @Test

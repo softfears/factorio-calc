@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * Makes a drawing consistent in one step: supplies missing ingredients, fits sizes to targets and locks, and then
  * adds machines and lines until everything placed can work without a break. Machines that the targets barely use are
- * the exception: they get twice what the targets need.
+ * the exception: they get four times what the targets need.
  *
  * <p>Balancing alone is not enough, because it rounds every stage up on its own. Four machines instead of 3.1 take
  * more than the machines before them were sized for.

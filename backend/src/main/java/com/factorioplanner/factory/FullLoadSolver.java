@@ -30,8 +30,8 @@ final class FullLoadSolver {
     private static final double MISSING = 1e4;
     private static final double GROWTH = 1;
     private static final double MOVEMENT = 1e-7;
-    /** How many times what the targets need a machine may take. Rounding up any element of two or more machines stays below it. */
-    private static final double RESERVE = 2;
+    /** How many times what the targets need a machine may take. With twice, small factories took up to twice as long to start in the game. */
+    private static final double RESERVE = 4;
 
     /** An ingredient or a target that cannot be supplied in full. */
     record Need(String nodeId, String itemId) {

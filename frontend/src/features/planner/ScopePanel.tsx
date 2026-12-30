@@ -60,7 +60,7 @@ function Balance({ layout, analysis, scope, isBusy, onOptimize, onShrink }: Scop
           <Button variant="primary" icon={Gauge} disabled={isBusy} onClick={onOptimize}>
             {scope ? 'Optymalizuj całą fabrykę' : 'Optymalizuj'}
           </Button>
-          <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy. Tam, gdzie jedna maszyna to i tak za dużo, starcza na dwa razy więcej, niż wymagają cele.</p>
+          <p className={calculation.sub}>Dokłada maszyny, taśmy, rury i brakujące składniki, aż każda maszyna będzie mogła pracować bez przerwy. Tam, gdzie jedna maszyna to i tak za dużo, starcza na cztery razy więcej, niż wymagają cele.</p>
         </div>
       )}
       {shortages.length === 0 && isEnough && !scope && (
