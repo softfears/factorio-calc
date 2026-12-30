@@ -83,17 +83,20 @@ interface SmeltingPickerProps {
   smelting: Smelting | undefined;
   /** Of the main bus; `undefined` for a compact factory. */
   direction?: BusDirection;
+  /** Furnaces of a city stand in blocks of their own anyway, so there is no centre beside it. */
+  isCity?: boolean;
   onChange: (smelting: Smelting) => void;
 }
 
 /** Whether the furnaces are designed into the factory or stand on their own. */
-export function SmeltingPicker({ smelting, direction, onChange }: SmeltingPickerProps) {
+export function SmeltingPicker({ smelting: chosen, direction, isCity = false, onChange }: SmeltingPickerProps) {
+  const smelting = isCity && isCentre(chosen) ? 'INCLUDED' : chosen;
   const centre = centreSide(smelting, direction);
   const start = CHOICES.find(({ id }) => id === smelting || (centre !== undefined && isCentre(id)))?.start;
   return (
     <>
     <div className={styles.schemes} role="group" aria-label="Przepalanie rudy">
-      {CHOICES.map(({ id, name, text, sketch }) => (
+      {CHOICES.filter(({ id }) => !isCity || !isCentre(id)).map(({ id, name, text, sketch }) => (
         <button key={id} type="button" className={styles.scheme} aria-pressed={id === smelting || (centre !== undefined && isCentre(id))} onClick={() => onChange(isCentre(id) && centre ? centre : id)}>
           {sketch}
           <b>{name}</b>

@@ -26,7 +26,7 @@ import java.util.Set;
 /** Matches one blueprint with a dataset. */
 final class BlueprintReader {
 
-    private static final int MAXIMUM_DRAWN = 60_000;
+    private static final int MAXIMUM_DRAWN = 120_000;
 
     private record GroupKey(String machineId, String recipeId, String suggestedRecipeId, String qualityId, List<ModuleSelection> modules,
                             List<BeaconSelection> beacons) {
@@ -62,7 +62,7 @@ final class BlueprintReader {
             }
             List<Integer> size = EntityFootprints.of(entity, dataset);
             DrawnEntity drawn = new DrawnEntity(entity.name(), entity.x() - size.get(0) / 2.0, entity.y() - size.get(1) / 2.0,
-                    size.get(0), size.get(1), entity.quarterTurns(), groupId);
+                    size.get(0), size.get(1), entity.quarterTurns(), groupId, entity.track());
             drawing.add(drawn);
             left = Math.min(left, drawn.x());
             top = Math.min(top, drawn.y());
@@ -80,7 +80,7 @@ final class BlueprintReader {
                 others.entrySet().stream().map(e -> new EntityCount(e.getKey(), e.getValue()))
                         .sorted(Comparator.comparingInt(EntityCount::count).reversed()).toList(),
                 draw ? drawing.stream().map(d -> new DrawnEntity(d.name(), d.x() - x, d.y() - y, d.width(), d.height(),
-                        d.turns(), d.groupId())).toList() : List.of(),
+                        d.turns(), d.groupId(), d.track())).toList() : List.of(),
                 List.copyOf(warnings));
     }
 

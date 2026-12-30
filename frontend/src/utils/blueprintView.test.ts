@@ -49,4 +49,9 @@ describe('preview of a blueprint', () => {
     expect(beyondEdge('EAST', 75, 12, { width: 400, height: 300 })).toEqual([412, 75]);
     expect(depthOf({ ...ore, x: 38, edge: 'EAST' }, { width: 40, height: 30 })).toBe(1);
   });
+
+  it('tells tracks, signals and trains apart', () => {
+    expect(['straight-rail', 'curved-rail-a', 'locomotive', 'cargo-wagon', 'fluid-wagon'].map((name) => entityKind(name, false))).toEqual(['rail', 'rail', 'locomotive', 'wagon', 'wagon']);
+    expect(entityKind('rail-signal', false)).toBe('other');
+  });
 });

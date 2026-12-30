@@ -32,6 +32,13 @@ export const FACTORY_NOTES: Record<FactoryType, FactoryNote> = {
     reason:
       'Produkcja rusza na 100% dopiero wtedy, gdy długie taśmy się zapełnią. Na jednym polu taśmy mieści się 8 sztuk, więc jedna taśma długa na 600 pól zabiera 4800 płyt. Najpierw zapasy zbierają bloki na początku busa, a pakiety na jego końcu czekają najdłużej.',
   },
+  CITY_BLOCKS: {
+    name: 'City blocks',
+    when: 'Gdy masz dużo wolnego miejsca, odkryte pociągi i chcesz fabrykę bez końca powiększać. Brakuje czegoś? Dostawiasz kolejny taki sam blok, a pociągi same zaczną do niego jeździć.',
+    drawback: 'Zajmuje zdecydowanie najwięcej miejsca i potrzebuje mnóstwa torów, lokomotyw i skrzyń. Na małą produkcję się nie opłaca.',
+    start: 'W próbach trzy pakiety po 60 na minutę doszły do pełnego tempa po około 40 minutach gry, a sześć po około 70. Mała produkcja rusza jeszcze wolniej, bo stacje są tak samo duże.',
+    reason: 'Każda stacja najpierw zapełnia swoje skrzynie, a pociąg rusza dopiero z pełnym ładunkiem. Paczki powstają więc na końcu, gdy wszystkie wcześniejsze bloki mają już zapas.',
+  },
   FACTORIES: {
     name: 'Main bus z minifabrykami',
     when: 'Gdy robisz kilka pakietów naukowych i chcesz, żeby powstawały w osobnych, małych fabrykach. Od razu widać, który pakiet ma kłopot.',

@@ -145,13 +145,14 @@ wszystkie budynki, jedna sieć elektryczna i żadna taśma podziemna nie został
 „Przenieś do gry” wysyła plan i schemat do `POST /api/v1/blueprints/export`. Pakiet `construction` układa fabrykę na
 siatce, a `BlueprintWriter` zapisuje ją w formacie wersji 2.x albo 1.1, zależnie od zestawu danych.
 
-### Dwa układy
+### Trzy układy
 
-W oknach „Dodaj”, „Schemat fabryki” i „Przenieś do gry” wybiera się jeden z dwóch układów (`FactoryStyle`):
+W oknach „Dodaj”, „Schemat fabryki” i „Przenieś do gry” wybiera się jeden z trzech układów (`FactoryStyle`):
 
 - **Main bus**: równoległe taśmy z materiałami i obszary obok, z których każdy bierze z nich to, czego potrzebuje. Łatwo
   go rozbudować, ale zajmuje dużo miejsca.
 - **Zwarta fabryka**: maszyny jak najbliżej siebie, bez wspólnych taśm.
+- **City blocks**: kwadratowe bloki rozdzielone torami, między którymi wszystko wożą pociągi. Tylko dla gry 2.x, bo 1.1 ma inne tory.
 
 Bez wskazania układu eksport idzie za rysunkiem: plan z elementem `BUS` daje main bus, każdy inny zwartą fabrykę.
 
@@ -383,6 +384,56 @@ potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.c
 Balanser nie doda materiału, którego nie ma, więc obszary też dzielą się tak, żeby każdemu starczyło trzy czwarte taśmy.
 Tyle przechodzi tam, gdzie dwie taśmy wchodzą w trzecią z boków.
 Maszyny, które podają sobie przedmioty (kable i układy), dzielą się razem.
+
+### City blocks
+
+Gracze dzielą taką bazę na kwadraty o boku będącym wielokrotnością chunka (32 pola). Każdy kwadrat robi jedną rzecz i ma własne
+stacje, a dookoła biegnie dwutorowa ulica. Gdy czegoś brakuje, wkleja się obok drugi taki sam blok. `CityBuilder` robi to samo:
+
+1. `CityWork` dzieli maszyny na części, każda na jeden wyrób. Kable miedziane i inne rzeczy, których nie opłaca się wozić, powstają w
+   bloku, który ich używa. Małe części trafiają do wspólnego bloku, a za duże dzielą się na kilka jednakowych bloków.
+2. Wnętrze bloku układa `CompactBuilder`, tak jak zwartą fabrykę.
+3. `CityYard` stawia stacje jedna pod drugą, co 8 pól. Przywożenie jest u góry bloku, wywożenie u dołu.
+4. `CityMap` ustawia bloki tak, żeby pociągi jeździły jak najkrócej. W górnym rzędzie są bloki, do których gracz doprowadza
+   surowce, a w dolnym te, z których odbiera produkty.
+5. `RailNet` kładzie ulice, skrzyżowania i sygnały, a `CityPower` duże słupy.
+
+Bok bloku to 96, 128 albo 160 pól (`logistics.cityBlockSize`), licząc od środka ulicy do środka następnej. Bez wyboru program buduje
+miasto w każdym rozmiarze i bierze to, które zajmuje najmniej miejsca. Miasto może mieć 120 000 budynków, a inne fabryki 60 000.
+
+#### Pociągi
+
+- Każdy pociąg ma lokomotywę i dwa wagony i wozi jeden przedmiot. Na każdą stację załadunku przypadają dwa: jeden się ładuje, drugi
+  wiezie towar albo czeka za nim.
+- Stacje tego samego przedmiotu mają tę samą nazwę, dlatego dostawiony blok działa bez zmian w rozkładach.
+- Stacja rozładunku liczy, ile pełnych ładunków zmieści się w jej skrzyniach, i na tyle pociągów ustawia limit. Im ma mniej, tym
+  wyższy ma priorytet, więc towar jedzie najpierw tam, gdzie go brakuje. Robią to trzy kombinatory arytmetyczne.
+- Spośród pustych stacji pierwszeństwo ma najmniejszy odbiorca: priorytet pustej stacji to od 100 u największego do 200 u
+  najmniejszego. Przy równych priorytetach pociąg jedzie do najbliższej, a w mieście z czterema pakietami jedyny blok z podajnikami przez
+  to przez 40 minut nie dostał ani jednego układu. Jeden ładunek starcza mu na długo, więc pozostali prawie na tym nie tracą.
+- Stacja zamawia następny ładunek, gdy zapasu zostało na 4 minuty, a największe wcześniej, gdy mieści się drugi cały ładunek. Gdy każda
+  trzymała dwa ładunki, mali odbiorcy gromadzili towar na godziny.
+- Ruch jest prawostronny. Tor stacji odchodzi od ulicy w prawo i w prawo do niej wraca, więc żaden pociąg nie przecina drogi jadącym z przeciwka.
+- Przed skrzyżowaniem stoi sygnał łańcuchowy, a za nim jest miejsce na cały pociąg. Pociąg nie wjedzie na skrzyżowanie, którego nie może opuścić.
+- Między torami stacji stoją sygnały, więc pociąg wyjeżdżający z jednej nie wstrzymuje pozostałych.
+- Stacje dla surowców są zwrócone wyjazdem do środka miasta. W pierwszej wersji pociągi wyjeżdżały na ulicę na skraju i przy sześciu
+  pakietach stało tam w korku średnio 25 ze 157.
+- Tankują tylko puste pociągi, na stacjach „Tankowanie”. Załadowany mógłby zastać wszystkie cele pełne i zablokować dystrybutor
+  reszcie. Z tego powodu stanęło całe miasto w jednej z pierwszych prób.
+
+Bloki laboratoriów dostają pakiety pociągami. Miejsce laboratoriów, centrum przepalania i kierunek busa nie mają tu znaczenia, więc okno ich nie pokazuje.
+
+Miasto ma więcej maszyn na półprodukty, niż wymaga plan: tyle, ile naraz zużyją wszyscy odbiorcy pracujący pełną parą, czyli od 15%
+do 50% więcej. Pakiety do laboratoriów mają 30% zapasu, a inne fabryki 5%. Skrzynie i pociągi mieszczą dużo więcej niż taśmy i to wszystko
+trzeba najpierw wyprodukować. Dopóki szybkie maszyny zapełniają swoje skrzynie, najwolniejszy pakiet dostaje za mało. Równy zapas 30%
+na wszystkim nie pomagał, bo odbiorcy przyspieszali razem z dostawcami. Te maszyny mieszczą się prawie zawsze w tych samych blokach. Taśmy w bloku są
+liczone na 15% większy strumień, a podajniki między skrzyniami a taśmą na 30%, bo inaczej to one ograniczały zapasowe maszyny: jedyny blok
+z układami elektronicznymi robił równo 30 na sekundę, czyli tyle, ile plan, i żółte pakiety spadały na godzinę do 50%.
+
+Miasto na małe ilości rusza najdłużej, bo jego skrzynie i taśmy są tak samo długie. Sześć pakietów po 30/min dochodziło w symulacji do celu
+ponad 2 godziny, a miasto z samych części do budowania zapełniło ostatnią skrzynię (rozdzielacze, 2/min) po 140 minutach.
+
+Części książki schematów nie rozcinają pociągów ani przewodów kombinatorów: całość trafia do ostatniej z części, na których leży.
 
 ### Fabryka części do budowania
 
@@ -726,7 +777,7 @@ przy każdym ułożeniu i, po kliknięciu, próba w prawdziwym Factorio.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
-modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 60 000 budynków.
+modułów jakości i podajników wolniejszych niż plan. Największy blueprint ma 60 000 budynków, a miasto 120 000.
 
 ### Wyjaśnienia dla gracza
 
@@ -770,6 +821,27 @@ przestojów. Poprzednia wersja na żółtych taśmach dochodziła do 93% w 100. 
 
 Styl „Minifabryki przy szynie” sprawdzono tak samo („Ciasny”, sześć pakietów po 60/min, szybkie taśmy, z laboratoriami): 100% tempa
 badań od 50. minuty i równo przez co najmniej 80 minut.
+
+City blocks sprawdzono w 2.1.28 z jeżdżącymi pociągami:
+
+| Miasto | Bok bloku | Wynik względem planu |
+|---|---|---|
+| Sześć pakietów po 60/min z laboratoriami, szybkie taśmy | 128 | 95% w 60. minucie, 100% od 70. |
+| Sześć pakietów po 60/min, Space Age, gotowe płyty, roboty, niebieskie taśmy | 160 | każdy pakiet 99–109% od 100. minuty |
+| Trzy pakiety po 60/min z laboratoriami | 96 | 98% w 40. minucie, 100% od 50. |
+
+Te próby są sprzed ostatnich zmian w zapasach i priorytetach:
+
+| Miasto | Bok bloku | Wynik względem planu |
+|---|---|---|
+| Koła zębate | 96 | 102% |
+| Trzy pakiety po 60/min z laboratoriami, Space Age, niebieskie taśmy i moduły | 96 | 99,8% w 90. minucie |
+| Trzy pakiety po 100/min z laboratoriami, Space Age | 160 | 99,5% w 80. minucie |
+| Czerwone, zielone i wojskowe po 45/min, żółte taśmy i moduły | 128 | cały plan w 90. minucie |
+| Dwa pakiety po 60/min z laboratoriami, wklejone w sześciu częściach | 128 | 99% w 50. minucie |
+
+Miasta z losowymi ustawieniami: 245 bez błędu połączeń, a z 14 rozegranych w symulacji każde robiło cały plan, najwolniejsze po 2,5 godziny.
+Symulacja nie zna korków i czasu przejazdu. W grze nie sprawdzono miasta z obroną, z podłożem ani na planetach innych niż Nauvis.
 
 W grze nie sprawdzono main busa z Kovarexem, taśmami turbo, bez przepalania ani w 1.1.
 

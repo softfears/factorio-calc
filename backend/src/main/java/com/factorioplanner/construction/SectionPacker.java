@@ -158,7 +158,7 @@ final class SectionPacker {
     static Result merged(List<Result> parts) {
         BuildingSite site = new BuildingSite();
         parts.forEach(p -> {
-            p.site().entities().forEach(site::add);
+            site.addAll(p.site(), e -> e);
             site.rooms().addAll(p.site().rooms());
         });
         Set<ItemNet> scarce = parts.stream().flatMap(p -> p.scarce().stream()).collect(Collectors.toSet());
@@ -167,7 +167,7 @@ final class SectionPacker {
 
     static Result moved(Result part, int right, int down) {
         BuildingSite site = new BuildingSite();
-        part.site().entities().forEach(e -> site.add(e.moved(right, down)));
+        site.addAll(part.site(), e -> e.moved(right, down));
         part.site().rooms().forEach(r -> site.rooms().add(r.moved(right, down)));
         return new Result(site, part.ports().stream().map(p -> p.moved(right, down)).toList(), part.stations(), part.scarce());
     }
@@ -177,7 +177,7 @@ final class SectionPacker {
         Result result = part;
         for (int turn = 0; turn < Math.floorMod(times, 4); turn++) {
             BuildingSite site = new BuildingSite();
-            result.site().entities().forEach(e -> site.add(e.turned()));
+            site.addAll(result.site(), PlacedEntity::turned);
             result.site().rooms().forEach(r -> site.rooms().add(r.turned()));
             result = new Result(site, result.ports().stream().map(Port::turned).toList(), part.stations(), part.scarce());
         }

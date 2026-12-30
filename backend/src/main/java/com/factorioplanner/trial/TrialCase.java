@@ -127,7 +127,7 @@ final class TrialCase {
 
     /**
      * Where the game lays items before the start, because a new factory spends most of its time on filling its belts. By
-     * item: column, row and side, one after another. Empty when the blueprint cannot be read; the trial then only takes longer.
+     * item: column, row and side, one after another. Empty when the blueprint cannot be read and for a city with trains; the trial then only takes longer.
      */
     private synchronized Map<String, List<Integer>> stock() {
         if (stock == null) {
@@ -144,6 +144,10 @@ final class TrialCase {
         Map<String, List<Integer>> result = new TreeMap<>();
         try {
             GameSimulation game = new GameSimulation(dataset, plan, new BlueprintDecoder().raw(request.text().strip()));
+            if (game.hasTrains()) {
+                // Full belts help little when everything still waits for the first trains.
+                return Map.of();
+            }
             int left = game.left();
             int top = game.top();
             for (Port port : request.ports()) {

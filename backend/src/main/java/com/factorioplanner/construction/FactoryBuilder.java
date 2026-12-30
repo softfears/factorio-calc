@@ -45,9 +45,12 @@ public final class FactoryBuilder {
 
     /** More buildings than this would freeze the game when pasting. */
     private static final int LARGEST_FACTORY = 60_000;
+    /** Half of a city are tracks. It is pasted square by square, and two smaller cities would need more land and trains. */
+    private static final int LARGEST_CITY = 120_000;
     /** About as many machines as fit in a blueprint of that size; with a main bus there are many more belts. */
     private static final int MOST_MACHINES = 4_500;
     private static final int MOST_MACHINES_ON_BUS = 1_700;
+    private static final int MOST_MACHINES_IN_CITY = 1_800;
     private static final int EDGE = 4;
     private static final String ROOMY_LAYOUT_POLE = "medium-electric-pole";
 
@@ -101,7 +104,11 @@ public final class FactoryBuilder {
         ProductionPlan plan = orientation.beforeTurns(planned);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
         Centre centre = null;
-        if (plan.smelting().isCentre() && part != FactoryPart.WITHOUT_SMELTING) {
+        boolean isCity = style == FactoryStyle.CITY_BLOCKS;
+        if (isCity && dataset.content().gameVersion().startsWith("1.")) {
+            throw invalid("City blocks działają od Factorio 2.0, bo starsza gra ma inne tory. Wybierz zwartą fabrykę albo main bus.");
+        }
+        if (plan.smelting().isCentre() && !isCity && part != FactoryPart.WITHOUT_SMELTING) {
             BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, turns).task();
             BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, turns).task();
             if (!rest.tasks().isEmpty() && !furnaces.tasks().isEmpty()) {
@@ -130,10 +137,16 @@ public final class FactoryBuilder {
         if (centre != null) {
             checkDataset(dataset, centre.furnaces().nets());
         }
-        Pole pole = pole(dataset, poles);
+        boolean hasOtherPoles = isCity && poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE);
+        Pole pole = pole(dataset, hasOtherPoles ? PoleChoice.DEFAULT : poles);
         int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
         boolean fitsLine = true;
-        int copies = Math.max(whole.partsForPacks(), Math.ceilDiv(machines, style == FactoryStyle.MAIN_BUS ? MOST_MACHINES_ON_BUS : MOST_MACHINES));
+        // Several blocks with laboratories share the packs of a city.
+        int copies = Math.max(isCity ? 1 : whole.partsForPacks(), Math.ceilDiv(machines, switch (style) {
+            case COMPACT -> MOST_MACHINES;
+            case MAIN_BUS -> MOST_MACHINES_ON_BUS;
+            case CITY_BLOCKS -> MOST_MACHINES_IN_CITY;
+        }));
         while (true) {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
@@ -141,7 +154,8 @@ public final class FactoryBuilder {
             Extras extras = new Extras(plan, hasLine ? partsLine(dataset, plan, split.line(), analysis, pole) : null, split, part, turns);
             ConstructedFactory factory = build(dataset, style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share, centre == null ? null : centre.divided(copies), analysis, designer, pole, poles, style, extras);
             int size = factory.entities().size();
-            if (size <= LARGEST_FACTORY) {
+            int largest = isCity ? LARGEST_CITY : LARGEST_FACTORY;
+            if (size <= largest) {
                 for (int turn = 0; turn < turns; turn++) {
                     factory = factory.turned();
                 }
@@ -152,9 +166,9 @@ public final class FactoryBuilder {
                 continue;
             }
             if (whole.machines() <= copies) {
-                throw invalid("Ta fabryka ma ponad " + LARGEST_FACTORY + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
+                throw invalid("Ta fabryka ma ponad " + largest + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
             }
-            copies = Math.max(copies + 1, (int) Math.ceil((double) copies * size / LARGEST_FACTORY));
+            copies = Math.max(copies + 1, (int) Math.ceil((double) copies * size / largest));
         }
     }
 
@@ -245,7 +259,7 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory build(GameDataset dataset, BuildTask task, Centre centre, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles,
                                             FactoryStyle style, Extras extras) {
-        if (task.tasks().isEmpty()) {
+        if (task.tasks().isEmpty() && style != FactoryStyle.CITY_BLOCKS) {
             return finish(dataset, task, centre, analysis, designer, pole, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()), extras);
         }
         if (style == FactoryStyle.MAIN_BUS) {
@@ -261,6 +275,9 @@ public final class FactoryBuilder {
             return finish(dataset, task, centre, analysis, designer, pole, pressed.factory(),
                     isMovable ? FactoryPress.press(dataset, attached, pole, extras.plan()) : attached, extras);
         }
+        if (style == FactoryStyle.CITY_BLOCKS) {
+            return city(dataset, task, analysis, designer, pole, poles, extras);
+        }
         CompactBuilder.Result compact = new CompactBuilder(designer, task.tasks().values(), task.nets(), pole,
                 dataset.content().pipeline().undergroundDistance(), CompactBuilder.NARROWEST, extras.plan().logistics().compactness(),
                 robotNeeds(dataset, pole, extras.plan().robots())).build();
@@ -271,6 +288,22 @@ public final class FactoryBuilder {
             throw invalid("Tej fabryki nie da się ułożyć ciasno, a luźny układ działa tylko ze średnimi słupami. Wybierz średnie słupy.");
         }
         return buildRows(dataset, task, centre, analysis, designer, pole, extras);
+    }
+
+    /** The city with the smallest area, or the one with blocks of the size that the player wants. */
+    private static ConstructedFactory city(GameDataset dataset, BuildTask task, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PoleChoice poles, Extras extras) {
+        Integer wished = extras.plan().logistics().cityBlockSize();
+        LogisticsCalculator logistics = new LogisticsCalculator(dataset, extras.plan().logistics());
+        CompactBuilder.Result city = (wished == null ? CityBuilder.SIZES : List.of(wished)).parallelStream()
+                .map(size -> new CityBuilder(dataset, designer, logistics, pole, size).build(task)).filter(Objects::nonNull)
+                .min(Comparator.comparingLong(found -> Area.around(found.site().entities()).tiles().count())).orElse(null);
+        if (city == null) {
+            throw invalid(wished == null ? "Tej fabryki nie da się podzielić na city blocks. Wybierz zwartą fabrykę albo main bus."
+                    : "Ta fabryka nie mieści się w blokach " + wished + " na " + wished + ". Wybierz większe bloki.");
+        }
+        List<String> known = poles.poleId() == null || poles.poleId().equals(ROOMY_LAYOUT_POLE) ? List.of()
+                : List.of("City blocks zawsze mają średnie słupy w blokach i duże wzdłuż torów. Wybrane słupy tu nie pasują.");
+        return finish(dataset, task, analysis, pole, new LaboratoryField.Attached(city, null), known, extras);
     }
 
     private static RobotNeeds robotNeeds(GameDataset dataset, Pole pole, RobotNetwork robots) {
@@ -368,7 +401,7 @@ public final class FactoryBuilder {
         }
         Surroundings around = surround(dataset, result.site(), result.ports(), pole, plan, supplies, warnings);
         return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
-                List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots());
+                List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots(), result.site().signalWires());
     }
 
     /** @param ports of the factory, from now on outside the defence */

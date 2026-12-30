@@ -71,6 +71,8 @@ export function faultText({ kind, recipeId, machineId, items }: ConnectionFault,
       return `${what}: nic tu nie dociera`;
     case 'GETS_A_MIXTURE':
       return `${what}: trafiają tu składniki kilku różnych receptur`;
+    case 'WRONG_CARGO':
+      return `Stacja: pociągi nie przywiozą tu ${names[0] ?? 'towaru'} albo przywiozą coś innego`;
     case 'BLOCKS_THE_BELT':
       return `Taśma: ${names[0]} nie ma dalej odbiorcy i zatrzyma ${listed(names.slice(1))}`;
   }

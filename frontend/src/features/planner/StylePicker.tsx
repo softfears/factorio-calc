@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useGameIndex } from '../../hooks/useGameData';
 import type { FactoryStyle } from '../../types/blueprint';
 import type { BusDirection, BusSide } from '../../types/plan';
 import { busDirectionOf, busSideOf } from '../../utils/bus';
@@ -124,6 +125,51 @@ function BusSketch({ side, direction }: { side: BusSide; direction: BusDirection
   );
 }
 
+const BLOCKS = [
+  { x: 14, y: 12, color: IRON },
+  { x: 80, y: 12, color: COPPER },
+  { x: 146, y: 12, color: IRON },
+  { x: 14, y: 66, color: CIRCUITS },
+  { x: 80, y: 66, color: PRODUCT },
+  { x: 146, y: 66, color: CIRCUITS },
+];
+
+/** A locomotive with two wagons. */
+function Train({ x, y, color }: { x: number; y: number; color: string }) {
+  return (
+    <g>
+      <rect x={x} y={y} width="9" height="5" rx="1.5" fill="var(--text-secondary)" />
+      <rect x={x + 10} y={y} width="9" height="5" rx="1" fill={color} />
+      <rect x={x + 20} y={y} width="9" height="5" rx="1" fill={color} />
+    </g>
+  );
+}
+
+/** Square blocks with tracks between them. */
+function CitySketch() {
+  return (
+    <svg viewBox="0 0 220 120" aria-hidden>
+      <g stroke={MACHINE} strokeWidth="1.6" fill="none">
+        {[6, 60, 114].map((y) => (
+          <path key={y} d={`M0 ${y - 2}H220M0 ${y + 2}H220`} />
+        ))}
+        {[8, 74, 140, 206].map((x) => (
+          <path key={x} d={`M${x - 2} 0V120M${x + 2} 0V120`} />
+        ))}
+      </g>
+      {BLOCKS.map(({ x, y, color }) => (
+        <g key={`${x} ${y}`}>
+          <path d={`M${x + 4} ${y + 6}H${x + 50}`} stroke={color} strokeWidth="3" />
+          <Machines x={x + 5} y={y + 13} columns={4} rows={2} />
+        </g>
+      ))}
+      <Train x={92} y={57.5} color={IRON} />
+      <Train x={24} y={3.5} color={COPPER} />
+      <Train x={160} y={111.5} color={CIRCUITS} />
+    </svg>
+  );
+}
+
 const CHOICES: { id: FactoryStyle; name: string; text: string; sketch: (busSide: BusSide, direction: BusDirection) => ReactNode }[] = [
   {
     id: 'COMPACT',
@@ -136,6 +182,12 @@ const CHOICES: { id: FactoryStyle; name: string; text: string; sketch: (busSide:
     name: 'Main bus',
     text: 'Długie, równoległe taśmy w grupach z przerwami. Obok stoją bloki produkcji i biorą z nich to, czego potrzebują. Zajmuje więcej miejsca, ale łatwo dostawić kolejny blok. Maszyny pakietów naukowych stoją razem na końcu busa.',
     sketch: (busSide, direction) => <BusSketch side={busSide} direction={direction} />,
+  },
+  {
+    id: 'CITY_BLOCKS',
+    name: 'City blocks',
+    text: 'Miasto z równych, kwadratowych bloków, a między nimi tory. Każdy blok robi jedną rzecz, a pociągi rozwożą wszystko między stacjami. Potrzebuje najwięcej miejsca, ale można je powiększać bez końca. Dla graczy, którzy mają już pociągi.',
+    sketch: () => <CitySketch />,
   },
 ];
 
@@ -150,11 +202,16 @@ interface StylePickerProps {
   brief?: boolean;
 }
 
-/** A tightly packed factory or a main bus with production areas beside it. */
+/** Tracks were different before 2.0, and so were the circuits that send the trains. */
+const canHaveCity = (gameVersion: string) => !gameVersion.startsWith('1.');
+
+/** A tightly packed factory, a main bus with production areas beside it, or a city of blocks. */
 export function StylePicker({ style, busSide, busDirection, onChange, brief = false }: StylePickerProps) {
+  const { gameVersion } = useGameIndex().dataset;
+  const choices = CHOICES.filter(({ id }) => id !== 'CITY_BLOCKS' || canHaveCity(gameVersion));
   return (
     <div className={cx(styles.schemes, styles.styleChoices, brief && styles.briefSchemes)} role="group" aria-label="Jak ułożyć fabrykę">
-      {CHOICES.map(({ id, name, text, sketch }) => (
+      {choices.map(({ id, name, text, sketch }) => (
         <button key={id} type="button" className={styles.scheme} aria-pressed={id === style} onClick={() => onChange(id)}>
           {sketch(busSideOf(busSide), busDirectionOf(busDirection))}
           <b>{name}</b>

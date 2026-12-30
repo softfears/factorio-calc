@@ -91,6 +91,53 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record Sign(String itemId, boolean isFluid, String text) implements Details {
     }
 
+    /** A piece of track. Pieces may lie across each other. @param sixteenth direction in sixteenths of a turn, clockwise from north */
+    public record Rail(int sixteenth) implements Details {
+    }
+
+    /**
+     * A station on the right side of the track that its direction follows.
+     *
+     * @param limit how many trains may come at once; {@code null} when wires tell it, together with the priority
+     */
+    public record TrainStop(String station, Integer limit) implements Details {
+    }
+
+    /** Stands on the track, facing its direction. @param order {@code null} for wagons, which follow their locomotive */
+    public record RollingStock(TrainOrder order) implements Details {
+    }
+
+    /**
+     * What a train does over and over.
+     *
+     * @param cargo  units of the item with which it leaves the first station
+     * @param refuel where it goes when little fuel is left
+     * @param fuelId what it burns
+     */
+    public record TrainOrder(String itemId, boolean isFluid, String load, String unload, int cargo, String refuel, String fuelId) {
+    }
+
+    /**
+     * A chest at a station.
+     *
+     * @param slots places that may be filled
+     */
+    public record CargoChest(int slots) implements Details {
+    }
+
+    /**
+     * A combinator that counts {@code signal operation constant}.
+     *
+     * @param signal name of the first operand; an item or a fluid when it is not a virtual signal
+     * @param output virtual signal with the result
+     */
+    public record Arithmetic(String signal, SignalKind kind, String operation, int constant, String output) implements Details {
+    }
+
+    public enum SignalKind {
+        ITEM, FLUID, VIRTUAL
+    }
+
     static final Details PLAIN = new Plain();
     /** Building for {@link Sign}; the writer leaves it out where the game does not have it. */
     public static final String SIGN = "display-panel";
@@ -121,8 +168,18 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     PlacedEntity turned() {
         // The game does not turn these.
         boolean isRigid = details instanceof PoleKind || details instanceof Sign || details instanceof LaboratoryWork || details instanceof BeaconWork
-                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest || details instanceof StockChest;
-        return new PlacedEntity(name, top, -left - width, height, width, isRigid ? direction : direction.turned(Direction.LEFT_TURN), details);
+                || details instanceof RobotRequest || details instanceof ChestOrder || details instanceof OfferChest || details instanceof StockChest
+                || details instanceof CargoChest || details instanceof Rail;
+        Details turned = details instanceof Rail(int sixteenth) ? new Rail((sixteenth + 12) % 16) : details;
+        return new PlacedEntity(name, top, -left - width, height, width, isRigid ? direction : direction.turned(Direction.LEFT_TURN), turned);
+    }
+
+    /** After half a turn around the corner between the tiles. Unlike in a mirror, everything keeps working. */
+    PlacedEntity turnedAround() {
+        boolean isRigid = details instanceof PoleKind || details instanceof MachineWork || details instanceof LaboratoryWork || details instanceof BeaconWork
+                || details instanceof CargoChest;
+        Details turned = details instanceof Rail(int sixteenth) ? new Rail(RailShape.isStraight(name) ? sixteenth : (sixteenth + 8) % 16) : details;
+        return new PlacedEntity(name, -left - width, -top - height, width, height, isRigid ? direction : direction.opposite(), turned);
     }
 
     PlacedEntity moved(int x, int y) {

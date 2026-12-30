@@ -105,10 +105,15 @@ public final class BlueprintDecoder {
 
     private static Blueprint.Entity entity(JsonNode node, int directionsPerTurn) {
         JsonNode position = node.path("position");
-        return new Blueprint.Entity(node.path("name").asText(), position.path("x").asDouble(), position.path("y").asDouble(),
-                Math.floorMod(node.path("direction").asInt() / directionsPerTurn, 4), textOrNull(node, "recipe"),
+        String name = node.path("name").asText();
+        int direction = node.path("direction").asInt();
+        // Locomotives and wagons can stand at any angle, written as a part of a whole turn.
+        int quarters = node.has("orientation") ? (int) Math.round(node.get("orientation").asDouble() * 4) : direction / directionsPerTurn;
+        return new Blueprint.Entity(name, position.path("x").asDouble(), position.path("y").asDouble(),
+                Math.floorMod(quarters, 4), textOrNull(node, "recipe"),
                 textOrNull(node, "quality"), requests(node.path("items")),
-                node.path("type").asText().equals("output"));
+                node.path("type").asText().equals("output"),
+                name.endsWith("-rail") || name.contains("curved-rail") ? (Integer) (direction * 4 / directionsPerTurn) : null);
     }
 
     private static List<ModuleSelection> requests(JsonNode items) {

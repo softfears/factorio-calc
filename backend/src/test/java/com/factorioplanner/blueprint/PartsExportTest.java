@@ -54,12 +54,13 @@ class PartsExportTest {
         assertThat(exported.ports()).allMatch(Port::isInput);
         assertThat(exported.stocks()).extracting(Stock::itemId)
                 .containsExactlyInAnyOrder("transport-belt", "underground-belt", "splitter", "inserter", "pipe", "assembling-machine-1");
-        assertFills(plan, exported);
+        assertFills(plan, exported, style);
     }
 
-    private static void assertFills(ProductionPlan plan, ExportedBlueprint exported) {
+    private static void assertFills(ProductionPlan plan, ExportedBlueprint exported, FactoryStyle style) {
         GameSimulation game = game(VANILLA_2, plan, exported);
-        game.run(3600, 60);
+        // In a city every station between two blocks fills its chests first.
+        game.run(style == FactoryStyle.CITY_BLOCKS ? 9000 : 3600, 60);
         for (Stock stock : exported.stocks()) {
             double wanted = plan.targets().stream().filter(t -> t.itemId().equals(stock.itemId())).findFirst().orElseThrow().perSecond() * 3600;
             int stored = game.stored(stock.x() + game.left(), stock.y() + game.top());
@@ -90,7 +91,7 @@ class PartsExportTest {
         assertThat(exported.content().drawing()).extracting(DrawnEntity::name).contains("inserter", "long-handed-inserter")
                 .doesNotContain("fast-inserter", "bulk-inserter");
         assertThat(exported.warnings()).isEmpty();
-        assertFills(plan, exported);
+        assertFills(plan, exported, style);
     }
 
     /** A product without a stock still leaves on a belt. */

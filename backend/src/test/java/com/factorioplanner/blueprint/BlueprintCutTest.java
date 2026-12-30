@@ -4,6 +4,7 @@ import com.factorioplanner.blueprint.BlueprintCut.Square;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,7 +12,7 @@ class BlueprintCutTest {
 
     /** Nothing stands in the middle of the second row. */
     private final BlueprintCut cut = new BlueprintCut(0, 0, BlueprintCut.SIZE,
-            List.of(new Square(0, 0), new Square(1, 0), new Square(2, 0), new Square(0, 1), new Square(2, 1)));
+            List.of(new Square(0, 0), new Square(1, 0), new Square(2, 0), new Square(0, 1), new Square(2, 1)), Map.of());
 
     @Test
     void everyPartSaysWhereItGoes() {

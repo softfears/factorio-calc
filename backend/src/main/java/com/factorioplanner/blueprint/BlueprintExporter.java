@@ -103,7 +103,7 @@ public final class BlueprintExporter {
                 .map(f -> new Ground(f.tile(), paved.x(), paved.y(), paved.width(), paved.height())).orElse(null);
         Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons);
         String text = writer.write(factory, ground, title);
-        BlueprintCut cut = BlueprintCut.of(written, left, top);
+        BlueprintCut cut = BlueprintCut.of(factory, written);
         return new ExportedBlueprint(text, cut == null ? null : new BlueprintBook(writer.writeBook(factory, ground, title, cut), cut.size(),
                 cut.squares().stream().map(s -> new BookPart(s.column(), s.row())).toList()),
                 importer.read(dataset, decoder.decode(text)).getFirst(),

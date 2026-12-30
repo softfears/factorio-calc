@@ -1,6 +1,6 @@
 import type { FactoryStyle } from '../types/blueprint';
 import type { FactoryLayout, LayoutEdge, LayoutNode } from '../types/layout';
-import type { BusDirection, BusSide, Compactness, LaboratoryPlace, LaboratorySide, PackBlockStyle, ProductionPlan, Smelting } from '../types/plan';
+import type { BusDirection, BusSide, Compactness, LaboratoryPlace, LaboratorySide, LogisticsSettings, PackBlockStyle, ProductionPlan, Smelting } from '../types/plan';
 import { factoriesOf } from './factories';
 import { centreSide, runsBackwards } from './smeltingGroup';
 
@@ -14,8 +14,9 @@ const END_MARGIN = 120;
 
 export const isBus = (node: LayoutNode | undefined): boolean => node?.type === 'BUS';
 
-/** A factory drawn with a main bus is built with one, unless the player decides otherwise. */
-export const styleOf = (layout: FactoryLayout): FactoryStyle => (layout.nodes.some(isBus) ? 'MAIN_BUS' : 'COMPACT');
+/** A factory is built the way it was drawn, unless the player decides otherwise. The drawing of a city shows only its machines. */
+export const styleOf = (layout: FactoryLayout, { cityBlocks }: LogisticsSettings): FactoryStyle =>
+  layout.nodes.some(isBus) ? 'MAIN_BUS' : cityBlocks ? 'CITY_BLOCKS' : 'COMPACT';
 
 export const busSideOf = (side: BusSide | undefined): BusSide => side ?? 'BOTH';
 
@@ -56,7 +57,7 @@ export function moveFurnaces<P extends Placed>(plan: P, smelting: Smelting, dire
 export const withoutBusChoices = (plan: ProductionPlan): ProductionPlan => ({
   ...plan,
   smelting: undefined,
-  logistics: { ...plan.logistics, busSide: undefined, busDirection: undefined, compactness: undefined, packBlockStyle: undefined, bestInserterId: undefined },
+  logistics: { ...plan.logistics, busSide: undefined, busDirection: undefined, compactness: undefined, packBlockStyle: undefined, cityBlocks: undefined, cityBlockSize: undefined, bestInserterId: undefined },
 });
 
 /** One stripe for every belt, up to a readable limit. */

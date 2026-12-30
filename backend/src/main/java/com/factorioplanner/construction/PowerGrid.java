@@ -14,8 +14,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
 
-/** Joins the poles of all rows into one network. */
+/** Joins the poles of all rows into one network. Large poles that already stand along the streets of a city are part of it. */
 final class PowerGrid {
+
+    /** Poles along streets. They have no power for machines, only long wires. */
+    static final String RELAY = "big-electric-pole";
+    /** The shortest one of all versions of the game. */
+    static final double RELAY_REACH = 30;
 
     private record Span(int from, int to, double length) {
     }
@@ -26,6 +31,18 @@ final class PowerGrid {
     PowerGrid(BuildingSite site, Pole pole) {
         this.site = site;
         this.pole = pole;
+    }
+
+    private boolean isPole(PlacedEntity entity) {
+        return entity.name().equals(pole.id()) || entity.name().equals(RELAY);
+    }
+
+    private double reach(PlacedEntity first, PlacedEntity second) {
+        return isRelay(first) && isRelay(second) ? RELAY_REACH : pole.wireReach();
+    }
+
+    private boolean isRelay(PlacedEntity entity) {
+        return entity.name().equals(RELAY) && !pole.id().equals(RELAY);
     }
 
     /** Adds poles in the column of the first poles, where every row leaves free tiles. */
@@ -50,13 +67,13 @@ final class PowerGrid {
     /** Adds poles on free tiles until all of them are one network. @return whether it worked */
     boolean connect() {
         while (true) {
-            List<PlacedEntity> poles = site.entities().stream().filter(e -> e.name().equals(pole.id())).toList();
+            List<PlacedEntity> poles = site.entities().stream().filter(this::isPole).toList();
             // Keeps its order, so that the same factory always gets the same poles.
             Set<PlacedEntity> joined = new LinkedHashSet<>(List.of(poles.getFirst()));
             Deque<PlacedEntity> open = new ArrayDeque<>(joined);
             while (!open.isEmpty()) {
                 PlacedEntity from = open.poll();
-                poles.stream().filter(p -> distance(from, p) <= pole.wireReach() && joined.add(p)).forEach(open::add);
+                poles.stream().filter(p -> distance(from, p) <= reach(from, p) && joined.add(p)).forEach(open::add);
             }
             if (joined.size() == poles.size()) {
                 return true;
@@ -88,7 +105,7 @@ final class PowerGrid {
     boolean supply(List<PlacedEntity> consumers) {
         List<PlacedEntity> joined = new ArrayList<>(poles());
         Set<PlacedEntity> standing = new HashSet<>(joined);
-        List<PlacedEntity> dark = consumers.stream().filter(c -> joined.stream().noneMatch(p -> pole.powers(new Tile(p.left(), p.top()), c))).toList();
+        List<PlacedEntity> dark = consumers.stream().filter(c -> joined.stream().noneMatch(p -> p.name().equals(pole.id()) && pole.powers(new Tile(p.left(), p.top()), c))).toList();
         boolean isPowered = new FieldPoles(site, pole).cover(dark);
         for (PlacedEntity added : poles().stream().filter(p -> !standing.contains(p)).toList()) {
             isPowered = isPowered && join(added, joined);
@@ -98,7 +115,7 @@ final class PowerGrid {
     }
 
     private List<PlacedEntity> poles() {
-        return site.entities().stream().filter(e -> e.name().equals(pole.id())).toList();
+        return site.entities().stream().filter(this::isPole).toList();
     }
 
     /**
@@ -111,7 +128,7 @@ final class PowerGrid {
         while (true) {
             PlacedEntity from = last;
             PlacedEntity nearest = network.stream().min(Comparator.comparingDouble(p -> distance(from, p))).orElse(null);
-            if (nearest == null || distance(from, nearest) <= pole.wireReach()) {
+            if (nearest == null || distance(from, nearest) <= reach(from, nearest)) {
                 return true;
             }
             Tile next = stepTowards(from, nearest);
@@ -158,7 +175,7 @@ final class PowerGrid {
         while (!next.isEmpty()) {
             PlacedEntity from = next.poll();
             Tile at = new Tile(from.left(), from.top());
-            if (cameFrom.containsKey(at) && others.stream().anyMatch(p -> distance(from, p) <= pole.wireReach())) {
+            if (cameFrom.containsKey(at) && others.stream().anyMatch(p -> distance(from, p) <= reach(from, p))) {
                 List<Tile> way = new ArrayList<>();
                 for (Tile tile = at; cameFrom.containsKey(tile); tile = cameFrom.get(tile)) {
                     way.add(tile);
@@ -189,14 +206,14 @@ final class PowerGrid {
     /** The shortest wires that join everything. */
     List<Wire> wires() {
         List<PlacedEntity> entities = site.entities();
-        List<Integer> poles = IntStream.range(0, entities.size()).filter(i -> entities.get(i).name().equals(pole.id())).boxed().toList();
+        List<Integer> poles = IntStream.range(0, entities.size()).filter(i -> isPole(entities.get(i))).boxed().toList();
         List<Span> spans = new ArrayList<>();
         for (int i = 0; i < poles.size(); i++) {
             for (int j = i + 1; j < poles.size(); j++) {
                 PlacedEntity first = entities.get(poles.get(i));
                 PlacedEntity second = entities.get(poles.get(j));
                 double length = Math.hypot(first.centreX() - second.centreX(), first.centreY() - second.centreY());
-                if (length <= pole.wireReach()) {
+                if (length <= reach(first, second)) {
                     spans.add(new Span(i, j, length));
                 }
             }

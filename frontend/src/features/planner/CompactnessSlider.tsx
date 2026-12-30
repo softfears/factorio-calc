@@ -5,8 +5,11 @@ import type { Compactness } from '../../types/plan';
 import { compactnessOf } from '../../utils/bus';
 import styles from './planner.module.css';
 
+/** Blocks of a city have a fixed size. */
+export type PackedStyle = Exclude<FactoryStyle, 'CITY_BLOCKS'>;
+
 /** From left to right. */
-const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, string> }[] = [
+const LEVELS: { value: Compactness; name: string; hints: Record<PackedStyle, string> }[] = [
   {
     value: 'LOOSE',
     name: 'Luźny',
@@ -42,7 +45,7 @@ const LEVELS: { value: Compactness; name: string; hints: Record<FactoryStyle, st
 ];
 
 interface CompactnessSliderProps {
-  style: FactoryStyle;
+  style: PackedStyle;
   compactness: Compactness | undefined;
   onChange: (compactness: Compactness) => void;
 }

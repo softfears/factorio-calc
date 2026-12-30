@@ -59,6 +59,9 @@ const COLORS: Partial<Record<EntityKind, string>> = {
   store: '#d8c24a',
   offer: '#c0503c',
   order: '#4a86b8',
+  rail: '#6f675c',
+  locomotive: '#c9b458',
+  wagon: '#8f7b5a',
   turret: '#8c4a42',
   wall: '#9a958b',
   mine: '#b5763a',
@@ -72,6 +75,9 @@ const LEGEND: { kind: EntityKind; name: string }[] = [
   { kind: 'splitter', name: 'rozdzielacz' },
   { kind: 'inserter', name: 'podajnik' },
   { kind: 'pipe', name: 'rura' },
+  { kind: 'rail', name: 'tory' },
+  { kind: 'locomotive', name: 'lokomotywa' },
+  { kind: 'wagon', name: 'wagon' },
   { kind: 'heat', name: 'rura cieplna' },
   { kind: 'accumulator', name: 'akumulator' },
   { kind: 'beacon', name: 'beacon' },
@@ -98,6 +104,7 @@ const MARK = '#e5484d';
 const isBelt = (kind: EntityKind) => kind === 'belt' || kind === 'underground' || kind === 'splitter';
 
 interface Shape {
+  name: string;
   kind: EntityKind;
   /** Two for a belt with a different item on each side. */
   colors: string[];
@@ -107,6 +114,7 @@ interface Shape {
   width: number;
   height: number;
   turns: number;
+  track?: number;
   icon?: IconPosition;
 }
 
@@ -184,6 +192,50 @@ function paintBelt(context: CanvasRenderingContext2D, { kind, colors, x, y, widt
     context.moveTo(-tile * 0.22, tile * 0.13);
     context.lineTo(0, -tile * 0.13);
     context.lineTo(tile * 0.22, tile * 0.13);
+    context.stroke();
+  }
+  context.restore();
+}
+
+/** Where a track enters a curved piece and where it leaves, counted from its middle, for the turn from north to east. */
+const CURVES: Record<string, [number, number, number, number]> = {
+  'curved-rail-a/2': [0, 2, 1, -3],
+  'curved-rail-a/0': [-3, 1, 2, 0],
+  'curved-rail-b/2': [-1, 2, 2, -2],
+  'curved-rail-b/0': [-2, 2, 2, -1],
+};
+/** Direction of those pieces in sixteenths of a turn. */
+const CURVE_STARTS: Record<string, number> = { 2: 2, 0: 12 };
+const TRACK_WIDTH = 1.7;
+
+/** Ballast, and the two rails when there is room for them. */
+function paintTrack(context: CanvasRenderingContext2D, { colors, x, y, width, height, name, track = 0 }: Shape, tile: number) {
+  const kind = track % 4;
+  const curve = CURVES[`${name}/${kind}`];
+  context.save();
+  context.translate((x + width / 2) * tile, (y + height / 2) * tile);
+  context.beginPath();
+  if (curve) {
+    const [fromX, fromY, toX, toY] = curve;
+    context.rotate((((track - (CURVE_STARTS[kind] ?? 0)) / 4) * Math.PI) / 2);
+    context.moveTo(fromX * tile, fromY * tile);
+    context.lineTo(toX * tile, toY * tile);
+  } else {
+    context.rotate((track * Math.PI) / 8);
+    // A diagonal piece is as long as the diagonal of its two tiles.
+    const half = kind === 0 ? tile : tile * Math.SQRT2;
+    context.moveTo(0, -half);
+    context.lineTo(0, half);
+  }
+  context.strokeStyle = colors[0] ?? '';
+  context.lineWidth = TRACK_WIDTH * tile;
+  context.stroke();
+  if (tile >= SMALLEST_ARROW) {
+    context.strokeStyle = 'rgb(10 11 12 / 45%)';
+    context.lineWidth = 1.1 * tile;
+    context.stroke();
+    context.strokeStyle = colors[0] ?? '';
+    context.lineWidth = 0.8 * tile;
     context.stroke();
   }
   context.restore();
@@ -279,7 +331,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       const icon = recipeIcon ?? (WITH_OWN_ICON.has(kind) ? index.items.get(name)?.icon : undefined);
       const items = carried.get(entity) ?? [];
       const colors = isBelt(kind) ? items.map((itemId) => itemColors.get(itemId) ?? beltColor(name)) : [COLORS[kind] ?? ''];
-      return { ...place, kind, icon, items, colors: colors.length > 0 ? colors : [beltColor(name)] };
+      return { ...place, name, kind, icon, items, colors: colors.length > 0 ? colors : [beltColor(name)] };
     });
   }, [content, ports, recipes, index, sprites]);
   const groundColor = useMemo(() => sprites && ground && iconColor(sprites, ground), [sprites, ground]);
@@ -327,6 +379,7 @@ export const BlueprintDrawing = memo(function BlueprintDrawing({ content, recipe
       const gap = Math.min(0.06, 0.5 / tile) * tile;
       for (const shape of visible) {
         if (isBelt(shape.kind)) paintBelt(context, shape, tile);
+        else if (shape.kind === 'rail') paintTrack(context, shape, tile);
         else {
           context.fillStyle = shape.colors[0] ?? '';
           context.fillRect(shape.x * tile + gap, shape.y * tile + gap, shape.width * tile - 2 * gap, shape.height * tile - 2 * gap);

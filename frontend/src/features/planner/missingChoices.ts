@@ -65,7 +65,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [goal === 'PARTS' && !answers.hasParts, 'Części, które ma robić fabryka', 'scheme-goal'],
     [goal === 'PARTS' && answers.hasParts && !answers.hasStocks, 'Ile sztuk każdej części', 'scheme-goal'],
     [goal === 'PARTS' && !answers.hasFillingTime, 'W ile minut napełnić skrzynie', 'scheme-goal'],
-    [answers.arrangement === undefined, 'Jak ułożyć: zwarta fabryka czy main bus', 'scheme-style'],
+    [answers.arrangement === undefined, 'Jak ułożyć: zwarta fabryka, main bus czy city blocks', 'scheme-style'],
     [makesProducts && answers.canUseRobots && !answers.hasRobotChoice, 'Sieć logistyczna: z robotami czy bez', 'scheme-robots'],
     [asksForLabs && answers.hasLabs === undefined, 'Laboratoria: z nimi czy bez', 'scheme-labs'],
     [asksForLabs && answers.hasLabs === true && !answers.hasLabSpeed, 'Laboratoria: Twój poziom Lab research speed', 'scheme-labs'],

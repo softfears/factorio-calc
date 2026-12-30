@@ -69,6 +69,13 @@ Od pustych taśm, a także z zapasem, gdy nie ma dowodu:
 Fabrykę poniżej planu przez ostatnie 5 minut ogląda mod z oceny świata. Raport pokazuje tylko przyczyny, które dotyczą nowej
 fabryki. Brak czegoś, co przychodzi z zewnątrz, jest opisany osobno, zależnie od wybranych dostaw.
 
+### Miasto z pociągami
+
+City blocks próbuje się tylko od pustych taśm, bo zapas musiałby leżeć także w skrzyniach i wagonach. Mod stawia najpierw tory, potem resztę,
+na końcu pociągi, i daje lokomotywom węgiel. Za ustaloną uznaje produkcję, która nie zmienia się przez dwie godziny gry, a nie przez 30 minut,
+bo pociąg rusza dopiero z pełnym ładunkiem. Sprawdzenie połączeń przy każdym układaniu traktuje wszystkie stacje przedmiotu jak
+jedną wspólną skrzynię, więc korków nie zobaczy. Widać je tylko w próbie.
+
 ### Ile to trwa
 
 Gra liczy tak szybko, jak pozwala jeden rdzeń procesora, i nie wpływa to na wynik. Mod obsługuje końce taśm i rur tylko wtedy, gdy

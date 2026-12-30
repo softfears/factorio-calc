@@ -66,6 +66,13 @@ final class ItemNet {
         return part;
     }
 
+    ItemNet faster(double pace) {
+        ItemNet faster = copy();
+        faster.supply *= pace;
+        faster.delivery *= pace;
+        return faster;
+    }
+
     /**
      * Units per second to count on from one belt. Drills along one side of a belt fill only half of it, and the last
      * machines on a longer line would get nothing.

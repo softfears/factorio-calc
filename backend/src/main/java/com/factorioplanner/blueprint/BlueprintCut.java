@@ -1,9 +1,15 @@
 package com.factorioplanner.blueprint;
 
+import com.factorioplanner.construction.ConstructedFactory;
 import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.construction.PlacedEntity.Rail;
+import com.factorioplanner.construction.PlacedEntity.RollingStock;
+import com.factorioplanner.construction.PlacedEntity.TrainOrder;
 
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -14,27 +20,57 @@ import java.util.stream.IntStream;
  * @param left    first column of the factory, where the first square begins
  * @param size    side of a square in tiles
  * @param squares those with buildings, row by row
+ * @param kept    where buildings go that are not in the square of their own middle, because they must not be cut off from others
  */
-record BlueprintCut(int left, int top, int size, List<Square> squares) {
+record BlueprintCut(int left, int top, int size, List<Square> squares, Map<PlacedEntity, Square> kept) {
 
     /** Six chunks, one less than a radar lights up, so that a square fits even if the radar is not in its middle. */
     static final int SIZE = 192;
+
+    private static final Comparator<Square> IN_ORDER = Comparator.comparingInt(Square::row).thenComparingInt(Square::column);
 
     /** @param row counted from 0, like the column */
     record Square(int column, int row) {
     }
 
     /** @return {@code null} when the factory fits in one square */
-    static BlueprintCut of(List<PlacedEntity> entities, int left, int top) {
-        BlueprintCut cut = new BlueprintCut(left, top, SIZE, List.of());
-        List<Square> squares = entities.stream().map(cut::squareOf).distinct()
-                .sorted(Comparator.comparingInt(Square::row).thenComparingInt(Square::column)).toList();
-        return squares.size() < 2 ? null : new BlueprintCut(left, top, SIZE, squares);
+    static BlueprintCut of(ConstructedFactory factory, List<PlacedEntity> written) {
+        int left = written.stream().mapToInt(PlacedEntity::left).min().orElse(0);
+        int top = written.stream().mapToInt(PlacedEntity::top).min().orElse(0);
+        if (written.stream().anyMatch(e -> e.details() instanceof Rail)) {
+            // Tracks stand only on every second tile, and the squares are pasted on a grid of an even size.
+            left = Math.floorDiv(left, 2) * 2;
+            top = Math.floorDiv(top, 2) * 2;
+        }
+        BlueprintCut cut = new BlueprintCut(left, top, SIZE, List.of(), new IdentityHashMap<>());
+        cut.keepTogether(factory);
+        List<Square> squares = written.stream().map(cut::squareOf).distinct().sorted(IN_ORDER).toList();
+        return squares.size() < 2 ? null : new BlueprintCut(left, top, SIZE, squares, cut.kept);
     }
 
-    /** The square of its middle. It may reach into the next one. */
+    /**
+     * A train that is cut in two would never drive, and the game does not restore red wires between two blueprints. Both go to
+     * the last of their squares, because a train can only be built where all of its tracks are.
+     */
+    private void keepTogether(ConstructedFactory factory) {
+        List<PlacedEntity> entities = factory.entities();
+        Links links = new Links(entities.size());
+        for (int i = 1; i < entities.size(); i++) {
+            if (entities.get(i).details() instanceof RollingStock(TrainOrder order) && order == null) {
+                links.join(i, i - 1);
+            }
+        }
+        factory.signalWires().forEach(w -> links.join(w.from(), w.to()));
+        for (List<Integer> group : links.groups()) {
+            Square last = group.stream().map(entities::get).map(this::squareOf).max(IN_ORDER).orElseThrow();
+            group.stream().map(entities::get).filter(e -> !squareOf(e).equals(last)).toList().forEach(e -> kept.put(e, last));
+        }
+    }
+
+    /** That of its middle, unless it belongs to buildings in another one. It may reach into the next one. */
     Square squareOf(PlacedEntity entity) {
-        return new Square((int) Math.floor((entity.centreX() - left) / size), (int) Math.floor((entity.centreY() - top) / size));
+        Square other = kept.get(entity);
+        return other != null ? other : new Square((int) Math.floor((entity.centreX() - left) / size), (int) Math.floor((entity.centreY() - top) / size));
     }
 
     /** Counted from 1, in the order in which people read. */

@@ -182,7 +182,7 @@ class BlueprintExporterTest {
     }
 
     private static Blueprint.Entity moved(Blueprint.Entity e, double x, double y) {
-        return new Blueprint.Entity(e.name(), e.x() + x, e.y() + y, e.quarterTurns(), e.recipeId(), e.qualityId(), e.requests(), e.isExit());
+        return new Blueprint.Entity(e.name(), e.x() + x, e.y() + y, e.quarterTurns(), e.recipeId(), e.qualityId(), e.requests(), e.isExit(), e.track());
     }
 
     private static double smallest(List<Blueprint.Entity> entities, ToDoubleFunction<Blueprint.Entity> coordinate) {
