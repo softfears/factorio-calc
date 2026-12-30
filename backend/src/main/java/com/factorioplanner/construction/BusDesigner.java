@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-/** Designs the areas of a factory with a main bus, arranges them along it in several ways and keeps the smallest factory. */
+/** Designs the areas of a factory with a main bus, arranges them along it in several ways and keeps the smallest factory in which no area starves. */
 final class BusDesigner {
 
     private static final int FAILURES_ACCEPTED = 40;
@@ -31,6 +31,10 @@ final class BusDesigner {
     private static final int MOST_ATTEMPTS = 24;
     /** Tiles that a row of machines may take even in a small area. */
     private static final int AREA_ROW = 12;
+    /** How much larger than the smallest factory one may be in which no area starves while the others fill their belts. */
+    private static final double ROOM_FOR_FAIRNESS = 1.1;
+    /** Smaller differences between the shortages of two arrangements do not count. */
+    private static final double SHORTAGE_STEP = 0.05;
 
     private final RowDesigner designer;
     private final Pole pole;
@@ -154,14 +158,24 @@ final class BusDesigner {
             return null;
         }
         List<ItemNet> shared = planner.nets.stream().filter(planner::isShared).toList();
-        return Arrays.stream(depths()).boxed()
+        List<Arrangement> arrangements = Arrays.stream(depths()).boxed()
                 .flatMap(depth -> {
                     BusSchedule schedule = new BusSchedule(modules, shared, side, depth);
                     return IntStream.range(0, compactness == Compactness.TIGHTEST && depth == 0 ? MOST_ATTEMPTS : ATTEMPTS).mapToObj(schedule::bands);
                 }).toList().parallelStream()
-                .map(bands -> new BusBuilder(shared, nets, compactness == Compactness.LOOSE, compactness == Compactness.TIGHTEST, pole, pipeReach).build(bands))
-                .filter(Objects::nonNull).map(r -> Map.entry(r, room(compactness == Compactness.TIGHTEST ? press.apply(r) : r)))
-                .min(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+                .map(bands -> {
+                    BusBuilder builder = new BusBuilder(shared, nets, compactness == Compactness.LOOSE, compactness == Compactness.TIGHTEST, pole, pipeReach);
+                    CompactBuilder.Result bus = builder.build(bands);
+                    return bus == null ? null : new Arrangement(bus, room(compactness == Compactness.TIGHTEST ? press.apply(bus) : bus), builder.shortage());
+                }).filter(Objects::nonNull).toList();
+        double largest = arrangements.stream().mapToLong(Arrangement::room).min().orElse(0) * ROOM_FOR_FAIRNESS;
+        return arrangements.stream().filter(a -> a.room <= largest)
+                .min(Comparator.comparingLong((Arrangement a) -> Math.round(a.shortage / SHORTAGE_STEP)).thenComparingLong(Arrangement::room))
+                .map(Arrangement::bus).orElse(null);
+    }
+
+    /** @param shortage see {@link BusBuilder#shortage} */
+    private record Arrangement(CompactBuilder.Result bus, long room, double shortage) {
     }
 
     /** Columns beside the bus that areas may take one behind another. Every level also tries what the one before it does. */

@@ -88,7 +88,9 @@ final class RushSupply {
         double made = tasksOf(net.producers).stream().mapToDouble(t -> PlanReader.rate(t, net.item, true)).sum();
         double working = task.machines() * task.utilization();
         int needed = (int) Math.ceil(taken * fed / made * working - 1e-6);
-        return Math.min(needed, (int) Math.ceil(working * (1 + MOST_ABOVE_PLAN) - 1e-6));
+        int most = (int) Math.ceil(working * (1 + MOST_ABOVE_PLAN) - 1e-6);
+        // Where a few refineries or crackers are enough, even one oversized user such as a sulfur plant takes a large part of the gas.
+        return Math.min(needed, net.belt == null ? Math.max(most, (int) Math.ceil(working - 1e-6) + 1) : most);
     }
 
     /** Of all machines together, for fluids as well. */
