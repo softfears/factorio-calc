@@ -126,10 +126,11 @@ kolei:
 2. dopasowuje liczby do celów i blokad według bilansu,
 3. dokłada maszyny, taśmy i rury, aż wszystkie postawione maszyny mogą pracować naraz bez przerwy.
 
-Wyjątkiem w kroku 3 są maszyny, których cele potrzebują przez mniej niż połowę czasu. Dostają składniki na dwa razy więcej,
-niż wymagają cele. Jedna maszyna montażowa robi paliwo dla dziesiątek reaktorów, więc karmiona bez przerwy zajęłaby ponad sto
-wirówek, a wystarcza jedna lub kilka. Tak samo liczy lista braków w podsumowaniu, gdy cele są osiągnięte. Zablokowane elementy,
-linia części pracująca bez przerwy i fabryki bez celów liczą się nadal po pełnej pracy.
+Wyjątkiem w kroku 3 są maszyny, których cele potrzebują przez mniej niż jedną czwartą czasu. Dostają składniki na cztery
+razy więcej, niż wymagają cele. Przy zapasie dwa razy małe fabryki sześciu pakietów ruszały w grze nawet dwa razy wolniej.
+Jedna maszyna montażowa robi paliwo dla dziesiątek reaktorów, więc karmiona bez przerwy zajęłaby ponad sto wirówek, a
+wystarcza jedna lub kilka. Tak samo liczy lista braków w podsumowaniu, gdy cele są osiągnięte. Zablokowane elementy, linia
+części pracująca bez przerwy i fabryki bez celów liczą się nadal po pełnej pracy.
 
 Produkt uboczny, którego nikt nie odbiera, zatrzymuje maszynę. Dlatego krok 3 dokłada też kraking, aby przy pełnej pracy
 końcowych maszyn nic nie zostawało. Samych końcowych produktów nie powiększa po to, by zużyć nadmiar.
