@@ -71,7 +71,7 @@ class BlueprintController {
 
     @PostMapping("/export")
     @Operation(summary = "Układa narysowaną fabrykę na siatce gry i zwraca tekst blueprintu do wklejenia",
-            description = "Kopalnie, pompy, elektrownie i recyklery trzeba postawić w grze ręcznie; odpowiedź je wymienia.")
+            description = "Opcja includePower dołącza obsługiwaną elektrownię do fabryki. Kopalnie, pompy przybrzeżne i pominięte budynki trzeba postawić w grze ręcznie; odpowiedź je wymienia.")
     CheckedBlueprint export(@Valid @RequestBody ExportRequest request) {
         return press.export(request);
     }

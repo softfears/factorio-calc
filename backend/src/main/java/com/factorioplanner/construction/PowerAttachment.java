@@ -31,7 +31,9 @@ final class PowerAttachment {
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings) {
         var calculation = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan);
         var demand = calculation.powerPlant();
-        if (demand == null || demand.demandWatts() <= 0) return factory;
+        if (demand == null || demand.demandWatts() <= 0) {
+            throw FactoryBuilder.invalid("Nie ma dodatniego zapotrzebowania na energię. Ustaw dodatkową moc elektrowni albo wyłącz jej dołączanie.");
+        }
 
         var power = plan.power();
         double mw = demand.demandWatts() / 1e6 / copies;

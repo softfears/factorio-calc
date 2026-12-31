@@ -68,7 +68,9 @@ public final class FactoryBuilder {
 
     public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
                                     FactoryStyle style, boolean includePower) {
-        includePower = includePower && part != FactoryPart.SMELTING && plan.power() != null && plan.power().asksForPower();
+        if (includePower && (part == FactoryPart.SMELTING || plan.power() == null || !plan.power().asksForPower())) {
+            throw invalid("Nie można dołączyć elektrowni do tego eksportu. Wybierz jej źródło i moc oraz fabrykę zamiast samych pieców.");
+        }
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         PartsLine.Split split = PartsLine.split(layout);
         if (split.line() != null && hasNothingBut(dataset, plan, split, analysis, part)) {

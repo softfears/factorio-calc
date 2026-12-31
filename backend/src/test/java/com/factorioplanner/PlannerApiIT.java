@@ -241,6 +241,25 @@ class PlannerApiIT {
         send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isUnprocessableEntity());
     }
 
+    @Test
+    void exportsTheRequestedPowerPlantThroughTheApi() throws Exception {
+        ObjectNode powered = (ObjectNode) json.readTree(PLAN);
+        powered.putObject("power").put("sourceId", "nuclear").put("coverFactory", true);
+        ObjectNode request = json.createObjectNode().put("name", "Fabryka z elektrownią").put("includePower", true);
+        request.set("plan", powered);
+        request.set("layout", read(send(post("/api/v1/factory-layouts/generate"), powered.toString())));
+        send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.drawing[*].name").value(hasItem("nuclear-reactor")))
+                .andExpect(jsonPath("$.content.drawing[*].name").value(hasItem("heat-exchanger")))
+                .andExpect(jsonPath("$.content.drawing[*].name").value(hasItem("steam-turbine")));
+        JsonNode without = read(send(post("/api/v1/blueprints/export"), request.put("includePower", false).toString())
+                .andExpect(status().isOk()));
+        assertThat(without.path("content").path("drawing").valueStream().map(e -> e.path("name").asText()).toList())
+                .doesNotContain("nuclear-reactor");
+        send(post("/api/v1/blueprints/export"), request.put("includePower", true).put("part", "SMELTING").toString())
+                .andExpect(status().isUnprocessableEntity());
+    }
+
     /** A drawing with a bus is built with one unless the player wants a compact factory. */
     @Test
     void drawingDecidesWhetherTheFactoryHasABus() throws Exception {
