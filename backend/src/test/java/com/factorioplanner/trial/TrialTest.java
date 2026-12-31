@@ -21,6 +21,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -150,11 +152,16 @@ class TrialTest {
     }
 
     /** Needs an installed game, so it is skipped without {@code FACTORIO_EXECUTABLE}. */
-    @Test
+    @ParameterizedTest
+    @CsvSource({"30, 0, 6, 0", "30, 30, 6, 5", "60, 60, 11, 10"})
     @EnabledIfEnvironmentVariable(named = "FACTORIO_EXECUTABLE", matches = ".+")
-    void aBlueprintIsPlayedInTheRealGame() throws Exception {
-        ProductionPlan plan = plan(VANILLA_2).machine("crafting", "assembling-machine-2").perMinute(RED, 30).build();
+    void aBlueprintIsPlayedInTheRealGame(int red, int green, int redMachines, int greenMachines) throws Exception {
+        Plans targets = plan(VANILLA_2).machine("crafting", "assembling-machine-2").perMinute(RED, red);
+        ProductionPlan plan = green == 0 ? targets.build() : targets.perMinute(GREEN, green).build();
         ExportedBlueprint exported = ExportedGames.compact(VANILLA_2, plan);
+        var machines = exported.content().machines();
+        assertThat(machines.stream().filter(m -> RED.equals(m.recipeId())).mapToInt(m -> m.count()).sum()).isEqualTo(redMachines);
+        assertThat(machines.stream().filter(m -> GREEN.equals(m.recipeId())).mapToInt(m -> m.count()).sum()).isEqualTo(greenMachines);
         TrialCase trial = new TrialCase(VANILLA_2, new TrialRequest(plan, exported.text(), exported.ports(), exported.stocks(), 1, false, Supply.FULL),
                 new ProductionCalculator(new DesignedPace()).calculate(VANILLA_2, plan));
 

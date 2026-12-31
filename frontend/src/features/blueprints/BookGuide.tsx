@@ -19,7 +19,7 @@ function PartMap({ parts }: { parts: BlueprintBook['parts'] }) {
 }
 
 /** How to put a factory together from the parts in a blueprint book. */
-export function BookGuide({ book: { parts, size }, what = 'fabryka' }: { book: BlueprintBook; what?: 'fabryka' | 'elektrownia' }) {
+export function BookGuide({ book: { parts, size }, what = 'fabryka', nested = false }: { book: BlueprintBook; nested?: boolean; what?: 'fabryka' | 'elektrownia' }) {
   return (
     <div className={styles.guide}>
       <PartMap parts={parts} />
@@ -29,10 +29,10 @@ export function BookGuide({ book: { parts, size }, what = 'fabryka' }: { book: B
           puzzle na {parts.length} {plural(parts.length, 'kwadrat', 'kwadraty', 'kwadratów')} po {size} × {size} pól.
         </p>
         <ol>
-          <li>Kliknij niżej „Kopiuj książkę blueprintów”.</li>
+          <li>Kliknij „{nested ? 'Kopiuj fabrykę i elektrownię' : 'Kopiuj książkę blueprintów'}”.</li>
           <li>
             W Factorio kliknij na pasku skrótów u dołu ekranu „Zaimportuj kod” (Import string), wklej i zatwierdź. Dostaniesz
-            książkę schematów (Blueprint book). Weź ją do ręki.
+            książkę schematów (Blueprint book). {nested ? 'Otwórz w niej pierwszą książkę z częściami fabryki i weź ją do ręki.' : 'Weź ją do ręki.'}
           </li>
           <li>
             Najedź na miejsce, gdzie ma stać lewa górna część, i kliknij. Wklei się <strong>część 1</strong>.

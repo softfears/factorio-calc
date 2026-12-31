@@ -35,9 +35,9 @@ import java.util.stream.Stream;
 final class SmeltingCentre {
 
     /** Free columns between the centre and the factory. */
-    private static final int GAP = 3;
-    /** Free rows between lines of furnaces, also for poles. */
-    static final int LINE_GAP = 1;
+    private static final int GAP = 1;
+    /** Adjacent lines use their own inserter rows. Passing belts reserve extra rows in SmeltingStack. */
+    static final int LINE_GAP = 0;
     /** Columns west of the furnaces for the belts with ore. */
     static final int ENTRY = 3;
     /** Furnaces beyond the planned stream of a belt, like the spare machines of the factory. */
@@ -45,7 +45,7 @@ final class SmeltingCentre {
     /** So much of another line of furnaces is not worth building. */
     private static final double NEGLIGIBLE_LINE = 0.02;
     /** A long line can be folded into so many shorter ones. */
-    private static final int MOST_FOLDS = 6;
+    private static final int MOST_FOLDS = 9;
     private static final double NOTICEABLE = 0.01;
 
     /**

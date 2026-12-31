@@ -70,6 +70,7 @@ function Ports({ title, ports, isInput }: { title: string; ports: BlueprintPort[
 }
 
 interface ExportSummaryProps {
+  includesPlant: boolean;
   factory: ExportedFactory;
   exported: ExportedBlueprint;
   style: FactoryStyle;
@@ -83,9 +84,10 @@ interface ExportSummaryProps {
 }
 
 /** The laid out factory: how it looks, how it did in the game, and what it needs. */
-export function ExportSummary({ factory, exported, style, showsParts, labs, drawnAt, onMakeParts, onChangeFactory }: ExportSummaryProps) {
+export function ExportSummary({ includesPlant, factory, exported, style, showsParts, labs, drawnAt, onMakeParts, onChangeFactory }: ExportSummaryProps) {
   const index = useGameIndex();
-  const { content, ports, omissions, warnings, flooring, laboratories, defence, robots, stocks } = exported;
+  const { content, ports, warnings, flooring, laboratories, defence, robots, stocks } = exported;
+  const omissions = exported.omissions.filter(({ reason }) => !includesPlant || reason !== 'POWER_PLANT');
   const collected = [...new Set(stocks.map(({ itemId }) => itemId))].map((itemId) => {
     const chests = stocks.filter((stock) => stock.itemId === itemId);
     return { itemId, count: chests.reduce((sum, { count }) => sum + count, 0), chests: chests.length };
