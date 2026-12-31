@@ -23,7 +23,7 @@ public class BlueprintPress {
      * @param style {@code null} to build it the way it is drawn: with a main bus if the drawing has one
      */
     public record ExportRequest(@NotNull @Valid ProductionPlan plan, @NotNull @Valid FactoryLayout layout, @NotBlank @Size(max = 200) String name,
-                                PoleChoice poles, FactoryPart part, FactoryStyle style) {
+                                PoleChoice poles, FactoryPart part, FactoryStyle style, boolean includePower) {
 
         public ExportRequest {
             poles = poles == null ? PoleChoice.DEFAULT : poles;
@@ -31,8 +31,12 @@ public class BlueprintPress {
             style = style != null || layout == null ? style : FactoryStyle.of(layout);
         }
 
+        public ExportRequest(ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part, FactoryStyle style) {
+            this(plan, layout, name, poles, part, style, false);
+        }
+
         public ExportRequest withPlan(ProductionPlan changed) {
-            return new ExportRequest(changed, layout, name, poles, part, style);
+            return new ExportRequest(changed, layout, name, poles, part, style, includePower);
         }
     }
 
@@ -52,7 +56,7 @@ public class BlueprintPress {
 
     public CheckedBlueprint export(ExportRequest request) {
         GameDataset dataset = registry.get(request.plan().datasetId());
-        ExportedBlueprint exported = exporter.export(dataset, request.plan(), request.layout(), request.name(), request.poles(), request.part(), request.style());
+        ExportedBlueprint exported = exporter.export(dataset, request.plan(), request.layout(), request.name(), request.poles(), request.part(), request.style(), request.includePower());
         return new CheckedBlueprint(exported, ConnectionCheck.of(dataset, request.plan(), exported, decoder.raw(exported.text())));
     }
 }

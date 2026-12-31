@@ -63,18 +63,24 @@ public final class FactoryBuilder {
 
     public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
                                     FactoryStyle style) {
+        return build(dataset, plan, layout, poles, part, style, false);
+    }
+
+    public ConstructedFactory build(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, PoleChoice poles, FactoryPart part,
+                                    FactoryStyle style, boolean includePower) {
+        includePower = includePower && part != FactoryPart.SMELTING && plan.power() != null && plan.power().asksForPower();
         LayoutAnalysis analysis = analyzer.analyze(dataset, plan, layout);
         PartsLine.Split split = PartsLine.split(layout);
         if (split.line() != null && hasNothingBut(dataset, plan, split, analysis, part)) {
-            if (part == FactoryPart.ALL) {
+            if (part == FactoryPart.ALL && !includePower) {
                 ConstructedFactory alone = lineAlone(dataset, plan, split.line(), analysis, poles);
                 if (alone != null) {
                     return alone;
                 }
             }
-            return build(dataset, plan, layout, analysis, new PartsLine.Split(layout, null), poles, part, style);
+            return build(dataset, plan, layout, analysis, new PartsLine.Split(layout, null), poles, part, style, includePower);
         }
-        return build(dataset, plan, split.factory(), analysis, split, poles, part, style);
+        return build(dataset, plan, split.factory(), analysis, split, poles, part, style, includePower);
     }
 
     /** Whether there is no factory, only the line, perhaps with mines or a power plant that are built by hand. */
@@ -88,7 +94,7 @@ public final class FactoryBuilder {
 
     /** @param layout without the line of building parts */
     private static ConstructedFactory build(GameDataset dataset, ProductionPlan planned, FactoryLayout layout, LayoutAnalysis analysis, PartsLine.Split split,
-                                            PoleChoice poles, FactoryPart part, FactoryStyle style) {
+                                            PoleChoice poles, FactoryPart part, FactoryStyle style, boolean includePower) {
         Orientation orientation = Orientation.of(planned, style);
         int turns = orientation.turns();
         ProductionPlan plan = orientation.beforeTurns(planned);
@@ -117,6 +123,15 @@ public final class FactoryBuilder {
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
         }
+        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && includePower) {
+            Pole pole = pole(dataset, poles);
+            List<String> warnings = new ArrayList<>();
+            CompactBuilder.Result empty = new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of());
+            CompactBuilder.Result plant = new PowerAttachment(dataset, plan, pole).attach(empty, 1, warnings);
+            if (plant.site().entities().isEmpty()) throw invalid("Brak zapotrzebowania na prąd.");
+            return Signs.add(dataset, new FactoryOutfitter(dataset, pole, plan).finish(plant,
+                    whole.omissions().stream().filter(o -> o.reason() != ConstructedFactory.Reason.POWER_PLANT).toList(), warnings, 1, null));
+        }
         if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && part == FactoryPart.WITHOUT_SMELTING) {
             throw invalid("Poza piecami nie ma tu maszyn, które da się ułożyć. Wybierz same piece.");
         }
@@ -141,7 +156,7 @@ public final class FactoryBuilder {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
             boolean hasLine = split.line() != null && part != FactoryPart.SMELTING && copies == 1 && fitsLine;
-            Order order = new Order(dataset, plan, analysis, designer, pole, hasLine ? new PartsLineBuilder(dataset, plan, analysis, pole).build(split.line()) : null, split, part, turns);
+            Order order = new Order(dataset, plan, analysis, designer, pole, hasLine ? new PartsLineBuilder(dataset, plan, analysis, pole).build(split.line()) : null, split, part, turns, includePower);
             // A city adds spare machines of its own first.
             BuildTask reinforced = isCity ? share : (style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share).reinforced(plan.reinforcement());
             ConstructedFactory factory = build(order, reinforced, centre == null ? null : centre.divided(copies), poles, style);
@@ -170,7 +185,7 @@ public final class FactoryBuilder {
      * @param line of building parts; {@code null} when this blueprint has none
      */
     private record Order(GameDataset dataset, ProductionPlan plan, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PartsLine line,
-                         PartsLine.Split split, FactoryPart part, int turns) {
+                         PartsLine.Split split, FactoryPart part, int turns, boolean includePower) {
 
         boolean lacksLine() {
             return line == null && split.line() != null && part != FactoryPart.SMELTING;
@@ -348,6 +363,10 @@ public final class FactoryBuilder {
         } else if (order.lacksLine()) {
             warnings.add("Linii części nie ma w tym blueprincie, bo fabryka jest na to za duża. "
                     + "Wybierz linię w „Co przenieść” i wklej ją osobno, raz.");
+        }
+        if (order.includePower()) {
+            result = new PowerAttachment(order.dataset(), order.plan(), order.pole()).attach(result, task.copies(), warnings);
+            omissions.removeIf(o -> o.reason() == ConstructedFactory.Reason.POWER_PLANT);
         }
         return outfitter.finish(result, omissions, warnings, task.copies(), attached.block());
     }

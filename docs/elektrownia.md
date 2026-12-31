@@ -42,6 +42,24 @@ Większa elektrownia to kilka takich samych bloków. Powyżej 15 000 budynków b
 Każdy układ wklejono do prawdziwego Factorio 2.1.28, a parę z kotłów, panele i reaktory także do 1.1.110. Pod
 obciążeniem 99,7% obiecanej mocy zasilanie było pełne przez cały pomiar.
 
+## Elektrownia wraz z fabryką
+
+W eksporcie całej fabryki z planu zaznacz „Połącz elektrownię z fabryką”. Nie jest to osobna strona
+książki: elektrownia, produkcja, przewody i drogi transportu tworzą jeden układ na siatce. Jeśli trzeba
+podzielić duży blueprint na kwadraty, pozostają one częściami tego samego układu.
+
+- Reaktory otrzymują ogniwa z produkcji taśmami, nie wymagają ręcznego napełniania skrzyń. Zużyte
+  ogniwa wracają do wejścia przerobu, o ile takie jest w fabryce, albo trafiają do skrzyń na odpady.
+- Wspólny wlot węgla zasila kotły i produkcję, gdy taśma mieści oba strumienie. Woda jest dzielona
+  na cały układ, jeżeli można zrobić wspólne wejście bez mieszania płynów i bez przekroczenia
+  wydajności pompy. W przeciwnym razie pozostają wyraźnie oznaczone oddzielne wejścia.
+- Pompy przybrzeżne nadal zależą od mapy, a zimna elektrownia jądrowa wymaga zasilania do rozruchu.
+  Elektrownia może zużyć więcej ogniw niż wynika z planu średniej mocy; trzeba zapewnić zapas.
+- Zasilanie i rozmieszczenie sprawdza się w grze: uproszczona symulacja połączeń w aplikacji nie
+  odwzorowuje jeszcze cyklu cieplnego i elektrycznego. Fuzję projektuje się nadal osobno.
+
+Wyłączenie tej opcji pozostawia dotychczasowy eksport samej fabryki.
+
 ## Ograniczenia
 
 - Na Aquilo i platformach strona podaje tylko liczby. Na Aquilo każdy budynek trzeba ogrzewać, a na platformie kształt

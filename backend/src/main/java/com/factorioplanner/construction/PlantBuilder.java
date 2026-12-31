@@ -78,6 +78,31 @@ public final class PlantBuilder {
         return new DesignedPlant(factory, all * (unit.watts - unit.ownWatts), all * unit.ownWatts, supplies(unit, all), kind.startsAlone());
     }
 
+    /** Units for a factory, with fuel and used fuel on belts instead of manually filled chests. */
+    List<PlantUnit> integratedUnits(GameDataset dataset, PlantOrder order, Pole pole) {
+        Planet planet = dataset.planetOrHome(order.planetId());
+        PowerSource source = dataset.findPowerSource(order.sourceId())
+                .filter(s -> planet.powerSources().isEmpty() || planet.powerSources().contains(s.id()))
+                .orElseThrow(() -> invalid("Ta elektrownia nie działa na wybranej planecie."));
+        if (!canBuild(planet) || !poles(source.id()).contains(pole.id()) || source.id().equals("fusion")) {
+            throw invalid("Nie można połączyć tej elektrowni z fabryką przy wybranych słupach lub na tej planecie. Wybierz średnie słupy lub wyłącz dołączanie elektrowni.");
+        }
+        PlantData data = new PlantData(dataset, planet, source, fuel(dataset, planet, source, order.fuelItemId()),
+                order.beltId() == null ? dataset.content().belts().getFirst() : dataset.findBelt(order.beltId()).orElseThrow());
+        PlantKind kind = source.id().equals("nuclear") ? new HeatPlant(data, true, true) : kind(data, pole);
+        double watts = order.megawatts() * PowerSource.WATTS_PER_UNIT;
+        int count = (int) Math.max(kind.leastUnits(), Math.ceil(watts / kind.mostWatts() - 1e-6));
+        PlantUnit unit = kind.unit(Math.min(kind.mostWatts(), watts / count));
+        if (!kind.hasPoles() && !unit.addPoles(pole, List.of())) {
+            throw invalid("Wybrane słupy nie dosięgają budynków elektrowni.");
+        }
+        unit.site.releaseReserved();
+        if (!unit.chests.isEmpty() || (long) count * unit.site.entities().size() > MOST_BUILDINGS) {
+            throw invalid("Elektrownia jest za duża albo wymaga ręcznego uzupełniania paliwa. Podziel plan lub wybierz osobną elektrownię.");
+        }
+        return java.util.Collections.nCopies(count, unit);
+    }
+
     private static int mostUnits(PlantKind kind, PlantUnit unit) {
         int byBuildings = Math.max(1, MOST_BUILDINGS / unit.site.entities().size());
         return kind.isField() ? byBuildings : Math.min(byBuildings, Math.max(1, LONGEST_COLUMN / (Area.around(unit.site.entities()).height() + 1)));
