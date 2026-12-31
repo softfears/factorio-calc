@@ -100,7 +100,7 @@ public final class PlanValidator {
             violations.add(new Violation("power.sourceId", source.get().name() + ": tego źródła nie da się użyć tutaj ("
                     + planet.get().name() + ")"));
         }
-        if (power.kovarexEnrichment()) {
+        if (Boolean.TRUE.equals(power.kovarexEnrichment())) {
             if (!power.sourceId().equals("nuclear") || dataset.content().gameVersion().startsWith("1.")
                     || dataset.findRecipe("kovarex-enrichment-process").filter(new RecipeSelector(dataset, plan)::worksHere).isEmpty()) {
                 violations.add(new Violation("power.kovarexEnrichment", "Automatyczny Kovarex wymaga elektrowni atomowej oraz tej receptury w Factorio 2.x."));

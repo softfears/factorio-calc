@@ -15,9 +15,11 @@ import java.util.Set;
 
 /** Each centrifuge has its own catalyst reserve. The shared factory only sees net isotope flows. */
 final class KovarexDistrict {
-    private static final String RECIPE = "kovarex-enrichment-process";
+    static final String RECIPE = "kovarex-enrichment-process";
     private static final String RARE = "uranium-235";
     private static final String COMMON = "uranium-238";
+    private static final int COMPACT_GAP = 10;
+    private static final int ROUTING_GAP = 18;
     private final Belt belt;
     private final GameDataset dataset;
     private final Pole pole;
@@ -62,16 +64,20 @@ final class KovarexDistrict {
         production = extendReactorPorts(production);
         Area base = Area.around(production.site().entities());
         InvalidRequestException failure = null;
-        for (int[] position : new int[][]{{1, 0}, {-1, 0}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) {
+        // First try the short service corridor; retain the proven wider alignments for complicated routes.
+        for (int[] position : new int[][]{{1, 0, COMPACT_GAP}, {-1, 0, COMPACT_GAP},
+                {1, 0, ROUTING_GAP}, {-1, 0, ROUTING_GAP}, {1, 1, ROUTING_GAP}, {-1, 1, ROUTING_GAP},
+                {1, -1, ROUTING_GAP}, {-1, -1, ROUTING_GAP}}) {
             boolean east = position[0] > 0;
             List<Result> sections = new ArrayList<>(List.of(production));
             int y = base.y() + position[1] * (base.height() + 14);
-            int nextX = east ? base.right() + 18 : base.x() - 18;
+            int gap = position[2];
+            int nextX = east ? base.right() + gap : base.x() - gap;
             for (Result cell : cells) {
                 Area a = Area.around(cell.site().entities());
                 int x = east ? nextX : nextX - a.width();
                 sections.add(SectionPacker.moved(cell, x - a.x(), y - a.y()));
-                nextX = east ? x + a.width() + 18 : x - 18;
+                nextX = east ? x + a.width() + gap : x - gap;
             }
             Result together = SectionPacker.merged(sections);
             List<Port> open = new ArrayList<>(together.ports());

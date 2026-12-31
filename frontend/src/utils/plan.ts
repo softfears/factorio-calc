@@ -84,9 +84,20 @@ export function recipeWorks(plan: ProductionPlan, index: GameIndex, recipe: Reci
   );
 }
 
+/** Standard local fuel cycle for supported nuclear plants. Explicit legacy choices remain readable. */
+export function usesKovarex(plan: ProductionPlan, index: GameIndex): boolean {
+  const recipe = index.recipes.get('kovarex-enrichment-process');
+  return plan.power?.sourceId === 'nuclear'
+    && plan.power.kovarexEnrichment !== false
+    && !index.dataset.gameVersion.startsWith('1.')
+    && recipe !== undefined && recipeWorks(plan, index, recipe)
+    && !plan.importedItems.some((id) => ['uranium-235', 'uranium-238', 'uranium-fuel-cell'].includes(id));
+}
+
 /** Recipe that follows from the chosen power source. */
-export function powerRecipe({ power }: ProductionPlan, index: GameIndex, itemId: string): string | undefined {
-  if (power?.sourceId === 'nuclear' && power.kovarexEnrichment && itemId === 'uranium-235') return 'kovarex-enrichment-process';
+export function powerRecipe(plan: ProductionPlan, index: GameIndex, itemId: string): string | undefined {
+  const { power } = plan;
+  if (itemId === 'uranium-235' && usesKovarex(plan, index)) return 'kovarex-enrichment-process';
   return power && index.powerSources.get(power.sourceId)?.recipes[itemId];
 }
 
