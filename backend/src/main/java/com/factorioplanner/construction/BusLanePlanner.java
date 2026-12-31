@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 /** Counts branches and assigns output belts before the bus occupies any tiles. */
@@ -25,11 +26,14 @@ final class BusLanePlanner {
         this.isLoose = isLoose;
     }
 
-    List<BusItem> plan(List<BusModule> modules) {
+    List<BusItem> plan(List<BusSchedule.Band> bands) {
+        List<BusModule> modules = bands.stream().flatMap(b -> b.modules().stream()).toList();
+        Map<BusModule, Boolean> sides = new HashMap<>();
+        bands.forEach(b -> b.modules().forEach(m -> sides.put(m, b.isEast())));
         List<BusItem> items = new ArrayList<>();
         for (ItemNet net : shared) {
             BusItem item = new BusItem(net);
-            countPorts(item, modules);
+            countPorts(item, modules, sides);
             if (item.uses == 0 && !(net.isSupplied && net.isDelivered)) {
                 continue;
             }
@@ -37,7 +41,7 @@ final class BusLanePlanner {
                 item.columns = new int[1];
             } else {
                 item.suppliedLanes = net.isSupplied ? suppliedLanes(net, modules) : 0;
-                item.isEvenedOut = item.tapsLeft > 0 || net.delivery > item.usableBelt() / 2;
+                item.isEvenedOut = item.tapsLeft() > 0 || net.delivery > item.usableBelt() / 2;
                 planLanes(item, modules);
             }
             items.add(item);
@@ -45,7 +49,7 @@ final class BusLanePlanner {
         return items;
     }
 
-    private static void countPorts(BusItem item, List<BusModule> modules) {
+    private static void countPorts(BusItem item, List<BusModule> modules, Map<BusModule, Boolean> sides) {
         ItemNet net = item.net;
         item.firstModule = net.isSupplied ? -1 : Integer.MAX_VALUE;
         item.lastModule = net.isDelivered ? Integer.MAX_VALUE : -1;
@@ -60,7 +64,10 @@ final class BusLanePlanner {
                 for (Port port : module.ports(true)) {
                     if (port.itemId().equals(net.item)) {
                         demand.accept(port.perSecond());
-                        item.tapsLeft += item.needsTwoBranches(port) ? 2 : 1;
+                        item.branchSides.addLast(sides.get(module));
+                        if (item.needsTwoBranches(port)) {
+                            item.branchSides.addLast(sides.get(module));
+                        }
                         item.uses++;
                     }
                 }
@@ -113,7 +120,7 @@ final class BusLanePlanner {
             }
         }
         int lanes = item.suppliedLanes + loads.size();
-        boolean isSmall = item.tapsLeft > 0 && lanes > 1 && item.net.delivery <= item.wholeDemand * BusItem.SMALL_SHARE;
+        boolean isSmall = item.tapsLeft() > 0 && lanes > 1 && item.net.delivery <= item.wholeDemand * BusItem.SMALL_SHARE;
         boolean madeFromPlates = isMadeFromPlates(item.net, modules);
         item.keepsBelt = item.net.isDelivered && item.net.beltsAtEnd <= 1 && item.net.delivery <= belt * BusItem.SIDE_SHARE
                 && (isSmall || !madeFromPlates && modules.stream().filter(m -> m.touches(item.net) && m.uses(item.net)).limit(2).count() > 1);
