@@ -130,7 +130,9 @@ class BlueprintExporterTest {
     /** The first layout, with a row for every recipe, took 5400 tiles for the first factory and 19400 for the second. */
     @Test
     void factoriesAreCompact() {
-        assertThat(area(plan(SPACE_AGE).perMinute("automation-science-pack", 60).perMinute("logistic-science-pack", 60).build())).isLessThan(1450);
+        // The extra red and green assemblers and their supply now fit the old footprint at 45 SPM.
+        assertThat(area(plan(SPACE_AGE).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45).build())).isLessThan(1450);
+        assertThat(area(plan(SPACE_AGE).perMinute("automation-science-pack", 60).perMinute("logistic-science-pack", 60).build())).isLessThan(1800);
         assertThat(area(science(Compactness.LOOSE))).isGreaterThan(area(science(Compactness.NORMAL)));
         assertThat(area(science(Compactness.NORMAL))).isGreaterThan(area(science(Compactness.TIGHT)));
         assertThat(area(science(Compactness.TIGHT))).isLessThan(3300);

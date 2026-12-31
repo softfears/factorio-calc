@@ -8,7 +8,7 @@ import { useOwnedPlan } from './useOwnedPlan';
 
 const TYPING_PAUSE_MS = 200;
 
-const calculationOf = (plan: ProductionPlan) =>
+export const calculationOf = (plan: ProductionPlan) =>
   queryOptions({
     queryKey: ['calculation', withoutBusChoices(plan)],
     queryFn: ({ signal }) => calculationApi.calculate(plan, signal),

@@ -275,6 +275,18 @@ class PlannerApiIT {
     }
 
     @Test
+    void exportsTheWholeNuclearHeatChain() throws Exception {
+        send(post("/api/v1/power-plants"), """
+                {"datasetId": "vanilla-2.1", "sourceId": "nuclear", "megawatts": 150}
+                """).andExpect(status().isOk())
+                .andExpect(jsonPath("$.blueprint.content.machines[*].machineId", hasItem("nuclear-reactor")))
+                .andExpect(jsonPath("$.blueprint.content.others[*].name", hasItem("heat-pipe")))
+                .andExpect(jsonPath("$.blueprint.content.machines[*].machineId", hasItem("heat-exchanger")))
+                .andExpect(jsonPath("$.blueprint.content.machines[*].machineId", hasItem("steam-turbine")))
+                .andExpect(jsonPath("$.blueprint.ports[*].itemId", hasItem("water")));
+    }
+
+    @Test
     void reviewsAWorldFromTheExportMod() throws Exception {
         String lamp = blueprint(entity(1, "small-lamp", 0.5, 0.5), "");
         String census = """

@@ -28,6 +28,8 @@ final class SmeltingStack {
     private static final int MOST_BEHIND = 6;
     /** Columns around the common belt of a section behind another one, when the ore changes its row only once. */
     private static final int CORRIDOR = 3;
+    /** A passing strand may be a fluid pipe. Its exposed ends must not touch the next pipe. */
+    private static final int PASS_GAP = 1;
 
     /**
      * @param strands from the lowest; {@code null} for something that only passes by
@@ -88,7 +90,7 @@ final class SmeltingStack {
         for (int size : arrangement.tiers()) {
             if (strands.get(next) == null) {
                 rows[next] = bottom - 1;
-                bottom = rows[next] - SmeltingCentre.LINE_GAP;
+                bottom = rows[next] - PASS_GAP;
             } else {
                 open.addAll(tier(next, size));
             }
@@ -124,7 +126,7 @@ final class SmeltingStack {
     }
 
     int top() {
-        return bottom + SmeltingCentre.LINE_GAP;
+        return bottom + (strands.getLast() == null ? PASS_GAP : SmeltingCentre.LINE_GAP);
     }
 
     // --- choice ----------------------------------------------------------------------------------
@@ -200,7 +202,7 @@ final class SmeltingStack {
 
     private static int height(List<Bundle> tier) {
         if (tier.getFirst() == null) {
-            return 1 + SmeltingCentre.LINE_GAP;
+            return 1 + PASS_GAP;
         }
         int highest = 0;
         int passing = 0;

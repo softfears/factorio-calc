@@ -81,9 +81,51 @@ final class PlanReader {
         this.laboratories = readLaboratories(plan, part, turns);
     }
 
-    /** Not for the products themselves: more of them than planned would take ingredients away from the others. */
+    /** Spare assemblers must not take shared gears and plates away from other products. */
     private void addSpareMachines() {
-        tasks.replaceAll((id, task) -> isProduct(id) ? task : task.withSpare());
+        // Keep the planned rate. Round the reserve up even for a single assembler.
+        tasks.replaceAll((id, task) -> switch (task.process().recipe().id()) {
+            case "automation-science-pack" -> task.reinforced(0.50);
+            case "logistic-science-pack" -> task.reinforced(0.25);
+            default -> isProduct(id) ? task : task.withSpare();
+        });
+        reservePackInputs();
+    }
+
+    /** Follow the two pack recipes upstream in production order reversed. Only their share of a shared belt grows. */
+    private void reservePackInputs() {
+        Map<String, Double> extra = new HashMap<>();
+        for (RowTask task : tasks.values()) {
+            String recipe = task.process().recipe().id();
+            if (recipe.equals("automation-science-pack") || recipe.equals("logistic-science-pack")) {
+                // At very low SPM two rounded-up assemblers can consume many times the target.
+                extra.put(task.nodeId(), Math.min(1, 1 / task.utilization() - 1));
+            }
+        }
+        if (extra.isEmpty()) {
+            return;
+        }
+        for (String item : List.of("inserter", "transport-belt", "iron-gear-wheel", "electronic-circuit", "copper-cable", "iron-plate", "copper-plate")) {
+            for (ItemNet net : nets) {
+                if (!net.item.equals(item)) {
+                    continue;
+                }
+                double more = net.consumers.stream().mapToDouble(id -> rate(tasks.get(id), item, false) * extra.getOrDefault(id, 0.0)).sum();
+                double made = net.producers.stream().mapToDouble(id -> rate(tasks.get(id), item, true)).sum() + net.supply;
+                if (more <= 0 || made <= 0) {
+                    continue;
+                }
+                double share = more / made;
+                net.reserve = Math.max(net.reserve, 1 + share);
+                for (String id : net.producers) {
+                    RowTask producer = tasks.get(id);
+                    if (producer.outputs().size() == 1 && producer.fluids().isEmpty()) {
+                        tasks.put(id, producer.withSpare(share));
+                        extra.put(id, share);
+                    }
+                }
+            }
+        }
     }
 
     /**
