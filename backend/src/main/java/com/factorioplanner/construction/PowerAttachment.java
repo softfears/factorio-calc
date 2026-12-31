@@ -29,6 +29,10 @@ final class PowerAttachment {
     }
 
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings) {
+        return attach(factory, copies, warnings, List.of(Area.around(factory.site().entities())));
+    }
+
+    CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings, List<Area> blocks) {
         var calculation = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan);
         var demand = calculation.powerPlant();
         if (demand == null || demand.demandWatts() <= 0) {
@@ -55,7 +59,7 @@ final class PowerAttachment {
         BuildingSite site = factory.site().copy();
         List<Area> areas = new ArrayList<>();
         Area original = Area.around(site.entities());
-        areas.add(original);
+        areas.addAll(blocks);
         List<Port> open = new ArrayList<>(factory.ports());
         List<Port> plantPorts = new ArrayList<>();
         int nextY = original.y();

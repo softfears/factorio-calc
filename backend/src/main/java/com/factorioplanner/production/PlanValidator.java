@@ -100,6 +100,16 @@ public final class PlanValidator {
             violations.add(new Violation("power.sourceId", source.get().name() + ": tego źródła nie da się użyć tutaj ("
                     + planet.get().name() + ")"));
         }
+        if (power.kovarexEnrichment()) {
+            if (!power.sourceId().equals("nuclear") || dataset.content().gameVersion().startsWith("1.")
+                    || dataset.findRecipe("kovarex-enrichment-process").filter(new RecipeSelector(dataset, plan)::worksHere).isEmpty()) {
+                violations.add(new Violation("power.kovarexEnrichment", "Automatyczny Kovarex wymaga elektrowni atomowej oraz tej receptury w Factorio 2.x."));
+            }
+            if (plan.importedItems().contains("uranium-235") || plan.importedItems().contains("uranium-238")
+                    || plan.importedItems().contains("uranium-fuel-cell")) {
+                violations.add(new Violation("power.kovarexEnrichment", "Kovarex wymaga lokalnej produkcji izotopów uranu i ogniw paliwowych."));
+            }
+        }
         boolean burns = power.fuelItemId() == null || dataset.findItem(power.fuelItemId())
                 .filter(i -> i.fuel() != null && i.fuel().categories().contains(source.get().fuelCategory())).isPresent();
         if (!burns) {

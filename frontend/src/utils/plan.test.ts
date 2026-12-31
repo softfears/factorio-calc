@@ -29,6 +29,12 @@ describe('recipe choice', () => {
     expect(activeRecipe({ ...plan, power }, index, 'electricity')).toBe('generate:steam-engine');
   });
 
+  it('selects Kovarex only when enabled for nuclear power', () => {
+    const power = { sourceId: 'nuclear', coverFactory: true, extraMegawatts: 0, groupedReactors: true };
+    expect(activeRecipe({ ...plan, power: { ...power, kovarexEnrichment: true } }, index, 'uranium-235')).toBe('kovarex-enrichment-process');
+    expect(activeRecipe({ ...plan, power }, index, 'uranium-235')).not.toBe('kovarex-enrichment-process');
+  });
+
   it('starts a factory on another planet with the same equipment and no goals', () => {
     const plan2 = { ...plan, targets: [{ itemId: 'coal', amount: 1, unit: 'PER_SECOND' as const }], machineChoices: { smelting: 'electric-furnace' } };
     const other = planOnPlanet(plan2, 'vulcanus');

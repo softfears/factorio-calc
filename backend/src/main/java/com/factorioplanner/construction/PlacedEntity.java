@@ -23,7 +23,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     }
 
     /** @param choosesItself furnaces take the recipe from what is put into them, so the player cannot set it */
-    public record MachineWork(String recipeId, boolean choosesItself, MachineSetup setup) implements Details {
+    public record MachineWork(String recipeId, boolean choosesItself, MachineSetup setup, boolean readsContents) implements Details {
+        public MachineWork(String recipeId, boolean choosesItself, MachineSetup setup) {
+            this(recipeId, choosesItself, setup, false);
+        }
     }
 
     /** The technology is chosen in the game. */
@@ -55,6 +58,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     }
 
     public record ReactorFuelInserter() implements Details {
+    }
+
+    /** Moves an excess isotope only when the entire local catalyst inventory exceeds the seed. */
+    public record KovarexSurplus() implements Details {
     }
 
     /** The inserter moves only these items. */

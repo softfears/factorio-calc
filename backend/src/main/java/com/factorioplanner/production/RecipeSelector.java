@@ -36,6 +36,9 @@ public final class RecipeSelector {
         if (plan.importedItems().contains(item)) {
             return null;
         }
+        if (item.equals("uranium-235") && plan.power() != null && plan.power().kovarexEnrichment()) {
+            return "kovarex-enrichment-process";
+        }
         String chosen = plan.recipeChoices().get(item);
         if (chosen != null) {
             return chosen;
