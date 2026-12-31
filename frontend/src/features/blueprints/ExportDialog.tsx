@@ -31,7 +31,7 @@ import { BookGuide } from './BookGuide';
 import { CityGuide } from './CityGuide';
 import { hasReinforcement } from './repairTexts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
-import { buildFactory } from './buildFactory';
+import { buildFactory, requestedPowerError } from './buildFactory';
 import { SmeltingComparison } from './SmeltingComparison';
 import { useSite } from './useSite';
 import { ExportSettings } from './ExportSettings';
@@ -105,9 +105,10 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const [isWhole, setIsWhole] = useState(false);
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
+  const powerError = exported && !isStale ? requestedPowerError(exportedFactory, exported) : undefined;
   const { base } = settings;
   const surfaceName = useSurfaceName(base);
-  const site = useSite({ base, exported: isStale ? undefined : exported, exportedAt: exporting.dataUpdatedAt, name: partName, flooringId: plan.flooringId });
+  const site = useSite({ base, exported: isStale || powerError ? undefined : exported, exportedAt: exporting.dataUpdatedAt, name: partName, flooringId: plan.flooringId });
   const placed = site.placement?.blueprint;
   const book = isWhole ? undefined : placed ? placed.book : exported?.book?.text;
   const factoryText = book ?? placed?.text ?? exported?.text;
@@ -144,6 +145,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
       footer={
         exported && text && (!broken || accepted === text) &&
         !isStale &&
+        !exporting.error &&
+        !powerError &&
         !site.isWaiting && (
           <>
             <Button
@@ -205,10 +208,11 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
           />
         </div>
         <div className={styles.result}>
-          {withPlant && exported && !isStale && (
+          {withPlant && exported && !isStale && !powerError && !exporting.error && (
             <p className={styles.steps}>
               Elektrownia i fabryka są w jednym układzie. Dostarcz surowce i wodę do oznaczonych wejść.
               Sprawdź komunikaty o rozruchu i dostępności paliwa.
+              {book && ' Elektrownia może znajdować się w kolejnych częściach książki: wklej wszystkie części albo wybierz „W całości”.'}
             </p>
           )}
           {exporting.isFetching && (
@@ -221,6 +225,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
             </p>
           )}
           {exporting.error && <ErrorBanner error={exporting.error} />}
+          {powerError && !exporting.error && <ErrorBanner error={powerError} />}
           {exported && (
             <div className={cx(isStale && styles.stale)} inert={isStale}>
               {broken && text && (

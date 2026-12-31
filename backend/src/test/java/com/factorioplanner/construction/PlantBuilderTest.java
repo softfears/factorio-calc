@@ -3,6 +3,7 @@ package com.factorioplanner.construction;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.planet.Planet;
 import com.factorioplanner.support.Datasets;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,63 @@ class PlantBuilderTest {
             }
         }
         return networks;
+    }
+
+    @Test
+    void everyNuclearFuelBranchEndsAtAnInserterWithoutUnusedBeltTiles() {
+        for (GameDataset dataset : List.of(Datasets.VANILLA_1, Datasets.VANILLA_2)) {
+            var pole = Pole.create(dataset.content().electricPoles().stream()
+                    .filter(p -> p.id().equals("medium-electric-pole")).findFirst().orElseThrow(), dataset.quality("normal"));
+            Belt belt = dataset.content().belts().getFirst();
+            for (double mw : List.of(5.0, 70.0, 300.0, 1000.0)) {
+                var order = new PlantOrder(dataset.id(), null, "nuclear", null, mw, belt.id(), null);
+                for (PlantUnit unit : new PlantBuilder().integratedUnits(dataset, order, pole)) {
+                    Set<Tile> pickups = new HashSet<>();
+                    unit.site.entities().stream().filter(e -> e.name().equals("inserter"))
+                            .map(e -> new Tile(e.left(), e.top()).next(e.direction())).forEach(pickups::add);
+                    assertThat(pickups).hasSize((int) unit.site.entities().stream().filter(e -> e.name().equals("nuclear-reactor")).count());
+
+                    Set<Tile> visited = new HashSet<>();
+                    Set<Tile> ends = new HashSet<>();
+                    Deque<Tile> open = new ArrayDeque<>();
+                    unit.ports.stream().filter(p -> p.isInput() && p.itemId().equals("uranium-fuel-cell"))
+                            .map(p -> new Tile(p.x(), p.y())).forEach(open::add);
+                    while (!open.isEmpty()) {
+                        Tile tile = open.pop();
+                        if (!visited.add(tile)) continue;
+                        PlacedEntity entity = unit.site.at(tile).orElseThrow();
+                        if (entity.name().equals(belt.splitterId())) {
+                            entity.tiles().forEach(t -> open.add(t.next(entity.direction())));
+                            continue;
+                        }
+                        if (entity.details() instanceof PlacedEntity.UndergroundEnd end && end.isEntrance()) {
+                            open.add(pairedExit(unit.site, belt, tile, entity.direction()));
+                            continue;
+                        }
+                        assertThat(entity.name()).isIn(belt.id(), belt.undergroundId());
+                        Tile next = tile.next(entity.direction());
+                        if (unit.site.at(next).map(e -> e.name().equals(belt.id()) || e.name().equals(belt.undergroundId())
+                                || e.name().equals(belt.splitterId())).orElse(false)) {
+                            open.add(next);
+                        } else {
+                            ends.add(tile);
+                        }
+                    }
+                    assertThat(ends).as("%s / %s MW", dataset.id(), mw).containsExactlyInAnyOrderElementsOf(pickups);
+                }
+            }
+        }
+    }
+
+    private static Tile pairedExit(BuildingSite site, Belt belt, Tile entrance, Direction direction) {
+        Tile tile = entrance;
+        for (int i = 1; i <= belt.undergroundDistance(); i++) {
+            tile = tile.next(direction);
+            var candidate = site.at(tile);
+            if (candidate.isPresent() && candidate.get().name().equals(belt.undergroundId()) && candidate.get().direction() == direction
+                    && candidate.get().details() instanceof PlacedEntity.UndergroundEnd end && !end.isEntrance()) return tile;
+        }
+        throw new AssertionError("Underground belt without an exit: " + entrance);
     }
 
     @Test

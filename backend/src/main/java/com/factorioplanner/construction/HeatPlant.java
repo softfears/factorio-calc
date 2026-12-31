@@ -149,7 +149,7 @@ final class HeatPlant implements PlantKind {
             unit.pipes(east, ABOVE, east, BELOW);
             unit.pipes(east, ABOVE, eastEnd(middle, rows[1]), ABOVE);
             unit.pipes(east, BELOW, eastEnd(middle, rows[3]), BELOW);
-            int link = Math.max(BELOW + 1, middle.bottom() + (automated && sources == 4 ? 3 : 1));
+            int link = Math.max(BELOW + 1, middle.bottom() + (automated && sources == 4 ? 7 : 1));
             unit.pipes(middle.left() - 1, BELOW, middle.left() - 1, link);
             unit.pipes(middle.left() - 1, link, middle.right() + 1, link);
             unit.pipes(middle.right() + 1, BELOW, middle.right() + 1, link);
@@ -255,19 +255,36 @@ final class HeatPlant implements PlantKind {
     /** Supply and return each row on separate belts; the return arm reaches across the supply belt. */
     private void reactorBelts(PlantUnit unit, int width, int fuelY, int wasteY, int outside, Edge edge, double rate, int waterCrossing) {
         int right = width - 1;
+        boolean pair = width > data.machine("nuclear-reactor").size().getFirst();
+        Direction inward = Direction.values()[edge.ordinal()].opposite();
+        int splitY = fuelY - inward.dy * 5;
+        int supplyEnd = pair ? splitY - inward.dy : fuelY;
         if (waterCrossing < 0) {
-            unit.site.belt(data.belt(), new Tile(0, outside), new Tile(0, fuelY), new Tile(right, fuelY));
+            if (pair) unit.site.belt(data.belt(), new Tile(0, outside), new Tile(0, supplyEnd));
+            else unit.site.belt(data.belt(), new Tile(0, outside), new Tile(0, fuelY), new Tile(1, fuelY));
             unit.site.belt(data.belt(), new Tile(3, wasteY), new Tile(right, wasteY), new Tile(right, outside));
         } else {
             // The common water pipe runs across the two return/supply columns, above their underground belts.
             unit.site.belt(data.belt(), new Tile(0, outside), new Tile(0, waterCrossing + 2));
             unit.site.undergroundBelt(data.belt(), new Tile(0, waterCrossing + 1), new Tile(0, waterCrossing - 1));
-            unit.site.belt(data.belt(), new Tile(0, waterCrossing - 2), new Tile(0, fuelY), new Tile(right, fuelY));
+            if (waterCrossing - 2 == supplyEnd) unit.site.beltTile(data.belt(), new Tile(0, supplyEnd), inward);
+            else unit.site.belt(data.belt(), new Tile(0, waterCrossing - 2), new Tile(0, supplyEnd));
             unit.site.belt(data.belt(), new Tile(3, wasteY), new Tile(right, wasteY), new Tile(right, waterCrossing - 2));
             unit.site.undergroundBelt(data.belt(), new Tile(right, waterCrossing - 1), new Tile(right, waterCrossing + 1));
             unit.site.belt(data.belt(), new Tile(right, waterCrossing + 2), new Tile(right, outside));
         }
-        // The last fuel belt has no consumer beyond the last reactor.
+        if (pair) {
+            // Share even the first batch between both reactors. Each branch ends at its own fuel arm;
+            // otherwise the cells roll past a disabled arm and collect on tiles it can never reach.
+            int branchY = splitY + inward.dy;
+            int secondArm = data.machine("nuclear-reactor").size().getFirst() + 1;
+            unit.site.splitter(data.belt(), new Tile(0, splitY), new Tile(1, splitY), inward, null);
+            unit.site.belt(data.belt(), new Tile(0, branchY), new Tile(0, fuelY), new Tile(1, fuelY));
+            unit.site.belt(data.belt(), new Tile(1, branchY), new Tile(secondArm - 1, branchY));
+            // Turn before entering the underground, rather than side-loading a single lane.
+            unit.site.beltTile(data.belt(), new Tile(secondArm, branchY), inward);
+            unit.site.undergroundBelt(data.belt(), new Tile(secondArm, branchY + inward.dy), new Tile(secondArm, fuelY));
+        }
         unit.port("uranium-fuel-cell", rate, 0, outside, edge);
         String waste = data.dataset().recipe("burn:uranium-fuel-cell").products().stream()
                 .map(p -> p.item()).filter(item -> !item.equals("heat")).findFirst().orElseThrow();
