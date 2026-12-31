@@ -35,7 +35,7 @@ final class PathFinder {
     }
 
     private final RoutingGrid grid;
-    private final StateQueue queue = new StateQueue();
+    private final StateQueue queue;
     private final double[] best;
     /** States whose cost was set, to forget them quickly. */
     private int[] touched = new int[1024];
@@ -52,6 +52,7 @@ final class PathFinder {
         this.grid = grid;
         // One more row stands for the southern edge.
         int states = (grid.width * (grid.height + 1)) * 4;
+        queue = new StateQueue(states);
         best = new double[states];
         Arrays.fill(best, IMPOSSIBLE);
         isForbidden = new boolean[grid.width * grid.height];
@@ -85,7 +86,8 @@ final class PathFinder {
             best[touched[i]] = IMPOSSIBLE;
         }
         touchedCount = 0;
-        List<Integer> goalStates = new ArrayList<>();
+        int[] goalStates = new int[to.size()];
+        int goalCount = 0;
         int minX = Integer.MAX_VALUE;
         int maxX = 0;
         int minY = Integer.MAX_VALUE;
@@ -96,7 +98,7 @@ final class PathFinder {
             if (goals[state] == null || goal.cost() < goals[state].cost()) {
                 goals[state] = goal;
             }
-            goalStates.add(state);
+            goalStates[goalCount++] = state;
             minX = Math.min(minX, tile % grid.width);
             maxX = Math.max(maxX, tile % grid.width);
             minY = Math.min(minY, tile / grid.width);
@@ -111,7 +113,7 @@ final class PathFinder {
                 best[state] = start.cost();
                 previous[state] = -1;
                 starts[state] = start;
-                queue.add(state, start.cost(), start.cost() + distance(start.tile(), box));
+                queue.addOrDecrease(state, start.cost() + distance(start.tile() % grid.width, start.tile() / grid.width, box));
             }
         }
         Path found = null;
@@ -123,11 +125,8 @@ final class PathFinder {
                 break;
             }
             int state = queue.state();
-            double spent = queue.cost();
+            double spent = best[state];
             queue.removeFirst();
-            if (spent > best[state]) {
-                continue;
-            }
             if (goals[state] != null && previous[state] != -1) {
                 double cost = spent + goals[state].cost();
                 if (cost < reachedCost) {
@@ -145,66 +144,77 @@ final class PathFinder {
             if (cost == IMPOSSIBLE) {
                 continue;
             }
+            int x = tile % grid.width;
+            int y = tile / grid.width;
             double onSurface = isPipe ? cost + pipeCost(job, tile) : cost;
             if (onSurface < IMPOSSIBLE) {
                 for (int turn = -1; turn <= 1; turn++) {
                     Direction leaving = heading.turned(turn);
-                    enter(box, tile, leaving, state, tile, spent + onSurface + (turn == 0 ? 0 : TURN));
+                    enter(box, x + leaving.dx, y + leaving.dy, leaving, state, tile, spent + onSurface + (turn == 0 ? 0 : TURN));
                 }
             }
-            dive(box, job, isPipe, reach, state, tile, heading, spent + cost);
+            dive(box, job, isPipe, reach, state, x, y, heading, spent + cost);
         }
         if (reached != null) {
             found = trace(reachedState, reached);
         }
-        goalStates.forEach(s -> goals[s] = null);
+        for (int state : goalStates) {
+            goals[state] = null;
+        }
         return found;
     }
 
-    private void dive(int[] box, int job, boolean isPipe, int reach, int state, int tile, Direction heading, double cost) {
-        double crossed = below(job, isPipe, heading, tile);
-        int exit = tile;
+    private void dive(int[] box, int job, boolean isPipe, int reach, int state, int x, int y, Direction heading, double cost) {
+        int exit = state / 4;
+        double crossed = below(job, isPipe, heading, exit);
+        int stride = heading.dy * grid.width + heading.dx;
         for (int length = 1; length <= reach && crossed < IMPOSSIBLE; length++) {
-            exit = grid.next(exit, heading);
-            if (exit < 0) {
+            x += heading.dx;
+            y += heading.dy;
+            if (x < 0 || y < 0 || x >= grid.width || y >= grid.height) {
                 return;
             }
+            exit += stride;
             crossed += below(job, isPipe, heading, exit);
             if (length > 1) {
                 double last = cost(job, isPipe, exit);
                 if (last < IMPOSSIBLE) {
-                    enter(box, exit, heading, state, exit, cost + crossed + last + length - 1 + DIVE);
+                    enter(box, x + heading.dx, y + heading.dy, heading, state, exit, cost + crossed + last + length - 1 + DIVE);
                 }
             }
         }
     }
 
-    private void enter(int[] box, int from, Direction leaving, int state, int exit, double cost) {
-        int x = from % grid.width + leaving.dx;
-        int y = from / grid.width + leaving.dy;
+    private void enter(int[] box, int x, int y, Direction leaving, int state, int exit, double cost) {
         if (x < 0 || y < 0 || x >= grid.width || y > grid.height || y == grid.height && leaving != Direction.SOUTH) {
             return;
         }
-        int next = (y * grid.width + x) * 4 + leaving.ordinal();
+        int tile = y * grid.width + x;
+        int next = tile * 4 + leaving.ordinal();
         if (cost < best[next] - 1e-9) {
+            // The route may end at a blocked tile without building on it.
+            if (goals[next] == null && (y == grid.height || grid.owner[tile] == RoutingGrid.BLOCK || isForbidden[tile])) {
+                return;
+            }
             touch(next);
             best[next] = cost;
             previous[next] = state;
             exits[next] = exit;
-            queue.add(next, cost, cost + distance(next / 4, box));
+            queue.addOrDecrease(next, cost + distance(x, y, box));
         }
     }
 
     private void touch(int state) {
+        if (best[state] != IMPOSSIBLE) {
+            return;
+        }
         if (touchedCount == touched.length) {
             touched = Arrays.copyOf(touched, 2 * touchedCount);
         }
         touched[touchedCount++] = state;
     }
 
-    private double distance(int tile, int[] box) {
-        int x = tile % grid.width;
-        int y = tile / grid.width;
+    private static double distance(int x, int y, int[] box) {
         return Math.max(0, Math.max(box[0] - x, x - box[1])) + Math.max(0, Math.max(box[2] - y, y - box[3]));
     }
 

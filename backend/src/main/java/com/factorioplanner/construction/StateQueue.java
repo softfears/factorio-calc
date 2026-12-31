@@ -6,11 +6,20 @@ import java.util.Arrays;
 final class StateQueue {
 
     private int[] states = new int[1024];
-    private double[] costs = new double[1024];
+    /** Heap index of each queued state, or -1 if absent. */
+    private final int[] positions;
     private double[] estimates = new double[1024];
     private int size;
 
+    StateQueue(int stateCount) {
+        positions = new int[stateCount];
+        Arrays.fill(positions, -1);
+    }
+
     void clear() {
+        for (int i = 0; i < size; i++) {
+            positions[states[i]] = -1;
+        }
         size = 0;
     }
 
@@ -22,22 +31,20 @@ final class StateQueue {
         return states[0];
     }
 
-    /** Cost at which the first state was added. */
-    double cost() {
-        return costs[0];
-    }
-
     double estimate() {
         return estimates[0];
     }
 
-    void add(int state, double cost, double estimate) {
-        if (size == states.length) {
-            states = Arrays.copyOf(states, 2 * size);
-            costs = Arrays.copyOf(costs, 2 * size);
-            estimates = Arrays.copyOf(estimates, 2 * size);
+    /** The caller only offers a state when its cost improves. Its remaining distance is unchanged. */
+    void addOrDecrease(int state, double estimate) {
+        int place = positions[state];
+        if (place < 0) {
+            if (size == states.length) {
+                states = Arrays.copyOf(states, 2 * size);
+                estimates = Arrays.copyOf(estimates, 2 * size);
+            }
+            place = size++;
         }
-        int place = size++;
         while (place > 0) {
             int parent = (place - 1) / 2;
             if (!isBefore(estimate, state, parent)) {
@@ -46,13 +53,15 @@ final class StateQueue {
             move(parent, place);
             place = parent;
         }
-        put(place, state, cost, estimate);
+        put(place, state, estimate);
     }
 
     void removeFirst() {
-        size--;
+        positions[states[0]] = -1;
+        if (--size == 0) {
+            return;
+        }
         int state = states[size];
-        double cost = costs[size];
         double estimate = estimates[size];
         int place = 0;
         while (2 * place + 1 < size) {
@@ -66,7 +75,7 @@ final class StateQueue {
             move(child, place);
             place = child;
         }
-        put(place, state, cost, estimate);
+        put(place, state, estimate);
     }
 
     /** Equal estimates are ordered by state, so that the result never depends on chance. */
@@ -75,12 +84,12 @@ final class StateQueue {
     }
 
     private void move(int from, int to) {
-        put(to, states[from], costs[from], estimates[from]);
+        put(to, states[from], estimates[from]);
     }
 
-    private void put(int place, int state, double cost, double estimate) {
+    private void put(int place, int state, double estimate) {
         states[place] = state;
-        costs[place] = cost;
+        positions[state] = place;
         estimates[place] = estimate;
     }
 }

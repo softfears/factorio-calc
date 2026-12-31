@@ -265,8 +265,15 @@ final class CompactBuilder {
     /** From the smallest. */
     private static List<Arrangement> arrangements(List<BlockDivider> dividers, Effort effort, IntStream gaps) {
         int[] seeds = gaps.flatMap(gap -> IntStream.range(0, effort.seeds()).map(seed -> gap * effort.seeds() + seed)).toArray();
-        return dividers.stream().flatMap(d -> Arrays.stream(seeds).parallel()
-                .mapToObj(i -> arrange(d, effort, i / effort.seeds(), i % effort.seeds()))).sorted(Comparator.comparingLong(Arrangement::area)).toList();
+        // A flatMap would consume each inner stream sequentially. Collect the independent seeds in
+        // encounter order so equal areas still prefer the same divider, gap and seed.
+        List<Arrangement> candidates = new ArrayList<>();
+        for (BlockDivider divider : dividers) {
+            candidates.addAll(Arrays.stream(seeds).parallel()
+                    .mapToObj(i -> arrange(divider, effort, i / effort.seeds(), i % effort.seeds())).toList());
+        }
+        candidates.sort(Comparator.comparingLong(Arrangement::area));
+        return candidates;
     }
 
     private static Arrangement arrange(BlockDivider divider, Effort effort, int gap, int seed) {
