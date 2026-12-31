@@ -71,6 +71,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record KovarexSeedSupply(boolean rare) implements Details {
     }
 
+    /** Remembers that a local catalyst reserve reached 40, despite transient moves between inventories. */
+    public record KovarexStartupLatch() implements Details {
+    }
+
     /** The inserter moves only these items. */
     public record InserterFilter(List<String> itemIds) implements Details {
     }

@@ -199,7 +199,7 @@ final class KovarexDistrict {
                 new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), 8, 10, Edge.SOUTH),
                 ore);
         site.reserve(ports.stream().flatMap(p -> p.wayOut(3)).toList());
-        if (!new PowerGrid(site, pole).supply(site.entities().stream().filter(e -> e.name().equals("centrifuge") || e.name().equals("fast-inserter")).toList())) {
+        if (!new PowerGrid(site, pole).supply(site.entities().stream().filter(e -> e.name().equals("centrifuge") || e.name().equals("fast-inserter") || e.name().equals("decider-combinator")).toList())) {
             throw FactoryBuilder.invalid("Brak zasilania obiegu Kovarexa. Wybierz inne słupy.");
         }
         site.releaseReserved();

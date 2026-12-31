@@ -38,6 +38,12 @@ final class KovarexSeedBank {
         PlacedEntity seed = PlacedEntity.small("fast-inserter", new Tile(1, 2), Direction.NORTH, new PlacedEntity.KovarexSeedSupply(true));
         site.add(seed);
         site.redWire(reserve, false, seed, false);
+        // Feedback avoids restarting the bank every time an inserter briefly holds a catalyst.
+        PlacedEntity latch = new PlacedEntity("decider-combinator", -1, 1, 2, 1, Direction.EAST,
+                new PlacedEntity.KovarexStartupLatch());
+        site.add(latch);
+        site.redWire(reserve, false, latch, false);
+        site.redWire(latch, true, latch, false);
         PlacedEntity previous = seed;
         for (int i = 0; i < count; i++) {
             int y = -6 - i * 4;

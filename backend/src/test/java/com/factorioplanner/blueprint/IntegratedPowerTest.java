@@ -130,8 +130,19 @@ class IntegratedPowerTest {
         var seed = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
                 .path("first_signal").path("name").asText().equals("uranium-235")
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals("<")).toList();
-        assertThat(seed).hasSize(13 * centrifuges.size()).allMatch(e -> e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40);
-        assertThat(seed.stream().filter(e -> e.path("use_filters").asBoolean()).toList()).hasSameSizeAs(centrifuges);
+        assertThat(seed).hasSameSizeAs(centrifuges).allMatch(e -> e.path("use_filters").asBoolean()
+                && e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40);
+        var oreFeeds = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+                .path("first_signal").path("name").asText().equals("signal-S")).toList();
+        assertThat(oreFeeds).hasSize(12 * centrifuges.size()).allMatch(e -> e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 0
+                && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals("="));
+        var latches = entities.valueStream().filter(e -> e.path("control_behavior").path("decider_conditions").path("outputs").path(0)
+                .path("signal").path("name").asText().equals("signal-S")).toList();
+        assertThat(latches).hasSameSizeAs(centrifuges).allMatch(e -> {
+            int id = e.path("entity_number").asInt();
+            return ExportedGames.json(blueprint).path("wires").valueStream().anyMatch(w ->
+                    w.get(0).asInt() == id && w.get(2).asInt() == id);
+        });
         assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(12L * centrifuges.size());
         assertThat(entities.valueStream().filter(e -> e.path("filter").asText().equals("uranium-235")).toList()).hasSameSizeAs(centrifuges);
         assertThat(blueprint.ports()).anyMatch(p -> p.isInput() && p.itemId().equals("uranium-ore") && p.perSecond() == 10.0);
