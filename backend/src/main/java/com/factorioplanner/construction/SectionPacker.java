@@ -2,6 +2,8 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.construction.CompactBuilder.Result;
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
+import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.gamedata.GameDataset;
 
 import java.util.ArrayList;
@@ -17,7 +19,7 @@ import java.util.stream.Stream;
 /**
  * Puts small factories, each with its inputs in the north and its chests in the south, into one low block. They stand in two rows with a way between them, from which the player reaches the chests of both. The southern row
  * is turned round, so ore comes from outside to both. On a common intake frontage all sections
- * instead remain in a single row facing the same way.
+ * remain facing the same way; wide frontages can use multiple rows with their own approach corridors.
  */
 final class SectionPacker {
 
@@ -32,6 +34,8 @@ final class SectionPacker {
     private static final int MOST_DIVIDED = 14;
     /** The player's belts come this far straight on. */
     private static final int WAY_OUT = 12;
+    private static final int MAX_FRONTAGE_ROWS = 6;
+    private static final int INLET_SPACING = 2;
 
     private final GameDataset dataset;
     private final Pole pole;
@@ -79,13 +83,20 @@ final class SectionPacker {
     }
 
     /** @return {@code null} when the poles cannot be joined */
-    Result pack(List<Result> sections, boolean oneSided) {
+    Result pack(List<Result> sections, boolean oneSided, boolean wideFrontage) {
         if (sections.size() == 1) {
             return sections.getFirst();
         }
         // The turned row is reversed, so its low ends stand below the high ones of the other row.
         List<Result> sorted = sections.stream().sorted(Comparator.comparingInt((Result r) -> ground(r).height()).reversed()).toList();
         if (oneSided) {
+            if (wideFrontage && sorted.stream().flatMap(s -> s.ports().stream())
+                    .allMatch(p -> p.isInput() && p.edge() == Edge.NORTH)) {
+                Result wide = wideFrontage(sorted);
+                if (wide != null) {
+                    return wide;
+                }
+            }
             Result row = row(sorted);
             return connectPoles(row) ? row : null;
         }
@@ -93,6 +104,125 @@ final class SectionPacker {
                 .flatMap(rows -> both(row(rows.upper()), row(rows.lower())))
                 .sorted(Comparator.comparingDouble(r -> score(ground(r).width(), ground(r).height())))
                 .filter(this::connectPoles).findFirst().orElse(null);
+    }
+
+    /**
+     * A horizontal main bus is drawn with north-facing inputs and turned at the very end.
+     * A single canonical row would therefore become a tall column beside it. Balance the
+     * independent sections across several canonical rows, giving each downstream row an
+     * unobstructed set of approach lanes on the west side (south on the finished map).
+     * All exposed inputs still point north, i.e. west after rotation.
+     */
+    private Result wideFrontage(List<Result> sections) {
+        List<Result> candidates = new ArrayList<>();
+        for (int count = 1; count <= Math.min(MAX_FRONTAGE_ROWS, sections.size()); count++) {
+            List<List<Result>> groups = balancedRows(sections, count);
+            List<Result> rows = groups.stream().map(this::row).toList();
+            Result candidate = frontage(rows);
+            if (candidate != null) {
+                candidates.add(candidate);
+            }
+        }
+        // Score in final map coordinates: a wide landscape block, not a tall strip.
+        return candidates.stream().sorted(Comparator.comparingDouble(SectionPacker::landscapeScore))
+                .filter(this::connectPoles).findFirst().orElse(null);
+    }
+
+    private static double landscapeScore(Result result) {
+        Area area = ground(result);
+        double width = area.height(); // after the common quarter turn
+        double height = area.width();
+        // Prefer a broad strip under the bus. A square is acceptable if stretching
+        // it would waste too much land on approach lanes.
+        return width * height * Math.max(1, Math.max(Math.pow(1.5 * height / width, 2), width / (2.5 * height)));
+    }
+
+    private static List<List<Result>> balancedRows(List<Result> sections, int count) {
+        List<List<Result>> groups = new ArrayList<>();
+        int[] widths = new int[count];
+        for (int i = 0; i < count; i++) {
+            groups.add(new ArrayList<>());
+        }
+        for (Result section : sections.stream().sorted(Comparator.comparingInt((Result r) -> ground(r).width()).reversed()).toList()) {
+            int best = 0;
+            for (int i = 1; i < count; i++) {
+                if (widths[i] < widths[best]) {
+                    best = i;
+                }
+            }
+            groups.get(best).add(section);
+            widths[best] += ground(section).width() + GAP;
+        }
+        groups.forEach(g -> g.sort(Comparator.comparingInt((Result r) -> ground(r).height()).reversed()));
+        return groups;
+    }
+
+    private Result frontage(List<Result> rows) {
+        List<Result> placed = new ArrayList<>();
+        List<Port> open = new ArrayList<>();
+        int bottom = 0;
+        int outside = -GAP;
+        for (Result row : rows) {
+            Area area = ground(row);
+            boolean first = placed.isEmpty();
+            int gap = first ? 0 : WAY + INLET_SPACING * row.ports().size();
+            Result band = moved(row, -area.x(), bottom + gap - area.y());
+            placed.add(band);
+            bottom = ground(band).bottom();
+            if (first) {
+                open.addAll(band.ports());
+                continue;
+            }
+            List<Port> inputs = band.ports().stream().sorted(Comparator.comparingInt(Port::x)).toList();
+            int top = ground(band).y();
+            for (int i = 0; i < inputs.size(); i++) {
+                Port port = inputs.get(i);
+                int lane = outside - INLET_SPACING * (inputs.size() - i);
+                int turn = top - WAY - INLET_SPACING * i;
+                if (!approach(band.site(), port, lane, turn)) {
+                    return null;
+                }
+                open.add(new Port(port.itemId(), true, port.perSecond(), lane, 0));
+            }
+            outside -= INLET_SPACING * inputs.size() + GAP;
+        }
+        Result result = merged(placed);
+        return new Result(result.site(), open, result.stations(), result.scarce());
+    }
+
+    /** The outer routes always turn farther out than the inner routes, so they never cross. */
+    private boolean approach(BuildingSite site, Port port, int lane, int turn) {
+        Tile start = new Tile(lane, 0);
+        Tile first = new Tile(lane, turn);
+        Tile second = new Tile(port.x(), turn);
+        Tile last = new Tile(port.x(), port.y() - 1);
+        List<Tile> vertical = tiles(start, first.next(Direction.NORTH));
+        List<Tile> horizontal = tiles(first.next(Direction.EAST), second.next(Direction.WEST));
+        List<Tile> entry = tiles(second.next(Direction.SOUTH), last);
+        if (!Stream.of(vertical, horizontal, entry, List.of(first, second)).flatMap(List::stream).allMatch(site::isFree)) {
+            return false;
+        }
+        if (!dataset.item(port.itemId()).isFluid()) {
+            Belt belt = SideExits.beltAt(dataset, site, port);
+            site.belt(belt, start, first, second, last);
+            return true;
+        }
+        int reach = dataset.content().pipeline().undergroundDistance();
+        site.pipe(first);
+        site.pipe(second);
+        return StraightPipe.build(site, vertical, site::isFree, reach)
+                && StraightPipe.build(site, horizontal, site::isFree, reach)
+                && StraightPipe.build(site, entry, site::isFree, reach);
+    }
+
+    private static List<Tile> tiles(Tile first, Tile last) {
+        if (first.equals(last)) {
+            return List.of(first);
+        }
+        Direction direction = first.towards(last);
+        int length = Math.abs(first.x() - last.x()) + Math.abs(first.y() - last.y());
+        return IntStream.rangeClosed(0, length)
+                .mapToObj(i -> new Tile(first.x() + i * direction.dx, first.y() + i * direction.dy)).toList();
     }
 
     private static List<Rows> divisions(List<Result> sections) {

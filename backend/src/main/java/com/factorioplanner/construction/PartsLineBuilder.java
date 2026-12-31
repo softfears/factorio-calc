@@ -7,6 +7,7 @@ import com.factorioplanner.factory.LayoutAnalysis;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.ProductionTarget;
 
 import java.util.ArrayList;
@@ -69,7 +70,9 @@ final class PartsLineBuilder {
         if (sections.isEmpty()) {
             return null;
         }
-        CompactBuilder.Result block = new SectionPacker(dataset, pole).pack(sections, oneSided);
+        LaboratoryPlace.Side side = plan.partsLineSide();
+        boolean wideFrontage = side == null || side == LaboratoryPlace.Side.BOTTOM || side == LaboratoryPlace.Side.TOP;
+        CompactBuilder.Result block = new SectionPacker(dataset, pole).pack(sections, oneSided, wideFrontage);
         if (block == null) {
             throw FactoryBuilder.invalid("Wybrane słupy nie połączą sekcji linii części. Wybierz słupy o większym zasięgu.");
         }

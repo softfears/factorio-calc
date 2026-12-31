@@ -27,6 +27,7 @@ final class CrackingLast {
     }
 
     private final BuildingSite site;
+    private final List<ConstructedFactory.Port> ports;
     private final PipeNetwork pipes;
     private final Collection<String> cracking;
     private final Map<String, RowTask> tasks = new HashMap<>();
@@ -40,6 +41,7 @@ final class CrackingLast {
     /** @param cracking recipes that only use up what nobody else needs */
     CrackingLast(CompactBuilder.Result factory, Pole pole, int pipeReach, Collection<String> cracking) {
         this.site = factory.site();
+        this.ports = factory.ports();
         this.cracking = cracking;
         for (Station station : factory.stations()) {
             tasks.put(station.task().process().recipe().id() + station.task().machine().id(), station.task());
@@ -54,6 +56,7 @@ final class CrackingLast {
     /** @return whether every machine that shares oil with crackers now comes first */
     boolean build() {
         site.reserveRooms();
+        site.reserve(ports.stream().flatMap(p -> Stream.of(p.ahead(1), p.ahead(2), p.ahead(3))).toList());
         boolean isDone = true;
         Set<Tile> seen = new HashSet<>();
         for (Tile start : List.copyOf(users)) {

@@ -48,22 +48,30 @@ class PackChannelTest {
         assertThat(channel.ports()).noneMatch(p -> PACKS.get(0).equals(p.itemId()));
     }
 
-    /** Oil passes below the common belts, too. */
+    /** Surplus fluids need not travel to the far side of the laboratory channel. */
     @Test
     void otherOutputsPassBelow() {
         PackChannel channel = build(List.of(output(PACKS.get(0), 10), output("light-oil", 50), output("iron-plate", 60), output(PACKS.get(0), PART)), false);
         assertThat(channel.ports()).filteredOn(p -> !p.isInput()).extracting(Port::itemId).containsExactlyInAnyOrder("light-oil", "iron-plate");
+        assertThat(channel.ports()).filteredOn(p -> p.itemId().equals("light-oil"))
+                .containsExactly(new Port("light-oil", false, 1, 50, 0));
+        assertThat(site.entities()).filteredOn(e -> e.name().equals("pipe") || e.name().equals("pipe-to-ground")).hasSize(1);
     }
 
     /** A building on an occupied tile would fail right here. */
     private PackChannel build(List<Port> outputs, boolean isEastward) {
         PackChannel channel = new PackChannel(site, SPACE_AGE.content().pipeline().undergroundDistance());
         channel.build(new CompactBuilder.Result(site, outputs, List.of(), Set.of()), laboratories, item -> item.equals("light-oil") ? null : belt, isEastward);
+        assertThat(channel.finishLocalFluids()).isTrue();
         return channel;
     }
 
     private Port output(String item, int x) {
-        site.beltTile(belt, new Tile(x, 0), Direction.SOUTH);
+        if (item.equals("light-oil")) {
+            site.pipe(new Tile(x, 0));
+        } else {
+            site.beltTile(belt, new Tile(x, 0), Direction.SOUTH);
+        }
         return new Port(item, false, 1, x, 0);
     }
 

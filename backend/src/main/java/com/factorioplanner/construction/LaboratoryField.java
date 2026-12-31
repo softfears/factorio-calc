@@ -43,18 +43,21 @@ final class LaboratoryField {
      */
     static Attached attach(GameDataset dataset, CompactBuilder.Result factory, Function<String, Belt> beltOf, Laboratories laboratories,
                            InserterChooser inserters, Pole pole, int pipeReach) {
+        boolean hasFluidOutput = factory.ports().stream().anyMatch(p -> !p.isInput() && beltOf.apply(p.itemId()) == null);
         for (int room = 0; room <= LaboratoryLayout.mostRoom(laboratories); room++) {
-            CompactBuilder.Result copy = new CompactBuilder.Result(factory.site().copy(), factory.ports(), factory.stations(), factory.scarce());
-            Attached attached = attach(dataset, copy, beltOf, laboratories, inserters, pole, pipeReach, room);
-            if (attached != null) {
-                return attached;
+            for (boolean preferLocalFluids : hasFluidOutput ? new boolean[]{true, false} : new boolean[]{false}) {
+                CompactBuilder.Result copy = new CompactBuilder.Result(factory.site().copy(), factory.ports(), factory.stations(), factory.scarce());
+                Attached attached = attach(dataset, copy, beltOf, laboratories, inserters, pole, pipeReach, room, preferLocalFluids);
+                if (attached != null) {
+                    return attached;
+                }
             }
         }
         return null;
     }
 
     private static Attached attach(GameDataset dataset, CompactBuilder.Result factory, Function<String, Belt> beltOf, Laboratories laboratories,
-                                   InserterChooser inserters, Pole pole, int pipeReach, int room) {
+                                   InserterChooser inserters, Pole pole, int pipeReach, int room, boolean preferLocalFluids) {
         Area area = Area.around(factory.site().entities());
         LaboratoryLayout layout = LaboratoryLayout.create(dataset, laboratories, inserters, pole, area.width(), room);
         Area size = new Area(0, 0, layout.width(), layout.height());
@@ -62,20 +65,20 @@ final class LaboratoryField {
         Side side = PackRoute.side(place, area, size.width(), size.height());
         Area wanted = place.hasOwnPlace() ? size.at(area.x() + place.x(), area.y() + place.y()) : size;
         if (side != Side.LEFT) {
-            return new LaboratoryField(layout, pole, laboratories).build(factory, beltOf, side, wanted, place.hasOwnPlace(), area, pipeReach);
+            return new LaboratoryField(layout, pole, laboratories).build(factory, beltOf, side, wanted, place.hasOwnPlace(), area, pipeReach, preferLocalFluids);
         }
         Laboratories turned = laboratories.mirrored();
         Attached mirrored = new LaboratoryField(LaboratoryLayout.create(dataset, turned, inserters, pole, area.width(), room), pole, turned)
-                .build(factory.mirrored(), beltOf, Side.RIGHT, wanted.mirrored(), place.hasOwnPlace(), area.mirrored(), pipeReach);
+                .build(factory.mirrored(), beltOf, Side.RIGHT, wanted.mirrored(), place.hasOwnPlace(), area.mirrored(), pipeReach, preferLocalFluids);
         return mirrored == null ? null : new Attached(mirrored.factory().mirrored(), mirrored.block().mirrored());
     }
 
     private Attached build(CompactBuilder.Result factory, Function<String, Belt> beltOf, Side side, Area wanted, boolean isMoved,
-                           Area area, int pipeReach) {
+                           Area area, int pipeReach, boolean preferLocalFluids) {
         BuildingSite whole = factory.site();
         // The way to the other sides leads past the south-eastern corner.
         boolean isEastward = side != Side.BOTTOM || isMoved && 2 * wanted.x() + wanted.width() > 2 * area.x() + area.width();
-        PackChannel channel = new PackChannel(whole, pipeReach);
+        PackChannel channel = new PackChannel(whole, pipeReach, preferLocalFluids);
         int row = channel.build(factory, laboratories, beltOf, isEastward);
         // The easternmost belt is the first one to turn, so the ones west of it pass below.
         List<PackLine> order = laboratories.lines().stream().sorted(Comparator.comparingInt((PackLine l) -> -channel.column(l))).toList();
@@ -91,7 +94,14 @@ final class LaboratoryField {
         UnaryOperator<PlacedEntity> setDown = e -> e.flipped(route.isAcross(), route.isDown())
                 .moved(route.isAcross() ? field.right() : field.x(), route.isDown() ? field.bottom() : field.y());
         layout.site().entities().forEach(e -> whole.add(setDown.apply(e)));
-        if (!new FieldPoles(whole, pole).cover(layout.consumers().stream().map(setDown).toList()) || !new PowerGrid(whole, pole).connect()) {
+        if (!channel.finishLocalFluids()) {
+            return null;
+        }
+        // Keep the new fluid outlets accessible when connecting the laboratory poles.
+        whole.reserve(channel.localOutlets().stream().flatMap(p -> Stream.of(p.ahead(1), p.ahead(2), p.ahead(3))).toList());
+        boolean powered = new FieldPoles(whole, pole).cover(layout.consumers().stream().map(setDown).toList()) && new PowerGrid(whole, pole).connect();
+        whole.releaseReserved();
+        if (!powered) {
             return null;
         }
         return new Attached(new CompactBuilder.Result(whole, channel.ports(), Stream.concat(factory.stations().stream(), layout.stations().stream()).toList(), factory.scarce()),
