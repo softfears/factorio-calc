@@ -79,6 +79,7 @@ export interface PowerSettings {
   extraMegawatts: number;
   /** Reactors stand side by side for the neighbour bonus. */
   groupedReactors: boolean;
+  kovarexEnrichment?: boolean;
 }
 
 /** Furnaces at the head of the factory, or as a part and a blueprint of their own. */

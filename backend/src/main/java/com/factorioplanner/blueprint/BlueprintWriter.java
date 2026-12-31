@@ -286,6 +286,9 @@ public final class BlueprintWriter {
                     }
                 }
                 writeSetup(node, work.setup(), MODULE_INVENTORY, modern);
+                if (modern && work.readsContents()) {
+                    node.putObject("control_behavior").put("read_contents", true).put("include_in_crafting", true);
+                }
             }
             case LaboratoryWork(MachineSetup setup) -> writeSetup(node, setup, LABORATORY_MODULE_INVENTORY, modern);
             case PoleKind(String qualityId) -> {
@@ -323,6 +326,13 @@ public final class BlueprintWriter {
                 ObjectNode behaviour = node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true);
                 behaviour.putObject("circuit_condition").put("constant", 0).put("comparator", ">")
                         .putObject("first_signal").put("type", "virtual").put("name", "signal-A");
+            }
+            case PlacedEntity.KovarexSurplus surplus -> {
+                node.put("override_stack_size", 1).put("use_filters", true);
+                node.putArray("filters").addObject().put("index", 1).put("name", "uranium-235").put("quality", "normal").put("comparator", "=");
+                node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true)
+                        .putObject("circuit_condition").put("constant", 40).put("comparator", ">")
+                        .putObject("first_signal").put("type", "item").put("name", "uranium-235");
             }
             case InserterFilter(List<String> itemIds) -> {
                 ArrayNode filters = node.putArray("filters");

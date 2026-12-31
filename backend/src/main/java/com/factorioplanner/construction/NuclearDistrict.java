@@ -152,10 +152,15 @@ final class NuclearDistrict {
     }
 
     Result attach(Result factory, BuildTask fuel, List<String> warnings) {
-        Result production = buildFuel(fuel);
-        warnings.addAll(new BuildWarnings(dataset, production.stations(), fuel.nets(), production.scarce()).listSupplies());
+        KovarexDistrict kovarex = plan.power().kovarexEnrichment() ? new KovarexDistrict(fuel, belt, pole) : null;
+        Result production = buildFuel(kovarex == null ? fuel : kovarex.remainder(fuel));
+        warnings.addAll(new BuildWarnings(dataset, production.stations(),
+                kovarex == null ? fuel.nets() : fuel.nets().stream()
+                        .filter(n -> !n.item.equals("uranium-235") && !n.item.equals("uranium-238")).toList(), production.scarce()).listSupplies());
         // All uranium routes, including the return from the reactors, are made here.
-        Result plant = new PowerAttachment(dataset, plan, pole).attach(production, fuel.copies(), warnings);
+        PowerAttachment attachment = new PowerAttachment(dataset, plan, pole);
+        Result plant = kovarex == null ? attachment.attach(production, fuel.copies(), warnings)
+                : kovarex.attach(production, warnings, attachment, fuel.copies());
         warnings.add("Elektrownia atomowa ma osobny blok produkcji i przerobu paliwa. Doprowadź materiały do oznaczonych wejść tego bloku.");
         if (factory.site().entities().isEmpty()) return plant;
 

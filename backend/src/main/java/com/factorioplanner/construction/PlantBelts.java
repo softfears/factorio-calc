@@ -97,6 +97,11 @@ final class PlantBelts {
 
     /** Split the source into two real, separate transport lines, not two side-loading belts. */
     List<Port> split(Port from, Belt belt) {
+        return split(from, belt, false);
+    }
+
+    /** Prefer the straight branch when the other branch is only an overflow. */
+    List<Port> split(Port from, Belt belt, boolean prioritizeFirst) {
         Direction direction = Direction.values()[from.edge().ordinal()];
         for (int distance = 1; distance <= 12; distance++) {
             Tile first = from.ahead(distance);
@@ -109,7 +114,7 @@ final class PlantBelts {
                 for (int i = 1; i < distance; i++) straight &= clear(from.ahead(i), from);
                 if (!straight) continue;
                 for (int i = 1; i < distance; i++) site.beltTile(belt, from.ahead(i), direction);
-                site.splitter(belt, first, second, direction, null);
+                site.splitter(belt, first, second, direction, prioritizeFirst ? (side == 1 ? "left" : "right") : null);
                 return List.of(new Port(from.itemId(), false, from.perSecond(), first.x(), first.y(), from.edge()),
                         new Port(from.itemId(), false, from.perSecond(), second.x(), second.y(), from.edge()));
             }
@@ -139,6 +144,12 @@ final class PlantBelts {
             }
         }
         return List.of();
+    }
+
+    /** Shield previously routed underground spans from a second routing pass. */
+    List<Area> undergroundAreas() {
+        return crossings.stream().map(c -> new Area(Math.min(c.from().x(), c.to().x()), Math.min(c.from().y(), c.to().y()),
+                Math.abs(c.from().x() - c.to().x()) + 1, Math.abs(c.from().y() - c.to().y()) + 1)).toList();
     }
 
     record SharedInput(Port external, Port branch) {}

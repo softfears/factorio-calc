@@ -86,6 +86,7 @@ export function recipeWorks(plan: ProductionPlan, index: GameIndex, recipe: Reci
 
 /** Recipe that follows from the chosen power source. */
 export function powerRecipe({ power }: ProductionPlan, index: GameIndex, itemId: string): string | undefined {
+  if (power?.sourceId === 'nuclear' && power.kovarexEnrichment && itemId === 'uranium-235') return 'kovarex-enrichment-process';
   return power && index.powerSources.get(power.sourceId)?.recipes[itemId];
 }
 

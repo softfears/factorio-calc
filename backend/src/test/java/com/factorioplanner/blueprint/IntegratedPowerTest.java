@@ -89,6 +89,43 @@ class IntegratedPowerTest {
     }
 
     @Test
+    void enrichesLocallyAndProtectsTheFortyItemCatalystReserve() {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true, true)).build();
+        var blueprint = export(plan, true);
+        assertRecycling(blueprint);
+        var entities = ExportedGames.json(blueprint).path("entities");
+        var centrifuges = entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).toList();
+        assertThat(centrifuges).isNotEmpty().allMatch(e -> e.path("control_behavior").path("read_contents").asBoolean()
+                && e.path("control_behavior").path("include_in_crafting").asBoolean());
+        var surplus = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+                .path("first_signal").path("name").asText().equals("uranium-235")).toList();
+        assertThat(surplus).hasSameSizeAs(centrifuges).allMatch(e -> e.path("override_stack_size").asInt() == 1
+                && e.path("use_filters").asBoolean()
+                && e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40
+                && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals(">"));
+        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
+        assertThat(blueprint.ports()).filteredOn(p -> !p.isInput() && p.itemId().equals("uranium-238"))
+                .isNotEmpty().allMatch(p -> p.perSecond() < 1e-9);
+        assertThat(blueprint.warnings()).anyMatch(w -> w.contains("40 szt. U-235"));
+        var calculator = new com.factorioplanner.calculation.ProductionCalculator();
+        var enriched = calculator.calculate(VANILLA_2, plan);
+        var regular = calculator.calculate(VANILLA_2, science("nuclear", 0));
+        assertThat(enriched.steps().stream().filter(x -> x.recipeId().equals("mine:uranium-ore")).findFirst().orElseThrow().craftsPerSecond())
+                .isLessThan(regular.steps().stream().filter(x -> x.recipeId().equals("mine:uranium-ore")).findFirst().orElseThrow().craftsPerSecond());
+    }
+
+    @Test
+    void routesKovarexAndFuelToEightReactors() {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .poweredBy(new PowerSettings("nuclear", null, true, 800.0, true, true)).build();
+        var blueprint = export(plan, true);
+        assertRecycling(blueprint);
+        assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(8);
+        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
+    }
+
+    @Test
     void suppliesBothRowsOfAFourReactorPlant() {
         var blueprint = export(science("nuclear", 300), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(4);
