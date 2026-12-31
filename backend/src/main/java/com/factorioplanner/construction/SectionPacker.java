@@ -16,7 +16,8 @@ import java.util.stream.Stream;
 
 /**
  * Puts small factories, each with its inputs in the north and its chests in the south, into one low block. They stand in two rows with a way between them, from which the player reaches the chests of both. The southern row
- * is turned round, so ore comes from outside to both.
+ * is turned round, so ore comes from outside to both. On a common intake frontage all sections
+ * instead remain in a single row facing the same way.
  */
 final class SectionPacker {
 
@@ -78,12 +79,16 @@ final class SectionPacker {
     }
 
     /** @return {@code null} when the poles cannot be joined */
-    Result pack(List<Result> sections) {
+    Result pack(List<Result> sections, boolean oneSided) {
         if (sections.size() == 1) {
             return sections.getFirst();
         }
         // The turned row is reversed, so its low ends stand below the high ones of the other row.
         List<Result> sorted = sections.stream().sorted(Comparator.comparingInt((Result r) -> ground(r).height()).reversed()).toList();
+        if (oneSided) {
+            Result row = row(sorted);
+            return connectPoles(row) ? row : null;
+        }
         return divisions(sorted).stream().sorted(Comparator.comparingDouble(Rows::score)).limit(TRIED)
                 .flatMap(rows -> both(row(rows.upper()), row(rows.lower())))
                 .sorted(Comparator.comparingDouble(r -> score(ground(r).width(), ground(r).height())))

@@ -6,6 +6,7 @@ import com.factorioplanner.calculation.ProcessFactory;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.construction.Area;
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.DesignedPace;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
@@ -26,6 +27,7 @@ import com.factorioplanner.production.DefenceSettings;
 import com.factorioplanner.production.LaboratoryPlace;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.PowerSettings;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RobotNetwork;
 import com.factorioplanner.production.Smelting;
@@ -184,7 +186,7 @@ class PartsLineTest {
 
     @ParameterizedTest
     @CsvSource({"LEFT, VERTICAL, COMPACT", "RIGHT, VERTICAL, COMPACT", "TOP, VERTICAL, COMPACT", "BOTTOM, VERTICAL, COMPACT", "LEFT, HORIZONTAL, MAIN_BUS",
-            "RIGHT, HORIZONTAL, MAIN_BUS", "TOP, HORIZONTAL, MAIN_BUS", "BOTTOM, VERTICAL, MAIN_BUS"})
+            "RIGHT, HORIZONTAL, MAIN_BUS", "TOP, HORIZONTAL, MAIN_BUS", "BOTTOM, HORIZONTAL, MAIN_BUS", "BOTTOM, VERTICAL, MAIN_BUS"})
     void standsAtTheChosenSide(LaboratoryPlace.Side side, BusDirection direction, FactoryStyle style) {
         Plans factory = twoPacks(VANILLA_2).logistics(new LogisticsSettings(null, null, null, null, null, null, null, direction, "fast-inserter")).lineAt(side);
         Case c = create(VANILLA_2, factory, smallSections(), style);
@@ -200,8 +202,41 @@ class PartsLineTest {
             case TOP -> chest.y() < pack.y();
             case BOTTOM -> chest.y() > pack.y();
         }));
+        if (direction == BusDirection.HORIZONTAL) {
+            assertThat(exported.ports()).filteredOn(Port::isInput).isNotEmpty().allMatch(p -> p.edge() == Edge.WEST);
+        }
         GameSimulation game = game(VANILLA_2, c.plan(), exported);
         assertThat(game.brokenConnections()).isEmpty();
+    }
+
+    @Test
+    void allSectionsReceiveMaterialsFromTheWestByDefault() {
+        Plans factory = twoPacks(VANILLA_2).logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL, "fast-inserter"));
+        Case c = create(VANILLA_2, factory, smallSections(), FactoryStyle.MAIN_BUS);
+        ExportedBlueprint exported = export(VANILLA_2, c.plan(), c.layout(), FactoryPart.ALL, FactoryStyle.MAIN_BUS);
+        assertThat(exported.ports()).filteredOn(Port::isInput).isNotEmpty().allMatch(p -> p.edge() == Edge.WEST);
+        GameSimulation game = game(VANILLA_2, c.plan(), exported);
+        game.emptyChests();
+        var made = game.run(1200, 300);
+        assertThat(made.get("automation-science-pack")).isGreaterThan(0.49);
+        for (String part : List.of("transport-belt", "pipe", "inserter")) {
+            assertThat(busy(VANILLA_2, c.plan(), c.line(), game.crafts(300), part)).as(part).isGreaterThan(0.95);
+        }
+        var standalone = export(VANILLA_2, c.plan(), alone(c.layout()), FactoryPart.ALL, FactoryStyle.MAIN_BUS);
+        assertThat(standalone.ports()).filteredOn(Port::isInput).isNotEmpty().allMatch(p -> p.edge() == Edge.WEST);
+    }
+
+    @Test
+    void partsScienceAndNuclearDistrictShareTheWestFacingIntakes() {
+        Plans factory = twoPacks(VANILLA_2).poweredBy(new PowerSettings("nuclear", null, true, 800.0, true, true))
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL, "fast-inserter"));
+        Case c = create(VANILLA_2, factory, smallSections(), FactoryStyle.MAIN_BUS);
+        var exported = ExportedGames.exporter().export(VANILLA_2, c.plan(), c.layout(), "Integrated", PoleChoice.DEFAULT,
+                FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
+        assertThat(exported.stocks()).extracting(Stock::itemId).contains("transport-belt", "pipe", "inserter", "burner-inserter");
+        assertThat(exported.content().drawing()).filteredOn(e -> e.name().equals("nuclear-reactor")).hasSize(8);
+        assertThat(exported.ports()).filteredOn(Port::isInput).allMatch(p -> p.edge() == Edge.WEST);
+        assertThat(exported.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell") || p.itemId().equals("depleted-uranium-fuel-cell"));
     }
 
     /** Nobody takes anything out of the chests, and the factory does not notice. */
@@ -252,6 +287,7 @@ class PartsLineTest {
         Area inside = exported.defence().factory();
         assertThat(exported.stocks()).extracting(Stock::itemId).containsAll(PARTS);
         assertThat(exported.stocks()).allMatch(s -> s.x() >= inside.x() && s.x() < inside.x() + inside.width() && s.y() >= inside.y() && s.y() < inside.y() + inside.height());
+        assertThat(exported.ports()).filteredOn(Port::isInput).isNotEmpty().allMatch(p -> p.edge() == Edge.WEST);
         game(SPACE_AGE, c.plan(), exported);
     }
 

@@ -87,13 +87,16 @@ record PartsLine(Result line, List<Omission> omissions, List<String> warnings) {
     }
 
     /**
-     * Both on one site. The line stands upright on the map, whatever way the factory runs. Belts of either that point at the
-     * other one leave between them to the sides.
+     * Both on one site. A left-to-right factory and its parts line share one intake direction.
+     * Other orientations retain the upright, side-exit arrangement.
      *
      * @param side  of the factory on the map; {@code null} for the left or the right one, whichever has fewer of its belts
      * @param turns that the result will be turned afterwards, see {@link Orientation}
      */
     Result beside(GameDataset dataset, Result factory, LaboratoryPlace.Side side, int turns, Pole pole, List<String> warnings) {
+        if (turns == 1) {
+            return leftFrontage(factory, side, pole, warnings);
+        }
         Edge edge = side == null ? emptier(SectionPacker.turned(factory, turns).ports()) : switch (side) {
             case TOP -> Edge.NORTH;
             case RIGHT -> Edge.EAST;
@@ -121,6 +124,32 @@ record PartsLine(Result line, List<Omission> omissions, List<String> warnings) {
         }
         site.releaseReserved();
         return SectionPacker.turned(result, -all);
+    }
+
+    /**
+     * Before the common left turn, the north-facing sections and the main bus have the same
+     * intake direction. Keep their access corridors disjoint even for an explicitly selected
+     * upstream/downstream location. The default south-of-bus position leaves the north side
+     * on the map for the nuclear district.
+     */
+    private Result leftFrontage(Result factory, LaboratoryPlace.Side side, Pole pole, List<String> warnings) {
+        Area main = Area.around(factory.site().entities());
+        Area parts = Area.around(line.site().entities());
+        int east = side == LaboratoryPlace.Side.TOP ? main.right() + GAP - parts.x() : main.x() - GAP - parts.right();
+        int down = switch (side == null ? LaboratoryPlace.Side.BOTTOM : side) {
+            case LEFT -> main.y() - WAY_OUT - GAP - parts.bottom();
+            case RIGHT -> main.bottom() + WAY_OUT + GAP - parts.y();
+            default -> main.y() - parts.y();
+        };
+        Result result = SectionPacker.merged(List.of(factory, SectionPacker.moved(line, east, down)));
+        BuildingSite site = result.site();
+        site.reserveRooms();
+        site.reserve(result.ports().stream().flatMap(p -> p.wayOut(WAY_OUT)).toList());
+        if (!new PowerGrid(site, pole).connect()) {
+            warnings.add("Słupy linii części nie sięgają słupów fabryki. Połącz je w grze.");
+        }
+        site.releaseReserved();
+        return result;
     }
 
     private static Edge emptier(List<Port> ports) {

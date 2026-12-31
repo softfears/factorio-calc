@@ -73,15 +73,30 @@ final class PlantBelts {
         PathFinder finder = new PathFinder(grid);
         List<PathFinder.Start> starts = List.of(new PathFinder.Start(number(grid, bounds, first), leaving, 0, from));
         List<PathFinder.Goal> goals = List.of(new PathFinder.Goal(number(grid, bounds, last), entering, 0, to));
-        PathFinder.Path path = finder.find(1, false, belt.undergroundDistance(), starts, goals);
-        if (path == null) return false;
-        // A path may revisit a tile in another direction; don't write such a route.
-        java.util.Set<Tile> used = new java.util.HashSet<>();
-        for (PathFinder.Step step : path.steps()) {
-            Tile a = tile(grid, bounds, step.tile());
-            Tile b = tile(grid, bounds, step.exit());
-            if (!site.isFree(a) || !used.add(a) || step.isUnderground() && (!site.isFree(b) || !used.add(b))) return false;
+        PathFinder.Path path = null;
+        // The finder searches tile+heading states, so it can return a geometrically
+        // self-intersecting path. Retry around that tile before giving up on the connection.
+        for (int attempt = 0; attempt < 12; attempt++) {
+            path = finder.find(1, false, belt.undergroundDistance(), starts, goals);
+            if (path == null) return false;
+            java.util.Set<Integer> used = new java.util.HashSet<>();
+            int conflict = -1;
+            for (PathFinder.Step step : path.steps()) {
+                if (!site.isFree(tile(grid, bounds, step.tile())) || !used.add(step.tile())) {
+                    conflict = step.tile();
+                    break;
+                }
+                if (step.isUnderground() && (!site.isFree(tile(grid, bounds, step.exit())) || !used.add(step.exit()))) {
+                    conflict = step.exit();
+                    break;
+                }
+            }
+            if (conflict < 0) break;
+            if (conflict == starts.getFirst().tile()) return false;
+            finder.forbid(conflict);
+            path = null;
         }
+        if (path == null) return false;
         for (PathFinder.Step step : path.steps()) {
             Tile a = tile(grid, bounds, step.tile());
             Tile b = tile(grid, bounds, step.exit());

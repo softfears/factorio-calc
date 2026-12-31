@@ -28,8 +28,14 @@ final class PowerAttachment {
     private final ProductionPlan plan;
     private final Pole pole;
     private final Belt belt;
+    private final boolean northIntake;
 
     PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole) {
+        this(dataset, plan, pole, false);
+    }
+
+    PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole, boolean northIntake) {
+        this.northIntake = northIntake;
         this.dataset = dataset;
         this.plan = plan;
         this.pole = pole;
@@ -41,6 +47,25 @@ final class PowerAttachment {
     }
 
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings, List<Area> blocks) {
+        if (!northIntake) return attachAt(factory, copies, warnings, blocks, 0, 0, false);
+        InvalidRequestException failure = null;
+        // A different module alignment can open a crossing for a fuel or return belt.
+        // Try the usual compact position first; never abandon the common frontage as a fallback.
+        for (int[] offset : new int[][]{{0, 0, 0}, {0, 0, 1}, {0, 10, 1}, {0, -10, 1}, {8, 0, 1}, {8, 18, 0}, {8, -18, 0}, {16, 0, 1}}) {
+            List<String> attemptWarnings = new ArrayList<>();
+            try {
+                CompactBuilder.Result result = attachAt(factory, copies, attemptWarnings, blocks, offset[0], offset[1], offset[2] == 1);
+                warnings.addAll(attemptWarnings);
+                return result;
+            } catch (InvalidRequestException failed) {
+                failure = failed;
+            }
+        }
+        throw failure;
+    }
+
+    private CompactBuilder.Result attachAt(CompactBuilder.Result factory, int copies, List<String> warnings,
+                                           List<Area> blocks, int extraGap, int offsetY, boolean alternateRouting) {
         var calculation = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan);
         var demand = calculation.powerPlant();
         if (demand == null || demand.demandWatts() <= 0) {
@@ -60,7 +85,9 @@ final class PowerAttachment {
         if (starter) {
             // Reserve independent power for the cold fuel-production chain and its inserters.
             double factoryMw = calculation.steps().stream().mapToDouble(s -> s.power().peakWithInserters()).sum() / 1e6 / copies;
-            double starterMw = Math.max(2, Math.min(10, factoryMw * 0.35));
+            long seedMachines = factory.site().entities().stream().filter(e -> e.details() instanceof PlacedEntity.KovarexSeedSupply seed && !seed.rare()).count();
+            double seedMw = seedMachines == 0 ? 0 : seedMachines * dataset.machine("centrifuge").energy().activeWatts() * 1.15 / 1e6;
+            double starterMw = Math.max(2, Math.min(10, factoryMw * 0.35)) + seedMw;
             units.addAll(plants.integratedUnits(dataset,
                     new PlantOrder(dataset.id(), plan.planetId(), "solar", null, starterMw, belt.id(), null), pole));
         }
@@ -70,10 +97,13 @@ final class PowerAttachment {
         areas.addAll(blocks);
         List<Port> open = new ArrayList<>(factory.ports());
         List<Port> plantPorts = new ArrayList<>();
-        int nextY = original.y();
+        boolean frontWater = nuclear && northIntake && !dataset.content().gameVersion().startsWith("1.");
+        int waterColumns = frontWater ? ReactorWaterSupply.columns(units) : 0;
+        int plantLeft = original.right() + GAP + waterColumns + extraGap;
+        int nextY = original.y() + offsetY;
         for (PlantUnit unit : units) {
             Area a = Area.around(unit.site.entities());
-            int dx = original.right() + GAP - a.x();
+            int dx = plantLeft - a.x();
             int dy = nextY - a.y();
             areas.add(a.moved(dx, dy));
             site.addAll(unit.site, e -> e.moved(dx, dy));
@@ -86,11 +116,11 @@ final class PowerAttachment {
         int wasteRouted = 0;
         int wasteStored = 0;
         for (String item : plantPorts.stream().map(Port::itemId).distinct().toList()) {
-            if (dataset.item(item).isFluid()) continue; // water connections are routed after belts
+            if (dataset.item(item).isFluid()) continue;
             List<Port> needs = plantPorts.stream().filter(p -> p.isInput() && p.itemId().equals(item)).toList();
             List<Port> makes = factory.ports().stream().filter(p -> !p.isInput() && p.itemId().equals(item)).toList();
             if (!needs.isEmpty() && !makes.isEmpty()) {
-                feed(needs, makes, router, open, warnings);
+                feed(needs, makes, router, open, warnings, alternateRouting);
             } else if (!needs.isEmpty()) {
                 Port raw = factory.ports().stream().filter(p -> p.isInput() && p.itemId().equals(item)).findFirst().orElse(null);
                 List<Port> remaining = new ArrayList<>(needs);
@@ -102,7 +132,7 @@ final class PowerAttachment {
                         open.remove(raw);
                         open.add(shared.external());
                         open.add(shared.branch());
-                        feed(remaining, List.of(shared.branch()), router, open, warnings);
+                        feed(remaining, List.of(shared.branch()), router, open, warnings, alternateRouting);
                     } else {
                         warnings.add("Paliwo " + item + " ma oddzielne wejścia; wspólna taśma nie pomieści całego strumienia albo nie ma przy niej miejsca.");
                     }
@@ -137,8 +167,11 @@ final class PowerAttachment {
             }
         }
         boolean usesWater = plantPorts.stream().anyMatch(p -> p.isInput() && p.itemId().equals("water"));
-        PlantWater.Joined joined = !usesWater || dataset.content().gameVersion().startsWith("1.") ? null
-                : PlantWater.join(site, areas, open, dataset.content().pipeline().undergroundDistance());
+        int pipeReach = dataset.content().pipeline().undergroundDistance();
+        PlantWater.Joined joined = frontWater
+                ? ReactorWaterSupply.build(site, plantPorts, open, plantLeft, original.right(), Math.min(original.y(), original.y() + offsetY), pipeReach)
+                : !usesWater || dataset.content().gameVersion().startsWith("1.") ? null
+                : PlantWater.join(site, areas, open, pipeReach);
         BuildingSite complete = joined == null ? site : joined.site();
         List<Port> finalPorts = joined == null ? open : new ArrayList<>(joined.ports());
         List<SurplusStore> stores = new ArrayList<>();
@@ -161,7 +194,9 @@ final class PowerAttachment {
 
         if (usesWater) {
             long inlets = finalPorts.stream().filter(p -> p.isInput() && p.itemId().equals("water")).count();
-            warnings.add(inlets == 1
+            warnings.add(frontWater
+                    ? "Woda elektrowni jest doprowadzona od strony wejść surowców. Podłącz " + inlets + " oznaczone wejścia wody w bloku atomowym do pomp przy zbiorniku."
+                    : inlets == 1
                     ? "Instalacja wodna ma jedno wspólne wejście. Doprowadź do niego wodę z pompy przy zbiorniku; położenie brzegu zależy od mapy."
                     : "Instalacja wodna ma " + inlets + " oddzielne wejścia (wydajność lub brak bezkolizyjnej trasy). Doprowadź do nich wodę z pomp przy zbiorniku.");
         }
@@ -188,7 +223,7 @@ final class PowerAttachment {
         return new CompactBuilder.Result(complete, List.copyOf(finalPorts), factory.stations(), factory.scarce());
     }
 
-    private void feed(List<Port> needs, List<Port> makes, PlantBelts router, List<Port> open, List<String> warnings) {
+    private void feed(List<Port> needs, List<Port> makes, PlantBelts router, List<Port> open, List<String> warnings, boolean alternateRouting) {
         List<Port> available = new ArrayList<>(makes);
         double totalDemand = needs.stream().mapToDouble(Port::perSecond).sum();
         double totalSupply = makes.stream().mapToDouble(Port::perSecond).sum();
@@ -209,7 +244,7 @@ final class PowerAttachment {
         List<Port> ordered = needs.size() > 2 ? needs.reversed() : needs;
         for (Port target : ordered) {
             var candidates = available.stream();
-            if (needs.size() > 2) candidates = candidates.sorted(Comparator.comparingInt(p ->
+            if (needs.size() > 2 && !alternateRouting) candidates = candidates.sorted(Comparator.comparingInt(p ->
                     Math.abs(p.x() - target.x()) + Math.abs(p.y() - target.y())));
             Port source = candidates.filter(p -> router.connect(p, target, belt)).findFirst().orElseThrow(() -> cannotConnect(target.itemId()));
             available.remove(source);

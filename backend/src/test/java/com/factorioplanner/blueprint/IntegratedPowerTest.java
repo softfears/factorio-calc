@@ -1,6 +1,7 @@
 package com.factorioplanner.blueprint;
 
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
@@ -120,11 +121,20 @@ class IntegratedPowerTest {
         assertThat(centrifuges).isNotEmpty().allMatch(e -> e.path("control_behavior").path("read_contents").asBoolean()
                 && e.path("control_behavior").path("include_in_crafting").asBoolean());
         var surplus = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
-                .path("first_signal").path("name").asText().equals("uranium-235")).toList();
+                .path("first_signal").path("name").asText().equals("uranium-235")
+                && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals(">")).toList();
         assertThat(surplus).hasSameSizeAs(centrifuges).allMatch(e -> e.path("override_stack_size").asInt() == 1
                 && e.path("use_filters").asBoolean()
                 && e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals(">"));
+        var seed = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+                .path("first_signal").path("name").asText().equals("uranium-235")
+                && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals("<")).toList();
+        assertThat(seed).hasSize(13 * centrifuges.size()).allMatch(e -> e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40);
+        assertThat(seed.stream().filter(e -> e.path("use_filters").asBoolean()).toList()).hasSameSizeAs(centrifuges);
+        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(12L * centrifuges.size());
+        assertThat(entities.valueStream().filter(e -> e.path("filter").asText().equals("uranium-235")).toList()).hasSameSizeAs(centrifuges);
+        assertThat(blueprint.ports()).anyMatch(p -> p.isInput() && p.itemId().equals("uranium-ore") && p.perSecond() == 10.0);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
         assertThat(blueprint.warnings()).anyMatch(w -> w.contains("40 szt. U-235"));
         var calculator = new com.factorioplanner.calculation.ProductionCalculator();
@@ -145,6 +155,24 @@ class IntegratedPowerTest {
     }
 
     @Test
+    void twoEnrichmentCellsHaveIndependentWestFacingSeedBanks() {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true, true))
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build()
+                .withReinforcement(new com.factorioplanner.production.Reinforcement(java.util.Map.of("kovarex-enrichment-process", 1.0), null));
+        var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
+        var blueprint = ExportedGames.exporter().export(VANILLA_2, plan, layout, "Integrated", PoleChoice.DEFAULT,
+                FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
+        var entities = ExportedGames.json(blueprint).path("entities");
+        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).count()).isEqualTo(2);
+        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(24);
+        assertThat(blueprint.ports()).filteredOn(p -> p.isInput() && p.itemId().equals("uranium-ore") && p.perSecond() == 10)
+                .hasSize(2).allMatch(p -> p.edge() == Edge.WEST);
+        assertThat(blueprint.ports()).filteredOn(Port::isInput).allMatch(p -> p.edge() == Edge.WEST);
+        assertRecycling(blueprint);
+    }
+
+    @Test
     void keepsIncidentalUraniumInsideADefendedHorizontalMainBus() {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
                 .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true))
@@ -154,6 +182,35 @@ class IntegratedPowerTest {
         var blueprint = ExportedGames.exporter().export(VANILLA_2, plan, layout, "Integrated", PoleChoice.DEFAULT,
                 FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
         assertRecycling(blueprint);
+        assertThat(blueprint.ports()).filteredOn(Port::isInput).allMatch(p -> p.edge() == Edge.WEST);
+    }
+
+    @Test
+    void suppliesEightReactorsFromTheSameFrontageAsTheFuelDistrict() {
+        for (boolean kovarex : List.of(false, true)) {
+            var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                    .poweredBy(new PowerSettings("nuclear", null, true, 800.0, true, kovarex))
+                    .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
+            var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
+            var factory = new FactoryBuilder(new LayoutAnalyzer()).build(VANILLA_2, plan, layout, PoleChoice.DEFAULT,
+                    FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
+            var reactors = factory.entities().stream().filter(e -> e.name().equals("nuclear-reactor")).toList();
+            assertThat(reactors).hasSize(8);
+            int mainTop = factory.entities().stream().filter(e -> e.details() instanceof PlacedEntity.MachineWork w
+                    && w.recipeId().endsWith("science-pack")).mapToInt(PlacedEntity::top).min().orElseThrow();
+            var inputs = factory.ports().stream().filter(Port::isInput).toList();
+            assertThat(inputs).allMatch(p -> p.edge() == Edge.WEST);
+            var local = inputs.stream().filter(p -> p.y() < mainTop).toList();
+            assertThat(local).extracting(Port::itemId).contains("uranium-ore", "iron-ore", "water");
+            var water = local.stream().filter(p -> p.itemId().equals("water")).toList();
+            // The fuel cycle can also need its own process water for sulfuric acid.
+            assertThat(water).allMatch(p -> p.perSecond() <= 1200.0);
+            assertThat(water).filteredOn(p -> p.perSecond() >= 650.0).hasSize(1);
+            int rawFront = local.stream().filter(p -> p.itemId().equals("uranium-ore") || p.itemId().equals("iron-ore"))
+                    .mapToInt(Port::x).min().orElseThrow();
+            assertThat(water).allMatch(p -> p.x() <= rawFront + 8);
+            assertThat(factory.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell") || p.itemId().equals("depleted-uranium-fuel-cell"));
+        }
     }
 
     @Test

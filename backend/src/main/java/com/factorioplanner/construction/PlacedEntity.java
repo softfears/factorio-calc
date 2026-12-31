@@ -46,7 +46,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
      * @param input  side from which items are taken first
      * @param output side that gets items first
      */
-    public record SplitterPriority(String input, String output) implements Details {
+    public record SplitterPriority(String input, String output, String filter) implements Details {
+        public SplitterPriority(String input, String output) {
+            this(input, output, null);
+        }
     }
 
     /** Factorio 2.x: report temperature and fuel on an isolated circuit. */
@@ -62,6 +65,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
 
     /** Moves an excess isotope only when the entire local catalyst inventory exceeds the seed. */
     public record KovarexSurplus() implements Details {
+    }
+
+    /** Feeds the seed bank (ore) or the catalyst chest (rare isotope) only below the reserve. */
+    public record KovarexSeedSupply(boolean rare) implements Details {
     }
 
     /** The inserter moves only these items. */
