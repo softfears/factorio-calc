@@ -60,8 +60,14 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
 - Jeśli zużyte ogniwa są celem produkcyjnym lub są importowane, automatyczny przerób nie jest wymuszany.
   Starszy zapisany schemat może nadal nie mieć wirówek — wygeneruj go od nowa; w eksporcie bez przerobu
   zużyte ogniwa trafiają do skrzyń, które trzeba opróżniać.
+- Blok atomowy jest budowany obok fabryki, niezależnie od jej stylu (zwarty, main bus, city blocks).
+  Ruda uranu trafia do miejscowych wirówek, ogniwa do miejscowych reaktorów, a zużyte ogniwa wracają
+  do przerobu bez taśm przez część produkcyjną. Dostawcy pracujący wyłącznie na obieg uranu,
+  np. produkcja kwasu do wydobycia, także należą do bloku. Gdy plan zawiera zwykły wytop żelaza z rudy,
+  blok otrzymuje własne piece na potrzeby paliwa i osobne wejścia surowców; przy importowanych płytach
+  pozostaje lokalne wejście płyt. Wspólne składniki mogą mieć osobne wejścia, jeśli nie można ich bezpiecznie połączyć.
 - Wspólny wlot węgla zasila kotły i produkcję, gdy taśma mieści oba strumienie. Woda jest dzielona
-  na cały układ, jeżeli można zrobić wspólne wejście bez mieszania płynów i bez przekroczenia
+  w obrębie bloku elektrowni, jeżeli można zrobić wspólne wejście bez mieszania płynów i bez przekroczenia
   wydajności pompy. W przeciwnym razie pozostają wyraźnie oznaczone oddzielne wejścia.
 - W Factorio 2.x każdy dołączony reaktor ma własny obwód: odczyt temperatury i paliwa, kombinator
   oraz podajnik z ograniczeniem stosu do jednego ogniwa. Podajnik włączy się, kiedy temperatura

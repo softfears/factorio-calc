@@ -55,6 +55,7 @@ final class PlanReader {
     private final List<LayoutEdge> edges;
     private final Set<String> nonstopParts;
     private final Reinforcement reinforcement;
+    private final boolean separateDistrict;
 
     final Map<String, RowTask> tasks = new LinkedHashMap<>();
     final List<ConstructedFactory.Omission> omissions = new ArrayList<>();
@@ -64,21 +65,28 @@ final class PlanReader {
 
     /** @param turns see {@link Laboratories} */
     PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part, int turns) {
+        this(dataset, plan, layout, analysis, part, turns, id -> true);
+    }
+
+    /** Other districts are outside this reader; their actual flows become boundary ports. */
+    PlanReader(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, FactoryPart part, int turns,
+               Predicate<String> belongs) {
         this.dataset = dataset;
         this.reinforcement = plan.reinforcement() == null ? Reinforcement.NONE : plan.reinforcement();
         this.logistics = new LogisticsCalculator(dataset, plan.logistics());
         this.nodes = layout.nodes().stream().collect(Collectors.toMap(LayoutNode::id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+        this.separateDistrict = layout.nodes().stream().anyMatch(n -> n.type() == NodeType.MACHINES && !belongs.test(n.id()));
         this.nonstopParts = layout.nonstopPartsLine();
         this.states = analysis.nodes().stream().collect(Collectors.toMap(NodeState::id, Function.identity()));
         this.flows = analysis.edges().stream().collect(Collectors.toMap(EdgeState::id, Function.identity()));
         // An edge without a state is not a real connection.
         this.edges = layout.edges().stream().filter(e -> flows.containsKey(e.id())).toList();
         Set<String> smelting = part == FactoryPart.ALL ? Set.of() : new SmeltingPart(dataset).nodesOf(layout.nodes(), edges);
-        readTasks(new ProcessFactory(dataset, plan), id -> part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING));
+        readTasks(new ProcessFactory(dataset, plan), id -> belongs.test(id) && (part == FactoryPart.ALL || smelting.contains(id) == (part == FactoryPart.SMELTING)));
         readNets();
         addSpareMachines();
         addMachinesBesideCracking();
-        this.laboratories = readLaboratories(plan, part, turns);
+        this.laboratories = readLaboratories(plan, part, turns, belongs);
     }
 
     /** Spare assemblers must not take shared gears and plates away from other products. */
@@ -236,7 +244,7 @@ final class PlanReader {
         return new BuildTask(tasks, nets, laboratories, omissions, 1);
     }
 
-    private Laboratories readLaboratories(ProductionPlan plan, FactoryPart part, int turns) {
+    private Laboratories readLaboratories(ProductionPlan plan, FactoryPart part, int turns, Predicate<String> belongs) {
         if (part == FactoryPart.SMELTING) {
             return Laboratories.NONE;
         }
@@ -244,7 +252,7 @@ final class PlanReader {
         List<RowTask> found = new ArrayList<>();
         for (LayoutNode node : nodes.values()) {
             int count = node.machineCount() == null ? 0 : node.machineCount();
-            if (!isLaboratory(node) || count == 0) {
+            if (!belongs.test(node.id()) || !isLaboratory(node) || count == 0) {
                 continue;
             }
             Process process = processes.create(dataset.recipe(node.recipeId()), node.setup(), 0);
@@ -393,6 +401,12 @@ final class PlanReader {
         }
         double made = net.producers.stream().mapToDouble(p -> rate(tasks.get(p), net.item, true)).sum();
         double used = net.consumers.stream().mapToDouble(c -> rate(tasks.get(c), net.item, false)).sum();
+        // A shared bus has through-traffic between machines outside this district.
+        // Keep only the district's own surplus or deficit, not everybody else's demand.
+        if (separateDistrict && net.isOnBus && net.isSupplied && net.isDelivered) {
+            net.delivery = Math.min(net.delivery, Math.max(0, made - used));
+            net.isDelivered = net.delivery > 1e-9;
+        }
         net.isSupplied |= net.producers.isEmpty();
         net.isOre = net.isSupplied && !net.consumers.isEmpty() && (isMined(net.item)
                 || net.consumers.stream().allMatch(c -> tasks.get(c).machine().categories().contains("smelting")));
