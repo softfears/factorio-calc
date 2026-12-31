@@ -5,6 +5,7 @@ import com.factorioplanner.construction.RouteJob.Leg;
 import com.factorioplanner.construction.RoutingGrid.Kind;
 import com.factorioplanner.construction.RoutingGrid.Piece;
 import com.factorioplanner.construction.RoutingGrid.Route;
+import com.factorioplanner.power.NuclearRecycling;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -239,7 +240,21 @@ final class BlockRouter {
                 Stream.of(leg.start, leg.end).filter(Objects::nonNull).forEach(joint -> {
                     splitters.add(joint.step().tile());
                     String preferred = !leg.isLeftover || joint == leg.end ? null : joint.isBesideLeft() ? "right" : "left";
-                    site.splitter(net.belt, board.place(joint.step().tile()), board.place(joint.beside()), joint.step().leaving(), preferred);
+                    String input = null;
+                    if (joint == leg.end) {
+                        // For recovered uranium, do not park the first few items on the unused half of a merge.
+                        if (net.item.equals(NuclearRecycling.RECOVERED)) {
+                            preferred = joint.isBesideLeft() ? "right" : "left";
+                        }
+                        Leg main = job.main(leg.line);
+                        if (leg.source != null && leg.source.isRecoveredUranium()) {
+                            input = joint.isBesideLeft() ? "left" : "right";
+                        } else if (main != null && main.source != null && main.source.isRecoveredUranium()) {
+                            input = joint.isBesideLeft() ? "right" : "left";
+                        }
+                    }
+                    site.prioritySplitter(net.belt, board.place(joint.step().tile()), board.place(joint.beside()),
+                            joint.step().leaving(), new PlacedEntity.SplitterPriority(input, preferred));
                 });
             }
             for (Route route : job.routes().toList()) {

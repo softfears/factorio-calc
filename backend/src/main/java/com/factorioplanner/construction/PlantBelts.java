@@ -131,7 +131,9 @@ final class PlantBelts {
                 for (int i = 1; i < distance; i++) straight &= clear(to.ahead(i), to);
                 if (!straight) continue;
                 for (int i = 1; i < distance; i++) site.beltTile(belt, to.ahead(i), direction);
-                site.splitter(belt, first, second, direction, null);
+                // The other output has no consumer. Prioritize the connected half so its internal buffer
+                // cannot trap the first spent cells (particularly important for the first recycle batch).
+                site.splitter(belt, first, second, direction, side == 1 ? "left" : "right");
                 return List.of(new Port(to.itemId(), true, to.perSecond(), first.x(), first.y(), to.edge()),
                         new Port(to.itemId(), true, to.perSecond(), second.x(), second.y(), to.edge()));
             }

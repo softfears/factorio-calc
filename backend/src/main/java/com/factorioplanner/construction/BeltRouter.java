@@ -53,7 +53,8 @@ final class BeltRouter {
         BeltLine line = job.lines.get(i);
         List<Start> starts;
         if (!line.sources.isEmpty()) {
-            starts = List.of(start(line.sources.stream().max(Comparator.comparingInt((Pin s) -> distance(s, line.users))).orElseThrow()));
+            starts = List.of(start(line.sources.stream().max(Comparator.comparing(Pin::isRecoveredUranium)
+                    .thenComparingInt(s -> distance(s, line.users))).orElseThrow()));
         } else if (line.isSupplied) {
             starts = board.edgeStarts(line);
         } else if (i > 0) {

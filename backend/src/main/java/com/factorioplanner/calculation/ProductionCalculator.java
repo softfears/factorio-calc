@@ -13,6 +13,7 @@ import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.planet.Planet;
 import com.factorioplanner.power.Daylight;
 import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.power.NuclearRecycling;
 import com.factorioplanner.production.PlanValidator;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
@@ -68,7 +69,7 @@ public final class ProductionCalculator {
 
         CalculationResult result() {
             StepAssembler assembler = new StepAssembler(dataset, logistics);
-            List<Step> steps = running.stream().map(p -> assembler.assemble(p, crafts(p), sized.reactors())).toList();
+            List<Step> steps = running.stream().map(p -> assembler.assemble(p, crafts(p), sized.reactors(), NuclearRecycling.minimumMachines(dataset, sized.plan(), p))).toList();
             List<ItemBalance> items = balances();
             List<Flow> flows = flows(items);
             double beaconWatts = running.stream().filter(p -> p.performance() != null)
@@ -179,7 +180,16 @@ public final class ProductionCalculator {
                         "Ta elektrownia zużywa więcej prądu, niż daje. Wybierz inne źródło energii albo paliwo."));
             }
             addPlaceNotices(items, steps, notices);
+            if (NuclearRecycling.enabled(dataset, plan) && steps.stream().anyMatch(s -> s.recipeId().equals(NuclearRecycling.REPROCESS))) {
+                boolean makesFuel = steps.stream().anyMatch(s -> s.recipeId().equals(NuclearRecycling.FUEL));
+                notices.add(new Notice("NUCLEAR_RECYCLING", makesFuel
+                        ? "Zużyte ogniwa wracają do przerobu, a odzyskany U-238 do produkcji paliwa. Nadal potrzebujesz świeżego uranu i odbioru jego nadmiaru."
+                        : "Zużyte ogniwa wracają do przerobu. Odbieraj odzyskany U-238, ponieważ plan nie produkuje własnych ogniw."));
+            }
             for (Cycle cycle : cycles) {
+                // This loop can start from newly processed ore and does not need a stock of spent cells.
+                if (NuclearRecycling.enabled(dataset, plan) && cycle.sustainable() && cycle.recipeIds().size() == 3
+                        && cycle.recipeIds().containsAll(List.of(NuclearRecycling.BURN, NuclearRecycling.FUEL, NuclearRecycling.REPROCESS))) continue;
                 String recipes = names(cycle.recipeIds().stream().map(id -> dataset.recipe(id).name()).toList());
                 notices.add(cycle.sustainable()
                         ? new Notice("CYCLE_SUSTAINABLE", "Receptury zależą od siebie nawzajem (" + recipes

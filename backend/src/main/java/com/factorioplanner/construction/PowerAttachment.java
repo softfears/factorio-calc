@@ -7,6 +7,7 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.power.NuclearRecycling;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -68,6 +69,8 @@ final class PowerAttachment {
         open.addAll(plantPorts);
         PlantBelts router = new PlantBelts(site, areas, open);
         List<PlacedEntity> arms = new ArrayList<>();
+        int wasteRouted = 0;
+        int wasteStored = 0;
         for (String item : plantPorts.stream().map(Port::itemId).distinct().toList()) {
             if (dataset.item(item).isFluid()) continue; // water connections are routed after belts
             List<Port> needs = plantPorts.stream().filter(p -> p.isInput() && p.itemId().equals(item)).toList();
@@ -102,15 +105,28 @@ final class PowerAttachment {
                 recycling.addAll(branches);
                 open.addAll(branches);
             }
-            for (Port port : waste) {
-                Port consumer = recycling.stream().filter(open::contains).filter(p -> router.connect(port, p, belt)).findFirst().orElse(null);
+            List<Port> orderedWaste = waste.size() > 2 ? waste.reversed() : waste;
+            for (Port port : orderedWaste) {
+                var candidates = recycling.stream().filter(open::contains);
+                if (waste.size() > 2) candidates = candidates.sorted(Comparator.comparingInt(p ->
+                        Math.abs(p.x() - port.x()) + Math.abs(p.y() - port.y())));
+                Port consumer = candidates.filter(p -> router.connect(port, p, belt)).findFirst().orElse(null);
                 if (consumer != null) {
                     open.remove(consumer);
                     open.remove(port);
+                    wasteRouted++;
                 } else {
                     if (recycling.stream().anyMatch(open::contains)) throw cannotConnect(item);
                     storeWaste(site, port, open, arms);
+                    wasteStored++;
                 }
+            }
+        }
+        int buffered = 0;
+        if (nuclear && wasteRouted > 0 && plan.targets().stream().noneMatch(t -> t.itemId().equals(NuclearRecycling.RECOVERED))) {
+            for (Port output : List.copyOf(open)) {
+                if (!output.isInput() && output.itemId().equals(NuclearRecycling.RECOVERED)
+                        && bufferSurplus(site, output, open, arms)) buffered++;
             }
         }
         boolean usesWater = plantPorts.stream().anyMatch(p -> p.isInput() && p.itemId().equals("water"));
@@ -136,7 +152,15 @@ final class PowerAttachment {
             if (!dataset.content().gameVersion().startsWith("1.")) {
                 warnings.add("Podajniki reaktorów podają po jednym ogniwie, gdy temperatura jest niższa niż 800°C i reaktor nie zgłasza paliwa.");
             }
-            warnings.add("Zużyte ogniwa bez recyklingu trafiają do skrzyń, które trzeba okresowo opróżniać.");
+            if (wasteRouted > 0) {
+                warnings.add("Zużyte ogniwa trafiają taśmami do przerobu. Odzyskany U-238 zasila produkcję ogniw, jeśli jest w fabryce.");
+                warnings.add(buffered > 0
+                        ? "Nadwyżka U-238 ma skrzynie buforowe i oznaczone wyjście. Po zapełnieniu buforów odbieraj nadwyżkę, aby nie zatrzymać przerobu."
+                        : "Odbieraj nadwyżkę U-238 z oznaczonego wyjścia, aby nie zatrzymać przerobu.");
+            }
+            if (wasteStored > 0) {
+                warnings.add("Nieprzetworzone ogniwa trafiają do skrzyń. Wygeneruj świeży schemat z recyklingiem albo okresowo je odbieraj.");
+            }
         }
         warnings.add("Wbudowany test przepływu fabryki nie symuluje jeszcze produkcji energii i rozruchu elektrowni. Sprawdź pracę w grze.");
         return new CompactBuilder.Result(complete, List.copyOf(finalPorts), factory.stations(), factory.scarce());
@@ -170,6 +194,31 @@ final class PowerAttachment {
             open.remove(source);
             open.remove(target);
         }
+    }
+
+    /** A buffer takes the unused uranium off the output belt without removing the external outlet. */
+    private boolean bufferSurplus(BuildingSite site, Port port, List<Port> open, List<PlacedEntity> arms) {
+        Direction out = Direction.values()[port.edge().ordinal()];
+        Tile first = port.ahead(1);
+        Tile last = port.ahead(2);
+        for (int turn : new int[]{1, -1}) {
+            Direction side = out.turned(turn);
+            Tile arm = first.next(side);
+            Tile chest = arm.next(side);
+            List<Tile> used = List.of(first, last, arm, chest);
+            if (used.stream().anyMatch(t -> !site.isFree(t))
+                    || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(3).anyMatch(used::contains))) continue;
+            site.beltTile(belt, first, out);
+            site.beltTile(belt, last, out);
+            PlacedEntity inserter = PlacedEntity.small("fast-inserter", arm, side.opposite(), PlacedEntity.PLAIN);
+            site.add(inserter);
+            arms.add(inserter);
+            site.add("steel-chest", chest, Direction.NORTH, PlacedEntity.PLAIN);
+            open.remove(port);
+            open.add(new Port(port.itemId(), false, port.perSecond(), last.x(), last.y(), port.edge()));
+            return true;
+        }
+        return false;
     }
 
     private void storeWaste(BuildingSite site, Port port, List<Port> open, List<PlacedEntity> arms) {

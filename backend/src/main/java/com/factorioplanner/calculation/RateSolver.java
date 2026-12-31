@@ -2,6 +2,7 @@ package com.factorioplanner.calculation;
 
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.power.NuclearRecycling;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -106,6 +107,15 @@ public final class RateSolver {
                 rows.get(item).put(variable, 1.0);
             }
             items.forEach(i -> program.addAtLeast(rows.get(i), demand.getOrDefault(i, 0.0)));
+            if (NuclearRecycling.enabled(dataset, plan) && processVariables.containsKey(NuclearRecycling.BURN)
+                    && processVariables.containsKey(NuclearRecycling.REPROCESS) && !chain.raw().contains(NuclearRecycling.spentItem(dataset))) {
+                // In addition to ordinary material balance, prohibit an uncollected spent-cell surplus.
+                Map<Integer, Double> reverse = new HashMap<>(rows.get(NuclearRecycling.spentItem(dataset)));
+                reverse.replaceAll((variable, net) -> -net);
+                program.addAtLeast(reverse, 0);
+                // Keep the mapping of diagnostic rows to items correct for a broken loop.
+                items.add(NuclearRecycling.spentItem(dataset));
+            }
         }
 
         Rates rates(LinearSolution solution) {
