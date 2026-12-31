@@ -74,6 +74,25 @@ class PowerPlantTest {
         assertThat(step(result, "burn:uranium-fuel-cell").craftsPerSecond()).isCloseTo(4 / 200.0, within(1e-6));
     }
 
+    @Test
+    void fuelProductionCoversFullBurnOfPhysicalModules() {
+        for (boolean grouped : List.of(true, false)) {
+            ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 45)
+                    .poweredBy(new PowerSettings("nuclear", null, true, 70.0, grouped)).build();
+            CalculationResult result = calculator.calculate(VANILLA_2, plan);
+            var fuel = result.items().stream().filter(i -> i.itemId().equals("uranium-fuel-cell")).findFirst().orElseThrow();
+            double rate = NuclearModules.of(VANILLA_2, grouped).fullFuelPerSecond(result.powerPlant().demandWatts());
+            assertThat(fuel.produced() + fuel.imported()).isGreaterThanOrEqualTo(rate - 1e-6);
+            assertThat(result.notices()).extracting(Notice::code).doesNotContain("POWER_NOT_SUSTAINABLE");
+        }
+    }
+
+    @Test
+    void modulesUseIndependentReactorsWhenGroupingIsDisabled() {
+        assertThat(NuclearModules.of(VANILLA_2, true).fullFuelPerSecond(150e6)).isCloseTo(2.0 / 200, within(1e-9));
+        assertThat(NuclearModules.of(VANILLA_2, false).fullFuelPerSecond(150e6)).isCloseTo(4.0 / 200, within(1e-9));
+    }
+
     /** Burning cells for what is left of them takes as many reactors whatever their bonus; the size used to jump between 6 and 7. */
     @Test
     void aGroupIsNeverSmallerThanTheReactorsItNeeds() {

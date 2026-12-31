@@ -46,6 +46,17 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record SplitterPriority(String input, String output) implements Details {
     }
 
+    /** Factorio 2.x: report temperature and fuel on an isolated circuit. */
+    public record ReactorReading() implements Details {
+    }
+
+    /** Request one cell only when the reactor is cold enough and has no fuel. */
+    public record ReactorDecider(int temperature) implements Details {
+    }
+
+    public record ReactorFuelInserter() implements Details {
+    }
+
     /** The inserter moves only these items. */
     public record InserterFilter(List<String> itemIds) implements Details {
     }

@@ -80,6 +80,10 @@ public final class PlantBuilder {
 
     /** Units for a factory, with fuel and used fuel on belts instead of manually filled chests. */
     List<PlantUnit> integratedUnits(GameDataset dataset, PlantOrder order, Pole pole) {
+        return integratedUnits(dataset, order, pole, true);
+    }
+
+    List<PlantUnit> integratedUnits(GameDataset dataset, PlantOrder order, Pole pole, boolean grouped) {
         Planet planet = dataset.planetOrHome(order.planetId());
         PowerSource source = dataset.findPowerSource(order.sourceId())
                 .filter(s -> planet.powerSources().isEmpty() || planet.powerSources().contains(s.id()))
@@ -89,7 +93,7 @@ public final class PlantBuilder {
         }
         PlantData data = new PlantData(dataset, planet, source, fuel(dataset, planet, source, order.fuelItemId()),
                 order.beltId() == null ? dataset.content().belts().getFirst() : dataset.findBelt(order.beltId()).orElseThrow());
-        PlantKind kind = source.id().equals("nuclear") ? new HeatPlant(data, true, true) : kind(data, pole);
+        PlantKind kind = source.id().equals("nuclear") ? new HeatPlant(data, true, true, grouped) : kind(data, pole);
         double watts = order.megawatts() * PowerSource.WATTS_PER_UNIT;
         int count = (int) Math.max(kind.leastUnits(), Math.ceil(watts / kind.mostWatts() - 1e-6));
         PlantUnit unit = kind.unit(Math.min(kind.mostWatts(), watts / count));

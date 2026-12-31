@@ -14,7 +14,8 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
-class IntegratedPowerExportTest {
+// These focused integrated power layouts are also run by the normal PR checks.
+class IntegratedPowerTest {
 
     private static ProductionPlan science(String source, double extraMw) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
@@ -45,11 +46,48 @@ class IntegratedPowerExportTest {
     }
 
     @Test
+    void includesColdStartPowerAndIndependentFuelControl() {
+        var blueprint = export(science("nuclear", 0), true);
+        assertThat(count(blueprint, "solar-panel")).isPositive();
+        assertThat(count(blueprint, "accumulator")).isPositive();
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(1);
+        var json = ExportedGames.json(blueprint);
+        var reactor = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("nuclear-reactor")).findFirst().orElseThrow();
+        var decider = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("decider-combinator")).findFirst().orElseThrow();
+        var arm = json.path("entities").valueStream().filter(e -> e.path("override_stack_size").asInt() == 1
+                && e.path("control_behavior").path("circuit_enabled").asBoolean()).findFirst().orElseThrow();
+        assertThat(reactor.path("control_behavior").path("read_temperature").asBoolean()).isTrue();
+        assertThat(reactor.path("control_behavior").path("read_fuel").asBoolean()).isTrue();
+        var conditions = decider.path("control_behavior").path("decider_conditions").path("conditions");
+        assertThat(conditions.get(0).path("constant").asInt()).isEqualTo(800);
+        assertThat(conditions.get(1).path("first_signal").path("name").asText()).isEqualTo("uranium-fuel-cell");
+        assertThat(conditions.get(1).path("constant").asInt()).isZero();
+        assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, reactor, 1, decider, 1))).isTrue();
+        assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, decider, 3, arm, 1))).isTrue();
+        assertThat(export(science("nuclear", 0), false).content().drawing()).noneMatch(e -> e.name().equals("solar-panel"));
+    }
+
+    private static boolean wire(com.fasterxml.jackson.databind.JsonNode w, com.fasterxml.jackson.databind.JsonNode from, int connector,
+                                com.fasterxml.jackson.databind.JsonNode to, int other) {
+        return w.get(0).asInt() == from.path("entity_number").asInt() && w.get(1).asInt() == connector
+                && w.get(2).asInt() == to.path("entity_number").asInt() && w.get(3).asInt() == other;
+    }
+
+    @Test
     void suppliesBothRowsOfAFourReactorPlant() {
         var blueprint = export(science("nuclear", 300), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(4);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(4);
         assertThat(count(blueprint, "steel-chest")).isGreaterThanOrEqualTo(2);
         assertThat(count(blueprint, "splitter")).isPositive();
+        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));
+    }
+
+    @Test
+    void routesFuelToSeveralReactorModules() {
+        var blueprint = export(science("nuclear", 1000), true);
+        assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(12);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(12);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));
     }
 

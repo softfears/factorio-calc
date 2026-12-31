@@ -304,6 +304,26 @@ public final class BlueprintWriter {
             }
             case BeaconWork(BeaconSelection beacon) ->
                     writeSetup(node, new MachineSetup(null, beacon.qualityId(), beacon.modules(), null), BEACON_MODULE_INVENTORY, modern);
+            case PlacedEntity.ReactorReading reading -> {
+                ObjectNode behaviour = node.putObject("control_behavior").put("read_temperature", true).put("read_fuel", true);
+                behaviour.putObject("temperature_signal").put("type", "virtual").put("name", "signal-T");
+            }
+            case PlacedEntity.ReactorDecider(int temperature) -> {
+                ObjectNode decider = node.putObject("control_behavior").putObject("decider_conditions");
+                ArrayNode conditions = decider.putArray("conditions");
+                conditions.addObject().put("constant", temperature).put("comparator", "<")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-T");
+                conditions.addObject().put("constant", 0).put("comparator", "=").put("compare_type", "and")
+                        .putObject("first_signal").put("type", "item").put("name", "uranium-fuel-cell");
+                decider.putArray("outputs").addObject().put("copy_count_from_input", false).put("constant", 1)
+                        .putObject("signal").put("type", "virtual").put("name", "signal-A");
+            }
+            case PlacedEntity.ReactorFuelInserter fuel -> {
+                node.put("override_stack_size", 1);
+                ObjectNode behaviour = node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true);
+                behaviour.putObject("circuit_condition").put("constant", 0).put("comparator", ">")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-A");
+            }
             case InserterFilter(List<String> itemIds) -> {
                 ArrayNode filters = node.putArray("filters");
                 for (String itemId : itemIds) {
