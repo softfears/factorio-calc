@@ -12,6 +12,10 @@ import com.factorioplanner.factory.LayoutAnalyzer;
 import java.util.List;
 import java.util.Set;
 import com.factorioplanner.production.PowerSettings;
+import com.factorioplanner.production.DefenceSettings;
+import com.factorioplanner.production.LogisticsSettings;
+import com.factorioplanner.production.BusDirection;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.factorioplanner.production.ProductionPlan;
 import org.junit.jupiter.api.Test;
 
@@ -42,8 +46,25 @@ class IntegratedPowerTest {
         assertThat(entities.valueStream().anyMatch(e -> e.path("name").asText().equals("splitter")
                 && !e.path("input_priority").asText().isEmpty())).isTrue();
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell") || p.itemId().equals("depleted-uranium-fuel-cell"));
-        assertThat(blueprint.ports()).anyMatch(p -> !p.isInput() && p.itemId().equals("uranium-238"));
+        assertThat(blueprint.ports()).noneMatch(p -> !p.isInput() && Set.of("uranium-235", "uranium-238").contains(p.itemId()));
+        assertLocalUraniumStorage(blueprint);
         assertThat(blueprint.warnings()).noneMatch(w -> w.contains("Nieprzetworzone ogniwa"));
+    }
+
+    private static double distance(JsonNode a, JsonNode b) {
+        return Math.abs(a.path("position").path("x").asDouble() - b.path("position").path("x").asDouble())
+                + Math.abs(a.path("position").path("y").asDouble() - b.path("position").path("y").asDouble());
+    }
+
+    private static void assertLocalUraniumStorage(BlueprintExporter.ExportedBlueprint blueprint) {
+        var entities = ExportedGames.json(blueprint).path("entities");
+        var signs = entities.valueStream().filter(e -> e.path("name").asText().equals("display-panel")
+                && e.path("text").asText().equals("Magazyn nadwyżki [item=uranium-238]")).toList();
+        var chests = entities.valueStream().filter(e -> e.path("name").asText().equals("steel-chest")).toList();
+        var reactors = entities.valueStream().filter(e -> e.path("name").asText().equals("nuclear-reactor")).toList();
+        assertThat(signs).isNotEmpty().allSatisfy(sign -> assertThat(chests).anyMatch(chest ->
+                distance(sign, chest) <= 1.01 && reactors.stream().anyMatch(r -> distance(chest, r) <= 17)));
+        assertThat(entities.valueStream().anyMatch(e -> e.path("text").asText().contains("Wyjście [item=uranium-238]"))).isFalse();
     }
 
     @Test
@@ -105,8 +126,6 @@ class IntegratedPowerTest {
                 && e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals(">"));
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
-        assertThat(blueprint.ports()).filteredOn(p -> !p.isInput() && p.itemId().equals("uranium-238"))
-                .isNotEmpty().allMatch(p -> p.perSecond() < 1e-9);
         assertThat(blueprint.warnings()).anyMatch(w -> w.contains("40 szt. U-235"));
         var calculator = new com.factorioplanner.calculation.ProductionCalculator();
         var enriched = calculator.calculate(VANILLA_2, plan);
@@ -123,6 +142,29 @@ class IntegratedPowerTest {
         assertRecycling(blueprint);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(8);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
+    }
+
+    @Test
+    void keepsIncidentalUraniumInsideADefendedHorizontalMainBus() {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true))
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL))
+                .defendedBy(new DefenceSettings(List.of("stone-wall", "gun-turret"), null, null)).build();
+        var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
+        var blueprint = ExportedGames.exporter().export(VANILLA_2, plan, layout, "Integrated", PoleChoice.DEFAULT,
+                FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
+        assertRecycling(blueprint);
+    }
+
+    @Test
+    void retainsUraniumOutputsWhenTheyAreRequestedOrNeededElsewhere() {
+        for (String product : List.of("uranium-238", "uranium-rounds-magazine")) {
+            var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                    .perMinute(product, 5)
+                    .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true)).build();
+            var blueprint = export(plan, true);
+            assertThat(blueprint.ports()).anyMatch(p -> !p.isInput() && p.itemId().equals("uranium-238"));
+        }
     }
 
     @Test
