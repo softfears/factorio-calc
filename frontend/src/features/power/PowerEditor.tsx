@@ -5,7 +5,7 @@ import { useGameIndex } from '../../hooks/useGameData';
 import type { PowerSource } from '../../types/gameData';
 import type { PowerSettings, ProductionPlan } from '../../types/plan';
 import { formatEnergy } from '../../utils/format';
-import { localFuel, recipeWorks } from '../../utils/plan';
+import { localFuel, usesKovarex } from '../../utils/plan';
 import styles from './power.module.css';
 
 const FIRST_CHOICE: Omit<PowerSettings, 'sourceId'> = { coverFactory: true, extraMegawatts: 0, groupedReactors: true };
@@ -61,8 +61,9 @@ export function PowerEditor({ plan, power, isUndecided = false, onChange }: Powe
     ? planet.powerSources.map((id) => index.powerSources.get(id)).filter((source) => source !== undefined)
     : index.dataset.powerSources;
   const chosen = power && index.powerSources.get(power.sourceId);
-  const enrichment = index.recipes.get('kovarex-enrichment-process');
-  const canEnrich = power?.sourceId === 'nuclear' && !index.dataset.gameVersion.startsWith('1.') && enrichment && recipeWorks(plan, index, enrichment);
+  const enriches = usesKovarex({ ...plan, power }, index);
+  const legacyFuelCycle = power?.kovarexEnrichment === false
+    && usesKovarex({ ...plan, power: { ...power, kovarexEnrichment: undefined } }, index);
   const megawattsLabel = power?.coverFactory ? 'Zapas ponad potrzeby fabryki (MW)' : 'Moc elektrowni (MW)';
   return (
     <div className={styles.editor}>
@@ -80,7 +81,7 @@ export function PowerEditor({ plan, power, isUndecided = false, onChange }: Powe
             type="button"
             className={styles.source}
             aria-pressed={source.id === power?.sourceId}
-            onClick={() => onChange({ ...FIRST_CHOICE, ...power, sourceId: source.id, fuelItemId: undefined, kovarexEnrichment: source.id === power?.sourceId ? power.kovarexEnrichment : false })}
+            onClick={() => onChange({ ...FIRST_CHOICE, ...power, sourceId: source.id, fuelItemId: undefined, kovarexEnrichment: undefined })}
           >
             <SourceIcon source={source} />
             <span>
@@ -104,14 +105,10 @@ export function PowerEditor({ plan, power, isUndecided = false, onChange }: Powe
           <Checkbox checked={power.coverFactory} onChange={(coverFactory) => onChange({ ...power, coverFactory })}>
             Dopasuj elektrownię do poboru fabryki
           </Checkbox>
-          {canEnrich && (
-            <>
-              <Checkbox checked={power.kovarexEnrichment ?? false} onChange={(kovarexEnrichment) => onChange({ ...power, kovarexEnrichment })}>
-                Wzbogacanie uranu (Kovarex) — odzysk U-238
-              </Checkbox>
-              {power.kovarexEnrichment && <p>Blueprint z elektrownią zawiera osobną linię przetwarzania rudy na początkowe 40 szt. U-235 dla każdej wirówki Kovarexa. Podłącz rudę i poczekaj na rozruch lub włóż U-235 ręcznie. U-238 wraca z bufora do wzbogacania.</p>}
-            </>
+          {enriches && (
+            <p>Elektrownia automatycznie korzysta z procesu Kovarexa. Blueprint zawiera osobną linię przetwarzania rudy na początkowe 40 szt. U-235 dla każdej wirówki. Podłącz rudę i poczekaj na rozruch lub włóż U-235 ręcznie. U-238 wraca z bufora do wzbogacania.</p>
           )}
+          {legacyFuelCycle && <p>Ten zapisany plan używa starszego obiegu paliwa. Wybierz ponownie elektrownię atomową, aby przejść na standardowy proces Kovarexa.</p>}
           {chosen.reactor && (
             <Checkbox checked={power.groupedReactors} onChange={(groupedReactors) => onChange({ ...power, groupedReactors })}>
               Reaktory obok siebie, z premią za sąsiedztwo

@@ -7,6 +7,7 @@ import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.Map;
+import java.util.Set;
 
 /** Decides how a plan obtains an item: the power plant first, then the user's choice, the planet and the dataset. */
 public final class RecipeSelector {
@@ -36,7 +37,7 @@ public final class RecipeSelector {
         if (plan.importedItems().contains(item)) {
             return null;
         }
-        if (item.equals("uranium-235") && plan.power() != null && plan.power().kovarexEnrichment()) {
+        if (item.equals("uranium-235") && usesKovarex()) {
             return "kovarex-enrichment-process";
         }
         String chosen = plan.recipeChoices().get(item);
@@ -52,6 +53,16 @@ public final class RecipeSelector {
         }
         String local = planet.recipes().getOrDefault(item, usual);
         return local != null && worksHere(dataset.recipe(local)) ? local : null;
+    }
+
+    /** New nuclear plans enrich uranium automatically. Legacy plans can retain their explicit choice. */
+    public boolean usesKovarex() {
+        PowerSettings power = plan.power();
+        return power != null && !Boolean.FALSE.equals(power.kovarexEnrichment())
+                && power.sourceId().equals("nuclear")
+                && !dataset.content().gameVersion().startsWith("1.")
+                && dataset.findRecipe("kovarex-enrichment-process").filter(this::worksHere).isPresent()
+                && plan.importedItems().stream().noneMatch(Set.of("uranium-235", "uranium-238", "uranium-fuel-cell")::contains);
     }
 
     public boolean worksHere(Recipe recipe) {

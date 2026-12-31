@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromSlots, modulesForMachine, toSlots } from './equipment';
-import { activeRecipe, chooseRecipe, compactSetup, emptyPlan, hasGoals, importItem, planOnPlanet, withEntry } from './plan';
+import { activeRecipe, chooseRecipe, compactSetup, emptyPlan, hasGoals, importItem, planOnPlanet, usesKovarex, withEntry } from './plan';
+import { GameIndex } from './gameIndex';
 import { dataset, index } from './testData';
 
 const plan = emptyPlan('test');
@@ -29,10 +30,14 @@ describe('recipe choice', () => {
     expect(activeRecipe({ ...plan, power }, index, 'electricity')).toBe('generate:steam-engine');
   });
 
-  it('selects Kovarex only when enabled for nuclear power', () => {
+  it('uses Kovarex by default for a supported nuclear power plant', () => {
     const power = { sourceId: 'nuclear', coverFactory: true, extraMegawatts: 0, groupedReactors: true };
     expect(activeRecipe({ ...plan, power: { ...power, kovarexEnrichment: true } }, index, 'uranium-235')).toBe('kovarex-enrichment-process');
-    expect(activeRecipe({ ...plan, power }, index, 'uranium-235')).not.toBe('kovarex-enrichment-process');
+    expect(activeRecipe({ ...plan, power }, index, 'uranium-235')).toBe('kovarex-enrichment-process');
+    expect(activeRecipe({ ...plan, power: { ...power, kovarexEnrichment: false } }, index, 'uranium-235')).not.toBe('kovarex-enrichment-process');
+    expect(usesKovarex({ ...plan, power: { ...power, sourceId: 'steam' } }, index)).toBe(false);
+    expect(usesKovarex({ ...plan, power, importedItems: ['uranium-fuel-cell'] }, index)).toBe(false);
+    expect(usesKovarex({ ...plan, power }, new GameIndex({ ...dataset, gameVersion: '1.1.110' }))).toBe(false);
   });
 
   it('starts a factory on another planet with the same equipment and no goals', () => {

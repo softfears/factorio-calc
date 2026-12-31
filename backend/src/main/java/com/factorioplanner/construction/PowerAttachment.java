@@ -20,6 +20,7 @@ import java.util.Set;
 /** Attaches real generators before the factory's common defence, flooring and electric network are built. */
 final class PowerAttachment {
     private static final int GAP = 18;
+    private static final int COMPACT_OFFSET = 12 - GAP;
     private static final int STORAGE_REACH = 12;
     private static final int STORAGE_ATTEMPTS = 40;
     private static final Set<String> ISOTOPES = Set.of(NuclearRecycling.RECOVERED, "uranium-235");
@@ -29,6 +30,8 @@ final class PowerAttachment {
     private final Pole pole;
     private final Belt belt;
     private final boolean northIntake;
+    /** The power demand does not change between placement attempts. */
+    private final CalculationResult calculation;
 
     PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole) {
         this(dataset, plan, pole, false);
@@ -40,6 +43,12 @@ final class PowerAttachment {
         this.plan = plan;
         this.pole = pole;
         this.belt = new LogisticsCalculator(dataset, plan.logistics()).defaultBelt();
+        this.calculation = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan);
+    }
+
+    /** A recipe can be the default yet unnecessary if another process supplies enough of its product. */
+    boolean needsRecipe(String recipe) {
+        return calculation.steps().stream().anyMatch(step -> step.recipeId().equals(recipe) && step.craftsPerSecond() > 0);
     }
 
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings) {
@@ -47,11 +56,23 @@ final class PowerAttachment {
     }
 
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings, List<Area> blocks) {
-        if (!northIntake) return attachAt(factory, copies, warnings, blocks, 0, 0, false);
+        if (!northIntake) {
+            if (plan.power().sourceId().equals("nuclear")) {
+                List<String> attemptWarnings = new ArrayList<>();
+                try {
+                    var compact = attachAt(factory, copies, attemptWarnings, blocks, COMPACT_OFFSET, 0, false);
+                    warnings.addAll(attemptWarnings);
+                    return compact;
+                } catch (InvalidRequestException ignored) {
+                    // The larger service corridor remains available if a belt or water line cannot fit.
+                }
+            }
+            return attachAt(factory, copies, warnings, blocks, 0, 0, false);
+        }
         InvalidRequestException failure = null;
         // A different module alignment can open a crossing for a fuel or return belt.
         // Try the usual compact position first; never abandon the common frontage as a fallback.
-        for (int[] offset : new int[][]{{0, 0, 0}, {0, 0, 1}, {0, 10, 1}, {0, -10, 1}, {8, 0, 1}, {8, 18, 0}, {8, -18, 0}, {16, 0, 1}}) {
+        for (int[] offset : new int[][]{{COMPACT_OFFSET, 0, 0}, {COMPACT_OFFSET, 0, 1}, {0, 0, 0}, {0, 0, 1}, {0, 10, 1}, {0, -10, 1}, {8, 0, 1}, {8, 18, 0}, {8, -18, 0}, {16, 0, 1}}) {
             List<String> attemptWarnings = new ArrayList<>();
             try {
                 CompactBuilder.Result result = attachAt(factory, copies, attemptWarnings, blocks, offset[0], offset[1], offset[2] == 1);
@@ -66,7 +87,6 @@ final class PowerAttachment {
 
     private CompactBuilder.Result attachAt(CompactBuilder.Result factory, int copies, List<String> warnings,
                                            List<Area> blocks, int extraGap, int offsetY, boolean alternateRouting) {
-        var calculation = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan);
         var demand = calculation.powerPlant();
         if (demand == null || demand.demandWatts() <= 0) {
             throw FactoryBuilder.invalid("Nie ma dodatniego zapotrzebowania na energię. Ustaw dodatkową moc elektrowni albo wyłącz jej dołączanie.");

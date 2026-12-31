@@ -29,7 +29,7 @@ class IntegratedPowerTest {
 
     private static ProductionPlan science(String source, double extraMw) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
-                .poweredBy(new PowerSettings(source, null, true, extraMw, true)).build();
+                .poweredBy(new PowerSettings(source, null, true, extraMw, true, false)).build();
     }
 
     private static BlueprintExporter.ExportedBlueprint export(ProductionPlan plan, boolean includePower) {
@@ -111,10 +111,11 @@ class IntegratedPowerTest {
     }
 
     @Test
-    void enrichesLocallyAndProtectsTheFortyItemCatalystReserve() {
+    void enrichesByDefaultAndProtectsTheFortyItemCatalystReserve() {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
-                .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true, true)).build();
+                .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true)).build();
         var blueprint = export(plan, true);
+        assertThat(ExportedGames.size(blueprint).getFirst()).isLessThan(190); // previous 18-tile service corridors
         assertRecycling(blueprint);
         var entities = ExportedGames.json(blueprint).path("entities");
         var centrifuges = entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).toList();
@@ -160,6 +161,7 @@ class IntegratedPowerTest {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
                 .poweredBy(new PowerSettings("nuclear", null, true, 800.0, true, true)).build();
         var blueprint = export(plan, true);
+        assertThat(ExportedGames.size(blueprint).getFirst()).isLessThan(232); // previous 18-tile service corridors
         assertRecycling(blueprint);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(8);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
