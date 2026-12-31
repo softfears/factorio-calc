@@ -34,7 +34,7 @@ class BusLanePlannerTest {
             assertThat(item.net).isSameAs(water);
             assertThat(item.columns).hasSize(1);
             assertThat(item.demand).isEqualTo(100);
-            assertThat(item.tapsLeft).isZero();
+            assertThat(item.tapsLeft()).isZero();
         });
     }
 }

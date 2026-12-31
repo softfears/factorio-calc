@@ -1,6 +1,8 @@
 package com.factorioplanner.construction;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +29,9 @@ final class BusItem {
     int lastModule;
     /** Belts that come from outside. */
     int suppliedLanes;
-    /** Branches and outputs that are still to be built. */
-    int tapsLeft;
+    /** Sides of the remaining branches, in construction order. */
+    final Deque<Boolean> branchSides = new ArrayDeque<>();
+    /** Outputs that are still to be built. */
     int joinsLeft;
     /** Items per second for the areas that have no branch yet and for what stands at the end of the bus. */
     double demand;
@@ -63,6 +66,10 @@ final class BusItem {
     BusItem(ItemNet net) {
         this.net = net;
         this.shares = net.belt == null ? null : new BranchShares(net.belt.itemsPerSecond());
+    }
+
+    int tapsLeft() {
+        return branchSides.size();
     }
 
     /** Whether the belts with branches go on to the end of the bus. */

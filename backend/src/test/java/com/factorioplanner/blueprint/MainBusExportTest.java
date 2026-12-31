@@ -225,6 +225,21 @@ class MainBusExportTest {
         assertWorks(plan, game(SPACE_AGE, plan, exported), 1200);
     }
 
+    /** A wide bus with consumers on both sides must avoid moving the same material across the bus twice. */
+    @Test
+    void wideBusAvoidsRepeatedRefillCascades() {
+        ProductionPlan plan = Stream.of("automation", "logistic", "military", "chemical", "production", "utility")
+                .reduce(plan(VANILLA_2), (p, pack) -> p.perMinute(pack + "-science-pack", 120), (a, b) -> a)
+                .separateSmelting().logistics(on(BusSide.BOTH, "fast-transport-belt")).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS),
+                PoleChoice.DEFAULT, FactoryPart.WITHOUT_SMELTING);
+        long splitters = entities(exported).filter(e -> name(e).endsWith("splitter")).count();
+        assertThat(splitters).isLessThan(625); // 672 before refilling towards the next branch
+        GameSimulation game = game(VANILLA_2, plan, exported);
+        Map<String, Double> made = game.run(3600, 600);
+        plan.targets().forEach(t -> assertThat(made.getOrDefault(t.itemId(), 0.0)).as(t.itemId()).isGreaterThanOrEqualTo(t.perSecond() * 0.95));
+    }
+
     /** Two, three and four belts have different balancers. Larger numbers stand in groups that are balanced less exactly. */
     @ParameterizedTest
     @CsvSource({"electronic-circuit, 14, 2", "electronic-circuit, 20, 3", "electronic-circuit, 26, 4", "electronic-circuit, 38, 6", "copper-cable, 85, 8"})

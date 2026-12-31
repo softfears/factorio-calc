@@ -19,10 +19,10 @@ import java.util.stream.IntStream;
  * Builds a main bus: parallel belts from north to south, and beside them, on one edge or on both, areas of machines that
  * take what they need and give back what they make.
  *
- * <p>Branches always leave the belt of an item that is nearest to the area. After each of them a row of splitters moves
- * items outwards from belt to belt, so that the nearest one is full again. Every branch has a row of its own above its
- * area, the branch to the farthest entrance first, so they never cross each other. Below the area the outputs go back
- * the same way.
+ * <p>Branches always leave the belt of an item that is nearest to the area. After a branch a row of splitters moves
+ * items towards the next consumer, avoiding a second refill when the next branch is on the other side. Every branch
+ * has a row of its own above its area, the branch to the farthest entrance first, so they never cross each other.
+ * Below the area the outputs go back the same way.
  */
 final class BusBuilder {
 
@@ -78,7 +78,7 @@ final class BusBuilder {
 
     /** @return {@code null} when something cannot be connected to electricity */
     CompactBuilder.Result build(List<BusSchedule.Band> bands) {
-        items = new BusLanePlanner(shared, isLoose).plan(bands.stream().flatMap(b -> b.modules().stream()).toList());
+        items = new BusLanePlanner(shared, isLoose).plan(bands);
         BusColumns.assign(items, isLoose ? 1 : dive());
         for (BusItem item : items) {
             for (int i = 0; i < item.suppliedLanes; i++) {
@@ -237,10 +237,10 @@ final class BusBuilder {
             }
         }
         for (BusItem item : items) {
-            if (!item.isFluid() && band.stream().anyMatch(m -> m.makes(item.net)) && item.joinsLeft == 0 && item.tapsLeft > 0) {
+            if (!item.isFluid() && band.stream().anyMatch(m -> m.makes(item.net)) && item.joinsLeft == 0 && item.tapsLeft() > 0) {
                 balance(item, item.readyRow);
                 keepBelt(item);
-                gather(item, edge, item.readyRow);
+                gather(item, nextBranchEdge(item, edge), item.readyRow);
             }
         }
         int bottom = site.entities().stream().filter(e -> edge.position(e) >= 0).mapToInt(e -> e.top() + e.height()).max().orElse(0);
@@ -310,12 +310,12 @@ final class BusBuilder {
      */
     private int tap(BusItem item, BusEdge edge, Gate gate, int position, double needed, String priority, int firstRow, boolean isRefilled) {
         int column = edge.column(position);
-        if (item.tapsLeft == 1 && item.lanes.size() > 1 && !item.goesToEnd()) {
+        if (item.tapsLeft() == 1 && item.lanes.size() > 1 && !item.goesToEnd()) {
             gather(item, edge, Math.max(item.readyRow, firstRow));
         } else if (item.lanes.size() > 1 && item.isFullInEast != edge.isEast()) {
             gather(item, edge, item.readyRow);
         }
-        item.tapsLeft--;
+        item.branchSides.removeFirst();
         for (int row = firstRow; row < firstRow + LARGEST_DELAY; row++) {
             if (item.isFluid()) {
                 // The corner would join a pipe that an area above sends to the bus from the same column.
@@ -329,7 +329,7 @@ final class BusBuilder {
             }
             BusLane lane = edge.outwards(item.lanes).getLast();
             int beside = lane.x + edge.step();
-            boolean isLast = item.tapsLeft == 0 && !item.goesToEnd();
+            boolean isLast = item.tapsLeft() == 0 && !item.goesToEnd();
             int splitter = row - 1;
             boolean isPossible = isLast ? row >= item.readyRow && lane.isOrdinary(row) && lane.canEnd(row)
                     : splitter >= item.readyRow && lane.isOrdinary(splitter) && rows.canClear(beside, splitter, row);
@@ -352,7 +352,7 @@ final class BusBuilder {
             used(row);
             share(item, gate, isLast || edge.outerSide().equals(priority) ? BranchShares.FIRST : priority == null ? BranchShares.HALF : BranchShares.LAST, needed);
             if (!isLast && isRefilled) {
-                gather(item, edge, row);
+                gather(item, nextBranchEdge(item, edge), row);
             }
             return row;
         }
@@ -365,7 +365,7 @@ final class BusBuilder {
 
     /** Whether half of the only belt is far more than a branch needs, while what is behind it needs far more than the other half. */
     private static boolean needsQuarter(BusItem item, double needed) {
-        if (item.isFluid() || item.lanes.size() != 1 || item.tapsLeft == 1 && !item.goesToEnd()) {
+        if (item.isFluid() || item.lanes.size() != 1 || item.tapsLeft() == 1 && !item.goesToEnd()) {
             return false;
         }
         double behind = item.demand - (item.keepsBelt ? item.net.delivery : 0);
@@ -408,7 +408,7 @@ final class BusBuilder {
             site.beltTile(belt, new Tile(beyond, row), edge.outwards());
             rows.build(way, belt);
             share(item, gate, BranchShares.QUARTER, gate.port.perSecond());
-            item.tapsLeft--;
+            item.branchSides.removeFirst();
             item.readyRow = used(row + 1);
             item.isFullInEast = edge.isEast();
             return row;
@@ -472,13 +472,19 @@ final class BusBuilder {
         }
     }
 
+    /** Refill toward the next consumer, not the current one: opposite-side branches otherwise refill the same belts twice. */
+    private static BusEdge nextBranchEdge(BusItem item, BusEdge current) {
+        Boolean next = item.branchSides.peekFirst();
+        return next == null || next == current.isEast() ? current : new BusEdge(next, 0);
+    }
+
     /** Fills the belt of an item that is nearest to an edge from its neighbours. Belts that nobody needs any more end here. */
     private void gather(BusItem item, BusEdge edge, int firstRow) {
         List<BusLane> lanes = edge.outwards(item.lanes);
         int needed = lanes.size();
-        if (item.tapsLeft == 0 && item.goesToEnd()) {
+        if (item.tapsLeft() == 0 && item.goesToEnd()) {
             needed = Math.clamp(beltsAtEnd(item), 1, needed);
-        } else if (item.tapsLeft == 1 && !item.goesToEnd()) {
+        } else if (item.tapsLeft() == 1 && !item.goesToEnd()) {
             needed = 1;
         }
         int dropped = lanes.size() - needed;
