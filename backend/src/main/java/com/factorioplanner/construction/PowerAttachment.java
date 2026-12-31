@@ -159,8 +159,13 @@ final class PowerAttachment {
             available.addAll(branches);
             open.addAll(branches);
         }
-        for (Port target : needs) {
-            Port source = available.stream().filter(p -> router.connect(p, target, belt)).findFirst().orElseThrow(() -> cannotConnect(target.itemId()));
+        // Long, cross-module routes are the least flexible; establish them before nearby branches.
+        List<Port> ordered = needs.size() > 2 ? needs.reversed() : needs;
+        for (Port target : ordered) {
+            var candidates = available.stream();
+            if (needs.size() > 2) candidates = candidates.sorted(Comparator.comparingInt(p ->
+                    Math.abs(p.x() - target.x()) + Math.abs(p.y() - target.y())));
+            Port source = candidates.filter(p -> router.connect(p, target, belt)).findFirst().orElseThrow(() -> cannotConnect(target.itemId()));
             available.remove(source);
             open.remove(source);
             open.remove(target);

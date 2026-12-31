@@ -14,7 +14,8 @@ import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
-class IntegratedPowerExportTest {
+// These focused integrated power layouts are also run by the normal PR checks.
+class IntegratedPowerTest {
 
     private static ProductionPlan science(String source, double extraMw) {
         return plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
@@ -79,6 +80,14 @@ class IntegratedPowerExportTest {
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(4);
         assertThat(count(blueprint, "steel-chest")).isGreaterThanOrEqualTo(2);
         assertThat(count(blueprint, "splitter")).isPositive();
+        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));
+    }
+
+    @Test
+    void routesFuelToSeveralReactorModules() {
+        var blueprint = export(science("nuclear", 1000), true);
+        assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(12);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(12);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));
     }
 
