@@ -5,6 +5,7 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.PowerSource;
 import com.factorioplanner.power.NuclearModules;
+import com.factorioplanner.power.NuclearRecycling;
 import com.factorioplanner.power.ReactorGrid;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
@@ -61,7 +62,7 @@ final class PowerPlanner {
             }
             Map<String, Integer> grouped = group(rates, reactors);
             double needed = plan.power() != null && plan.power().coverFactory()
-                    ? extra + peakWatts(rates, grouped) / PowerSource.WATTS_PER_UNIT : extra;
+                    ? extra + peakWatts(asked, rates, grouped) / PowerSource.WATTS_PER_UNIT : extra;
             boolean isSettled = Math.abs(needed - demand) <= SETTLED * Math.max(1, needed) && grouped.equals(reactors);
             if (isSettled || round == MAXIMUM_ROUNDS) {
                 return new Outcome(asked, rates, grouped, isSettled);
@@ -122,10 +123,11 @@ final class PowerPlanner {
         return reactors;
     }
 
-    private double peakWatts(RateSolver.Outcome rates, Map<String, Integer> reactors) {
+    private double peakWatts(ProductionPlan sized, RateSolver.Outcome rates, Map<String, Integer> reactors) {
         return running(rates).stream().filter(p -> p.performance() != null)
                 .mapToDouble(p -> assembler.power(p, required(p, rates),
-                        StepAssembler.built(p, required(p, rates), reactors)).peakWithInserters()).sum();
+                        Math.max(StepAssembler.built(p, required(p, rates), reactors),
+                                NuclearRecycling.minimumMachines(dataset, sized, p))).peakWithInserters()).sum();
     }
 
     private static double required(Process process, RateSolver.Outcome rates) {

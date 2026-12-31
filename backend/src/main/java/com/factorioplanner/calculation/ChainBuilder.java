@@ -2,6 +2,7 @@ package com.factorioplanner.calculation;
 
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.power.NuclearRecycling;
 import com.factorioplanner.production.ProductionTarget;
 import com.factorioplanner.production.RecipeSelector;
 import com.factorioplanner.recipe.Recipe;
@@ -47,6 +48,12 @@ public final class ChainBuilder {
             visit(target.itemId(), 0);
         }
         expand(extraImports);
+        // The burner produces spent cells whether their uranium is needed or not.
+        if (NuclearRecycling.enabled(dataset, plan) && processes.containsKey(NuclearRecycling.BURN)
+                && !extraImports.contains(NuclearRecycling.spentItem(dataset))) {
+            activate(dataset.recipe(NuclearRecycling.REPROCESS), depth.getOrDefault(NuclearRecycling.spentItem(dataset), 1));
+            expand(extraImports);
+        }
         while (addConversionRecipe()) {
             expand(extraImports);
         }

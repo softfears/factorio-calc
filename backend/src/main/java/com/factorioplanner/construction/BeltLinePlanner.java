@@ -49,7 +49,9 @@ final class BeltLinePlanner {
         return blocks.stream().flatMap(b -> b.lanes.stream())
                 .filter(l -> (isOutput ? net.producers : net.consumers).contains(l.task.nodeId()) && l.line.isOutput() == isOutput
                         && l.line.items().contains(net.item))
-                .map(l -> new Pin(l, net.item)).sorted(Comparator.comparingDouble(Pin::rate).reversed()).toList();
+                .map(l -> new Pin(l, net.item))
+                .sorted(Comparator.comparing(Pin::isRecoveredUranium).reversed()
+                        .thenComparing(Comparator.comparingDouble(Pin::rate).reversed())).toList();
     }
 
     private void assignSource(Pin source) {

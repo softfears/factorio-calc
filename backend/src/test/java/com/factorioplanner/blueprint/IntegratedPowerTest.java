@@ -31,6 +31,16 @@ class IntegratedPowerTest {
         return blueprint.content().drawing().stream().filter(e -> e.name().equals(name)).count();
     }
 
+    private static void assertRecycling(BlueprintExporter.ExportedBlueprint blueprint) {
+        var entities = ExportedGames.json(blueprint).path("entities");
+        assertThat(entities.valueStream().anyMatch(e -> e.path("recipe").asText().equals("nuclear-fuel-reprocessing"))).isTrue();
+        assertThat(entities.valueStream().anyMatch(e -> e.path("name").asText().equals("splitter")
+                && !e.path("input_priority").asText().isEmpty())).isTrue();
+        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell") || p.itemId().equals("depleted-uranium-fuel-cell"));
+        assertThat(blueprint.ports()).anyMatch(p -> !p.isInput() && p.itemId().equals("uranium-238"));
+        assertThat(blueprint.warnings()).noneMatch(w -> w.contains("Nieprzetworzone ogniwa"));
+    }
+
     @Test
     void joinsReactorWithFuelProductionAndSharedWater() {
         var blueprint = export(science("nuclear", 0), true);
@@ -39,7 +49,7 @@ class IntegratedPowerTest {
         assertThat(count(blueprint, "heat-pipe")).isPositive();
         assertThat(count(blueprint, "steam-turbine")).isPositive();
         assertThat(count(blueprint, "steel-chest")).isPositive();
-        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell") || p.itemId().equals("depleted-uranium-fuel-cell"));
+        assertRecycling(blueprint);
         assertThat(blueprint.ports().stream().filter(Port::isInput).filter(p -> p.itemId().equals("water"))).hasSize(1);
         assertThat(blueprint.omissions()).noneMatch(o -> o.reason() == Reason.POWER_PLANT);
         assertThat(ExportedGames.json(blueprint).path("wires").isEmpty()).isFalse();
@@ -78,9 +88,9 @@ class IntegratedPowerTest {
         var blueprint = export(science("nuclear", 300), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(4);
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(4);
-        assertThat(count(blueprint, "steel-chest")).isGreaterThanOrEqualTo(2);
+        assertThat(count(blueprint, "steel-chest")).isPositive();
         assertThat(count(blueprint, "splitter")).isPositive();
-        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));
+        assertRecycling(blueprint);
     }
 
     @Test
@@ -88,7 +98,7 @@ class IntegratedPowerTest {
         var blueprint = export(science("nuclear", 1000), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(12);
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(12);
-        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));
+        assertRecycling(blueprint);
     }
 
     @Test

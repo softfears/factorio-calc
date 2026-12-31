@@ -88,6 +88,45 @@ class PowerPlantTest {
     }
 
     @Test
+    void reprocessingConsumesAllSpentFuelAndReturnsUranium() {
+        for (boolean grouped : List.of(true, false)) {
+            var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45)
+                    .poweredBy(new PowerSettings("nuclear", null, true, 2000.0, grouped)).build();
+            var result = calculator.calculate(VANILLA_2, plan);
+            var recycling = step(result, NuclearRecycling.REPROCESS);
+            var spent = result.items().stream().filter(i -> i.itemId().equals(NuclearRecycling.SPENT)).findFirst().orElseThrow();
+            assertThat(spent.surplus()).isCloseTo(0, within(1e-8));
+            assertThat(spent.consumed()).isCloseTo(spent.produced(), within(1e-8));
+            double recovered = recycling.outputs().stream().filter(a -> a.itemId().equals(NuclearRecycling.RECOVERED))
+                    .mapToDouble(CalculationResult.Amount::perSecond).sum();
+            double returned = result.flows().stream().filter(f -> NuclearRecycling.REPROCESS.equals(f.sourceRecipeId())
+                    && NuclearRecycling.FUEL.equals(f.targetRecipeId()) && NuclearRecycling.RECOVERED.equals(f.itemId()))
+                    .mapToDouble(CalculationResult.Flow::perSecond).sum();
+            assertThat(returned).isCloseTo(recovered, within(1e-8));
+            double fullBurn = NuclearModules.of(VANILLA_2, grouped).fullFuelPerSecond(result.powerPlant().demandWatts());
+            assertThat(recycling.machinesBuilt() * 5 * recycling.speed() / VANILLA_2.recipe(NuclearRecycling.REPROCESS).seconds())
+                    .isGreaterThanOrEqualTo(fullBurn - 1e-8);
+        }
+    }
+
+    @Test
+    void explicitSpentFuelTargetIsNotAutomaticallyReprocessed() {
+        var result = calculator.calculate(VANILLA_2, plan(VANILLA_2).perMinute(NuclearRecycling.SPENT, 1)
+                .poweredBy(only("nuclear", 40)).build());
+        var spent = result.items().stream().filter(i -> i.itemId().equals(NuclearRecycling.SPENT)).findFirst().orElseThrow();
+        assertThat(spent.demanded()).isCloseTo(1 / 60.0, within(1e-8));
+        assertThat(result.notices()).extracting(Notice::code).doesNotContain("NUCLEAR_RECYCLING");
+    }
+
+    @Test
+    void importedFreshFuelStillHasItsSpentCellsReprocessed() {
+        var result = calculator.calculate(VANILLA_2, plan(VANILLA_2).imported(NuclearRecycling.FUEL)
+                .poweredBy(only("nuclear", 40)).build());
+        assertThat(step(result, NuclearRecycling.REPROCESS).machinesBuilt()).isPositive();
+        assertThat(result.steps()).noneMatch(s -> s.recipeId().equals(NuclearRecycling.FUEL));
+    }
+
+    @Test
     void modulesUseIndependentReactorsWhenGroupingIsDisabled() {
         assertThat(NuclearModules.of(VANILLA_2, true).fullFuelPerSecond(150e6)).isCloseTo(2.0 / 200, within(1e-9));
         assertThat(NuclearModules.of(VANILLA_2, false).fullFuelPerSecond(150e6)).isCloseTo(4.0 / 200, within(1e-9));

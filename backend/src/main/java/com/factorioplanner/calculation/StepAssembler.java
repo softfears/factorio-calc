@@ -25,7 +25,7 @@ public final class StepAssembler {
         this.logistics = logistics;
     }
 
-    Step assemble(Process process, double crafts, Map<String, Integer> reactors) {
+    Step assemble(Process process, double crafts, Map<String, Integer> reactors, int atLeast) {
         List<Amount> inputs = amounts(process.inputs(), crafts);
         List<Amount> outputs = amounts(process.production(), crafts);
         MachinePerformance performance = process.performance();
@@ -35,7 +35,7 @@ public final class StepAssembler {
                     crafts * process.recipe().seconds());
         }
         double required = crafts / performance.craftsPerSecond();
-        int built = built(process, required, reactors);
+        int built = Math.max(atLeast, built(process, required, reactors));
         return new Step(
                 process.id(), process.recipe().kind(), performance.machine().id(), performance.setup(), crafts,
                 required, built, built == 0 ? 0 : required / built,

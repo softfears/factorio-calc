@@ -2,6 +2,7 @@ package com.factorioplanner.calculation;
 
 import com.factorioplanner.calculation.CalculationResult.Flow;
 import com.factorioplanner.calculation.CalculationResult.FlowRole;
+import com.factorioplanner.power.NuclearRecycling;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,7 @@ final class FlowAllocator {
         sinks.add(new Sink(null, FlowRole.TARGET, demanded));
         sinks.add(new Sink(null, FlowRole.SURPLUS, surplus));
 
+        if (item.equals(NuclearRecycling.RECOVERED)) preferRecovered(sources, sinks, flows);
         double total = sources.stream().mapToDouble(Source::perSecond).sum();
         if (total > 0) {
             for (Source source : sources) {
@@ -61,6 +63,24 @@ final class FlowAllocator {
             }
         }
         return flows;
+    }
+
+    /** Recovered uranium goes back into fuel before the remaining producers share demand and surplus. */
+    private static void preferRecovered(List<Source> sources, List<Sink> sinks, List<Flow> flows) {
+        for (int i = 0; i < sources.size(); i++) {
+            Source source = sources.get(i);
+            if (!NuclearRecycling.REPROCESS.equals(source.recipeId())) continue;
+            double remaining = source.perSecond();
+            for (int j = 0; j < sinks.size() && remaining > NEGLIGIBLE; j++) {
+                Sink sink = sinks.get(j);
+                if (!NuclearRecycling.FUEL.equals(sink.recipeId()) || sink.role() != FlowRole.INGREDIENT) continue;
+                double amount = Math.min(remaining, sink.perSecond());
+                add(flows, new Flow(source.recipeId(), sink.recipeId(), NuclearRecycling.RECOVERED, amount, sink.role()));
+                remaining -= amount;
+                sinks.set(j, new Sink(sink.recipeId(), sink.role(), sink.perSecond() - amount));
+            }
+            sources.set(i, new Source(source.recipeId(), remaining));
+        }
     }
 
     private static void add(List<Flow> flows, Flow flow) {
