@@ -297,13 +297,14 @@ public final class BlueprintWriter {
                 }
             }
             case UndergroundEnd(boolean isEntrance) -> node.put("type", isEntrance ? "input" : "output");
-            case SplitterPriority(String input, String output) -> {
+            case SplitterPriority(String input, String output, String filter) -> {
                 if (input != null) {
                     node.put("input_priority", input);
                 }
                 if (output != null) {
                     node.put("output_priority", output);
                 }
+                if (filter != null) node.put("filter", filter);
             }
             case BeaconWork(BeaconSelection beacon) ->
                     writeSetup(node, new MachineSetup(null, beacon.qualityId(), beacon.modules(), null), BEACON_MODULE_INVENTORY, modern);
@@ -333,6 +334,34 @@ public final class BlueprintWriter {
                 node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true)
                         .putObject("circuit_condition").put("constant", 40).put("comparator", ">")
                         .putObject("first_signal").put("type", "item").put("name", "uranium-235");
+            }
+            case PlacedEntity.KovarexSeedSupply(boolean rare) -> {
+                if (rare) {
+                    node.put("override_stack_size", 1).put("use_filters", true);
+                    node.putArray("filters").addObject().put("index", 1).put("name", "uranium-235").put("quality", "normal").put("comparator", "=");
+                }
+                var condition = node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true)
+                        .putObject("circuit_condition");
+                if (rare) {
+                    condition.put("constant", 40).put("comparator", "<")
+                            .putObject("first_signal").put("type", "item").put("name", "uranium-235");
+                } else {
+                    condition.put("constant", 0).put("comparator", "=")
+                            .putObject("first_signal").put("type", "virtual").put("name", "signal-S");
+                }
+            }
+            case PlacedEntity.KovarexStartupLatch latch -> {
+                ObjectNode decider = node.putObject("control_behavior").putObject("decider_conditions");
+                ArrayNode conditions = decider.putArray("conditions");
+                // (Already started AND some catalyst remains) OR enough catalyst for the first craft.
+                conditions.addObject().put("constant", 0).put("comparator", ">")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-S");
+                conditions.addObject().put("constant", 0).put("comparator", ">").put("compare_type", "and")
+                        .putObject("first_signal").put("type", "item").put("name", "uranium-235");
+                conditions.addObject().put("constant", 39).put("comparator", ">").put("compare_type", "or")
+                        .putObject("first_signal").put("type", "item").put("name", "uranium-235");
+                decider.putArray("outputs").addObject().put("copy_count_from_input", false).put("constant", 1)
+                        .putObject("signal").put("type", "virtual").put("name", "signal-S");
             }
             case InserterFilter(List<String> itemIds) -> {
                 ArrayNode filters = node.putArray("filters");

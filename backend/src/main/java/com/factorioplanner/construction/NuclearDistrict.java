@@ -151,14 +151,14 @@ final class NuclearDistrict {
         }
     }
 
-    Result attach(Result factory, BuildTask fuel, List<String> warnings) {
-        KovarexDistrict kovarex = plan.power().kovarexEnrichment() ? new KovarexDistrict(fuel, belt, pole) : null;
+    Result attach(Result factory, BuildTask fuel, List<String> warnings, boolean leftFrontage) {
+        KovarexDistrict kovarex = plan.power().kovarexEnrichment() ? new KovarexDistrict(dataset, fuel, belt, pole) : null;
         Result production = buildFuel(kovarex == null ? fuel : kovarex.remainder(fuel));
         warnings.addAll(new BuildWarnings(dataset, production.stations(),
                 kovarex == null ? fuel.nets() : fuel.nets().stream()
                         .filter(n -> !n.item.equals("uranium-235") && !n.item.equals("uranium-238")).toList(), production.scarce()).listSupplies());
         // All uranium routes, including the return from the reactors, are made here.
-        PowerAttachment attachment = new PowerAttachment(dataset, plan, pole);
+        PowerAttachment attachment = new PowerAttachment(dataset, plan, pole, leftFrontage);
         Result plant = kovarex == null ? attachment.attach(production, fuel.copies(), warnings)
                 : kovarex.attach(production, warnings, attachment, fuel.copies());
         warnings.add("Elektrownia atomowa ma osobny blok produkcji i przerobu paliwa. Doprowadź materiały do oznaczonych wejść tego bloku.");
@@ -176,7 +176,9 @@ final class NuclearDistrict {
             List<Port> open = new ArrayList<>(both.ports());
             PlantBelts router = new PlantBelts(both.site(), List.of(main, Area.around(moved.site().entities())), open);
             List<String> missed = new ArrayList<>();
-            int connected = connectShared(factory.ports(), moved.ports(), router, open, missed);
+            // The west-facing district has its own frontage for every material, including iron.
+            // A shared main-factory output must not turn it into a cross-factory supply line.
+            int connected = leftFrontage ? 0 : connectShared(factory.ports(), moved.ports(), router, open, missed);
             Area bounds = Area.around(both.site().entities());
             Joined attempt = new Joined(both, open, missed, connected, (long) bounds.width() * bounds.height());
             if (best == null || attempt.connected() > best.connected()

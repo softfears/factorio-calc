@@ -109,7 +109,7 @@ export function PowerEditor({ plan, power, isUndecided = false, onChange }: Powe
               <Checkbox checked={power.kovarexEnrichment ?? false} onChange={(kovarexEnrichment) => onChange({ ...power, kovarexEnrichment })}>
                 Wzbogacanie uranu (Kovarex) — odzysk U-238
               </Checkbox>
-              {power.kovarexEnrichment && <p>Włóż na start 40 szt. U-235 do każdej wirówki Kovarexa. Nadwyżka U-238 trafia do bufora.</p>}
+              {power.kovarexEnrichment && <p>Blueprint z elektrownią zawiera osobną linię przetwarzania rudy na początkowe 40 szt. U-235 dla każdej wirówki Kovarexa. Podłącz rudę i poczekaj na rozruch lub włóż U-235 ręcznie. U-238 wraca z bufora do wzbogacania.</p>}
             </>
           )}
           {chosen.reactor && (

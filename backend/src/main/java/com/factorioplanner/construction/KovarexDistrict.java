@@ -5,6 +5,7 @@ import com.factorioplanner.construction.CompactBuilder.Result;
 import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Port;
 import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.gamedata.GameDataset;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,10 +19,12 @@ final class KovarexDistrict {
     private static final String RARE = "uranium-235";
     private static final String COMMON = "uranium-238";
     private final Belt belt;
+    private final GameDataset dataset;
     private final Pole pole;
     private final List<RowTask> tasks;
 
-    KovarexDistrict(BuildTask fuel, Belt belt, Pole pole) {
+    KovarexDistrict(GameDataset dataset, BuildTask fuel, Belt belt, Pole pole) {
+        this.dataset = dataset;
         this.belt = belt;
         this.pole = pole;
         tasks = fuel.tasks().values().stream().filter(t -> t.process().id().equals(RECIPE)).toList();
@@ -63,16 +66,17 @@ final class KovarexDistrict {
             boolean east = position[0] > 0;
             List<Result> sections = new ArrayList<>(List.of(production));
             int y = base.y() + position[1] * (base.height() + 14);
+            int nextX = east ? base.right() + 18 : base.x() - 18;
             for (Result cell : cells) {
                 Area a = Area.around(cell.site().entities());
-                int x = east ? base.right() + 18 : base.x() - 18 - a.width();
+                int x = east ? nextX : nextX - a.width();
                 sections.add(SectionPacker.moved(cell, x - a.x(), y - a.y()));
-                y += a.height() + 10;
+                nextX = east ? x + a.width() + 18 : x - 18;
             }
             Result together = SectionPacker.merged(sections);
             List<Port> open = new ArrayList<>(together.ports());
             var router = new PlantBelts(together.site(), sections.stream().map(s -> Area.around(s.site().entities())).toList(), open);
-            List<Port> inputs = sections.stream().skip(1).flatMap(s -> s.ports().stream()).filter(Port::isInput).toList();
+            List<Port> inputs = sections.stream().skip(1).flatMap(s -> s.ports().stream()).filter(p -> p.isInput() && p.itemId().equals(COMMON)).toList();
             List<Port> outputs = sections.stream().skip(1).flatMap(s -> s.ports().stream()).filter(p -> !p.isInput()).toList();
             List<Port> sources = new ArrayList<>(production.ports().stream().filter(p -> !p.isInput() && p.itemId().equals(COMMON)).toList());
             List<Port> targets = new ArrayList<>(production.ports().stream().filter(p -> p.isInput() && p.itemId().equals(RARE)).toList());
@@ -96,8 +100,11 @@ final class KovarexDistrict {
             if (!new PowerGrid(together.site(), pole).connect()) continue;
             together.site().releaseReserved();
             List<String> attemptWarnings = new ArrayList<>();
-            attemptWarnings.add("Kovarex: włóż 40 szt. U-235 do każdej wirówki wzbogacania (liczba wirówek: " + cells.size()
-                    + "). Układ logiczny oddaje wyłącznie nadwyżkę; U-238 ma priorytet powrotu do wzbogacania.");
+            attemptWarnings.add("Kovarex: każda z " + cells.size() + " wirówek wzbogacania ma własną linię rozruchową zwykłego uranu. "
+                    + "Podłącz oznaczone wejścia rudy uranu. Automatyka zbiera 40 szt. U-235 i zatrzymuje podawanie rudy; "
+                    + "U-238 jest buforowany i wraca z priorytetem do wzbogacania. Rozruch jest losowy i może trwać kilka godzin.");
+            attemptWarnings.add("Dodatkowe wirówki rozruchowe i ich ruda nie są częścią obliczeń ciągłej produkcji; "
+                    + "możesz też przyspieszyć rozruch, wkładając 40 szt. U-235 ręcznie.");
             List<Area> blocks = new ArrayList<>(sections.stream().map(s -> Area.around(s.site().entities())).toList());
             blocks.addAll(router.undergroundAreas());
             try {
@@ -186,11 +193,13 @@ final class KovarexDistrict {
         site.add("fast-inserter", new Tile(6, 5), Direction.WEST, new PlacedEntity.InserterFilter(List.of(COMMON)));
         site.prioritySplitter(belt, new Tile(7, 4), new Tile(8, 4), Direction.NORTH, new PlacedEntity.SplitterPriority("left", "left"));
         for (Tile t : List.of(new Tile(7, 3), new Tile(7, 5), new Tile(8, 5), new Tile(8, 6))) site.beltTile(belt, t, Direction.NORTH);
+        Port ore = new KovarexSeedBank(dataset, belt).add(site, a);
         List<Port> ports = List.of(
-                new Port(RARE, false, task.plannedRate(RARE, true) - task.plannedRate(RARE, false), -1, 5, Edge.WEST),
-                new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), 8, 6, Edge.SOUTH));
+                new Port(RARE, false, task.plannedRate(RARE, true) - task.plannedRate(RARE, false), -13, 5, Edge.WEST),
+                new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), 8, 10, Edge.SOUTH),
+                ore);
         site.reserve(ports.stream().flatMap(p -> p.wayOut(3)).toList());
-        if (!new PowerGrid(site, pole).supply(site.entities().stream().filter(e -> e == machine || e.name().equals("fast-inserter")).toList())) {
+        if (!new PowerGrid(site, pole).supply(site.entities().stream().filter(e -> e.name().equals("centrifuge") || e.name().equals("fast-inserter") || e.name().equals("decider-combinator")).toList())) {
             throw FactoryBuilder.invalid("Brak zasilania obiegu Kovarexa. Wybierz inne słupy.");
         }
         site.releaseReserved();

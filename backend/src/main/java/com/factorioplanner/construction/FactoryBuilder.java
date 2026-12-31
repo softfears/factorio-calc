@@ -76,7 +76,7 @@ public final class FactoryBuilder {
         PartsLine.Split split = PartsLine.split(layout);
         if (split.line() != null && hasNothingBut(dataset, plan, split, analysis, part)) {
             if (part == FactoryPart.ALL && !includePower) {
-                ConstructedFactory alone = lineAlone(dataset, plan, split.line(), analysis, poles);
+                ConstructedFactory alone = lineAlone(dataset, plan, split.line(), analysis, poles, style);
                 if (alone != null) {
                     return alone;
                 }
@@ -165,7 +165,7 @@ public final class FactoryBuilder {
             boolean hasLine = split.line() != null && part != FactoryPart.SMELTING && copies == 1 && fitsLine;
             BuildTask fuelShare = fuel == null ? null : fuel.divided(copies).reinforced(plan.reinforcement());
             Order order = new Order(dataset, plan, analysis, designer, pole,
-                    hasLine ? new PartsLineBuilder(dataset, plan, analysis, pole).build(split.line()) : null,
+                    hasLine ? new PartsLineBuilder(dataset, plan, analysis, pole).build(split.line(), turns == 1) : null,
                     split, part, turns, includePower, fuelShare);
             // A city adds spare machines of its own first.
             BuildTask reinforced = isCity ? share : (style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share).reinforced(plan.reinforcement());
@@ -217,18 +217,20 @@ public final class FactoryBuilder {
     }
 
     /** @return {@code null} when it is not possible in one blueprint, so that an ordinary factory should be tried */
-    private static ConstructedFactory lineAlone(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, PoleChoice poles) {
+    private static ConstructedFactory lineAlone(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, LayoutAnalysis analysis, PoleChoice poles, FactoryStyle style) {
+        boolean leftFrontage = Orientation.of(plan, style).turns() == 1;
         Pole pole = pole(dataset, poles);
         PartsLine line;
         try {
-            line = new PartsLineBuilder(dataset, plan, analysis, pole).build(layout);
+            line = new PartsLineBuilder(dataset, plan, analysis, pole).build(layout, leftFrontage);
         } catch (InvalidRequestException e) {
             return null;
         }
         if (line == null || line.line().site().entities().size() > LARGEST_FACTORY) {
             return null;
         }
-        return Signs.add(dataset, new FactoryOutfitter(dataset, pole, plan).finish(line.line(), line.omissions(), new ArrayList<>(line.warnings()), 1, null));
+        ConstructedFactory factory = new FactoryOutfitter(dataset, pole, plan).finish(line.line(), line.omissions(), new ArrayList<>(line.warnings()), 1, null);
+        return Signs.add(dataset, leftFrontage ? factory.turned() : factory);
     }
 
     /**
@@ -377,7 +379,7 @@ public final class FactoryBuilder {
         if (order.includePower()) {
             if (order.fuel() != null) {
                 result = new NuclearDistrict(order.dataset(), order.plan(), order.pole(), order.designer(), order.pipeReach())
-                        .attach(result, order.fuel(), warnings);
+                        .attach(result, order.fuel(), warnings, order.turns() == 1);
                 omissions.addAll(order.fuel().omissions());
             } else {
                 result = new PowerAttachment(order.dataset(), order.plan(), order.pole()).attach(result, task.copies(), warnings);

@@ -36,7 +36,7 @@ final class PartsLineBuilder {
      *
      * @return {@code null} when nothing in it can be built
      */
-    PartsLine build(FactoryLayout layout) {
+    PartsLine build(FactoryLayout layout, boolean oneSided) {
         LogisticsCalculator logistics = new LogisticsCalculator(dataset, plan.logistics());
         RowDesigner designer = new RowDesigner(dataset, logistics);
         List<CompactBuilder.Result> sections = new ArrayList<>();
@@ -69,7 +69,7 @@ final class PartsLineBuilder {
         if (sections.isEmpty()) {
             return null;
         }
-        CompactBuilder.Result block = new SectionPacker(dataset, pole).pack(sections);
+        CompactBuilder.Result block = new SectionPacker(dataset, pole).pack(sections, oneSided);
         if (block == null) {
             throw FactoryBuilder.invalid("Wybrane słupy nie połączą sekcji linii części. Wybierz słupy o większym zasięgu.");
         }
