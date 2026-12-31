@@ -9,6 +9,16 @@ import java.util.TreeSet;
 /** Everything that the main bus does with one item: its place among the others and what is already built. */
 final class BusItem {
 
+    /** What gets through where two belts enter a third one from its sides. In the game it was four fifths. */
+    static final double JUNCTION_SHARE = 0.75;
+    /** What surely fits on one side of a belt. */
+    static final double SIDE_SHARE = 0.35;
+    /**
+     * Part of an item from which on its user can wait. Less than that goes first: science packs are used up in equal numbers, so a
+     * cheap one that gets nothing, such as the automation science pack, holds up the laboratories as much as an expensive one.
+     */
+    static final double SMALL_SHARE = 0.1;
+
     final ItemNet net;
     /** Columns from west to east; a fluid has one. */
     int[] columns;
@@ -67,6 +77,16 @@ final class BusItem {
 
     boolean isFluid() {
         return net.belt == null;
+    }
+
+    /**
+     * Whether an entrance gets two branches. Machines often empty one side of a belt only. A single branch would then
+     * take everything from one side of the bus, while the other side stands. Two branches that meet head-on on one belt
+     * take from both sides alike and fill both. One that needs more than a junction lets through uses both sides anyway.
+     */
+    boolean needsTwoBranches(ConstructedFactory.Port port) {
+        double belt = net.belt == null ? 0 : net.belt.itemsPerSecond();
+        return port.perSecond() > belt * SIDE_SHARE && port.perSecond() <= belt * JUNCTION_SHARE;
     }
 
     double usableBelt() {

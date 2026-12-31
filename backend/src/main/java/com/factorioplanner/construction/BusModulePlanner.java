@@ -167,7 +167,7 @@ final class BusModulePlanner {
         for (boolean isOutput : new boolean[]{false, true}) {
             for (String item : (isOutput ? task.outputs() : task.inputs()).keySet()) {
                 boolean isOre = !isOutput && nets.stream().anyMatch(n -> n.isOre && n.item.equals(item) && n.consumers.contains(task.nodeId()));
-                parts = Math.max(parts, task.peakRate(item, isOutput) / (task.belts().get(item).itemsPerSecond() * (isOre ? ItemNet.ORE_SHARE : BusBuilder.JUNCTION_SHARE)));
+                parts = Math.max(parts, task.peakRate(item, isOutput) / (task.belts().get(item).itemsPerSecond() * (isOre ? ItemNet.ORE_SHARE : BusItem.JUNCTION_SHARE)));
             }
         }
         return Math.min(task.machines(), (int) Math.ceil(parts - 1e-6));
