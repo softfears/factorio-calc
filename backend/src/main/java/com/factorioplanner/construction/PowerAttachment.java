@@ -1,5 +1,6 @@
 package com.factorioplanner.construction;
 
+import com.factorioplanner.calculation.CalculationResult;
 import com.factorioplanner.calculation.ProductionCalculator;
 import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.ConstructedFactory.Port;
@@ -10,12 +11,19 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.power.NuclearRecycling;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /** Attaches real generators before the factory's common defence, flooring and electric network are built. */
 final class PowerAttachment {
     private static final int GAP = 18;
+    private static final int STORAGE_REACH = 12;
+    private static final int STORAGE_ATTEMPTS = 40;
+    private static final Set<String> ISOTOPES = Set.of(NuclearRecycling.RECOVERED, "uranium-235");
+    private static final Set<String> FUEL_RECIPES = Set.of(NuclearRecycling.FUEL, "kovarex-enrichment-process");
     private final GameDataset dataset;
     private final ProductionPlan plan;
     private final Pole pole;
@@ -128,23 +136,29 @@ final class PowerAttachment {
                 }
             }
         }
-        int buffered = 0;
-        if (nuclear && wasteRouted > 0 && plan.targets().stream().noneMatch(t -> t.itemId().equals(NuclearRecycling.RECOVERED))) {
-            for (Port output : List.copyOf(open)) {
-                if (!output.isInput() && output.itemId().equals(NuclearRecycling.RECOVERED)
-                        && bufferSurplus(site, output, open, arms)) buffered++;
-            }
-        }
         boolean usesWater = plantPorts.stream().anyMatch(p -> p.isInput() && p.itemId().equals("water"));
         PlantWater.Joined joined = !usesWater || dataset.content().gameVersion().startsWith("1.") ? null
                 : PlantWater.join(site, areas, open, dataset.content().pipeline().undergroundDistance());
         BuildingSite complete = joined == null ? site : joined.site();
-        List<Port> finalPorts = joined == null ? open : joined.ports();
+        List<Port> finalPorts = joined == null ? open : new ArrayList<>(joined.ports());
+        List<SurplusStore> stores = new ArrayList<>();
+        if (nuclear) {
+            // Water and essential fuel/return connections get priority over the waste storage.
+            List<Area> protectedAreas = new ArrayList<>(areas);
+            protectedAreas.addAll(router.undergroundAreas());
+            PlantBelts storageRouter = new PlantBelts(complete, protectedAreas, finalPorts);
+            for (Port output : List.copyOf(finalPorts)) {
+                if (isIncidentalUranium(output, calculation)) {
+                    stores.add(storeSurplus(complete, output, finalPorts, arms, storageRouter));
+                }
+            }
+        }
         complete.reserve(finalPorts.stream().flatMap(p -> p.wayOut(3)).toList());
         if (!new PowerGrid(complete, pole).supply(arms) || !new PowerGrid(complete, pole).connect()) {
             throw FactoryBuilder.invalid("Nie udało się połączyć sieci elektrycznej fabryki i elektrowni. Wybierz słupy o większym zasięgu.");
         }
         complete.releaseReserved();
+
         if (usesWater) {
             long inlets = finalPorts.stream().filter(p -> p.isInput() && p.itemId().equals("water")).count();
             warnings.add(inlets == 1
@@ -160,9 +174,11 @@ final class PowerAttachment {
             }
             if (wasteRouted > 0) {
                 warnings.add("Zużyte ogniwa trafiają taśmami do przerobu. Odzyskany U-238 zasila produkcję ogniw, jeśli jest w fabryce.");
-                warnings.add(buffered > 0
-                        ? "Nadwyżka U-238 ma skrzynie buforowe i oznaczone wyjście. Po zapełnieniu buforów odbieraj nadwyżkę, aby nie zatrzymać przerobu."
-                        : "Odbieraj nadwyżkę U-238 z oznaczonego wyjścia, aby nie zatrzymać przerobu.");
+            }
+            if (!stores.isEmpty()) {
+                warnings.add(stores.stream().allMatch(SurplusStore::nearReactor)
+                        ? "Nadwyżki uranu trafiają do skrzyń przy reaktorach, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem."
+                        : "Nadwyżki uranu trafiają do skrzyń w bloku atomowym, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem.");
             }
             if (wasteStored > 0) {
                 warnings.add("Nieprzetworzone ogniwa trafiają do skrzyń. Wygeneruj świeży schemat z recyklingiem albo okresowo je odbieraj.");
@@ -202,33 +218,129 @@ final class PowerAttachment {
         }
     }
 
-    /** A buffer takes the unused uranium off the output belt without removing the external outlet. */
-    private boolean bufferSurplus(BuildingSite site, Port port, List<Port> open, List<PlacedEntity> arms) {
-        Direction out = Direction.values()[port.edge().ordinal()];
-        for (int distance = 1; distance <= 10; distance++) {
-            Tile first = port.ahead(distance);
-            Tile last = port.ahead(distance + 1);
-            List<Tile> route = java.util.stream.IntStream.rangeClosed(1, distance + 1).mapToObj(port::ahead).toList();
-            if (route.stream().anyMatch(t -> !site.isFree(t))
-                    || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(3).anyMatch(route::contains))) break;
-            for (int turn : new int[]{1, -1}) {
-                Direction side = out.turned(turn);
-                Tile arm = first.next(side);
-                Tile chest = arm.next(side);
-                List<Tile> used = List.of(arm, chest);
-                if (used.stream().anyMatch(t -> !site.isFree(t))
-                        || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(3).anyMatch(used::contains))) continue;
-                route.forEach(t -> site.beltTile(belt, t, out));
-                PlacedEntity inserter = PlacedEntity.small("fast-inserter", arm, side.opposite(), PlacedEntity.PLAIN);
-                site.add(inserter);
-                arms.add(inserter);
-                site.add("steel-chest", chest, Direction.NORTH, PlacedEntity.PLAIN);
-                open.remove(port);
-                open.add(new Port(port.itemId(), false, port.perSecond(), last.x(), last.y(), port.edge()));
-                return true;
+    /** Only unrequested isotopes are waste: a material needed outside the power district retains its output. */
+    private boolean isIncidentalUranium(Port port, CalculationResult calculation) {
+        String item = port.itemId();
+        if (port.isInput() || !ISOTOPES.contains(item)) return false;
+        // A zero-rate Kovarex overflow is storage only, even when another line supplies an explicit goal.
+        if (port.perSecond() <= 1e-9) return true;
+        if (plan.targets().stream().anyMatch(t -> t.itemId().equals(item))) return false;
+        return calculation.flows().stream().noneMatch(f -> item.equals(f.itemId()) && f.sourceRecipeId() != null
+                && f.targetRecipeId() != null && !FUEL_RECIPES.contains(f.targetRecipeId()) && f.perSecond() > 1e-9);
+    }
+
+    private record SurplusStore(Tile chest, String item, boolean nearReactor) {}
+
+    /** A terminal belt, an inserter pointing into the chest, and the chest itself. */
+    private record StorePosition(Tile chest, Direction travel, int reactorDistance) {
+        Tile arm() { return chest.next(travel.opposite()); }
+        Tile inlet() { return arm().next(travel.opposite()); }
+        List<Tile> tiles() { return List.of(chest, arm(), inlet()); }
+    }
+
+    /** Put storage in the reactor's service area first. It is never a public port, even when it fills up. */
+    private SurplusStore storeSurplus(BuildingSite site, Port source, List<Port> open, List<PlacedEntity> arms, PlantBelts router) {
+        List<PlacedEntity> reactors = site.entities().stream().filter(e -> e.name().equals("nuclear-reactor")).toList();
+        List<StorePosition> candidates = new ArrayList<>();
+        Set<Tile> checked = new HashSet<>();
+        for (PlacedEntity r : reactors) {
+            for (int x = r.left() - STORAGE_REACH; x < r.left() + r.width() + STORAGE_REACH; x++) {
+                for (int y = r.top() - STORAGE_REACH; y < r.top() + r.height() + STORAGE_REACH; y++) {
+                    Tile chest = new Tile(x, y);
+                    if (!checked.add(chest) || !site.isFree(chest)) continue;
+                    int distance = reactors.stream().mapToInt(e -> distanceTo(chest, e)).min().orElseThrow();
+                    if (distance < 2 || distance > STORAGE_REACH) continue;
+                    for (Direction travel : Direction.values()) {
+                        StorePosition pos = new StorePosition(chest, travel, distance);
+                        if (available(site, source, open, pos.tiles())
+                                && site.isFree(pos.inlet().next(travel.opposite()))
+                                && labelPosition(site, source, open, pos) != null) candidates.add(pos);
+                    }
+                }
             }
         }
-        return false;
+        candidates.sort(Comparator.comparingInt(StorePosition::reactorDistance)
+                .thenComparingInt(p -> Math.abs(p.inlet().x() - source.x()) + Math.abs(p.inlet().y() - source.y())));
+        for (StorePosition pos : candidates.stream().limit(STORAGE_ATTEMPTS).toList()) {
+            Port inlet = new Port(source.itemId(), true, source.perSecond(), pos.inlet().x(), pos.inlet().y(),
+                    ConstructedFactory.Edge.values()[pos.travel().opposite().ordinal()]);
+            site.beltTile(belt, pos.inlet(), pos.travel());
+            PlacedEntity beltEnd = site.at(pos.inlet()).orElseThrow();
+            PlacedEntity arm = PlacedEntity.small("fast-inserter", pos.arm(), pos.travel().opposite(), PlacedEntity.PLAIN);
+            PlacedEntity chest = PlacedEntity.small("steel-chest", pos.chest(), Direction.NORTH, PlacedEntity.PLAIN);
+            Tile label = labelPosition(site, source, open, pos);
+            if (label == null) {
+                site.remove(beltEnd);
+                continue;
+            }
+            site.add(arm);
+            site.add(chest);
+            PlacedEntity panel = panel(label, source.itemId());
+            if (!dataset.content().gameVersion().startsWith("1.")) site.add(panel);
+            if (router.connect(source, inlet, belt)) {
+                arms.add(arm);
+                open.remove(source);
+                return new SurplusStore(pos.chest(), source.itemId(), true);
+            }
+            if (!dataset.content().gameVersion().startsWith("1.")) site.remove(panel);
+            site.remove(chest);
+            site.remove(arm);
+            site.remove(beltEnd);
+        }
+        // If every service corridor is occupied, terminate the original overflow beside the fuel
+        // machinery. Never extend the overflow through the main factory or its defence ring.
+        Direction out = Direction.values()[source.edge().ordinal()];
+        for (int distance = 1; distance <= 10; distance++) {
+            Tile inlet = source.ahead(distance);
+            List<Tile> route = java.util.stream.IntStream.rangeClosed(1, distance).mapToObj(source::ahead).toList();
+            if (!available(site, source, open, route)) break;
+            for (Direction travel : List.of(out, out.turned(1), out.turned(-1))) {
+                Tile armTile = inlet.next(travel);
+                Tile chest = armTile.next(travel);
+                if (!available(site, source, open, List.of(armTile, chest))) continue;
+                route.forEach(t -> site.beltTile(belt, t, out));
+                PlacedEntity arm = PlacedEntity.small("fast-inserter", armTile, travel.opposite(), PlacedEntity.PLAIN);
+                site.add(arm);
+                arms.add(arm);
+                site.add("steel-chest", chest, Direction.NORTH, PlacedEntity.PLAIN);
+                open.remove(source);
+                SurplusStore store = new SurplusStore(chest, source.itemId(), reactors.stream().anyMatch(e -> distanceTo(chest, e) <= STORAGE_REACH));
+                if (!dataset.content().gameVersion().startsWith("1.")) labelStore(site, open, store);
+                return store;
+            }
+        }
+        throw cannotConnect(source.itemId());
+    }
+
+    private static int distanceTo(Tile tile, PlacedEntity e) {
+        return Math.max(0, Math.max(e.left() - tile.x(), tile.x() - e.left() - e.width() + 1))
+                + Math.max(0, Math.max(e.top() - tile.y(), tile.y() - e.top() - e.height() + 1));
+    }
+
+    private static boolean available(BuildingSite site, Port source, List<Port> open, List<Tile> tiles) {
+        return tiles.stream().allMatch(site::isFree)
+                && open.stream().filter(p -> !p.equals(source)).noneMatch(p -> p.wayOut(3).anyMatch(tiles::contains));
+    }
+
+    private static Tile labelPosition(BuildingSite site, Port source, List<Port> open, StorePosition position) {
+        return Arrays.stream(Direction.values()).map(position.chest()::next)
+                .filter(tile -> !position.tiles().contains(tile))
+                .filter(tile -> available(site, source, open, List.of(tile))).findFirst().orElse(null);
+    }
+
+    private static PlacedEntity panel(Tile label, String item) {
+        return PlacedEntity.small(PlacedEntity.SIGN, label, Direction.NORTH,
+                new PlacedEntity.Sign(item, false, "Magazyn nadwyżki [item=" + item + "]"));
+    }
+
+    private static void labelStore(BuildingSite site, List<Port> open, SurplusStore store) {
+        for (Direction direction : Direction.values()) {
+            Tile label = store.chest().next(direction);
+            if (site.isFree(label) && open.stream().noneMatch(p -> p.wayOut(3).anyMatch(label::equals))) {
+                site.add(panel(label, store.item()));
+                return;
+            }
+        }
     }
 
     private void storeWaste(BuildingSite site, Port port, List<Port> open, List<PlacedEntity> arms) {
