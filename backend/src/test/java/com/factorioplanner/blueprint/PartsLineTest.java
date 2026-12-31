@@ -210,6 +210,37 @@ class PartsLineTest {
     }
 
     @Test
+    void manyPartsFormALandscapeBlockBelowAHorizontalBus() {
+        List<String> kinds = List.of("transport-belt", "underground-belt", "splitter", "fast-transport-belt",
+                "fast-underground-belt", "fast-splitter", "pipe", "pipe-to-ground", "inserter", "fast-inserter",
+                "long-handed-inserter", "assembling-machine-1", "assembling-machine-2", "medium-electric-pole",
+                "big-electric-pole", "electric-furnace");
+        List<Plans> sections = kinds.stream().map(p -> science(VANILLA_2).nonstop(p, 1500)).toList();
+        Plans factory = twoPacks(VANILLA_2).logistics(new LogisticsSettings(null, null, null, null, null, null, null,
+                BusDirection.HORIZONTAL, "fast-inserter")).lineAt(LaboratoryPlace.Side.BOTTOM);
+        Case c = create(VANILLA_2, factory, sections, FactoryStyle.MAIN_BUS);
+        ExportedBlueprint standalone = export(VANILLA_2, c.plan(), alone(c.layout()), FactoryPart.ALL, FactoryStyle.MAIN_BUS);
+        assertThat(standalone.stocks()).extracting(Stock::itemId).containsAll(kinds);
+        assertThat(standalone.content().width()).as("parts line width").isGreaterThanOrEqualTo((int) (1.2 * standalone.content().height()));
+        assertThat(standalone.ports()).allMatch(p -> p.isInput() && p.edge() == Edge.WEST);
+
+        ExportedBlueprint exported = export(VANILLA_2, c.plan(), c.layout(), FactoryPart.ALL, FactoryStyle.MAIN_BUS);
+        assertThat(exported.stocks()).extracting(Stock::itemId).containsAll(kinds);
+        assertThat(exported.ports()).filteredOn(Port::isInput).allMatch(p -> p.edge() == Edge.WEST);
+        int width = exported.stocks().stream().mapToInt(Stock::x).max().orElseThrow() - exported.stocks().stream().mapToInt(Stock::x).min().orElseThrow();
+        int height = exported.stocks().stream().mapToInt(Stock::y).max().orElseThrow() - exported.stocks().stream().mapToInt(Stock::y).min().orElseThrow();
+        assertThat(width).as("parts storage spread horizontally").isGreaterThan(height);
+        GameSimulation game = game(VANILLA_2, c.plan(), exported);
+        game.emptyChests();
+        Map<String, Double> made = game.run(2400, 300);
+        assertThat(made.get("automation-science-pack")).isGreaterThan(0.49);
+        assertThat(game.idleMachines()).isEmpty();
+        for (String part : kinds) {
+            assertThat(busy(VANILLA_2, c.plan(), c.line(), game.crafts(300), part)).as(part).isGreaterThan(0.5);
+        }
+    }
+
+    @Test
     void allSectionsReceiveMaterialsFromTheWestByDefault() {
         Plans factory = twoPacks(VANILLA_2).logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL, "fast-inserter"));
         Case c = create(VANILLA_2, factory, smallSections(), FactoryStyle.MAIN_BUS);

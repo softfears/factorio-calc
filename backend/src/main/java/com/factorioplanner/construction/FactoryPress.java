@@ -120,7 +120,10 @@ final class FactoryPress {
         CompactBuilder.Result pressed = press.press(factory, compactness == Compactness.TIGHTEST);
         List<PlacedEntity> consumers = pressed.site().entities().stream().filter(e -> needsPower(dataset, e)).toList();
         PowerGrid power = new PowerGrid(pressed.site(), pole);
-        if (!power.supply(consumers) || !power.connect()) {
+        pressed.site().reserve(pressed.ports().stream().flatMap(p -> Stream.of(p.ahead(1), p.ahead(2), p.ahead(3))).toList());
+        boolean powered = power.supply(consumers) && power.connect();
+        pressed.site().releaseReserved();
+        if (!powered) {
             return whole;
         }
         return new LaboratoryField.Attached(pressed, block == null ? null : new LaboratoryBlock(press.kept[0], block.factory()));
@@ -208,12 +211,26 @@ final class FactoryPress {
         for (Port port : ports) {
             Direction direction = Direction.values()[port.edge().ordinal()];
             boolean isBelt = kind[column(port.x(), port.y())][row(port.x(), port.y())] == BELT;
+            int clear = 0;
             for (Tile tile = new Tile(port.x(), port.y()).next(direction); area.contains(tile); tile = tile.next(direction)) {
                 int u = column(tile.x(), tile.y());
                 int v = row(tile.x(), tile.y());
+                // Local outlets may face a laboratory belt further away. Never
+                // overwrite the real building with the imagined continuation.
+                if (kind[u][v] != FREE) {
+                    break;
+                }
                 kind[u][v] = isBelt ? BELT : PIPE;
                 output[u][v] = isBelt ? seen(port.isInput() ? direction.opposite() : direction) : NONE;
                 isPlain[u][v] = true;
+                clear++;
+            }
+            if (!isBelt && !port.isInput() && clear > 0) {
+                // Keep the tap and enough space for its sign and a connection
+                // together while the seams around the laboratories are removed.
+                Tile end = port.ahead(Math.min(3, clear));
+                tie(Math.min(port.x(), end.x()), Math.min(port.y(), end.y()),
+                        Math.abs(port.x() - end.x()) + 1, Math.abs(port.y() - end.y()) + 1);
             }
         }
         joinUnderground();

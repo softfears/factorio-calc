@@ -4,6 +4,7 @@ import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.construction.Area;
 import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.construction.ConstructedFactory.Reason;
 import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
@@ -103,6 +104,17 @@ class LaboratoryExportTest {
         assertThat(exported.content().machines()).filteredOn(m -> m.machineId().equals("lab")).singleElement()
                 .satisfies(m -> assertThat(m.count()).isBetween(60, 63));
         assertWorks(plan, game(VANILLA_2, plan, exported), 4800);
+    }
+
+    @Test
+    void acidSurplusKeepsItsOutletInsteadOfFollowingTheLaboratoryChannel() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("laboratories:60:automation+logistic+chemical", 30)
+                .perMinute("sulfuric-acid", 100)
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
+        ExportedBlueprint exported = export(VANILLA_2, plan, FactoryStyle.MAIN_BUS);
+        assertThat(exported.ports()).filteredOn(p -> !p.isInput() && p.itemId().equals("sulfuric-acid"))
+                .singleElement().satisfies(p -> assertThat(p.edge()).isEqualTo(Edge.EAST));
+        assertWorks(plan, game(VANILLA_2, plan, exported), 3600);
     }
 
     /** Every arrangement with few and many belts, in one row and in several, on all sides of the factory. */

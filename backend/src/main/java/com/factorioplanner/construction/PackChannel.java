@@ -42,6 +42,9 @@ final class PackChannel {
 
     private final BuildingSite site;
     private final int pipeReach;
+    private final boolean preferLocalFluids;
+    private final List<Port> localFluids = new ArrayList<>();
+    private final List<Port> localOutlets = new ArrayList<>();
     /** Column and first tile that is still to be built of every common belt. */
     private final Map<PackLine, int[]> collectors = new LinkedHashMap<>();
     /** Rows in which common belts run along the factory. */
@@ -53,8 +56,13 @@ final class PackChannel {
     private int edge;
 
     PackChannel(BuildingSite site, int pipeReach) {
+        this(site, pipeReach, true);
+    }
+
+    PackChannel(BuildingSite site, int pipeReach, boolean preferLocalFluids) {
         this.site = site;
         this.pipeReach = pipeReach;
+        this.preferLocalFluids = preferLocalFluids;
     }
 
     /** Ports of the whole blueprint after {@link #build}. */
@@ -98,7 +106,17 @@ final class PackChannel {
         for (Port port : outputs) {
             PackLine line = laboratories.lines().stream().filter(l -> l.carries(port.itemId())).findFirst().orElse(null);
             if (line == null) {
-                leaveWest(port, beltOf.apply(port.itemId()));
+                Belt belt = beltOf.apply(port.itemId());
+                // A leftover fluid does not belong to the science-pack collector. Keep
+                // its existing local pipe tap rather than taking it across the whole
+                // factory to the side of the laboratory channel. The collector starts
+                // at least LEAD rows beyond the factory, leaving room for a connection.
+                if (preferLocalFluids && belt == null && port.edge() == Edge.SOUTH
+                        && site.isFree(port.ahead(1))) {
+                    localFluids.add(port);
+                } else {
+                    leaveWest(port, belt);
+                }
             } else {
                 made.add(port.itemId());
                 Belt belt = line.belt();
@@ -117,6 +135,29 @@ final class PackChannel {
             }
         }
         return row;
+    }
+
+    /**
+     * The science-pack paths and laboratories have now been placed. Keep each surplus
+     * fluid outlet where it was, or bend it by a few tiles to a nearby accessible tap.
+     * If there is no safe local outlet, the caller retries with the old perimeter route.
+     */
+    boolean finishLocalFluids() {
+        for (Port source : localFluids) {
+            Port tap = new LocalFluidOutlet(site).place(source, Stream.concat(ports().stream(), localFluids.stream())
+                    .filter(p -> !p.equals(source)).toList());
+            if (tap == null) {
+                return false;
+            }
+            ports.add(tap);
+            localOutlets.add(tap);
+        }
+        localFluids.clear();
+        return true;
+    }
+
+    List<Port> localOutlets() {
+        return List.copyOf(localOutlets);
     }
 
     // --- inputs when something will stand above the factory ----------------------------------------
