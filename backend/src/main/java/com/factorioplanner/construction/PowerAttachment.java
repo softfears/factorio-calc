@@ -28,13 +28,27 @@ final class PowerAttachment {
     }
 
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings) {
-        var demand = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan).powerPlant();
+        var calculation = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan);
+        var demand = calculation.powerPlant();
         if (demand == null || demand.demandWatts() <= 0) return factory;
 
         var power = plan.power();
         double mw = demand.demandWatts() / 1e6 / copies;
-        List<PlantUnit> units = new PlantBuilder().integratedUnits(dataset,
-                new PlantOrder(dataset.id(), plan.planetId(), power.sourceId(), power.fuelItemId(), mw, belt.id(), null), pole);
+        PlantBuilder plants = new PlantBuilder();
+        List<PlantUnit> units = new ArrayList<>(plants.integratedUnits(dataset,
+                new PlantOrder(dataset.id(), plan.planetId(), power.sourceId(), power.fuelItemId(), mw, belt.id(), null), pole, power.groupedReactors()));
+        boolean nuclear = power.sourceId().equals("nuclear");
+        var planet = dataset.planetOrHome(plan.planetId());
+        boolean starter = nuclear && planet.solarPercent() > 0
+                && (planet.powerSources().isEmpty() || planet.powerSources().contains("solar"))
+                && PlantBuilder.poles("solar").contains(pole.id()) && dataset.findPowerSource("solar").isPresent();
+        if (starter) {
+            // Reserve independent power for the cold fuel-production chain and its inserters.
+            double factoryMw = calculation.steps().stream().mapToDouble(s -> s.power().peakWithInserters()).sum() / 1e6 / copies;
+            double starterMw = Math.max(2, Math.min(10, factoryMw * 0.35));
+            units.addAll(plants.integratedUnits(dataset,
+                    new PlantOrder(dataset.id(), plan.planetId(), "solar", null, starterMw, belt.id(), null), pole));
+        }
         BuildingSite site = factory.site().copy();
         List<Area> areas = new ArrayList<>();
         Area original = Area.around(site.entities());
@@ -116,7 +130,13 @@ final class PowerAttachment {
                     : "Instalacja wodna ma " + inlets + " oddzielne wejścia (wydajność lub brak bezkolizyjnej trasy). Doprowadź do nich wodę z pomp przy zbiorniku.");
         }
         if (power.sourceId().equals("nuclear")) {
-            warnings.add("Reaktory i fabryka są w jednej sieci. Do rozruchu zimnej elektrowni potrzebne jest początkowe zasilanie podajników. Zużyte ogniwa bez recyklingu trafiają do skrzyń, które trzeba okresowo opróżniać.");
+            warnings.add(starter
+                    ? "Panele słoneczne i akumulatory wspomagają rozruch zimnej elektrowni. Doprowadź surowce i wodę oraz poczekaj na produkcję paliwa."
+                    : "Do rozruchu zimnej elektrowni potrzebne jest początkowe zasilanie podajników (dla tych słupów lub planety nie dołączono paneli).");
+            if (!dataset.content().gameVersion().startsWith("1.")) {
+                warnings.add("Podajniki reaktorów podają po jednym ogniwie, gdy temperatura jest niższa niż 800°C i reaktor nie zgłasza paliwa.");
+            }
+            warnings.add("Zużyte ogniwa bez recyklingu trafiają do skrzyń, które trzeba okresowo opróżniać.");
         }
         warnings.add("Wbudowany test przepływu fabryki nie symuluje jeszcze produkcji energii i rozruchu elektrowni. Sprawdź pracę w grze.");
         return new CompactBuilder.Result(complete, List.copyOf(finalPorts), factory.stations(), factory.scarce());

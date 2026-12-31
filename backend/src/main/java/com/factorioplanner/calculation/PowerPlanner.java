@@ -4,6 +4,7 @@ import com.factorioplanner.common.WholeUnits;
 import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.power.NuclearModules;
 import com.factorioplanner.power.ReactorGrid;
 import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.ProductionTarget;
@@ -53,6 +54,11 @@ final class PowerPlanner {
         for (int round = 1; ; round++) {
             ProductionPlan asked = withElectricity(demand);
             RateSolver.Outcome rates = new RateSolver(dataset, asked, new ProcessFactory(dataset, asked, reactors)).solve();
+            ProductionPlan reserved = withFuelReserve(asked, rates, demand);
+            if (reserved != asked) {
+                asked = reserved;
+                rates = new RateSolver(dataset, asked, new ProcessFactory(dataset, asked, reactors)).solve();
+            }
             Map<String, Integer> grouped = group(rates, reactors);
             double needed = plan.power() != null && plan.power().coverFactory()
                     ? extra + peakWatts(rates, grouped) / PowerSource.WATTS_PER_UNIT : extra;
@@ -75,6 +81,23 @@ final class PowerPlanner {
                 .mapToDouble(ProductionTarget::perSecond).sum();
         goals.add(new ProductionTarget(PowerSource.ELECTRICITY, asked + megawatts, RateUnit.PER_SECOND));
         return plan.forGoals(goals, plan.importedItems());
+    }
+
+    /** The burn recipe is an average rate; physical modules can burn a full cell in every reactor at once. */
+    private ProductionPlan withFuelReserve(ProductionPlan asked, RateSolver.Outcome rates, double megawatts) {
+        if (megawatts <= 0 || plan.power() == null || !plan.power().sourceId().equals("nuclear")
+                || plan.targets().stream().anyMatch(t -> t.itemId().equals("uranium-fuel-cell"))
+                || !dataset.findRecipe("burn:uranium-fuel-cell").isPresent()) return asked;
+        double burn = running(rates).stream().filter(p -> p.recipe().id().equals("burn:uranium-fuel-cell"))
+                .mapToDouble(p -> rates.rates().crafts().get(p.id())).sum();
+        if (burn <= 0) return asked;
+        double required = NuclearModules.of(dataset, plan.power().groupedReactors())
+                .fullFuelPerSecond(megawatts * PowerSource.WATTS_PER_UNIT);
+        double reserve = required - burn;
+        if (reserve <= SETTLED) return asked;
+        List<ProductionTarget> goals = new ArrayList<>(asked.targets());
+        goals.add(new ProductionTarget("uranium-fuel-cell", reserve, RateUnit.PER_SECOND));
+        return asked.forGoals(goals, asked.importedItems());
     }
 
     private Map<String, Integer> group(RateSolver.Outcome rates, Map<String, Integer> current) {

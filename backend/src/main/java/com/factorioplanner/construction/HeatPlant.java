@@ -3,6 +3,7 @@ package com.factorioplanner.construction;
 import com.factorioplanner.construction.ConstructedFactory.Edge;
 import com.factorioplanner.machine.Machine;
 import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.power.NuclearModules;
 import com.factorioplanner.power.ReactorGrid;
 
 /**
@@ -36,19 +37,21 @@ final class HeatPlant implements PlantKind {
     private final PlantData data;
     private final boolean isNuclear;
     private final boolean automated;
+    private final NuclearModules nuclearModules;
     private final Machine exchanger;
     private final Machine turbine;
     private final double exchangerWatts;
     private final PlantInserter inserter;
 
     HeatPlant(PlantData data, boolean isNuclear) {
-        this(data, isNuclear, false);
+        this(data, isNuclear, false, true);
     }
 
-    HeatPlant(PlantData data, boolean isNuclear, boolean automated) {
+    HeatPlant(PlantData data, boolean isNuclear, boolean automated, boolean grouped) {
         this.data = data;
         this.automated = automated && isNuclear;
         this.isNuclear = isNuclear;
+        this.nuclearModules = this.automated ? NuclearModules.of(data.dataset(), grouped) : null;
         this.exchanger = data.machine("heat-exchanger");
         this.turbine = data.machine("steam-turbine");
         this.exchangerWatts = exchanger.energy().activeWatts();
@@ -76,7 +79,7 @@ final class HeatPlant implements PlantKind {
 
     private int mostSources() {
         if (isNuclear) {
-            return 4;
+            return nuclearModules == null ? 4 : nuclearModules.mostReactors();
         }
         int pairs = (int) Math.min(MOST_TOWERS / 2, data.beltCapacity() / fuelPerTower() / 2 + 1e-9);
         if (pairs < 1) {
@@ -87,6 +90,7 @@ final class HeatPlant implements PlantKind {
 
     /** Reactors and towers stand in two columns, so their number is even. Only a reactor may be alone. */
     private int sourcesFor(double watts) {
+        if (nuclearModules != null) return nuclearModules.reactorsFor(watts);
         for (int count = isNuclear ? 1 : 2; count < mostSources(); count = count == 1 ? 2 : count + 2) {
             if (usable(count) >= watts - 1e-3) {
                 return count;
@@ -96,11 +100,13 @@ final class HeatPlant implements PlantKind {
     }
 
     private double usable(int sources) {
-        return Math.min(heatOf(sources), mostExchangers() * exchangerWatts) - ownWatts(sources);
+        return nuclearModules == null ? Math.min(heatOf(sources), mostExchangers() * exchangerWatts) - ownWatts(sources)
+                : nuclearModules.usableWatts(sources);
     }
 
     private double ownWatts(int sources) {
-        return sources * inserter.watts() * (isNuclear ? 2 : 1);
+        return nuclearModules != null ? sources * nuclearModules.ownWattsPerReactor()
+                : sources * inserter.watts() * (isNuclear ? 2 : 1);
     }
 
     /** In 1.1 each of the four rows has a pump of its own. */
@@ -212,10 +218,24 @@ final class HeatPlant implements PlantKind {
         for (int i = 0; i < count; i++) {
             int left = i % 2 * size;
             boolean isAbove = i < 2;
-            unit.machine(reactor, left, top + i / 2 * size, Direction.NORTH);
+            boolean controlled = automated && !data.isLegacy();
+            PlacedEntity core = new PlacedEntity(reactor.id(), left, top + i / 2 * size, size, size,
+                    Direction.NORTH, controlled ? new PlacedEntity.ReactorReading() : PlacedEntity.PLAIN);
+            unit.site.add(core);
             int beside = isAbove ? top - 1 : top + rows * size;
             int chest = isAbove ? beside - 1 : beside + 1;
-            unit.small(inserter.kind().id(), left + 1, beside, isAbove ? Direction.NORTH : Direction.SOUTH);
+            PlacedEntity fuelArm = PlacedEntity.small(inserter.kind().id(), new Tile(left + 1, beside),
+                    isAbove ? Direction.NORTH : Direction.SOUTH,
+                    controlled ? new PlacedEntity.ReactorFuelInserter() : PlacedEntity.PLAIN);
+            unit.site.add(fuelArm);
+            if (controlled) {
+                int row = beside + (isAbove ? -3 : 3);
+                PlacedEntity decider = new PlacedEntity("decider-combinator", left + 1, row, 2, 1,
+                        Direction.EAST, new PlacedEntity.ReactorDecider(800));
+                unit.site.add(decider);
+                unit.site.redWire(core, false, decider, false);
+                unit.site.redWire(decider, true, fuelArm, false);
+            }
             unit.small(automated ? "long-handed-inserter" : inserter.kind().id(), left + 3,
                     beside, isAbove ? Direction.SOUTH : Direction.NORTH);
             if (!automated) {

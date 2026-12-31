@@ -44,12 +44,16 @@ final class PlantWater {
         Area bounds = new Area(a.x() - MARGIN, a.y() - MARGIN, a.width() + MARGIN * 2, a.height() + MARGIN * 2);
         if ((long) bounds.width() * bounds.height() > MAX_TILES) return false;
         RoutingGrid grid = new RoutingGrid(bounds.width(), bounds.height());
-        for (Area block : buildings) block.tiles().forEach(t -> grid.owner[number(grid, bounds, t)] = RoutingGrid.BLOCK);
+        // A pipe directly outside a machine footprint may connect to an exposed fluid port
+        // (for example steam on the back of a turbine). Leave a full tile of clearance.
+        List<Area> protectedAreas = buildings.stream()
+                .map(b -> new Area(b.x() - 1, b.y() - 1, b.width() + 2, b.height() + 2)).toList();
+        for (Area area : protectedAreas) area.tiles().forEach(t -> block(grid, bounds, t));
         for (int i = 1; ; i++) {
             Tile tile = source.ahead(i);
             if (!bounds.contains(tile) || !site.isFree(tile)) break;
             grid.owner[number(grid, bounds, tile)] = RoutingGrid.FREE;
-            if (buildings.stream().noneMatch(b -> b.contains(tile))) break;
+            if (protectedAreas.stream().noneMatch(b -> b.contains(tile))) break;
         }
         Tile goal = inlet.ahead(0);
         // A pipe opens to every side; reserve all existing pipe openings except the two intended ends.

@@ -45,9 +45,38 @@ class IntegratedPowerExportTest {
     }
 
     @Test
+    void includesColdStartPowerAndIndependentFuelControl() {
+        var blueprint = export(science("nuclear", 0), true);
+        assertThat(count(blueprint, "solar-panel")).isPositive();
+        assertThat(count(blueprint, "accumulator")).isPositive();
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(1);
+        var json = ExportedGames.json(blueprint);
+        var reactor = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("nuclear-reactor")).findFirst().orElseThrow();
+        var decider = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("decider-combinator")).findFirst().orElseThrow();
+        var arm = json.path("entities").valueStream().filter(e -> e.path("override_stack_size").asInt() == 1
+                && e.path("control_behavior").path("circuit_enabled").asBoolean()).findFirst().orElseThrow();
+        assertThat(reactor.path("control_behavior").path("read_temperature").asBoolean()).isTrue();
+        assertThat(reactor.path("control_behavior").path("read_fuel").asBoolean()).isTrue();
+        var conditions = decider.path("control_behavior").path("decider_conditions").path("conditions");
+        assertThat(conditions.get(0).path("constant").asInt()).isEqualTo(800);
+        assertThat(conditions.get(1).path("first_signal").path("name").asText()).isEqualTo("uranium-fuel-cell");
+        assertThat(conditions.get(1).path("constant").asInt()).isZero();
+        assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, reactor, 1, decider, 1))).isTrue();
+        assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, decider, 3, arm, 1))).isTrue();
+        assertThat(export(science("nuclear", 0), false).content().drawing()).noneMatch(e -> e.name().equals("solar-panel"));
+    }
+
+    private static boolean wire(com.fasterxml.jackson.databind.JsonNode w, com.fasterxml.jackson.databind.JsonNode from, int connector,
+                                com.fasterxml.jackson.databind.JsonNode to, int other) {
+        return w.get(0).asInt() == from.path("entity_number").asInt() && w.get(1).asInt() == connector
+                && w.get(2).asInt() == to.path("entity_number").asInt() && w.get(3).asInt() == other;
+    }
+
+    @Test
     void suppliesBothRowsOfAFourReactorPlant() {
         var blueprint = export(science("nuclear", 300), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(4);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(4);
         assertThat(count(blueprint, "steel-chest")).isGreaterThanOrEqualTo(2);
         assertThat(count(blueprint, "splitter")).isPositive();
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell"));

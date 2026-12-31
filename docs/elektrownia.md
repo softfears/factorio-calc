@@ -53,8 +53,19 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
 - Wspólny wlot węgla zasila kotły i produkcję, gdy taśma mieści oba strumienie. Woda jest dzielona
   na cały układ, jeżeli można zrobić wspólne wejście bez mieszania płynów i bez przekroczenia
   wydajności pompy. W przeciwnym razie pozostają wyraźnie oznaczone oddzielne wejścia.
-- Pompy przybrzeżne nadal zależą od mapy, a zimna elektrownia jądrowa wymaga zasilania do rozruchu.
-  Elektrownia może zużyć więcej ogniw niż wynika z planu średniej mocy; trzeba zapewnić zapas.
+- W Factorio 2.x każdy dołączony reaktor ma własny obwód: odczyt temperatury i paliwa, kombinator
+  oraz podajnik z ograniczeniem stosu do jednego ogniwa. Podajnik włączy się, kiedy temperatura
+  jest niższa niż 800°C i reaktor nie zgłasza paliwa. W 1.1 ten odczyt nie jest dostępny.
+- Kalkulator dolicza zapas produkcji ogniw do pełnego spalania modułów reaktorów, a nie tylko
+  średniego zużycia wynikającego z zapotrzebowania na energię. Zapas jest dodatkowym strumieniem
+  na schemacie; w zintegrowanym eksporcie prowadzi do reaktorów. Gdy plan zawiera własny cel produkcji
+  ogniw lub korzysta ze starszego, ręcznie ułożonego schematu, trzeba sprawdzić podaną wydajność.
+- Na planetach ze słońcem i przy średnich słupach dołączane są panele oraz akumulatory wspomagające
+  rozruch (35% obliczonego poboru fabryki, od 2 do 10 MW na kopię). Nie zastępują pełnej elektrowni.
+  Rozruch od rudy może trwać długo ze względu na losową produkcję U-235; na dużych układach lub
+  bez słońca może nadal być potrzebne zewnętrzne zasilanie.
+- Pompy przybrzeżne nadal zależą od mapy. Rury prowadzone na zewnątrz bloków mają dodatkowy odstęp,
+  aby nie połączyć wody z otwartym wylotem pary turbiny.
 - Zasilanie i rozmieszczenie sprawdza się w grze: uproszczona symulacja połączeń w aplikacji nie
   odwzorowuje jeszcze cyklu cieplnego i elektrycznego. Fuzję projektuje się nadal osobno.
 
