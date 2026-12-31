@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -101,19 +102,29 @@ public final class FactoryBuilder {
         int turns = orientation.turns();
         ProductionPlan plan = orientation.beforeTurns(planned);
         RowDesigner designer = new RowDesigner(dataset, new LogisticsCalculator(dataset, plan.logistics()));
+        boolean nuclear = includePower && plan.power().sourceId().equals("nuclear");
+        Set<String> fuelNodes = nuclear ? NuclearDistrict.nodes(layout) : Set.of();
+        Predicate<String> main = id -> !fuelNodes.contains(id);
+        BuildTask fuel = null;
+        if (nuclear) {
+            PlanReader fuelReader = new PlanReader(dataset, plan, layout, analysis, part, turns, fuelNodes::contains);
+            fuelReader.addMachines(designer);
+            fuel = fuelReader.task();
+            checkDataset(dataset, fuel.nets());
+        }
         Centre centre = null;
         boolean isCity = style == FactoryStyle.CITY_BLOCKS;
         if (isCity && dataset.content().gameVersion().startsWith("1.")) {
             throw invalid("City blocks działają od Factorio 2.0, bo starsza gra ma inne tory. Wybierz zwartą fabrykę albo main bus.");
         }
         if (plan.smelting().isCentre() && !isCity && part != FactoryPart.WITHOUT_SMELTING) {
-            BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, turns).task();
-            BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, turns).task();
+            BuildTask rest = new PlanReader(dataset, plan, layout, analysis, FactoryPart.WITHOUT_SMELTING, turns, main).task();
+            BuildTask furnaces = new PlanReader(dataset, plan, layout, analysis, FactoryPart.SMELTING, turns, main).task();
             if (!rest.tasks().isEmpty() && !furnaces.tasks().isEmpty()) {
                 centre = new Centre(furnaces, orientation.centre(), part == FactoryPart.SMELTING);
             }
         }
-        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, turns);
+        PlanReader reader = new PlanReader(dataset, plan, layout, analysis, centre == null ? part : FactoryPart.WITHOUT_SMELTING, turns, main);
         if (style == FactoryStyle.MAIN_BUS) {
             reader.addSpareForSimplePacks();
         }
@@ -122,22 +133,16 @@ public final class FactoryBuilder {
             reader.addFurnaces();
         }
         BuildTask whole = reader.task();
+        if (part == FactoryPart.ALL) {
+            fuel = NuclearDistrict.localIron(dataset, plan, layout, fuelNodes, fuel, whole, centre == null ? null : centre.furnaces());
+        }
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
         }
-        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && includePower) {
-            Pole pole = pole(dataset, poles);
-            List<String> warnings = new ArrayList<>();
-            CompactBuilder.Result empty = new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of());
-            CompactBuilder.Result plant = new PowerAttachment(dataset, plan, pole).attach(empty, 1, warnings);
-            if (plant.site().entities().isEmpty()) throw invalid("Brak zapotrzebowania na prąd.");
-            return Signs.add(dataset, new FactoryOutfitter(dataset, pole, plan).finish(plant,
-                    whole.omissions().stream().filter(o -> o.reason() != ConstructedFactory.Reason.POWER_PLANT).toList(), warnings, 1, null));
-        }
-        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && part == FactoryPart.WITHOUT_SMELTING) {
+        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && !includePower && part == FactoryPart.WITHOUT_SMELTING) {
             throw invalid("Poza piecami nie ma tu maszyn, które da się ułożyć. Wybierz same piece.");
         }
-        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty()) {
+        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && !includePower) {
             throw invalid("Na schemacie nie ma maszyn, które da się ułożyć. Kopalnie, pompy, elektrownie i receptury z bardzo wieloma składnikami stawia się w grze ręcznie.");
         }
         checkDataset(dataset, whole.nets());
@@ -146,7 +151,7 @@ public final class FactoryBuilder {
         }
         boolean hasOtherPoles = isCity && poles.poleId() != null && !poles.poleId().equals(ROOMY_LAYOUT_POLE);
         Pole pole = pole(dataset, hasOtherPoles ? PoleChoice.DEFAULT : poles);
-        int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines());
+        int machines = whole.machines() + (centre == null ? 0 : centre.furnaces().machines()) + (fuel == null ? 0 : fuel.machines());
         boolean fitsLine = true;
         // Several blocks with laboratories share the packs of a city.
         int copies = Math.max(isCity ? 1 : whole.partsForPacks(), Math.ceilDiv(machines, switch (style) {
@@ -158,7 +163,10 @@ public final class FactoryBuilder {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
             boolean hasLine = split.line() != null && part != FactoryPart.SMELTING && copies == 1 && fitsLine;
-            Order order = new Order(dataset, plan, analysis, designer, pole, hasLine ? new PartsLineBuilder(dataset, plan, analysis, pole).build(split.line()) : null, split, part, turns, includePower);
+            BuildTask fuelShare = fuel == null ? null : fuel.divided(copies).reinforced(plan.reinforcement());
+            Order order = new Order(dataset, plan, analysis, designer, pole,
+                    hasLine ? new PartsLineBuilder(dataset, plan, analysis, pole).build(split.line()) : null,
+                    split, part, turns, includePower, fuelShare);
             // A city adds spare machines of its own first.
             BuildTask reinforced = isCity ? share : (style == FactoryStyle.MAIN_BUS ? RushSupply.onBus(share) : share).reinforced(plan.reinforcement());
             ConstructedFactory factory = build(order, reinforced, centre == null ? null : centre.divided(copies), poles, style);
@@ -174,7 +182,7 @@ public final class FactoryBuilder {
                 fitsLine = false;
                 continue;
             }
-            if (whole.machines() <= copies) {
+            if (machines <= copies) {
                 throw invalid("Ta fabryka ma ponad " + largest + " budynków, za dużo na jeden blueprint. Podziel plan na części.");
             }
             copies = Math.max(copies + 1, (int) Math.ceil((double) copies * size / largest));
@@ -187,7 +195,7 @@ public final class FactoryBuilder {
      * @param line of building parts; {@code null} when this blueprint has none
      */
     private record Order(GameDataset dataset, ProductionPlan plan, LayoutAnalysis analysis, RowDesigner designer, Pole pole, PartsLine line,
-                         PartsLine.Split split, FactoryPart part, int turns, boolean includePower) {
+                         PartsLine.Split split, FactoryPart part, int turns, boolean includePower, BuildTask fuel) {
 
         boolean lacksLine() {
             return line == null && split.line() != null && part != FactoryPart.SMELTING;
@@ -238,7 +246,7 @@ public final class FactoryBuilder {
 
     private static ConstructedFactory build(Order order, BuildTask task, Centre centre, PoleChoice poles,
                                             FactoryStyle style) {
-        if (task.tasks().isEmpty() && style != FactoryStyle.CITY_BLOCKS) {
+        if (task.tasks().isEmpty() && (style != FactoryStyle.CITY_BLOCKS || order.includePower())) {
             return finish(order, task, centre, new CompactBuilder.Result(new BuildingSite(), List.of(), List.of(), Set.of()));
         }
         if (style == FactoryStyle.MAIN_BUS) {
@@ -367,7 +375,13 @@ public final class FactoryBuilder {
                     + "Wybierz linię w „Co przenieść” i wklej ją osobno, raz.");
         }
         if (order.includePower()) {
-            result = new PowerAttachment(order.dataset(), order.plan(), order.pole()).attach(result, task.copies(), warnings);
+            if (order.fuel() != null) {
+                result = new NuclearDistrict(order.dataset(), order.plan(), order.pole(), order.designer(), order.pipeReach())
+                        .attach(result, order.fuel(), warnings);
+                omissions.addAll(order.fuel().omissions());
+            } else {
+                result = new PowerAttachment(order.dataset(), order.plan(), order.pole()).attach(result, task.copies(), warnings);
+            }
             omissions.removeIf(o -> o.reason() == ConstructedFactory.Reason.POWER_PLANT);
         }
         return outfitter.finish(result, omissions, warnings, task.copies(), attached.block());

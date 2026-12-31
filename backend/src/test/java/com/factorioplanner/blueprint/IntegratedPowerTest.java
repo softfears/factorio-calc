@@ -6,6 +6,11 @@ import com.factorioplanner.construction.FactoryBuilder.PoleChoice;
 import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.LayoutArrangement;
+import com.factorioplanner.construction.FactoryBuilder;
+import com.factorioplanner.construction.PlacedEntity;
+import com.factorioplanner.factory.LayoutAnalyzer;
+import java.util.List;
+import java.util.Set;
 import com.factorioplanner.production.PowerSettings;
 import com.factorioplanner.production.ProductionPlan;
 import org.junit.jupiter.api.Test;
@@ -99,6 +104,48 @@ class IntegratedPowerTest {
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(12);
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(12);
         assertRecycling(blueprint);
+    }
+
+    /** The large power district is built apart in every style, including a main bus or city railway. */
+    @Test
+    void localizesUraniumOreFuelReprocessingAndReactors() {
+        var plan = science("nuclear", 800);
+        var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.CHAIN);
+        var factory = new FactoryBuilder(new LayoutAnalyzer()).build(VANILLA_2, plan, layout,
+                PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT, true);
+        assertDistrict(factory);
+        assertThat(factory.entities()).filteredOn(e -> e.name().equals("nuclear-reactor")).hasSize(8);
+    }
+
+    @Test
+    void keepsThePowerDistrictOffTheMainBusAndRailway() {
+        var plan = science("nuclear", 0);
+        var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
+        for (var style : List.of(FactoryStyle.MAIN_BUS, FactoryStyle.CITY_BLOCKS)) {
+            var factory = new FactoryBuilder(new LayoutAnalyzer()).build(VANILLA_2, plan, layout,
+                    PoleChoice.DEFAULT, FactoryPart.ALL, style, true);
+            assertDistrict(factory);
+        }
+    }
+
+    private static void assertDistrict(com.factorioplanner.construction.ConstructedFactory factory) {
+        Set<String> nuclear = Set.of("uranium-processing", "uranium-fuel-cell", "nuclear-fuel-reprocessing");
+        Set<String> packs = Set.of("automation-science-pack", "logistic-science-pack");
+        var fuel = factory.entities().stream().filter(e -> e.details() instanceof PlacedEntity.MachineWork w
+                && nuclear.contains(w.recipeId())).toList();
+        var science = factory.entities().stream().filter(e -> e.details() instanceof PlacedEntity.MachineWork w
+                && packs.contains(w.recipeId())).toList();
+        assertThat(fuel.stream().map(e -> ((PlacedEntity.MachineWork) e.details()).recipeId()).distinct().toList()).containsAll(nuclear);
+        assertThat(science).isNotEmpty();
+        // These plans have the default orientation, so the district is east of every science machine.
+        int edge = science.stream().mapToInt(e -> e.left() + e.width()).max().orElseThrow();
+        assertThat(fuel).allMatch(e -> e.left() > edge);
+        assertThat(factory.entities()).filteredOn(e -> e.name().equals("nuclear-reactor")).isNotEmpty().allMatch(e -> e.left() > edge);
+        assertThat(factory.ports()).filteredOn(p -> p.isInput() && p.itemId().equals("uranium-ore"))
+                .isNotEmpty().allMatch(p -> p.x() > edge);
+        assertThat(factory.ports()).noneMatch(p -> p.itemId().equals("uranium-fuel-cell")
+                || p.itemId().equals("depleted-uranium-fuel-cell") || p.isInput() && p.itemId().equals("iron-plate"));
+        assertThat(factory.ports()).anyMatch(p -> p.isInput() && p.itemId().equals("iron-ore") && p.x() > edge);
     }
 
     @Test

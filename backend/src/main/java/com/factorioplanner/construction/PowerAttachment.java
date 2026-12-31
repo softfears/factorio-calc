@@ -201,24 +201,28 @@ final class PowerAttachment {
     /** A buffer takes the unused uranium off the output belt without removing the external outlet. */
     private boolean bufferSurplus(BuildingSite site, Port port, List<Port> open, List<PlacedEntity> arms) {
         Direction out = Direction.values()[port.edge().ordinal()];
-        Tile first = port.ahead(1);
-        Tile last = port.ahead(2);
-        for (int turn : new int[]{1, -1}) {
-            Direction side = out.turned(turn);
-            Tile arm = first.next(side);
-            Tile chest = arm.next(side);
-            List<Tile> used = List.of(first, last, arm, chest);
-            if (used.stream().anyMatch(t -> !site.isFree(t))
-                    || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(3).anyMatch(used::contains))) continue;
-            site.beltTile(belt, first, out);
-            site.beltTile(belt, last, out);
-            PlacedEntity inserter = PlacedEntity.small("fast-inserter", arm, side.opposite(), PlacedEntity.PLAIN);
-            site.add(inserter);
-            arms.add(inserter);
-            site.add("steel-chest", chest, Direction.NORTH, PlacedEntity.PLAIN);
-            open.remove(port);
-            open.add(new Port(port.itemId(), false, port.perSecond(), last.x(), last.y(), port.edge()));
-            return true;
+        for (int distance = 1; distance <= 10; distance++) {
+            Tile first = port.ahead(distance);
+            Tile last = port.ahead(distance + 1);
+            List<Tile> route = java.util.stream.IntStream.rangeClosed(1, distance + 1).mapToObj(port::ahead).toList();
+            if (route.stream().anyMatch(t -> !site.isFree(t))
+                    || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(3).anyMatch(route::contains))) break;
+            for (int turn : new int[]{1, -1}) {
+                Direction side = out.turned(turn);
+                Tile arm = first.next(side);
+                Tile chest = arm.next(side);
+                List<Tile> used = List.of(arm, chest);
+                if (used.stream().anyMatch(t -> !site.isFree(t))
+                        || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(3).anyMatch(used::contains))) continue;
+                route.forEach(t -> site.beltTile(belt, t, out));
+                PlacedEntity inserter = PlacedEntity.small("fast-inserter", arm, side.opposite(), PlacedEntity.PLAIN);
+                site.add(inserter);
+                arms.add(inserter);
+                site.add("steel-chest", chest, Direction.NORTH, PlacedEntity.PLAIN);
+                open.remove(port);
+                open.add(new Port(port.itemId(), false, port.perSecond(), last.x(), last.y(), port.edge()));
+                return true;
+            }
         }
         return false;
     }
