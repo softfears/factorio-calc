@@ -1,0 +1,167 @@
+package com.factorioplanner.construction;
+
+import com.factorioplanner.calculation.ProductionCalculator;
+import com.factorioplanner.common.InvalidRequestException;
+import com.factorioplanner.construction.ConstructedFactory.Port;
+import com.factorioplanner.gamedata.GameDataset;
+import com.factorioplanner.logistics.Belt;
+import com.factorioplanner.logistics.LogisticsCalculator;
+import com.factorioplanner.production.ProductionPlan;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/** Attaches real generators before the factory's common defence, flooring and electric network are built. */
+final class PowerAttachment {
+    private static final int GAP = 18;
+    private final GameDataset dataset;
+    private final ProductionPlan plan;
+    private final Pole pole;
+    private final Belt belt;
+
+    PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole) {
+        this.dataset = dataset;
+        this.plan = plan;
+        this.pole = pole;
+        this.belt = new LogisticsCalculator(dataset, plan.logistics()).defaultBelt();
+    }
+
+    CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings) {
+        var demand = new ProductionCalculator(new DesignedPace()).calculate(dataset, plan).powerPlant();
+        if (demand == null || demand.demandWatts() <= 0) return factory;
+
+        var power = plan.power();
+        double mw = demand.demandWatts() / 1e6 / copies;
+        List<PlantUnit> units = new PlantBuilder().integratedUnits(dataset,
+                new PlantOrder(dataset.id(), plan.planetId(), power.sourceId(), power.fuelItemId(), mw, belt.id(), null), pole);
+        BuildingSite site = factory.site().copy();
+        List<Area> areas = new ArrayList<>();
+        Area original = Area.around(site.entities());
+        areas.add(original);
+        List<Port> open = new ArrayList<>(factory.ports());
+        List<Port> plantPorts = new ArrayList<>();
+        int nextY = original.y();
+        for (PlantUnit unit : units) {
+            Area a = Area.around(unit.site.entities());
+            int dx = original.right() + GAP - a.x();
+            int dy = nextY - a.y();
+            areas.add(a.moved(dx, dy));
+            site.addAll(unit.site, e -> e.moved(dx, dy));
+            unit.ports.forEach(p -> plantPorts.add(p.moved(dx, dy)));
+            nextY += a.height() + GAP;
+        }
+        open.addAll(plantPorts);
+        PlantBelts router = new PlantBelts(site, areas, open);
+        List<PlacedEntity> arms = new ArrayList<>();
+        for (String item : plantPorts.stream().map(Port::itemId).distinct().toList()) {
+            if (dataset.item(item).isFluid()) continue; // water connections are routed after belts
+            List<Port> needs = plantPorts.stream().filter(p -> p.isInput() && p.itemId().equals(item)).toList();
+            List<Port> makes = factory.ports().stream().filter(p -> !p.isInput() && p.itemId().equals(item)).toList();
+            if (!needs.isEmpty() && !makes.isEmpty()) {
+                feed(needs, makes, router, open, warnings);
+            } else if (!needs.isEmpty()) {
+                Port raw = factory.ports().stream().filter(p -> p.isInput() && p.itemId().equals(item)).findFirst().orElse(null);
+                List<Port> remaining = new ArrayList<>(needs);
+                if (raw == null && remaining.size() > 1) raw = remaining.removeFirst();
+                if (raw != null && !remaining.isEmpty()) {
+                    double extra = remaining.stream().mapToDouble(Port::perSecond).sum();
+                    PlantBelts.SharedInput shared = router.shareInput(raw, extra, belt);
+                    if (shared != null) {
+                        open.remove(raw);
+                        open.add(shared.external());
+                        open.add(shared.branch());
+                        feed(remaining, List.of(shared.branch()), router, open, warnings);
+                    } else {
+                        warnings.add("Paliwo " + item + " ma oddzielne wejścia; wspólna taśma nie pomieści całego strumienia albo nie ma przy niej miejsca.");
+                    }
+                }
+            }
+            List<Port> waste = plantPorts.stream().filter(p -> !p.isInput() && p.itemId().equals(item)).toList();
+            List<Port> recycling = new ArrayList<>(factory.ports().stream().filter(p -> p.isInput() && p.itemId().equals(item)).toList());
+            while (!recycling.isEmpty() && recycling.size() < waste.size()) {
+                Port target = recycling.getFirst();
+                List<Port> branches = router.mergeInputs(target, belt);
+                if (branches.isEmpty()) throw cannotConnect(item);
+                recycling.remove(target);
+                open.remove(target);
+                recycling.addAll(branches);
+                open.addAll(branches);
+            }
+            for (Port port : waste) {
+                Port consumer = recycling.stream().filter(open::contains).filter(p -> router.connect(port, p, belt)).findFirst().orElse(null);
+                if (consumer != null) {
+                    open.remove(consumer);
+                    open.remove(port);
+                } else {
+                    if (recycling.stream().anyMatch(open::contains)) throw cannotConnect(item);
+                    storeWaste(site, port, open, arms);
+                }
+            }
+        }
+        boolean usesWater = plantPorts.stream().anyMatch(p -> p.isInput() && p.itemId().equals("water"));
+        PlantWater.Joined joined = !usesWater || dataset.content().gameVersion().startsWith("1.") ? null
+                : PlantWater.join(site, areas, open, dataset.content().pipeline().undergroundDistance());
+        BuildingSite complete = joined == null ? site : joined.site();
+        List<Port> finalPorts = joined == null ? open : joined.ports();
+        complete.reserve(finalPorts.stream().flatMap(p -> p.wayOut(3)).toList());
+        if (!new PowerGrid(complete, pole).supply(arms) || !new PowerGrid(complete, pole).connect()) {
+            throw FactoryBuilder.invalid("Nie udało się połączyć sieci elektrycznej fabryki i elektrowni. Wybierz słupy o większym zasięgu.");
+        }
+        complete.releaseReserved();
+        if (usesWater) {
+            long inlets = finalPorts.stream().filter(p -> p.isInput() && p.itemId().equals("water")).count();
+            warnings.add(inlets == 1
+                    ? "Instalacja wodna ma jedno wspólne wejście. Doprowadź do niego wodę z pompy przy zbiorniku; położenie brzegu zależy od mapy."
+                    : "Instalacja wodna ma " + inlets + " oddzielne wejścia (wydajność lub brak bezkolizyjnej trasy). Doprowadź do nich wodę z pomp przy zbiorniku.");
+        }
+        if (power.sourceId().equals("nuclear")) {
+            warnings.add("Reaktory i fabryka są w jednej sieci. Do rozruchu zimnej elektrowni potrzebne jest początkowe zasilanie podajników. Zużyte ogniwa bez recyklingu trafiają do skrzyń, które trzeba okresowo opróżniać.");
+        }
+        warnings.add("Wbudowany test przepływu fabryki nie symuluje jeszcze produkcji energii i rozruchu elektrowni. Sprawdź pracę w grze.");
+        return new CompactBuilder.Result(complete, List.copyOf(finalPorts), factory.stations(), factory.scarce());
+    }
+
+    private void feed(List<Port> needs, List<Port> makes, PlantBelts router, List<Port> open, List<String> warnings) {
+        List<Port> available = new ArrayList<>(makes);
+        double totalDemand = needs.stream().mapToDouble(Port::perSecond).sum();
+        double totalSupply = makes.stream().mapToDouble(Port::perSecond).sum();
+        if (totalDemand > totalSupply + 1e-6) {
+            warnings.add("Elektrownia może zużyć " + needs.getFirst().itemId() + " szybciej niż wynika z planu. Sprawdź zapas paliwa i rozbuduj produkcję, jeśli ogniwa się kończą.");
+        }
+        // Each plant inlet gets a transport line; split a source if there are fewer sources than inlets.
+        while (available.size() < needs.size()) {
+            Port source = available.stream().max(Comparator.comparingDouble(Port::perSecond)).orElseThrow();
+            List<Port> branches = router.split(source, belt);
+            if (branches.isEmpty()) throw cannotConnect(source.itemId());
+            available.remove(source);
+            open.remove(source);
+            available.addAll(branches);
+            open.addAll(branches);
+        }
+        for (Port target : needs) {
+            Port source = available.stream().filter(p -> router.connect(p, target, belt)).findFirst().orElseThrow(() -> cannotConnect(target.itemId()));
+            available.remove(source);
+            open.remove(source);
+            open.remove(target);
+        }
+    }
+
+    private void storeWaste(BuildingSite site, Port port, List<Port> open, List<PlacedEntity> arms) {
+        if (!site.isFree(port.ahead(1)) || !site.isFree(port.ahead(2))
+                || open.stream().filter(p -> !p.equals(port)).anyMatch(p -> p.wayOut(2).anyMatch(t -> t.equals(port.ahead(1)) || t.equals(port.ahead(2))))) {
+            throw cannotConnect(port.itemId());
+        }
+        Direction direction = Direction.values()[port.edge().ordinal()].opposite();
+        PlacedEntity arm = PlacedEntity.small("inserter", port.ahead(1), direction, PlacedEntity.PLAIN);
+        site.add(arm);
+        arms.add(arm);
+        site.add("steel-chest", port.ahead(2), Direction.NORTH, PlacedEntity.PLAIN);
+        open.remove(port);
+    }
+
+    private static InvalidRequestException cannotConnect(String item) {
+        return FactoryBuilder.invalid("Nie znaleziono bezkolizyjnego połączenia elektrowni dla " + item
+                + ". Zmień układ fabryki albo wyłącz dołączanie elektrowni.");
+    }
+}

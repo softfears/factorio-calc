@@ -20,7 +20,7 @@ import { defenceOf } from '../../utils/defences';
 import { baseNodes } from '../../utils/extension';
 import { flooringOf } from '../../utils/floorings';
 import { downloadBlob, safeFileName } from '../../utils/files';
-import { formatPower, plural } from '../../utils/format';
+import { plural } from '../../utils/format';
 import { removeElements } from '../../utils/layoutEdit';
 import { isLab } from '../../utils/research';
 import { robotsOf } from '../../utils/robots';
@@ -31,10 +31,8 @@ import { BookGuide } from './BookGuide';
 import { CityGuide } from './CityGuide';
 import { hasReinforcement } from './repairTexts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
-import { PlantResult } from '../powerPlant/PlantResult';
 import { buildFactory } from './buildFactory';
 import { SmeltingComparison } from './SmeltingComparison';
-import { useFactoryPower } from './useFactoryPower';
 import { useSite } from './useSite';
 import { ExportSettings } from './ExportSettings';
 import { DIALOG_WIDTH, ExportSummary } from './ExportSummary';
@@ -90,17 +88,12 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const partName = (factory?.name ?? name) + PARTS[part].suffix;
   /** The last attempt to copy. Any other text has not been copied yet. */
   const [attempt, setAttempt] = useState<{ text: string; hasFailed: boolean }>();
-  const exportedFactory: ExportedFactory = { plan, layout, name: partName, poles: isCity ? {} : poles, part, style };
   const queries = useQueryClient();
   const [includePlant, setIncludePlant] = useState(true);
   const canInclude = !factory && part !== 'SMELTING' && !!plan.power && (plan.power.coverFactory || plan.power.extraMegawatts > 0);
-  const plantOnly = canInclude && !layout.nodes.some((node) => {
-    const kind = node.recipeId && index.recipes.get(node.recipeId)?.kind;
-    return kind === 'CRAFTING' || kind === 'RESEARCH';
-  });
-  const withPlant = canInclude && (plantOnly || includePlant);
+  const withPlant = canInclude && includePlant;
+  const exportedFactory: ExportedFactory = { plan, layout, name: partName, poles: isCity ? {} : poles, part, style, includePower: withPlant };
   const exporting = useQuery({
-    enabled: !plantOnly,
     queryKey: exportKey(exportedFactory),
     queryFn: ({ signal }) => buildFactory(exportedFactory, signal),
     retry: false,
@@ -108,7 +101,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
-  const exported = plantOnly ? undefined : exporting.data;
+  const exported = exporting.data;
   const [isWhole, setIsWhole] = useState(false);
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
@@ -118,9 +111,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const placed = site.placement?.blueprint;
   const book = isWhole ? undefined : placed ? placed.book : exported?.book?.text;
   const factoryText = book ?? placed?.text ?? exported?.text;
-  const power = useFactoryPower(plan, partName, withPlant && !isStale && !site.isWaiting ? factoryText : undefined, !isWhole, withPlant);
-  const text = withPlant ? power.bundle.data : factoryText;
-  const plantError = power.error ?? power.design.error ?? power.bundle.error;
+  const text = factoryText;
   const [accepted, setAccepted] = useState<string>();
   const broken = exported?.check.state === 'FAULTY';
   const hasBook = placed ? placed.book !== undefined : exported?.book !== undefined;
@@ -183,8 +174,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               />
             </section>
           )}
-          {canInclude && !plantOnly && (
-            <Checkbox checked={includePlant} onChange={setIncludePlant}>Dołącz elektrownię do książki</Checkbox>
+          {canInclude && (
+            <Checkbox checked={includePlant} onChange={setIncludePlant}>Połącz elektrownię z fabryką</Checkbox>
           )}
           {exported && !isStale && !isCity && part === 'ALL' && plan.smelting !== 'SEPARATE' &&
             layout.nodes.some((node) => node.recipeId && index.recipes.get(node.recipeId)?.categories.includes('smelting')) && (
@@ -193,7 +184,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 updatePlan({ smelting: choice.plan.smelting, laboratoryPlace: choice.plan.laboratoryPlace });
               }} />
             )}
-          {!plantOnly && <ExportSettings
+          <ExportSettings
             plan={plan}
             layout={layout}
             style={style}
@@ -211,29 +202,14 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
             onChangeBelts={onChangeBelts}
             onArrangeLaboratories={onArrangeLaboratories}
             onMoveLaboratories={labs.move}
-          />}
+          />
         </div>
         <div className={styles.result}>
-          {withPlant && (
-            <>
-              {plantError ? <ErrorBanner error={plantError} /> : power.calculating || power.design.isFetching || power.bundle.isFetching ? (
-                <p role="status">Przygotowuję elektrownię…</p>
-              ) : !power.order ? (
-                <p role="alert">Brak zapotrzebowania na prąd. Ustaw dodatkową moc lub wyłącz dołączanie elektrowni.</p>
-              ) : null}
-              {power.plant && power.order && (
-                <details open={plantOnly || !!exporting.error}>
-                  <summary>Elektrownia {formatPower(power.design.data?.watts ?? 0)} · podgląd, zasilanie i osobny blueprint</summary>
-                  <PlantResult sourceId={power.order.sourceId} design={power.design} />
-                </details>
-              )}
-              {power.bundle.data && <p className={styles.steps}>
-                W Factorio wybierz „Zaimportuj kod” (Import string). W książce otwórz najpierw fabrykę, potem elektrownię.
-                Postaw elektrownię na wolnym terenie i połącz słupy obu sieci. Sprawdź w podglądzie elektrowni, czego potrzebuje do rozruchu.
-                {power.order?.sourceId === 'nuclear' && ' Doprowadź wodę do wejść rur i przenieś ogniwa uranowe do skrzyń przy reaktorach.'}
-                {power.plant && power.plant.copies > 1 && <strong> Liczba kopii elektrowni do postawienia: {power.plant.copies}.</strong>}
-              </p>}
-            </>
+          {withPlant && exported && !isStale && (
+            <p className={styles.steps}>
+              Elektrownia i fabryka są w jednym układzie. Dostarcz surowce i wodę do oznaczonych wejść.
+              Sprawdź komunikaty o rozruchu i dostępności paliwa.
+            </p>
           )}
           {exporting.isFetching && (
             <p className={styles.waiting} role="status">
@@ -256,7 +232,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 </div>
               )}
               <p className={styles.steps}>
-                {!withPlant && !book && !placed && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
+                {!book && !placed && 'Skopiuj blueprint, a w Factorio kliknij ikonę importu tekstu (Import string) na pasku skrótów u dołu ekranu i wklej go. '}
                 Układ na
                 siatce dobiera program, więc wygląda inaczej niż schemat w planerze. Maszyny mają już ustawione receptury. {isCity
                   ? 'Jest ich o 15–50% więcej, niż wymaga plan, bo miasto musi najpierw zapełnić skrzynie na stacjach. '
@@ -281,7 +257,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                   ) : placed ? (
                     <PlacedGuide parts={placed.parts.length} />
                   ) : (
-                    exported.book && <BookGuide book={exported.book} nested={withPlant} />
+                    exported.book && <BookGuide book={exported.book} nested={false} />
                   )}
                 </div>
               )}
@@ -303,7 +279,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 </p>
               )}
               {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-              <ExportSummary includesPlant={!!power.bundle.data} factory={exportedFactory} onChangeFactory={changeFactory} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
+              <ExportSummary factory={exportedFactory} onChangeFactory={changeFactory} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
             </div>
           )}
         </div>

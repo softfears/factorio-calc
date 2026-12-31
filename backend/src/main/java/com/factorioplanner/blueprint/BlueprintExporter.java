@@ -83,7 +83,12 @@ public final class BlueprintExporter {
 
     ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part,
                              FactoryStyle style) {
-        ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part, style);
+        return export(dataset, plan, layout, name, poles, part, style, false);
+    }
+
+    ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, String name, PoleChoice poles, FactoryPart part,
+                             FactoryStyle style, boolean includePower) {
+        ConstructedFactory factory = builder.build(dataset, plan, layout, poles, part, style, includePower);
         return write(dataset, factory, plan.flooringId(), name, icons(dataset, factory));
     }
 

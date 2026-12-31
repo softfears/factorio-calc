@@ -120,6 +120,11 @@ final class RoutingGrid {
         return below(isPipe, direction)[tile];
     }
 
+    /** Protect underground lines in geometry which was built before this router. */
+    void blockUnderground(int tile, boolean isPipe, Direction direction) {
+        below(isPipe, direction)[tile] = BLOCK;
+    }
+
     // --- blocks ----------------------------------------------------------------------------------
 
     /** @param offset tile of the grid where the site has its origin */

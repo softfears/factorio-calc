@@ -205,4 +205,5 @@ export interface ExportedFactory {
   poles: PoleChoice;
   part: FactoryPart;
   style: FactoryStyle;
+  includePower?: boolean;
 }

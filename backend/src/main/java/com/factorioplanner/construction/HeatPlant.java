@@ -35,13 +35,19 @@ final class HeatPlant implements PlantKind {
 
     private final PlantData data;
     private final boolean isNuclear;
+    private final boolean automated;
     private final Machine exchanger;
     private final Machine turbine;
     private final double exchangerWatts;
     private final PlantInserter inserter;
 
     HeatPlant(PlantData data, boolean isNuclear) {
+        this(data, isNuclear, false);
+    }
+
+    HeatPlant(PlantData data, boolean isNuclear, boolean automated) {
         this.data = data;
+        this.automated = automated && isNuclear;
         this.isNuclear = isNuclear;
         this.exchanger = data.machine("heat-exchanger");
         this.turbine = data.machine("steam-turbine");
@@ -129,7 +135,7 @@ final class HeatPlant implements PlantKind {
             unit.port("water", rows[2] * water, westEnd(middle, rows[2]), BELOW, Edge.WEST);
             unit.port("water", rows[1] * water, eastEnd(middle, rows[1]), ABOVE, Edge.EAST);
             unit.port("water", rows[3] * water, eastEnd(middle, rows[3]), BELOW, Edge.EAST);
-            unit.ports.forEach(p -> unit.pipes(p.x(), p.y(), p.x(), p.y()));
+            unit.ports.stream().filter(p -> p.itemId().equals("water")).forEach(p -> unit.pipes(p.x(), p.y(), p.x(), p.y()));
         } else {
             unit.pipes(west, ABOVE, west, BELOW);
             unit.pipes(west, ABOVE, westEnd(middle, rows[0]), ABOVE);
@@ -137,12 +143,14 @@ final class HeatPlant implements PlantKind {
             unit.pipes(east, ABOVE, east, BELOW);
             unit.pipes(east, ABOVE, eastEnd(middle, rows[1]), ABOVE);
             unit.pipes(east, BELOW, eastEnd(middle, rows[3]), BELOW);
-            int link = Math.max(BELOW + 1, middle.bottom() + 1);
+            int link = Math.max(BELOW + 1, middle.bottom() + (automated && sources == 4 ? 3 : 1));
             unit.pipes(middle.left() - 1, BELOW, middle.left() - 1, link);
             unit.pipes(middle.left() - 1, link, middle.right() + 1, link);
             unit.pipes(middle.right() + 1, BELOW, middle.right() + 1, link);
             unit.port("water", exchangers * water, west, 0, Edge.WEST);
+            if (automated && sources == 4) lowerBelts(unit, middle, link);
         }
+        if (automated && data.isLegacy() && sources == 4) lowerBelts(unit, middle, -1);
         if (!isNuclear) {
             int column = 4;
             unit.site.belt(data.belt(), new Tile(west, FUEL_ROW), new Tile(column, FUEL_ROW), new Tile(column, middle.bottom()));
@@ -197,7 +205,7 @@ final class HeatPlant implements PlantKind {
     /** Fuel cells come from chests, because a chest full of them lasts for days. */
     private Middle reactors(PlantUnit unit, int count) {
         Machine reactor = data.machine("nuclear-reactor");
-        unit.chests.put("uranium-fuel-cell", count / data.dataset().recipe("burn:uranium-fuel-cell").seconds());
+        if (!automated) unit.chests.put("uranium-fuel-cell", count / data.dataset().recipe("burn:uranium-fuel-cell").seconds());
         int size = reactor.size().getFirst();
         int rows = count > 2 ? 2 : 1;
         int top = rows == 2 ? 1 - size : -size / 2;
@@ -208,11 +216,48 @@ final class HeatPlant implements PlantKind {
             int beside = isAbove ? top - 1 : top + rows * size;
             int chest = isAbove ? beside - 1 : beside + 1;
             unit.small(inserter.kind().id(), left + 1, beside, isAbove ? Direction.NORTH : Direction.SOUTH);
-            unit.small(inserter.kind().id(), left + 3, beside, isAbove ? Direction.SOUTH : Direction.NORTH);
-            unit.small("steel-chest", left + 1, chest, Direction.NORTH);
-            unit.small("steel-chest", left + 3, chest, Direction.NORTH);
+            unit.small(automated ? "long-handed-inserter" : inserter.kind().id(), left + 3,
+                    beside, isAbove ? Direction.SOUTH : Direction.NORTH);
+            if (!automated) {
+                unit.small("steel-chest", left + 1, chest, Direction.NORTH);
+                unit.small("steel-chest", left + 3, chest, Direction.NORTH);
+            }
         }
-        return new Middle(0, Math.min(2, count) * size, top + rows * size - 1 + (rows == 2 ? 2 : 0));
+        int width = Math.min(2, count) * size;
+        if (automated) {
+            double rate = Math.min(count, 2) / data.dataset().recipe("burn:uranium-fuel-cell").seconds();
+            reactorBelts(unit, width, top - 2, top - 3, -14, Edge.NORTH, rate, -1);
+        }
+        return new Middle(0, width, top + rows * size - 1 + (rows == 2 ? (automated ? 3 : 2) : 0));
+    }
+
+
+    /** Supply and return each row on separate belts; the return arm reaches across the supply belt. */
+    private void reactorBelts(PlantUnit unit, int width, int fuelY, int wasteY, int outside, Edge edge, double rate, int waterCrossing) {
+        int right = width - 1;
+        if (waterCrossing < 0) {
+            unit.site.belt(data.belt(), new Tile(0, outside), new Tile(0, fuelY), new Tile(right, fuelY));
+            unit.site.belt(data.belt(), new Tile(3, wasteY), new Tile(right, wasteY), new Tile(right, outside));
+        } else {
+            // The common water pipe runs across the two return/supply columns, above their underground belts.
+            unit.site.belt(data.belt(), new Tile(0, outside), new Tile(0, waterCrossing + 2));
+            unit.site.undergroundBelt(data.belt(), new Tile(0, waterCrossing + 1), new Tile(0, waterCrossing - 1));
+            unit.site.belt(data.belt(), new Tile(0, waterCrossing - 2), new Tile(0, fuelY), new Tile(right, fuelY));
+            unit.site.belt(data.belt(), new Tile(3, wasteY), new Tile(right, wasteY), new Tile(right, waterCrossing - 2));
+            unit.site.undergroundBelt(data.belt(), new Tile(right, waterCrossing - 1), new Tile(right, waterCrossing + 1));
+            unit.site.belt(data.belt(), new Tile(right, waterCrossing + 2), new Tile(right, outside));
+        }
+        // The last fuel belt has no consumer beyond the last reactor.
+        unit.port("uranium-fuel-cell", rate, 0, outside, edge);
+        String waste = data.dataset().recipe("burn:uranium-fuel-cell").products().stream()
+                .map(p -> p.item()).filter(item -> !item.equals("heat")).findFirst().orElseThrow();
+        unit.ports.add(new ConstructedFactory.Port(waste, false, rate, right, outside, edge));
+    }
+
+    private void lowerBelts(PlantUnit unit, Middle middle, int link) {
+        int wasteY = middle.bottom();
+        reactorBelts(unit, middle.width(), wasteY - 1, wasteY, Math.max(15, link + 4), Edge.SOUTH,
+                2 / data.dataset().recipe("burn:uranium-fuel-cell").seconds(), link);
     }
 
     /** Two columns of towers with a belt between them. Heat pipes on the outer sides collect the heat. */
