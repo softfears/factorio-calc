@@ -1,24 +1,24 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Button } from './components/Button';
 import { ErrorBanner } from './features/calculation/Messages';
 import styles from './features/shell/shell.module.css';
 import { Shell } from './features/shell/Shell';
 import { GameIndexContext, useDataset, useDatasets } from './hooks/useGameData';
 import { useRoute, type Route } from './hooks/useRoute';
-import { CalculatorPage } from './pages/CalculatorPage';
 import { DashboardPage } from './pages/DashboardPage';
-import { GuidePage } from './pages/GuidePage';
-import { MachinesPage } from './pages/MachinesPage';
-import { PlannerPage } from './pages/PlannerPage';
-import { PowerPlantPage } from './pages/PowerPlantPage';
-import { ResourcesPage } from './pages/ResourcesPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { WorldPage } from './pages/WorldPage';
 import { useStorageStatus } from './stores/projectStorage';
 import { useProjectStore } from './stores/projectStore';
 import { startingPlanet } from './utils/plan';
 
-const PAGES: Record<Route, () => React.ReactNode> = {
+const CalculatorPage = lazy(() => import('./pages/CalculatorPage').then((module) => ({ default: module.CalculatorPage })));
+const GuidePage = lazy(() => import('./pages/GuidePage').then((module) => ({ default: module.GuidePage })));
+const MachinesPage = lazy(() => import('./pages/MachinesPage').then((module) => ({ default: module.MachinesPage })));
+const PlannerPage = lazy(() => import('./pages/PlannerPage').then((module) => ({ default: module.PlannerPage })));
+const PowerPlantPage = lazy(() => import('./pages/PowerPlantPage').then((module) => ({ default: module.PowerPlantPage })));
+const ResourcesPage = lazy(() => import('./pages/ResourcesPage').then((module) => ({ default: module.ResourcesPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
+const WorldPage = lazy(() => import('./pages/WorldPage').then((module) => ({ default: module.WorldPage })));
+const PAGES = {
   dashboard: DashboardPage,
   calculator: CalculatorPage,
   planner: PlannerPage,
@@ -28,7 +28,7 @@ const PAGES: Record<Route, () => React.ReactNode> = {
   machines: MachinesPage,
   guide: GuidePage,
   settings: SettingsPage,
-};
+} satisfies Record<Route, React.ElementType>;
 
 export function App() {
   const route = useRoute();
@@ -74,7 +74,9 @@ export function App() {
         {storageUnsafe && (
           <ErrorBanner error={new Error('Przeglądarka nie zapisała pełnej kopii projektu. Zapisz projekt na serwerze przed zamknięciem lub odświeżeniem karty.')} />
         )}
-        <Page />
+        <Suspense fallback={<div className={styles.loading} role="status">Wczytuję widok…</div>}>
+          <Page />
+        </Suspense>
       </Shell>
     </GameIndexContext>
   );

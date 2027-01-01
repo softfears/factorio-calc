@@ -15,7 +15,7 @@ import type { BaseReference } from '../../types/project';
 import type { RepairChanges } from '../../types/repair';
 import type { PartStock } from '../../utils/buildingParts';
 import { PARTS_LINE } from '../../utils/groups';
-import { busDirectionOf, styleOf } from '../../utils/bus';
+import { busDirectionOf, COMPACTNESS_NAMES, styleOf } from '../../utils/bus';
 import { CENTRE_SIDES, centreSide } from '../../utils/smeltingGroup';
 import { defenceOf } from '../../utils/defences';
 import { baseNodes } from '../../utils/extension';
@@ -33,7 +33,7 @@ import { CityGuide } from './CityGuide';
 import { hasReinforcement } from './repairTexts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
 import { requestedPowerError } from './buildFactory';
-import { canOptimizeSmelting, exportFactory, type FactoryExport } from './optimizeSmelting';
+import { canOptimizeLayout, canOptimizeSmelting, exportFactory, type FactoryExport } from './optimizeSmelting';
 import { useSite } from './useSite';
 import { ExportSettings } from './ExportSettings';
 import { DIALOG_WIDTH, ExportSummary } from './ExportSummary';
@@ -99,7 +99,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const optimizeSmelting = canOptimizeSmelting(exportedFactory, hasSmelting);
   const exporting = useQuery({
     queryKey: exportKey(exportedFactory, hasSmelting),
-    queryFn: ({ signal }) => exportFactory(exportedFactory, hasSmelting, signal),
+    queryFn: ({ signal }) => exportFactory(exportedFactory, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
@@ -107,7 +107,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   });
   const exported = exporting.data?.blueprint;
   const effectiveFactory = exporting.data?.factory ?? exportedFactory;
-  const smeltingSearch = exporting.data?.smeltingSearch;
+  const layoutSearch = exporting.data?.layoutSearch;
   const [isWhole, setIsWhole] = useState(false);
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
@@ -224,8 +224,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
             <p className={styles.waiting} role="status">
               <LoaderCircle size={22} aria-hidden />
               <span>
-                {optimizeSmelting ? 'Automatycznie porównuję układy pieców i szukam najmniejszego poprawnego blueprintu.' : STYLES[style].wait}
-                <small>{optimizeSmelting ? 'Porównanie kilku pełnych eksportów może potrwać kilka minut.' : 'Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.'}</small>
+                {canOptimizeLayout(exportedFactory) ? 'Automatycznie szukam najmniejszego sprawdzonego układu fabryki.' : STYLES[style].wait}
+                <small>{canOptimizeLayout(exportedFactory) ? 'Porównanie kilku pełnych eksportów może potrwać kilka minut.' : 'Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.'}</small>
               </span>
             </p>
           )}
@@ -233,11 +233,11 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
           {powerError && !exporting.error && <ErrorBanner error={powerError} />}
           {exported && (
             <div className={cx(isStale && styles.stale)} inert={isStale}>
-              {smeltingSearch && !isStale && (
+              {layoutSearch && layoutSearch.tried > 1 && !isStale && (
                 <p className={styles.hint}>
-                  Automatycznie dobrane piece: {CENTRE_SIDES.find(({ value }) => value === centreSide(effectiveFactory.plan.smelting,
-                    style === 'MAIN_BUS' ? busDirectionOf(effectiveFactory.plan.logistics.busDirection) : undefined))?.label ?? 'W fabryce'}.
-                  {smeltingSearch.skipped > 0 && ` Pominięte niepotwierdzone warianty: ${smeltingSearch.skipped}.`}
+                  Porównano układy: {layoutSearch.tried}. {hasSmelting && <>Automatycznie dobrane piece: {CENTRE_SIDES.find(({ value }) => value === centreSide(effectiveFactory.plan.smelting,
+                    style === 'MAIN_BUS' ? busDirectionOf(effectiveFactory.plan.logistics.busDirection) : undefined))?.label ?? 'W fabryce'}.</>} Kompaktowość: {COMPACTNESS_NAMES[layoutSearch.compactness]}.
+                  {layoutSearch.skipped > 0 && ` Pominięte niepotwierdzone warianty: ${layoutSearch.skipped}.`}
                 </p>
               )}
               {broken && text && (

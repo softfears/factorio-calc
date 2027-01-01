@@ -105,6 +105,13 @@ public record ProductionPlan(
                 planetId, power, smelting, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, reinforcement);
     }
 
+    /** Move the smelting district without changing production or the original saved plan. */
+    public ProductionPlan withSmelting(Smelting changed) {
+        return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,
+                machineSetups, recipeSetups, fuelChoices, includeFuel, researchLevels, resourceYieldPercent, logistics,
+                planetId, power, changed, flooringId, laboratoryPlace, laboratoryScheme, defence, robots, modules, partsLineSide, reinforcement);
+    }
+
     /** The same plan, exported with more machines and belts. */
     public ProductionPlan withReinforcement(Reinforcement changed) {
         return new ProductionPlan(datasetId, targets, recipeChoices, importedItems, conversionRecipes, machineChoices,

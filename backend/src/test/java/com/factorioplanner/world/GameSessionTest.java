@@ -37,7 +37,11 @@ class GameSessionTest {
     void theGameGetsOnlyTheVariablesItNeeds() throws Exception {
         try (GameSession session = new GameSession(game("env"))) {
             List<String> names = run(session, Duration.ofSeconds(20)).lines().map(l -> l.replaceFirst("=.*", "")).toList();
-            assertThat(names).contains("PATH", "SteamAppId");
+            assertThat(names).contains("PATH", "SteamAppId", "HOME", "TMPDIR", "XDG_DATA_HOME");
+            assertThat(run(session, Duration.ofSeconds(20))).contains(
+                    "HOME=" + session.folder().resolve("home"),
+                    "TMPDIR=" + session.folder().resolve("tmp"),
+                    "XDG_CONFIG_HOME=" + session.folder().resolve("home/config"));
             // Set by Java, Maven or the test run; a server would have DB_PASSWORD here.
             assertThat(names).doesNotContain("JAVA_HOME", "MAVEN_CMD_LINE_ARGS", "MAVEN_PROJECTBASEDIR").noneMatch(n -> n.startsWith("DB_"));
         }
@@ -53,6 +57,15 @@ class GameSessionTest {
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(20));
         }
         assertThat(folder).doesNotExist();
+    }
+
+    @Test
+    void aChildHoldingTheOutputOpenCannotBlockShutdown() throws Exception {
+        try (GameSession session = new GameSession(game("sleep 60 & echo child-started; wait"))) {
+            long start = System.nanoTime();
+            assertThat(run(session, Duration.ofSeconds(1))).contains("child-started");
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
+        }
     }
 
     @Test

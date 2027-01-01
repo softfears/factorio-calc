@@ -5,6 +5,12 @@ name: Checks
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      nuclear_endurance:
+        description: "Run the long nuclear cold-start matrix (5 real-game jobs)"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: "30 2 * * *"
 
@@ -88,3 +94,30 @@ jobs:
           echo "FACTORIO_EXECUTABLE=$RUNNER_TEMP/factorio-headless/bin/x64/factorio" >> "$GITHUB_ENV"
       - name: Play generated factories in the real game
         run: mvn -B test -f backend/pom.xml '-Dtest=TrialTest#aBlueprintIsPlayedInTheRealGame,KovarexGameTest'
+
+  nuclear-endurance:
+    if: github.event_name == 'workflow_dispatch' && inputs.nuclear_endurance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        reactors: [1, 2, 4, 8, 12]
+    env:
+      FACTORIO_NUCLEAR_ENDURANCE: "true"
+      FACTORIO_NUCLEAR_REACTORS: ${{ matrix.reactors }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Download official headless game
+        run: |
+          mkdir -p "$RUNNER_TEMP/factorio-headless"
+          curl --fail --location --retry 3 https://factorio.com/get-download/2.1.28/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
+          tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP/factorio-headless" --strip-components=1
+          echo "FACTORIO_EXECUTABLE=$RUNNER_TEMP/factorio-headless/bin/x64/factorio" >> "$GITHUB_ENV"
+      - name: Start from ore and sustain the requested electrical load
+        run: mvn -B test -f backend/pom.xml -Dtest=NuclearColdStartGameTest

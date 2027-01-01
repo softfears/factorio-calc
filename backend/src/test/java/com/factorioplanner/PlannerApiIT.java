@@ -242,6 +242,19 @@ class PlannerApiIT {
     }
 
     @Test
+    void returnsEffectiveLayoutFromTheAutomaticExport() throws Exception {
+        ObjectNode request = json.createObjectNode().put("name", "Automatyczny układ").put("optimizeLayout", true);
+        request.set("plan", json.readTree(PLAN));
+        request.set("layout", read(send(post("/api/v1/factory-layouts/generate"), PLAN)));
+        JsonNode result = read(send(post("/api/v1/blueprints/export"), request.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.layoutSearch.smelting").isString())
+                .andExpect(jsonPath("$.layoutSearch.compactness").isString())
+                .andExpect(jsonPath("$.ports[?(@.isInput == false)].itemId").value("electronic-circuit")));
+        assertThat(result.path("layoutSearch").path("tried").asInt()).isGreaterThan(1);
+        assertThat(result.path("check").path("state").asText()).isEqualTo("FINE");
+    }
+
+    @Test
     void exportsTheRequestedPowerPlantThroughTheApi() throws Exception {
         ObjectNode powered = (ObjectNode) json.readTree(PLAN);
         powered.putObject("power").put("sourceId", "nuclear").put("coverFactory", true);

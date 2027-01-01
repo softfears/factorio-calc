@@ -35,10 +35,14 @@ Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smel
   Okno wyboru fabryki pokazuje wtedy same koparki. Rodzaj pieców zmienia się w Ustawieniach, a ich moduły w zakładce
   Maszyny.
 
-Przy pełnym eksporcie main busa lub zwartej fabryki program automatycznie porównuje gotowe układy
-z piecami w środku i obok, zachowując kierunek przepływu. Wybiera najmniejszą powierzchnię (łącznie ze
+Przy pełnym eksporcie main busa lub zwartej fabryki backend (opcja API `optimizeLayout`) automatycznie porównuje gotowe układy
+z piecami w środku i obok, zachowując kierunek przepływu. Przy domyślnej kompaktowości `TIGHT`
+dodatkowo próbuje `TIGHTEST` dla zwycięskiego ustawienia, jeżeli fabryka mieści się w jednej kopii
+i nie przekracza 12 tys. budynków. Wybiera najmniejszą powierzchnię (łącznie ze
 wszystkimi kopiami) spośród sprawdzonych wariantów, które nie tracą produkcji i nie dodają ostrzeżeń.
 Preferowane położenie wygrywa przy równej powierzchni. Eksport nie zmienia zapisanego planu.
+Próba i naprawa korzystają z efektywnych ustawień zwróconych w `layoutSearch`, aby nie przestawiać fabryki ponownie.
+Poszukiwanie obejmuje skończoną liczbę wariantów, nie wszystkie możliwe geometrie.
 Przy osobnym eksporcie pieców i fabryki ich położenie pozostaje stałe, aby oba blueprinty do siebie pasowały.
 
 Co jest przepalaniem, rozstrzyga `SmeltingPart`: receptury pieców i odlewni, które z rudy, lawy albo samych płyt robią

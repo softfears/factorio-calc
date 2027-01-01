@@ -96,6 +96,16 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
 
 Wyłączenie tej opcji pozostawia dotychczasowy eksport samej fabryki.
 
+## Próby rozruchu i obciążenia w grze
+
+W GitHub Actions można ręcznie uruchomić workflow „Checks” z opcją `nuclear_endurance`. Pięć niezależnych
+zadań sprawdza 1, 2, 4, 8 i 12 reaktorów w Factorio 2.1.28. Próbna fabryka otrzymuje tylko surowce
+i płyny na swoich portach; nie dostaje katalizatora, gotowych ogniw ani sztucznego źródła prądu.
+Po rozgrzaniu reaktorów dołączany jest odbiornik o mocy odpowiednio 20, 100, 300, 800 lub 1000 MW.
+Warunek zaliczenia obejmuje wzbogacanie, recykling i 20 minut nieprzerwanej pracy pod tym obciążeniem.
+To test zadanej mocy, nie maksymalnej teoretycznej mocy wszystkich reaktorów; przed nim mogą upłynąć
+godziny czasu gry. Zwykła próba produkcji nadal korzysta z zewnętrznego prądu i nie sprawdza samodzielności energetycznej.
+
 ## Ograniczenia
 
 - Na Aquilo i platformach strona podaje tylko liczby. Na Aquilo każdy budynek trzeba ogrzewać, a na platformie kształt

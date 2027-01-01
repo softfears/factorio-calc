@@ -1,7 +1,8 @@
 package com.factorioplanner.construction;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -74,14 +75,19 @@ final class BusColumns {
             }
         }
         blocks.sort(Comparator.comparingInt(b -> -b.stream().mapToInt(g -> g.uses).max().orElse(0)));
+        Map<Group, List<Stretch>> byGroup = new HashMap<>();
+        stretches.forEach(s -> byGroup.computeIfAbsent(s.group, ignored -> new ArrayList<>()).add(s));
         int distance = GAP;
         for (List<Group> block : blocks) {
             for (Group group : block.reversed()) {
                 int unused = (int) group.columns.reversed().stream().takeWhile(List::isEmpty).count();
                 int used = group.columns.size() - unused;
                 int west = -distance - used;
-                stretches.stream().filter(s -> s.group == group)
-                        .forEach(s -> Arrays.setAll(s.item.columns, i -> i >= s.firstBelt && i < s.firstBelt + s.belts ? west + s.firstColumn + i - s.firstBelt : s.item.columns[i]));
+                for (Stretch s : byGroup.getOrDefault(group, List.of())) {
+                    for (int i = 0; i < s.belts; i++) {
+                        s.item.columns[s.firstBelt + i] = west + s.firstColumn + i;
+                    }
+                }
                 distance += used + GAP;
             }
         }
