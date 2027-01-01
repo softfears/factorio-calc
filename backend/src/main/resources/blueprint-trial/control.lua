@@ -335,7 +335,7 @@ local function serve_input(factory, port, ticks)
     for side = 1, sides do
       if port.limited then port.credit[side] = math.min(port.credit[side] + ticks * port.rate / sides, 4 * case.beltStack) end
       if (not port.limited or port.credit[side] >= case.beltStack) and put_item(entity.get_transport_line(side), port.item) then
-        port.credit[side] = port.credit[side] - case.beltStack
+        if port.limited then port.credit[side] = port.credit[side] - case.beltStack end
         moved = moved + case.beltStack
       end
     end
@@ -346,7 +346,10 @@ local function serve_input(factory, port, ticks)
     port.gap = port.gap or gap_of(entity)
     return port.gap
   end
-  return port.limited and 1 or BELT_REST
+  -- Express belts take a fractional number of ticks per item. After the floor of
+  -- that interval the next position may still be occupied for one tick.
+  -- Retrying four ticks later silently throttles even an unlimited source.
+  return 1
 end
 
 local function serve_output(factory, port, ticks)
@@ -550,6 +553,9 @@ local function close_window(factory, passed)
   -- The plan may ask for more of an item than is used in the end. What holds for long enough does not come from the belts.
   factory.steady = is_good and not factory.is_draining and (factory.steady or 0) + 1 or 0
   factory.works = is_good and (not factory.is_stocked or passed >= EARLIEST) and (not next(short) or factory.steady >= STEADY_WINDOWS)
+  -- Regression trials must sustain throughput, not merely empty a backlog in one good window.
+  factory.good_windows = factory.works and (factory.good_windows or 0) + 1 or 0
+  factory.works = factory.works and factory.good_windows >= (case.requiredWindows or 1)
   factory.proof = find_proof(factory, short, passed)
   factory.is_hopeless = factory.is_stocked and not factory.works and (factory.proof ~= nil or is_stuck(factory))
   factory.short, factory.looks = short, {}
@@ -604,7 +610,7 @@ script.on_event(defines.events.on_tick, function()
   if factory.works or game.tick >= factory.finish or factory.is_watched and factory.is_hopeless then
     write("done.json", {works = factory.works, lacking = not factory.works and factory.proof or nil})
     state().factory = nil
-  elseif game.tick == factory.finish - WINDOW or has_settled(factory) then
+  elseif game.tick == factory.finish - WINDOW or (case.requiredWindows or 1) == 1 and has_settled(factory) then
     factory.finish = game.tick + WINDOW
     watch(factory)
   elseif factory.is_stocked then watch(factory)

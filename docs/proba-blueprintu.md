@@ -121,3 +121,57 @@ Proces nie dziedziczy zmiennych aplikacji z hasłami ani ścieżek do sesji XDG;
 program próbuje zakończyć także procesy potomne i nie czeka bez końca na ich wyjście. To nie jest
 sandbox systemowy: gra nadal działa z prawami użytkownika aplikacji. Niezaufane zapisy należy
 otwierać w odizolowanym środowisku z ograniczonym dostępem do plików i sieci.
+
+## Regresja wydajności fabryk naukowych
+
+Test `ScienceThroughputTest` używa rzeczywistego serwera headless Factorio,
+a nie uproszczonej symulacji transportu. Każdy scenariusz buduje blueprint
+z docelową produkcją **wszystkich sześciu podstawowych pakietów naukowych**
+w Factorio 2.1 (bez Space Age i pakietu kosmicznego).
+
+| SPM każdego pakietu | Układ | Taśma | Piece | Moduły |
+| ---: | --- | --- | --- | --- |
+| 30 | Kompaktowy, centrum pieców od zachodu | Żółta | Kamienne | Brak |
+| 60 | Poziomy main bus, centrum pieców od zachodu | Czerwona | Stalowe | Brak |
+| 120 | Pionowy main bus | Czerwona | Osobny blueprint | Brak |
+| 300 | Poziomy main bus, centrum pieców od zachodu | Niebieska | Elektryczne | Szybkość, poziom 1 |
+| 600 | Pionowy main bus | Niebieska | Osobny blueprint | Produktywność, poziom 2 |
+| 1000 | Poziomy main bus | Niebieska | Osobny blueprint | Automatyczne, poziom 3 |
+
+Dla 30, 60 i 300 SPM próba obejmuje centralne przepalanie rudy; dla pozostałych
+scenariuszy płyty i cegły przychodzą z zewnątrz, a osobne piece nie są
+mierzone przez tę próbę. Zewnętrzne źródła dostarczają tylko zadeklarowane
+surowce, wodę i (gdy piece są osobno) gotowe płyty/cegły. Przetwarzanie ropy,
+siarki i kwasu nie jest zastępowane dostawami półproduktów. Energia jest
+zapewniona przez środowisko testowe, a nie mierzona w tej próbie.
+
+Test startuje bez zapasów na taśmach. Warunki zaliczenia:
+
+- gra zbudowała wszystkie obiekty i znalazła wszystkie porty;
+- żadna maszyna produkcyjna nie została pominięta; wyjątkiem są kopalnie
+  i inne źródła zależne od terenu;
+- suma wyjściowych przepustowości wszystkich wymaganych kopii blueprintu
+  odpowiada zamówieniu dla każdego pakietu;
+- przez trzy kolejne okna po 5 minut gry każdy pakiet osiąga przynajmniej
+  95% zamówionego SPM, mierzonego na wyjściu, bez korzystania z napełnionych
+  wcześniej taśm. Limit to 120 minut czasu gry i 50 minut czasu rzeczywistego
+  po przygotowaniu świata. Gdy potrzeba kilku identycznych blueprintów,
+  mierzymy jeden egzemplarz, a jego wynik mnożymy przez wymaganą liczbę kopii
+  (przy niezależnych pełnych dostawach). Nie jest to pomiar wspólnej logistyki
+  pomiędzy kopiami.
+
+Uruchomienie lokalne:
+
+```bash
+FACTORIO_EXECUTABLE=/ścieżka/do/factorio \
+FACTORIO_SCIENCE_THROUGHPUT=true FACTORIO_SCIENCE_SPM=120 \
+mvn -f backend/pom.xml test -Dtest=ScienceThroughputTest
+```
+
+Bez `FACTORIO_SCIENCE_SPM` wykonywane są wszystkie sześć przypadków.
+W GitHub Actions wybierz **Science throughput → Run workflow**.
+Każdy próg działa w osobnym zadaniu i publikuje raport Surefire z pomiarami.
+Zadania uruchamiają się też automatycznie w PR zmieniającym definicję macierzy
+lub jej workflow; zwykły PR nie uruchamia tej kosztownej macierzy.
+Błąd lub przekroczenie limitu
+oznacza niezaliczony przypadek, a nie potwierdzenie wydajności.

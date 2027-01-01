@@ -144,7 +144,10 @@ public final class GameSession implements AutoCloseable {
             // A child inheriting stdout must not keep the reader alive after a trial.
             process.descendants().forEach(children::add);
             children.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
+            // destroyForcibly also closes the process streams on some JDKs. When
+            // --version (or another short command) exited naturally, let the
+            // reader drain its output instead of racing it and losing the version.
+            if (process.isAlive()) process.destroyForcibly();
             try {
                 process.waitFor(CLEANUP_MS, TimeUnit.MILLISECONDS);
                 reader.join(CLEANUP_MS);

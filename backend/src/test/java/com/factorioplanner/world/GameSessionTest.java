@@ -48,6 +48,15 @@ class GameSessionTest {
     }
 
     @Test
+    void outputFromAFastExitIsNotLost() throws Exception {
+        try (GameSession session = new GameSession(game("printf 'Version: 2.1.28\\n'"))) {
+            for (int i = 0; i < 30; i++) {
+                assertThat(run(session, Duration.ofSeconds(5))).isEqualTo("Version: 2.1.28\n");
+            }
+        }
+    }
+
+    @Test
     void aGameThatNeverEndsIsClosedAtItsLimitAndLeavesNoFiles() throws Exception {
         Path folder;
         try (GameSession session = new GameSession(game("echo begun; exec sleep 60"))) {
