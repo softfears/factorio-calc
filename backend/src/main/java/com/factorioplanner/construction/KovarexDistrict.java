@@ -257,7 +257,10 @@ final class KovarexDistrict {
         for (Tile t : List.of(new Tile(7, 3), new Tile(7, 5), new Tile(8, 5), new Tile(8, 6))) site.beltTile(belt, t, Direction.NORTH);
         Port supply;
         if (bank) {
-            supply = new KovarexSeedBank(dataset, belt).add(site, a);
+            // Very wide cascades need a short seed-bank footprint to leave room for their
+            // common-isotope overflow and reactor connections. Smaller cascades use more of the ore belt.
+            int limit = tasks.stream().mapToInt(RowTask::machines).sum() >= 4 ? 12 : KovarexSeedBank.CENTRIFUGES;
+            supply = new KovarexSeedBank(dataset, belt, limit).add(site, a);
         } else {
             // The input is used only until the initial catalyst has been collected. It is
             // deliberately separate from the machine's private recycled U-235 inventory.

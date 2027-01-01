@@ -56,7 +56,10 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
 - Zużyte ogniwa wracają taśmami od reaktorów do wirówek. Odzyskany U-238 ma pierwszeństwo na
   połączeniach taśm do produkcji ogniw. Niezamówiona w celach produkcyjnych nadwyżka trafia do opisanej
   skrzyni w bloku atomowym, w pierwszej kolejności przy reaktorach — nie na zewnętrzne wyjście fabryki.
-  Po jej zapełnieniu odbieraj nadwyżkę, inaczej przerób może się zatrzymać.
+  Magazyn U-238 ma dodatkowe skrzynie połączone podajnikami. Generator dobiera miejsce na planowany
+  nadmiar z 20 godzin (minimum trzy skrzynie dla U-238, do 16, zależnie od dostępnej przestrzeni) i podaje
+  rzeczywistą pojemność w ostrzeżeniach. Nie jest to nieskończony magazyn: losowe nadwyżki i wstrzymanie
+  odbioru mogą go zapełnić. Gdy tak się stanie, odbieraj nadmiar, inaczej przerób może się zatrzymać.
 - Wzbogacanie Kovarexa jest domyślną częścią obiegu atomowego. Pierwsza wirówka zbiera 40 szt. U-235
   ze zwykłego przetwarzania rudy. Gdy układ zawiera kilka wirówek wzbogacania, generator stara się
   użyć jednego banku rozruchowego: nadwyżka zasila kolejną wirówkę i jednocześnie produkcję ogniw.
@@ -72,7 +75,8 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
   do przerobu bez taśm przez część produkcyjną. Dostawcy pracujący wyłącznie na obieg uranu,
   np. produkcja kwasu do wydobycia, także należą do bloku. Gdy plan zawiera zwykły wytop żelaza z rudy,
   blok otrzymuje własne piece na potrzeby paliwa i osobne wejścia surowców; przy importowanych płytach
-  pozostaje lokalne wejście płyt. Wspólne składniki mogą mieć osobne wejścia, jeśli nie można ich bezpiecznie połączyć.
+  pozostaje lokalne wejście płyt. Niezależnie od orientacji busa wspólne składniki mają osobne lokalne
+  wejścia: żadne połączenie materiałowe nie przebiega przez szczelinę między fabryką a atomem.
   W poziomej fabryce wspólna produkcja siarki potrzebnej wyłącznie do lokalnego kwasu jest rozdzielana: mała
   wytwórnia przy bloku atomowym pobiera wodę i gaz naftowy, bez dodatkowego wyjścia siarki na końcu main busa.
   Wyjście kwasu do zewnętrznej kopalni uranu pozostaje przy bloku; jeśli ruda jest importowana, nie wymaga kwasu.
@@ -83,13 +87,18 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
 - W Factorio 2.x każdy dołączony reaktor ma własny obwód: odczyt temperatury i paliwa, kombinator
   oraz podajnik z ograniczeniem stosu do jednego ogniwa. Podajnik włączy się, kiedy temperatura
   jest niższa niż 800°C i reaktor nie zgłasza paliwa. W 1.1 ten odczyt nie jest dostępny.
-- Kalkulator dolicza zapas produkcji ogniw do pełnego spalania modułów reaktorów, a nie tylko
+- Eksport podaje moc brutto modułów ograniczoną liczbą zbudowanych wymienników (bez paneli) i moc
+  po odjęciu podajników reaktorów; produkcja paliwa i pozostałe maszyny pobierają dodatkową energię.
+  Kalkulator dolicza zapas produkcji ogniw do pełnego spalania modułów reaktorów, a nie tylko
   średniego zużycia wynikającego z zapotrzebowania na energię. Zapas jest dodatkowym strumieniem
   na schemacie; w zintegrowanym eksporcie prowadzi do reaktorów. Gdy plan zawiera własny cel produkcji
   ogniw lub korzysta ze starszego, ręcznie ułożonego schematu, trzeba sprawdzić podaną wydajność.
 - Na planetach ze słońcem i przy średnich słupach dołączane są panele oraz akumulatory wspomagające
   rozruch. W Factorio 2.x wielkość pola jest dobierana do rzeczywistego poboru lokalnej produkcji
-  paliwa z zapasem. Automatyczny wyłącznik odłącza główną fabrykę przy 85% naładowania akumulatorów
+  paliwa z zapasem. W 2.x budżet rozruchowy uwzględnia szczytowe zużycie postawionych urządzeń i
+  elektronikę, ale tylko pobór postojowy wirówek przerobu zużytych ogniw, ponieważ przerób zaczyna się
+  dopiero po wytworzeniu prądu przez reaktory. Zapas wynosi 15% plus 250 kW (minimum 2 MW).
+  Starsza wersja bez chronionego obwodu zachowuje większy zapas. Automatyczny wyłącznik odłącza główną fabrykę przy 85% naładowania akumulatorów
   i dołącza ją przy 95%; nie mostkuj obu sieci słupami. W 1.1 bez chronionego połączenia pozostaje
   dodatkowy zapas. Panele nie zastępują pełnej elektrowni. Rozruch od rudy może trwać długo ze względu
   na losową produkcję U-235; bez słońca może być potrzebne zewnętrzne zasilanie.
@@ -102,13 +111,21 @@ Wyłączenie tej opcji pozostawia dotychczasowy eksport samej fabryki.
 
 ## Próby rozruchu i obciążenia w grze
 
-W GitHub Actions można ręcznie uruchomić workflow „Checks” z opcją `nuclear_endurance`. Pięć niezależnych
-zadań sprawdza 1, 2, 4, 8 i 12 reaktorów w Factorio 2.1.28. Próbna fabryka otrzymuje tylko surowce
-i płyny na swoich portach; nie dostaje katalizatora, gotowych ogniw ani sztucznego źródła prądu.
-Po rozgrzaniu reaktorów dołączany jest odbiornik o mocy odpowiednio 20, 100, 300, 800 lub 1000 MW.
-Warunek zaliczenia obejmuje wzbogacanie, recykling i 20 minut nieprzerwanej pracy pod tym obciążeniem.
-To test zadanej mocy, nie maksymalnej teoretycznej mocy wszystkich reaktorów; przed nim mogą upłynąć
-godziny czasu gry. Zwykła próba produkcji nadal korzysta z zewnętrznego prądu i nie sprawdza samodzielności energetycznej.
+W GitHub Actions można ręcznie uruchomić workflow „Checks” z opcją `nuclear_endurance` oraz wybrać
+`nuclear_endurance_hours`: 10 lub 20 godzin ciągłej pracy w grze. Pięć niezależnych zadań sprawdza
+1, 2, 4, 8 i 12 reaktorów w Factorio 2.1.28. Próbna fabryka otrzymuje tylko surowce i płyny na swoich
+portach; nie dostaje katalizatora, gotowych ogniw ani sztucznego źródła prądu. Po rozgrzaniu reaktorów
+dołączany jest odbiornik o mocy odpowiednio 20, 100, 300, 800 lub 1000 MW. Po pięciu minutach stabilnej
+pracy następuje podniesienie obciążenia do 99% zbudowanej mocy cieplno-elektrycznej (ograniczonej
+wymiennikami), pomniejszonej o konserwatywny szczytowy pobór urządzeń. Już zadane obciążenie nigdy
+nie jest obniżane. Każda przerwa poniżej 95% mocy resetuje czas ciągłej pracy; podczas okna musi
+również postępować produkcja paliwa i recykling. Limit rozruchu wynosi dodatkowe 6 godzin gry.
+
+To test zbudowanej mocy po odjęciu konserwatywnego budżetu wewnętrznego, a nie gwarancja najwyższego
+możliwego obciążenia w każdej konfiguracji. Lokalne krótsze próby z flagą `FACTORIO_NUCLEAR_PRESEED=true`
+mogą włożyć początkowy katalizator tylko do Kovarexa, aby sprawdzić pracę pod obciążeniem bez czekania
+na losowy rozruch. Nie zastępują naturalnego testu wytrzymałościowego. Zwykła próba produkcji korzysta
+ponadto z zewnętrznego prądu i nie sprawdza samodzielności energetycznej.
 
 ## Ograniczenia
 

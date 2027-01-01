@@ -11,6 +11,12 @@ on:
         required: false
         type: boolean
         default: false
+      nuclear_endurance_hours:
+        description: "Continuous hours of real-game peak-load operation after cold start"
+        required: false
+        type: choice
+        options: ["10", "20"]
+        default: "10"
   schedule:
     - cron: "30 2 * * *"
 
@@ -98,7 +104,7 @@ jobs:
   nuclear-endurance:
     if: github.event_name == 'workflow_dispatch' && inputs.nuclear_endurance
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -106,6 +112,7 @@ jobs:
     env:
       FACTORIO_NUCLEAR_ENDURANCE: "true"
       FACTORIO_NUCLEAR_REACTORS: ${{ matrix.reactors }}
+      FACTORIO_NUCLEAR_HOURS: ${{ inputs.nuclear_endurance_hours }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -119,5 +126,5 @@ jobs:
           curl --fail --location --retry 3 https://factorio.com/get-download/2.1.28/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
           tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP/factorio-headless" --strip-components=1
           echo "FACTORIO_EXECUTABLE=$RUNNER_TEMP/factorio-headless/bin/x64/factorio" >> "$GITHUB_ENV"
-      - name: Start from ore and sustain the requested electrical load
+      - name: Start from ore and sustain near-installed-maximum electrical load
         run: mvn -B test -f backend/pom.xml -Dtest=NuclearColdStartGameTest

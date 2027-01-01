@@ -27,7 +27,7 @@ local function setup()
   for _,e in pairs(s.find_entities_filtered{type="assembling-machine"}) do
     local r=e.get_recipe();if r and r.name=="uranium-fuel-cell" then assemblers[#assemblers+1]=e end
   end
-  assert(#kov==2 and #ore==13 and #assemblers>0,"unexpected recipe counts")
+  assert(#kov==2 and #ore==17 and #assemblers>0,"unexpected recipe counts")
   local function nearest(e)
     local d=1e9
     for _,o in pairs(ore) do d=math.min(d,math.abs(o.position.x-e.position.x)+math.abs(o.position.y-e.position.y)) end

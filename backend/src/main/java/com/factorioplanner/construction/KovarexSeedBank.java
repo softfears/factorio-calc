@@ -13,15 +13,22 @@ import java.util.List;
  * until enrichment starts, then feed it back in preference to the normal U-238 supply. */
 final class KovarexSeedBank {
     static final String RECIPE = "uranium-processing";
-    static final int CENTRIFUGES = 12;
+    /** A second bank is not needed just because the player chose a faster belt. Bound its size and power draw. */
+    static final int CENTRIFUGES = 18;
+
+    static int count(double beltRate, double oreRate) {
+        return Math.max(1, Math.min(CENTRIFUGES, (int) Math.floor(beltRate * 0.9 / oreRate + 1e-9)));
+    }
     private static final String ORE = "uranium-ore";
     private static final String RARE = "uranium-235";
     private final GameDataset dataset;
     private final Belt belt;
+    private final int limit;
 
-    KovarexSeedBank(GameDataset dataset, Belt belt) {
+    KovarexSeedBank(GameDataset dataset, Belt belt, int limit) {
         this.dataset = dataset;
         this.belt = belt;
+        this.limit = limit;
     }
 
     /** Completes the fixed Kovarex cell: the rare-isotope reserve chest is at (1,3). */
@@ -30,7 +37,7 @@ final class KovarexSeedBank {
         var machine = dataset.machine("centrifuge");
         double oreRate = recipe.ingredients().stream().filter(i -> i.item().equals(ORE)).mapToDouble(i -> i.amount()).sum()
                 * machine.speed() / recipe.seconds();
-        int count = Math.max(1, Math.min(CENTRIFUGES, (int) Math.floor(belt.itemsPerSecond() * 0.9 / oreRate)));
+        int count = Math.min(limit, count(belt.itemsPerSecond(), oreRate));
         int top = -6 - (count - 1) * 4;
         MachineSetup setup = new MachineSetup(machine.id(), null, List.of(), List.of());
 
