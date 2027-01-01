@@ -175,7 +175,7 @@ class IntegratedPowerTest {
                 && e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40);
         var oreFeeds = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
                 .path("first_signal").path("name").asText().equals("signal-S")).toList();
-        assertThat(oreFeeds).hasSize(12 * centrifuges.size()).allMatch(e -> e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 0
+        assertThat(oreFeeds).hasSize(16 * centrifuges.size()).allMatch(e -> e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 0
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals("="));
         var latches = entities.valueStream().filter(e -> e.path("control_behavior").path("decider_conditions").path("outputs").path(0)
                 .path("signal").path("name").asText().equals("signal-S")).toList();
@@ -184,9 +184,9 @@ class IntegratedPowerTest {
             return ExportedGames.json(blueprint).path("wires").valueStream().anyMatch(w ->
                     w.get(0).asInt() == id && w.get(2).asInt() == id);
         });
-        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(12L * centrifuges.size());
+        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(16L * centrifuges.size());
         assertThat(entities.valueStream().filter(e -> e.path("filter").asText().equals("uranium-235")).toList()).hasSameSizeAs(centrifuges);
-        assertThat(blueprint.ports()).anyMatch(p -> p.isInput() && p.itemId().equals("uranium-ore") && p.perSecond() == 10.0);
+        assertThat(blueprint.ports()).anyMatch(p -> p.isInput() && p.itemId().equals("uranium-ore") && Math.abs(p.perSecond() - 40.0 / 3) < 1e-6);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
         assertThat(blueprint.warnings()).anyMatch(w -> w.contains("40 szt. U-235"));
         var calculator = new com.factorioplanner.calculation.ProductionCalculator();
@@ -219,9 +219,10 @@ class IntegratedPowerTest {
                 FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
         var entities = ExportedGames.json(blueprint).path("entities");
         assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).count()).isEqualTo(cells);
+        int seedMachines = cells >= 4 ? 12 : 16;
         assertThat(entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
-                .path("first_signal").path("name").asText().equals("signal-S")).count()).isEqualTo(12);
-        assertThat(blueprint.ports()).filteredOn(p -> p.isInput() && p.itemId().equals("uranium-ore") && p.perSecond() == 10)
+                .path("first_signal").path("name").asText().equals("signal-S")).count()).isEqualTo(seedMachines);
+        assertThat(blueprint.ports()).filteredOn(p -> p.isInput() && p.itemId().equals("uranium-ore") && Math.abs(p.perSecond() - seedMachines * 5.0 / 6) < 1e-6)
                 .hasSize(1).allMatch(p -> p.edge() == Edge.WEST);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235"));
         assertThat(blueprint.warnings()).anyMatch(w -> w.contains("jednego banku rozruchowego"));

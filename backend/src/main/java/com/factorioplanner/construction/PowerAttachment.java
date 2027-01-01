@@ -27,6 +27,9 @@ final class PowerAttachment {
     private static final int COMPACT_OFFSET = 12 - GAP;
     private static final int STORAGE_REACH = 12;
     private static final int STORAGE_ATTEMPTS = 40;
+    private static final int STORAGE_HOURS = 20;
+    private static final int STEEL_CHEST_SLOTS = 48;
+    private static final int MAX_SURPLUS_CHESTS = 16;
     private static final Set<String> ISOTOPES = Set.of(NuclearRecycling.RECOVERED, "uranium-235");
     private static final Set<String> FUEL_RECIPES = Set.of(NuclearRecycling.FUEL, "kovarex-enrichment-process");
     private final GameDataset dataset;
@@ -119,6 +122,7 @@ final class PowerAttachment {
         if (inserter != null) return inserter.activeWatts() + inserter.drainWatts();
         var roboport = dataset.content().roboport();
         if (roboport != null && entity.name().equals(roboport.id())) return roboport.maximumWatts();
+        if (entity.name().equals("decider-combinator") || entity.name().equals("arithmetic-combinator")) return 1_000;
         return dataset.findBeacon(entity.name()).map(b -> b.powerWatts()
                 * (entity.details() instanceof PlacedEntity.BeaconWork work
                 ? dataset.quality(work.selection().qualityId()).beaconPowerMultiplier() : 1)).orElse(0.0);
@@ -144,6 +148,8 @@ final class PowerAttachment {
         List<PlantUnit> units = new ArrayList<>(plants.integratedUnits(dataset,
                 new PlantOrder(dataset.id(), plan.planetId(), power.sourceId(), power.fuelItemId(), mw, belt.id(), null), pole, power.groupedReactors()));
         boolean nuclear = power.sourceId().equals("nuclear");
+        double thermalWatts = units.stream().mapToDouble(u -> u.watts).sum();
+        double stationWatts = units.stream().mapToDouble(u -> u.ownWatts).sum();
         var planet = dataset.planetOrHome(plan.planetId());
         boolean starter = nuclear && planet.solarPercent() > 0
                 && (planet.powerSources().isEmpty() || planet.powerSources().contains("solar"))
@@ -152,15 +158,16 @@ final class PowerAttachment {
             // Size the starter from the actual local fuel chain, including rounded-up
             // machinery, seed centrifuges, inserters, and beacons. Main production is
             // disconnected during a cold start (2.x); it is not a permanent solar load.
-            double localWatts = placedWatts(dataset, factory.site().entities());
-            double starterMw = Math.max(2, 1.25 * localWatts / 1e6 + 0.5);
+            double localWatts = startupWatts(dataset, factory.site().entities());
+            double starterMw = Math.max(2, 1.15 * localWatts / 1e6 + 0.25);
             if (dataset.content().gameVersion().startsWith("1.")) {
                 // Older blueprints have no protected intertie; retain the former minimum.
                 double factoryMw = calculation.steps().stream().mapToDouble(s -> s.power().peakWithInserters()).sum() / 1e6 / copies;
                 long seedMachines = factory.site().entities().stream()
                         .filter(e -> e.details() instanceof PlacedEntity.KovarexSeedSupply seed && !seed.rare()).count();
                 double seedMw = seedMachines == 0 ? 0 : seedMachines * dataset.machine("centrifuge").energy().activeWatts() * 1.15 / 1e6;
-                starterMw = Math.max(starterMw, Math.max(2, Math.min(10, factoryMw * 0.35)) + seedMw);
+                starterMw = Math.max(1.25 * placedWatts(dataset, factory.site().entities()) / 1e6 + 0.5,
+                        Math.max(2, Math.min(10, factoryMw * 0.35)) + seedMw);
             }
             units.addAll(plants.integratedUnits(dataset,
                     new PlantOrder(dataset.id(), plan.planetId(), "solar", null, starterMw, belt.id(), null), pole));
@@ -260,6 +267,7 @@ final class PowerAttachment {
                 }
             }
         }
+        List<BufferCapacity> buffers = stores.stream().map(store -> expandSurplus(complete, store, finalPorts, arms)).toList();
         complete.reserve(finalPorts.stream().flatMap(p -> p.wayOut(3)).toList());
         if (!new PowerGrid(complete, pole).supply(arms) || !new PowerGrid(complete, pole).connect()) {
             throw FactoryBuilder.invalid("Nie udało się połączyć sieci elektrycznej fabryki i elektrowni. Wybierz słupy o większym zasięgu.");
@@ -284,10 +292,18 @@ final class PowerAttachment {
             if (wasteRouted > 0) {
                 warnings.add("Zużyte ogniwa trafiają taśmami do przerobu. Odzyskany U-238 zasila produkcję ogniw, jeśli jest w fabryce.");
             }
+            warnings.add("Moc cieplno-elektryczna zbudowanych modułów (bez paneli): %.2f MW brutto, %.2f MW po odjęciu podajników reaktorów; produkcja paliwa i fabryka zużywają dodatkową moc."
+                    .formatted(thermalWatts / 1e6, (thermalWatts - stationWatts) / 1e6));
             if (!stores.isEmpty()) {
                 warnings.add(stores.stream().allMatch(SurplusStore::nearReactor)
                         ? "Nadwyżki uranu trafiają do skrzyń przy reaktorach, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem."
                         : "Nadwyżki uranu trafiają do skrzyń w bloku atomowym, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem.");
+                for (BufferCapacity buffer : buffers) {
+                    warnings.add("Magazyn " + buffer.item() + ": " + buffer.items() + " szt. ("
+                            + buffer.chests() + " skrzyń); " + (buffer.complete()
+                            ? "zapas na 20 h przy planowanym odpływie, bez gwarancji dla losowych nadwyżek."
+                            : "ograniczona przestrzeń — odbieraj nadwyżkę regularnie."));
+                }
             }
             if (wasteStored > 0) {
                 warnings.add("Nieprzetworzone ogniwa trafiają do skrzyń. Wygeneruj świeży schemat z recyklingiem albo okresowo je odbieraj.");
@@ -338,7 +354,60 @@ final class PowerAttachment {
                 && f.targetRecipeId() != null && !FUEL_RECIPES.contains(f.targetRecipeId()) && f.perSecond() > 1e-9);
     }
 
-    private record SurplusStore(Tile chest, String item, boolean nearReactor) {}
+    private record SurplusStore(Tile chest, String item, double perSecond, boolean nearReactor) {}
+    private record BufferCapacity(String item, int chests, long items, boolean complete) {}
+
+    /** Before the first cell burns, no spent cells can enter the reprocessing centrifuges.
+     * Their standby draw remains; every other electric load is still counted at its actual peak. */
+    static double startupWatts(GameDataset dataset, List<PlacedEntity> entities) {
+        var performance = new MachinePerformanceCalculator(dataset);
+        return entities.stream().mapToDouble(e -> {
+            if (e.details() instanceof PlacedEntity.MachineWork work && work.recipeId().equals(NuclearRecycling.REPROCESS)) {
+                return dataset.machine(e.name()).energy().drainWatts();
+            }
+            return placedWatts(dataset, performance, e);
+        }).sum();
+    }
+
+    /** Size a finite overflow reserve; a zero planned overflow can still receive stochastic coproducts. */
+    static int surplusChests(String item, double rate, int stackSize) {
+        long capacity = (long) STEEL_CHEST_SLOTS * Math.max(1, stackSize);
+        double planned = Math.ceil(Math.max(0, rate) * STORAGE_HOURS * 3600 / capacity) + 1;
+        return (int) Math.min(MAX_SURPLUS_CHESTS, Math.max(item.equals(NuclearRecycling.RECOVERED) ? 3 : 1, planned));
+    }
+
+    /** Add local chest-to-chest overflow capacity without rerouting or reserving any new external port.
+     * The last chest fills first. If nearby service space is exhausted, retain the connected prefix and
+     * disclose the actual capacity, rather than displacing pipelines or a reactor connection. */
+    private BufferCapacity expandSurplus(BuildingSite site, SurplusStore store, List<Port> open, List<PlacedEntity> arms) {
+        int stackSize = Math.max(1, dataset.item(store.item()).stackSize());
+        int wanted = surplusChests(store.item(), store.perSecond(), stackSize);
+        Tile end = store.chest();
+        int chests = 1;
+        while (chests < wanted) {
+            Tile current = end;
+            Direction next = Arrays.stream(Direction.values()).filter(d -> {
+                Tile arm = current.next(d);
+                Tile chest = arm.next(d);
+                return Math.abs(chest.x() - store.chest().x()) + Math.abs(chest.y() - store.chest().y()) <= STORAGE_REACH
+                        && available(site, null, open, List.of(arm, chest));
+            }).min(Comparator.comparingInt(d -> {
+                Tile t = current.next(d).next(d);
+                return Math.abs(t.x() - store.chest().x()) + Math.abs(t.y() - store.chest().y());
+            })).orElse(null);
+            if (next == null) break;
+            Tile armTile = end.next(next);
+            end = armTile.next(next);
+            PlacedEntity arm = PlacedEntity.small("fast-inserter", armTile, next.opposite(), PlacedEntity.PLAIN);
+            site.add(arm);
+            arms.add(arm);
+            site.add("steel-chest", end, Direction.NORTH, PlacedEntity.PLAIN);
+            chests++;
+        }
+        long capacity = (long) chests * STEEL_CHEST_SLOTS * stackSize;
+        boolean enough = chests == wanted && capacity >= store.perSecond() * STORAGE_HOURS * 3600;
+        return new BufferCapacity(store.item(), chests, capacity, enough);
+    }
 
     /** A terminal belt, an inserter pointing into the chest, and the chest itself. */
     private record StorePosition(Tile chest, Direction travel, int reactorDistance) {
@@ -398,7 +467,7 @@ final class PowerAttachment {
             if (router.connect(source, inlet, belt)) {
                 arms.add(arm);
                 open.remove(source);
-                return new SurplusStore(pos.chest(), source.itemId(), true);
+                return new SurplusStore(pos.chest(), source.itemId(), source.perSecond(), true);
             }
             if (!dataset.content().gameVersion().startsWith("1.")) site.remove(panel);
             site.remove(chest);
@@ -422,7 +491,7 @@ final class PowerAttachment {
                 arms.add(arm);
                 site.add("steel-chest", chest, Direction.NORTH, PlacedEntity.PLAIN);
                 open.remove(source);
-                SurplusStore store = new SurplusStore(chest, source.itemId(), reactors.stream().anyMatch(e -> distanceTo(chest, e) <= STORAGE_REACH));
+                SurplusStore store = new SurplusStore(chest, source.itemId(), source.perSecond(), reactors.stream().anyMatch(e -> distanceTo(chest, e) <= STORAGE_REACH));
                 if (!dataset.content().gameVersion().startsWith("1.")) labelStore(site, open, store);
                 return store;
             }

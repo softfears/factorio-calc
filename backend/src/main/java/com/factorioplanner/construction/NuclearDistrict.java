@@ -14,7 +14,6 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.production.RecipeSelector;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
@@ -221,29 +220,13 @@ final class NuclearDistrict {
 
         Area main = Area.around(factory.site().entities());
         Area local = Area.around(plant.site().entities());
-        // Try the same side at different alignments. Only ordinary ingredients can cross
-        // the border, and only if a real output matches a local input.
-        List<Integer> alignments = List.of(main.y() - local.y(), main.bottom() - local.bottom(), main.bottom() - local.y() + GAP);
-        Joined best = null;
-        for (int dy : alignments.stream().distinct().toList()) {
-            Result moved = SectionPacker.moved(plant, main.right() + GAP - local.x(), dy);
-            Result both = SectionPacker.merged(List.of(factory, moved));
-            List<Port> open = new ArrayList<>(both.ports());
-            PlantBelts router = new PlantBelts(both.site(), List.of(main, Area.around(moved.site().entities())), open);
-            List<String> missed = new ArrayList<>();
-            // The west-facing district has its own frontage for every material, including iron.
-            // A shared main-factory output must not turn it into a cross-factory supply line.
-            int connected = leftFrontage ? 0 : connectShared(factory.ports(), moved.ports(), router, open, missed);
-            Area bounds = Area.around(both.site().entities());
-            Joined attempt = new Joined(both, open, missed, connected, (long) bounds.width() * bounds.height());
-            if (best == null || attempt.connected() > best.connected()
-                    || attempt.connected() == best.connected() && attempt.area() < best.area()) best = attempt;
-            if (missed.isEmpty()) break;
-        }
-        Result both = best.result();
+        // A separate district never borrows a material belt from the main factory, regardless
+        // of bus orientation. Shared resources retain explicit local intake ports.
+        // Keep the compact top alignment, as it aligns the raw-material frontages.
+        Result moved = SectionPacker.moved(plant, main.right() + GAP - local.x(), main.y() - local.y());
+        Result both = SectionPacker.merged(List.of(factory, moved));
         BuildingSite site = both.site();
-        List<Port> open = best.ports();
-        warnings.addAll(best.warnings());
+        List<Port> open = new ArrayList<>(both.ports());
         site.reserveRooms();
         site.reserve(open.stream().flatMap(p -> p.wayOut(3)).toList());
         if (!new PowerGrid(site, pole).connect()) {
@@ -258,8 +241,6 @@ final class NuclearDistrict {
         return new Result(site, List.copyOf(open), both.stations(), both.scarce());
     }
 
-    private record Joined(Result result, List<Port> ports, List<String> warnings, int connected, long area) {}
-
     private Result buildFuel(BuildTask fuel) {
         if (fuel.tasks().isEmpty()) return new Result(new BuildingSite(), List.of(), List.of(), Set.of());
         Result compact = new CompactBuilder(designer, fuel.tasks().values(), fuel.nets(), pole,
@@ -271,25 +252,4 @@ final class NuclearDistrict {
         return new RoomyLayout(designer, pole, pipeReach).build(fuel);
     }
 
-    private int connectShared(List<Port> main, List<Port> local, PlantBelts router, List<Port> open, List<String> warnings) {
-        int connected = 0;
-        Set<String> products = plan.targets().stream().map(t -> t.itemId()).collect(Collectors.toSet());
-        for (Port input : local) {
-            String item = input.itemId();
-            if (!input.isInput() || dataset.item(item).isFluid() || item.contains("uranium") || products.contains(item)) continue;
-            List<Port> sources = main.stream().filter(p -> !p.isInput() && p.itemId().equals(item) && open.contains(p))
-                    .filter(p -> p.perSecond() + 1e-6 >= input.perSecond())
-                    .sorted(Comparator.comparingInt(p -> Math.abs(p.x() - input.x()) + Math.abs(p.y() - input.y()))).toList();
-            if (sources.isEmpty()) continue;
-            Port source = sources.stream().filter(p -> router.connect(p, input, belt)).findFirst().orElse(null);
-            if (source != null) {
-                open.remove(source);
-                open.remove(input);
-                connected++;
-            } else {
-                warnings.add("Doprowadź " + item + " do osobnego wejścia bloku atomowego; nie udało się połączyć go z fabryką.");
-            }
-        }
-        return connected;
-    }
 }

@@ -1,10 +1,12 @@
 -- End-to-end test: the only supplies are the exported external ports.
--- No free electricity, seed isotopes, filled accumulators or fuel cells.
+-- No free electricity, filled accumulators or fuel cells. Only the expressly requested
+-- short maximum-load diagnostic inserts catalyst; the natural endurance runs never do.
 local encoded = require("scenario")
 local function setup()
   local case = helpers.json_to_table(encoded)
   local force = game.forces.player
   for _, r in pairs(force.recipes) do r.enabled = true end
+  game.map_settings.pollution.enabled = false
   local surface = game.create_surface("nuclear-test", {default_enable_all_autoplace_controls = false})
   surface.generate_with_lab_tiles = true
   local inv = game.create_inventory(1)
@@ -13,7 +15,7 @@ local function setup()
   local entities = inv[1].get_blueprint_entities()
   local reach = 0
   for _, e in pairs(entities) do reach = math.max(reach, math.abs(e.position.x), math.abs(e.position.y)) end
-  surface.request_to_generate_chunks({0, 0}, math.ceil(2 * reach / 32) + 2)
+  surface.request_to_generate_chunks({0, 0}, math.ceil(reach / 32) + 4)
   surface.force_generate_chunk_requests()
   local ghosts = inv[1].build_blueprint{surface = surface, force = force, position = {0, 0}, build_mode = defines.build_mode.forced}
   local left, top, count = math.huge, math.huge, 0
@@ -39,7 +41,37 @@ local function setup()
       {left + p.x + 0.9, top + p.y + 0.9}}, type = kinds}[1]
     assert(e, "missing port " .. p.itemId .. " " .. p.x .. "," .. p.y)
     assert(not p.isInput or p.itemId ~= "uranium-235" and p.itemId ~= "uranium-238" and p.itemId ~= "uranium-fuel-cell", "isotope/fuel supplied externally")
-    ports[#ports+1] = {entity = e, name = p.itemId, input = p.isInput, fluid = fluid}
+    local dir = ({NORTH={0,-1,defines.direction.north}, EAST={1,0,defines.direction.east},
+      SOUTH={0,1,defines.direction.south}, WEST={-1,0,defines.direction.west}})[p.edge]
+    local first = {x=left+p.x+0.5+dir[1], y=top+p.y+0.5+dir[2]}
+    local second = {x=first.x+dir[1], y=first.y+dir[2]}
+    local native = false
+    -- Native editor sources/sinks on the EXTERNAL ports avoid Lua work on every tick.
+    -- If a port is too close to another entity, keep the old direct-port fixture.
+    if fluid and surface.can_place_entity{name="infinity-pipe", position=first, force=force} then
+      local pipe = surface.create_entity{name="infinity-pipe", position=first, force=force}
+      if pipe then
+        pipe.set_infinity_pipe_filter{name=p.itemId, percentage=p.isInput and 1 or 0, mode="exactly"}
+        native = true
+      end
+    elseif not fluid and surface.can_place_entity{name="loader-1x1", position=first, force=force}
+        and surface.can_place_entity{name="infinity-chest", position=second, force=force} then
+      local chest = surface.create_entity{name="infinity-chest", position=second, force=force}
+      local loader = surface.create_entity{name="loader-1x1", position=first, force=force,
+        direction=p.isInput and (dir[3]+8)%16 or dir[3], type=p.isInput and "output" or "input"}
+      if chest and loader then
+        chest.remove_unfiltered_items = true
+        if p.isInput then chest.set_infinity_container_filter(1,{name=p.itemId,count=100,mode="at-least"}) end
+        native = true
+      else
+        if chest then chest.destroy() end
+        if loader then loader.destroy() end
+      end
+    end
+    if not native then
+      ports[#ports+1] = {entity=e,name=p.itemId,input=p.isInput,fluid=fluid,
+        lines=not fluid and {e.get_transport_line(1),e.get_transport_line(2)} or nil}
+    end
   end
   local reactors = surface.find_entities_filtered{name = "nuclear-reactor"}
   local turbines = surface.find_entities_filtered{name = "steam-turbine"}
@@ -53,6 +85,11 @@ local function setup()
     end
   end
   assert(#reactors == case.reactors and #kovarex > 0 and #uranium > 0 and #recycling > 0 and #fuel > 0, "incomplete nuclear district: " .. #reactors .. " reactors, " .. #kovarex .. " Kovarex, " .. #uranium .. " uranium, " .. #recycling .. " recycle, " .. #fuel .. " fuel")
+  if case.seeded then
+    for _, e in ipairs(kovarex) do
+      assert(e.get_inventory(defines.inventory.crafter_input).insert{name="uranium-235",count=40}==40)
+    end
+  end
   local switch = surface.find_entities_filtered{name = "power-switch"}[1]
   assert(switch, "no startup power switch")
   local main = switch.get_wire_connector(defines.wire_connector_id.power_switch_left_copper).connections[1].target.owner
@@ -75,8 +112,7 @@ local function serve(g)
       if p.input then p.entity.insert_fluid{name = p.name, amount = 1000}
       else p.entity.extract_fluid{name = p.name, amount = 1000} end
     else
-      for side = 1, 2 do
-        local line = p.entity.get_transport_line(side)
+      for _, line in ipairs(p.lines) do
         if p.input then line.insert_at_back{name = p.name, count = 1}
         else line.remove_item{name = p.name, count = 8} end
       end
@@ -95,7 +131,10 @@ local function read(g)
     steamTurbines = steam, turbines = #g.turbines, uranium = crafts(g.uranium),
     enrichment = crafts(g.kovarex), fuel = crafts(g.fuel), recycling = crafts(g.recycling),
     loadEnergy = g.load.energy, samples = g.totalSamples, goodSamples = g.goodSamples,
-    sustained = g.sustained, loading = g.loadedAt ~= nil}
+    sustained = g.sustained, loading = g.loadedAt ~= nil, peak = g.peak == true,
+    peakMegawatts = g.case.peakMegawatts, seeded = g.case.seeded == true,
+    windowFuel = crafts(g.fuel) - (g.windowFuel or crafts(g.fuel)),
+    windowRecycling = crafts(g.recycling) - (g.windowRecycling or crafts(g.recycling))}
 end
 script.on_nth_tick(1, function()
   if not storage.test then setup() end
@@ -111,16 +150,34 @@ script.on_nth_tick(1, function()
     g.loadedAt = dt
     g.load.power_usage = g.perTick
   elseif g.loadedAt then
-    -- Give the grid a minute to settle, then require a continuous 20-minute run.
     if dt - g.loadedAt >= 3600 then
       g.totalSamples = g.totalSamples + 1
       local ok = g.load.energy >= g.perTick * 0.95 and r.minTemperature >= 500
-      if ok then g.goodSamples = g.goodSamples + 1; g.sustained = g.sustained + 60
-      else g.sustained = 0 end
+      if ok then
+        g.goodSamples = g.goodSamples + 1
+        g.sustained = g.sustained + 60
+      else
+        g.sustained = 0
+        g.windowFuel, g.windowRecycling = nil, nil
+      end
+      if not g.peak and g.sustained >= 18000 then
+        -- Ramp only after five good minutes at requested demand, then verify the
+        -- measured installed maximum (minus actual conservative internal draw).
+        g.peak = true
+        g.perTick = g.case.peakMegawatts * 1000000 / 60
+        g.load.electric_buffer_size = g.perTick * 2
+        g.load.power_usage = g.perTick
+        g.loadedAt = dt
+        g.sustained = 0
+        g.windowFuel, g.windowRecycling = nil, nil
+      elseif g.peak and g.sustained == 60 then
+        g.windowFuel, g.windowRecycling = r.fuel, r.recycling
+      end
     end
   end
   if dt % 36000 == 0 then log("NUCLEAR " .. helpers.table_to_json(read(g))) end
-  if (g.sustained >= 72000 and r.recycling > 0 and r.enrichment > 0) or dt >= g.case.maxTicks then
+  if (g.peak and g.sustained >= g.case.sustainedTicks and r.recycling > 0 and r.enrichment > 0
+      and r.windowFuel > 0 and r.windowRecycling > 0) or dt >= g.case.maxTicks then
     helpers.write_file("nuclear.json", helpers.table_to_json(read(g)))
     g.done = true
   end
