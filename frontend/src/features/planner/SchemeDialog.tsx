@@ -18,7 +18,8 @@ import { extensionOf, laboratoriesSoFar, packsSoFar } from '../../utils/extensio
 import { hasGoals } from '../../utils/plan';
 import { researchCycles, usualCycle, withLaboratories } from '../../utils/research';
 import { hasRobots } from '../../utils/robots';
-import { needsPacks } from '../../utils/bus';
+import { busDirectionOf, needsPacks } from '../../utils/bus';
+import { normalSmelting } from '../../utils/smeltingGroup';
 import { sciencePacksFor } from '../../utils/sciencePacks';
 import { PowerEditor } from '../power/PowerEditor';
 import { LabPicker } from '../research/LabPicker';
@@ -137,7 +138,9 @@ export function SchemeDialog({ mode, isEmpty, tabs, wantedParts, onChoose, onClo
   const isPartsBeside = goalId === PARTS && mode === 'add' && !isEmpty && (base === undefined || baseUse !== 'REBUILD');
   const arrangement = isPartsBeside ? 'CHAIN' : chosenArrangement;
   const isPartsBlock = goalId === PARTS && arrangement === 'CHAIN';
-  const ownMade: ProductionPlan = withPipedFluids({ ...draft, targets, importedItems: [...new Set([...(isPartsBlock ? ownImports(draft, index) : draft.importedItems), ...imports])] });
+  const smelting = !isPartsBlock && !draft.logistics.cityBlocks && draft.smelting !== undefined
+    ? normalSmelting(draft.smelting, arrangement === 'MAIN_BUS' ? busDirectionOf(draft.logistics.busDirection) : undefined) : draft.smelting;
+  const ownMade: ProductionPlan = withPipedFluids({ ...draft, smelting, targets, importedItems: [...new Set([...(isPartsBlock ? ownImports(draft, index) : draft.importedItems), ...imports])] });
   const chosen: ProductionPlan = extended && fromBase.size > 0 ? { ...ownMade, importedItems: [...new Set([...ownMade.importedItems, ...fromBase])] } : ownMade;
   const canHaveLine = partGroups.length > 0 && goalId !== PARTS && goalId !== ONLY_POWER;
   const linePlans = partsLinePlans(draft, parts, partRates, index);

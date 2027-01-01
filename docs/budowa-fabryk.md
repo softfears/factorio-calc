@@ -20,12 +20,11 @@ Zasady, według których planer rysuje main bus i odczytuje blueprinty. Rady dla
 Podział produkcji na kilku odbiorców zaokrągla liczbę maszyn osobno dla każdego, więc maszyn może być trochę więcej
 niż w kalkulatorze.
 
-## Przepalanie razem, obok albo osobno
+## Przepalanie obok albo osobno
 
 Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smelting`) i nie zmienia żadnej liczby:
 
-- **Razem z fabryką** (domyślnie): gracz doprowadza rudę, a piece są w tym samym blueprincie co reszta.
-- **Centrum obok fabryki**: gracz doprowadza rudę, a wszystkie piece stoją razem po wybranej stronie fabryki:
+- **Centrum obok fabryki** (domyślnie dla starszych projektów): gracz doprowadza rudę, a wszystkie piece stoją razem po wybranej stronie fabryki:
   z lewej, z prawej, nad nią albo pod nią. Ich zasady opisuje następny rozdział.
 - **Osobno**: schemat nie pokazuje pieców ani kopalń, które pracują tylko dla nich. Płyty wchodzą do fabryki gotowe, a
   podsumowanie i kosztorys liczą je jako dostawę. W projekcie piece zostają jako grupa „Przepalanie” połączona z resztą,
@@ -36,7 +35,7 @@ Okno wyboru fabryki pyta, co zrobić z przepalaniem. Wybór jest w planie (`smel
   Maszyny.
 
 Przy pełnym eksporcie main busa lub zwartej fabryki backend (opcja API `optimizeLayout`) automatycznie porównuje gotowe układy
-z piecami w środku i obok, zachowując kierunek przepływu. Przy domyślnej kompaktowości `TIGHT`
+z centrum przepalania po różnych stronach fabryki, zachowując kierunek przepływu. Dawny wariant `INCLUDED` pozostaje zgodny ze starymi zapisami i wewnętrznymi blokami części oraz nie bierze udziału w optymalizacji zwykłej fabryki. City blocks zachowują własne bloki pieców. Przy domyślnej kompaktowości `TIGHT`
 dodatkowo próbuje `TIGHTEST` dla zwycięskiego ustawienia, jeżeli fabryka mieści się w jednej kopii
 i nie przekracza 12 tys. budynków. Wybiera najmniejszą powierzchnię (łącznie ze
 wszystkimi kopiami) spośród sprawdzonych wariantów, które nie tracą produkcji i nie dodają ostrzeżeń.

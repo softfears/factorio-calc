@@ -8,9 +8,11 @@ import com.factorioplanner.production.BusDirection;
 import com.factorioplanner.production.LogisticsSettings;
 import com.factorioplanner.production.PowerSettings;
 import com.factorioplanner.production.Reinforcement;
+import com.factorioplanner.production.Smelting;
 import com.factorioplanner.world.GameSession;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.core.io.ClassPathResource;
 
@@ -26,10 +28,12 @@ import static com.factorioplanner.support.Plans.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class KovarexGameTest {
-    @Test
+    @ParameterizedTest
+    @EnumSource(value = Smelting.class, names = {"INCLUDED", "CENTRE_WEST"})
     @EnabledIfEnvironmentVariable(named = "FACTORIO_EXECUTABLE", matches = ".+")
-    void surplusSeedsTheNextCentrifugeAndStillSuppliesFuelInTheRealGame() throws Exception {
+    void surplusSeedsTheNextCentrifugeAndStillSuppliesFuelInTheRealGame(Smelting smelting) throws Exception {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .smelting(smelting)
                 .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true, true))
                 .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build()
                 .withReinforcement(new Reinforcement(Map.of("kovarex-enrichment-process", 1.0), null));

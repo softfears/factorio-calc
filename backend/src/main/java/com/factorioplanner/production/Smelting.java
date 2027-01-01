@@ -2,7 +2,7 @@ package com.factorioplanner.production;
 
 /** Whether the furnaces are built together with the rest of the factory, and where they stand. */
 public enum Smelting {
-    /** Ore comes in and the furnaces stand at the head of the factory. */
+    /** Legacy saved plans and internal parts blocks; not offered in regular factory layout selection. */
     INCLUDED,
     /** The factory takes ready plates; the furnaces are a part and a blueprint of their own. */
     SEPARATE,

@@ -3,7 +3,7 @@ import type { FactoryLayout, LayoutNode } from '../types/layout';
 import { autoLayout } from './autoLayout';
 import { groupBox } from './groups';
 import { insertFragment } from './layoutEdit';
-import { centreSide, hiddenSmelting, removeShown, separateSmelting, shownLayout, shownUsers, runsBackwards } from './smeltingGroup';
+import { centreSide, normalSmelting, hiddenSmelting, removeShown, separateSmelting, shownLayout, shownUsers, runsBackwards } from './smeltingGroup';
 
 const size = { width: 200, height: 100 };
 const machines = (id: string): LayoutNode => ({ id, type: 'MACHINES', recipeId: id, machineCount: 1, x: 0, y: 0 });
@@ -95,6 +95,14 @@ describe('plan without separate furnaces', () => {
 });
 
 describe('centreSide', () => {
+  it('moves old integrated furnaces beside the incoming end without reversing the factory or changing other choices', () => {
+    expect(normalSmelting('INCLUDED', 'HORIZONTAL')).toBe('CENTRE_WEST');
+    expect(normalSmelting('INCLUDED', 'VERTICAL')).toBe('CENTRE_NORTH');
+    expect(normalSmelting(undefined, undefined)).toBe('CENTRE_NORTH');
+    expect(normalSmelting('SEPARATE', 'HORIZONTAL')).toBe('SEPARATE');
+    expect(normalSmelting('CENTRE_SOUTH', 'VERTICAL')).toBe('CENTRE_SOUTH');
+  });
+
   it('reads the sides of older projects along the main bus', () => {
     expect(centreSide('CENTRE_LEFT', 'HORIZONTAL')).toBe('CENTRE_SOUTH');
     expect(centreSide('CENTRE_RIGHT', 'HORIZONTAL')).toBe('CENTRE_NORTH');

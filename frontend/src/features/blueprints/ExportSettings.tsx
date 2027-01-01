@@ -8,7 +8,7 @@ import { busDirectionOf, moveFurnaces, needsPacks, turnBus } from '../../utils/b
 import { defencesFor } from '../../utils/defences';
 import { flooringsFor } from '../../utils/floorings';
 import { hasRobots } from '../../utils/robots';
-import { CENTRE_SIDES, centreHint, centreSide, isCentre } from '../../utils/smeltingGroup';
+import { CENTRE_SIDES, centreHint, centreSide, defaultCentre, isCentre } from '../../utils/smeltingGroup';
 import { DefencePicker } from '../defence/DefencePicker';
 import { FlooringPicker } from '../flooring/FlooringPicker';
 import { DrawnBelts } from '../logistics/DrawnBelts';
@@ -154,12 +154,12 @@ export function ExportSettings({ plan, layout, style, part, poles, hasLine, isLi
           onChange={(chosen) => onChange({ part: chosen })}
         />
         <p className={styles.hint}>{isCentre(plan.smelting) && !isCity && !optimizeSmelting ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
-        {!isCity && plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
+        {!isCity && !isLineAlone && plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
           <Field label={optimizeSmelting ? 'Preferowane rozmieszczenie pieców' : 'Gdzie mają stać piece'}>
             <Segmented
               label={optimizeSmelting ? 'Preferowane rozmieszczenie pieców' : 'Gdzie mają stać piece'}
-              value={furnaceSide ?? 'INCLUDED'}
-              options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES]}
+              value={furnaceSide ?? defaultCentre(drawnDirection)}
+              options={CENTRE_SIDES}
               onChange={(chosen) => {
                 const { smelting, laboratoryPlace } = moveFurnaces(plan, chosen, drawnDirection);
                 updatePlan({ smelting, laboratoryPlace });

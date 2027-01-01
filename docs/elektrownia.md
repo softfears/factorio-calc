@@ -73,6 +73,10 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
   np. produkcja kwasu do wydobycia, także należą do bloku. Gdy plan zawiera zwykły wytop żelaza z rudy,
   blok otrzymuje własne piece na potrzeby paliwa i osobne wejścia surowców; przy importowanych płytach
   pozostaje lokalne wejście płyt. Wspólne składniki mogą mieć osobne wejścia, jeśli nie można ich bezpiecznie połączyć.
+  W poziomej fabryce wspólna produkcja siarki potrzebnej wyłącznie do lokalnego kwasu jest rozdzielana: mała
+  wytwórnia przy bloku atomowym pobiera wodę i gaz naftowy, bez dodatkowego wyjścia siarki na końcu main busa.
+  Wyjście kwasu do zewnętrznej kopalni uranu pozostaje przy bloku; jeśli ruda jest importowana, nie wymaga kwasu.
+  Siarka będąca osobnym celem produkcji zachowuje swoje wyjście.
 - Wspólny wlot węgla zasila kotły i produkcję, gdy taśma mieści oba strumienie. Woda jest dzielona
   w obrębie bloku elektrowni, jeżeli można zrobić wspólne wejście bez mieszania płynów i bez przekroczenia
   wydajności pompy. W przeciwnym razie pozostają wyraźnie oznaczone oddzielne wejścia.

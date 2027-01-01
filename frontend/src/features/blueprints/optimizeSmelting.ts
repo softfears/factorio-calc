@@ -1,5 +1,6 @@
 import type { ExportedBlueprint, ExportedFactory } from '../../types/blueprint';
 import { busDirectionOf } from '../../utils/bus';
+import { PARTS_LINE } from '../../utils/groups';
 import { runsBackwards } from '../../utils/smeltingGroup';
 import { buildFactory } from './buildFactory';
 
@@ -10,7 +11,9 @@ export interface FactoryExport {
 }
 
 export function canOptimizeLayout(factory: ExportedFactory): boolean {
-  return factory.part === 'ALL' && factory.style !== 'CITY_BLOCKS' && factory.plan.smelting !== 'SEPARATE';
+  const parts = new Set(factory.layout.groups?.filter(({ id }) => id.startsWith(PARTS_LINE)).flatMap(({ nodeIds }) => nodeIds));
+  const isPartsOnly = parts.size > 0 && factory.layout.nodes.every(({ id }) => parts.has(id));
+  return !isPartsOnly && factory.part === 'ALL' && factory.style !== 'CITY_BLOCKS' && factory.plan.smelting !== 'SEPARATE';
 }
 
 /** The preference control is meaningful only if an alternative can keep the same material-flow direction. */

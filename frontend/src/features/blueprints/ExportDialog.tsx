@@ -16,7 +16,7 @@ import type { RepairChanges } from '../../types/repair';
 import type { PartStock } from '../../utils/buildingParts';
 import { PARTS_LINE } from '../../utils/groups';
 import { busDirectionOf, COMPACTNESS_NAMES, styleOf } from '../../utils/bus';
-import { CENTRE_SIDES, centreSide } from '../../utils/smeltingGroup';
+import { CENTRE_SIDES, centreSide, normalSmelting } from '../../utils/smeltingGroup';
 import { defenceOf } from '../../utils/defences';
 import { baseNodes } from '../../utils/extension';
 import { flooringOf } from '../../utils/floorings';
@@ -76,16 +76,18 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const layout = useMemo(() => (factory ? removeElements(drawn, drawn.nodes.map(({ id }) => id).filter((id) => !factory.nodeIds.has(id)), []) : drawn), [drawn, factory]);
   const index = useGameIndex();
   const { plan: saved, name, updatePlan, settings } = useProjectStore();
-  const plan = useMemo(() => ({ ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index), robots: robotsOf(saved, index) }), [saved, index]);
+  const savedPlan = useMemo(() => ({ ...saved, flooringId: flooringOf(saved, index)?.id, defence: defenceOf(saved, index), robots: robotsOf(saved, index) }), [saved, index]);
   const [poles, setPoles] = useState<PoleChoice>({});
-  const [part, setPart] = useState<FactoryPart>(plan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
+  const [part, setPart] = useState<FactoryPart>(savedPlan.smelting === 'SEPARATE' ? 'WITHOUT_SMELTING' : 'ALL');
   /** Follows the drawing until the player chooses. */
   const [chosenStyle, setChosenStyle] = useState<FactoryStyle>();
   const lineNodes = useMemo(() => new Set(layout.groups?.filter(({ id }) => id.startsWith(PARTS_LINE)).flatMap(({ nodeIds }) => nodeIds)), [layout]);
   /** A line of building parts is always arranged in the same way. */
   const isLineAlone = lineNodes.size > 0 && layout.nodes.every(({ id }) => lineNodes.has(id));
-  const style = isLineAlone ? 'COMPACT' : (chosenStyle ?? styleOf(layout, plan.logistics));
+  const style = isLineAlone ? 'COMPACT' : (chosenStyle ?? styleOf(layout, savedPlan.logistics));
   const isCity = style === 'CITY_BLOCKS';
+  const plan = useMemo(() => isCity || isLineAlone ? savedPlan : ({ ...savedPlan,
+    smelting: normalSmelting(savedPlan.smelting, style === 'MAIN_BUS' ? busDirectionOf(savedPlan.logistics.busDirection) : undefined) }), [savedPlan, style, isCity, isLineAlone]);
   const partName = (factory?.name ?? name) + PARTS[part].suffix;
   /** The last attempt to copy. Any other text has not been copied yet. */
   const [attempt, setAttempt] = useState<{ text: string; hasFailed: boolean }>();
@@ -236,7 +238,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               {layoutSearch && layoutSearch.tried > 1 && !isStale && (
                 <p className={styles.hint}>
                   Porównano układy: {layoutSearch.tried}. {hasSmelting && <>Automatycznie dobrane piece: {CENTRE_SIDES.find(({ value }) => value === centreSide(effectiveFactory.plan.smelting,
-                    style === 'MAIN_BUS' ? busDirectionOf(effectiveFactory.plan.logistics.busDirection) : undefined))?.label ?? 'W fabryce'}.</>} Kompaktowość: {COMPACTNESS_NAMES[layoutSearch.compactness]}.
+                    style === 'MAIN_BUS' ? busDirectionOf(effectiveFactory.plan.logistics.busDirection) : undefined))?.label ?? 'Centrum przepalania'}.</>} Kompaktowość: {COMPACTNESS_NAMES[layoutSearch.compactness]}.
                   {layoutSearch.skipped > 0 && ` Pominięte niepotwierdzone warianty: ${layoutSearch.skipped}.`}
                 </p>
               )}
