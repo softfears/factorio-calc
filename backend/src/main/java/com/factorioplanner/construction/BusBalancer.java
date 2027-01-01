@@ -11,6 +11,8 @@ final class BusBalancer {
 
     /** Leaves less than a fiftieth of the difference between three belts. */
     private static final int ROWS_FOR_THREE = 6;
+    /** Already placed crossings occupy finite spans. Beyond this limit, reject the impossible routing attempt. */
+    private static final int MAX_SEARCH_ROWS = 10_000;
 
     private final BuildingSite site;
     private final BusRows rows;
@@ -52,7 +54,7 @@ final class BusBalancer {
     private int exchange(Belt belt, BusLane west, BusLane east, int firstRow) {
         int row = firstRow;
         while (!isOrdinary(List.of(west, east), row, 3) || !rows.canClear(west.x + 1, row, row + 2) || !rows.canClear(east.x - 1, row, row + 2)) {
-            row++;
+            row = nextRow(firstRow, row, List.of(west, east), 3);
         }
         rows.clear(west.x + 1, row, row + 2);
         rows.clear(east.x - 1, row, row + 2);
@@ -81,7 +83,7 @@ final class BusBalancer {
         };
         int row = firstRow;
         while (!isOrdinary(lanes, row, height)) {
-            row++;
+            row = nextRow(firstRow, row, lanes, height);
         }
         for (BusLane lane : lanes) {
             for (int i = 0; i < height; i++) {
@@ -101,6 +103,13 @@ final class BusBalancer {
             default -> balanceFour(belt, x, row);
         }
         return row + height;
+    }
+
+    private static int nextRow(int firstRow, int row, List<BusLane> lanes, int height) {
+        if (row - firstRow >= MAX_SEARCH_ROWS || lanes.stream().anyMatch(l -> (long) row + height > l.end)) {
+            throw new BusRoutingException("No room on the main bus for a balancer");
+        }
+        return row + 1;
     }
 
     private static boolean isOrdinary(List<BusLane> lanes, int firstRow, int height) {

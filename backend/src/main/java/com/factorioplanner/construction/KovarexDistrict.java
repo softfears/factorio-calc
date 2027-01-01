@@ -57,9 +57,24 @@ final class KovarexDistrict {
     }
 
     Result attach(Result production, List<String> warnings, PowerAttachment attachment, int copies) {
+        // Only the first cell needs natural uranium for its initial charge. Each subsequent
+        // cell starts with the net surplus of its predecessor, without an extra ore bank.
+        try {
+            return attach(production, warnings, attachment, copies, true);
+        } catch (InvalidRequestException failed) {
+            if (tasks.stream().mapToInt(RowTask::machines).sum() <= 1) throw failed;
+            // Keep the independent-bank topology as a safe fallback when physical routing
+            // of the extra seed connections does not fit the selected equipment.
+            var result = attach(production, warnings, attachment, copies, false);
+            warnings.add("Nie udało się zmieścić wspólnego rozruchu Kovarexa. Zastosowano niezależne banki rozruchowe.");
+            return result;
+        }
+    }
+
+    private Result attach(Result production, List<String> warnings, PowerAttachment attachment, int copies, boolean shared) {
         List<Result> cells = new ArrayList<>();
         for (RowTask task : tasks) {
-            for (int i = 0; i < task.machines(); i++) cells.add(cell(task));
+            for (int i = 0; i < task.machines(); i++) cells.add(cell(task, !shared || cells.isEmpty()));
         }
         production = extendReactorPorts(production);
         Area base = Area.around(production.site().entities());
@@ -73,17 +88,24 @@ final class KovarexDistrict {
             int y = base.y() + position[1] * (base.height() + 14);
             int gap = position[2];
             int nextX = east ? base.right() + gap : base.x() - gap;
+            Integer firstOffsetY = null;
             for (Result cell : cells) {
                 Area a = Area.around(cell.site().entities());
                 int x = east ? nextX : nextX - a.width();
-                sections.add(SectionPacker.moved(cell, x - a.x(), y - a.y()));
+                if (firstOffsetY == null) firstOffsetY = y - a.y();
+                // Followers lack the tall ore processing bank. Align their actual centrifuges
+                // with the first one, not the top of the bank.
+                int offsetY = shared ? firstOffsetY : y - a.y();
+                sections.add(SectionPacker.moved(cell, x - a.x(), offsetY));
                 nextX = east ? x + a.width() + gap : x - gap;
             }
             Result together = SectionPacker.merged(sections);
             List<Port> open = new ArrayList<>(together.ports());
             var router = new PlantBelts(together.site(), sections.stream().map(s -> Area.around(s.site().entities())).toList(), open);
             List<Port> inputs = sections.stream().skip(1).flatMap(s -> s.ports().stream()).filter(p -> p.isInput() && p.itemId().equals(COMMON)).toList();
-            List<Port> outputs = sections.stream().skip(1).flatMap(s -> s.ports().stream()).filter(p -> !p.isInput()).toList();
+            List<Port> outputs = new ArrayList<>(sections.stream().skip(1).flatMap(s -> s.ports().stream()).filter(p -> !p.isInput()).toList());
+            List<Port> seeds = sections.stream().skip(1).flatMap(s -> s.ports().stream())
+                    .filter(p -> p.isInput() && p.itemId().equals(RARE)).toList();
             List<Port> sources = new ArrayList<>(production.ports().stream().filter(p -> !p.isInput() && p.itemId().equals(COMMON)).toList());
             List<Port> targets = new ArrayList<>(production.ports().stream().filter(p -> p.isInput() && p.itemId().equals(RARE)).toList());
             if (sources.isEmpty() || targets.isEmpty()) continue;
@@ -98,17 +120,31 @@ final class KovarexDistrict {
             double remaining = Math.max(0, sources.stream().mapToDouble(Port::perSecond).sum()
                     - inputs.stream().mapToDouble(Port::perSecond).sum());
             open.add(new Port(COMMON, false, remaining, overflow.x(), overflow.y(), overflow.edge()));
-            if (!expand(sources, inputs.size(), router, open, true)
-                    || !expand(targets, outputs.size(), router, open, false)
-                    || !route(inputs, sources, router, open, true)
-                    || !route(outputs, targets, router, open, false)) continue;
+            if (!expand(sources, inputs.size(), router, open, true)) continue;
+            if (seeds.isEmpty()) {
+                // Preserve the established routing order for single and independent-bank cells.
+                if (!expand(targets, outputs.size(), router, open, false)
+                        || !route(inputs, sources, router, open, true)
+                        || !route(outputs, targets, router, open, false)) continue;
+            } else {
+                if (!route(inputs, sources, router, open, true)
+                        || !seedFollowers(seeds, outputs, router, open)
+                        || !expand(targets, outputs.size(), router, open, false)
+                        || !route(outputs, targets, router, open, false)) continue;
+            }
             together.site().reserve(open.stream().flatMap(p -> p.wayOut(3)).toList());
             if (!new PowerGrid(together.site(), pole).connect()) continue;
             together.site().releaseReserved();
             List<String> attemptWarnings = new ArrayList<>();
-            attemptWarnings.add("Kovarex: każda z " + cells.size() + " wirówek wzbogacania ma własną linię rozruchową zwykłego uranu. "
-                    + "Podłącz oznaczone wejścia rudy uranu. Automatyka zbiera 40 szt. U-235 i zatrzymuje podawanie rudy; "
-                    + "U-238 jest buforowany i wraca z priorytetem do wzbogacania. Rozruch jest losowy i może trwać kilka godzin.");
+            if (shared && cells.size() > 1) {
+                attemptWarnings.add("Kovarex: " + cells.size() + " wirówek wzbogacania korzysta z jednego banku rozruchowego rudy. "
+                        + "Pierwsza zbiera 40 szt. U-235, a jej nadwyżka zasila produkcję ogniw i rozruch następnej. "
+                        + "Rozruch kolejnych wirówek przebiega etapami; można go przyspieszyć ręcznym włożeniem katalizatora.");
+            } else {
+                attemptWarnings.add("Kovarex: każda z " + cells.size() + " wirówek wzbogacania ma własną linię rozruchową zwykłego uranu. "
+                        + "Podłącz oznaczone wejścia rudy uranu. Automatyka zbiera 40 szt. U-235 i zatrzymuje podawanie rudy; "
+                        + "U-238 jest buforowany i wraca z priorytetem do wzbogacania. Rozruch jest losowy i może trwać kilka godzin.");
+            }
             attemptWarnings.add("Dodatkowe wirówki rozruchowe i ich ruda nie są częścią obliczeń ciągłej produkcji; "
                     + "możesz też przyspieszyć rozruch, wkładając 40 szt. U-235 ręcznie.");
             List<Area> blocks = new ArrayList<>(sections.stream().map(s -> Area.around(s.site().entities())).toList());
@@ -147,6 +183,26 @@ final class KovarexDistrict {
         return new Result(site, List.copyOf(ports), production.stations(), production.scarce());
     }
 
+    /** One balanced branch continues to fuel production even while the next cell takes its first 40 isotopes.
+     * Once the seed belt fills, the splitter sends the whole surplus towards fuel. */
+    private boolean seedFollowers(List<Port> seeds, List<Port> outputs, PlantBelts router, List<Port> open) {
+        for (int i = 0; i < seeds.size(); i++) {
+            Port upstream = outputs.get(i);
+            Port seed = seeds.get(i);
+            List<Port> branches = router.split(upstream, belt);
+            if (branches.isEmpty()) return false;
+            open.remove(upstream);
+            open.addAll(branches);
+            Port used = branches.stream().sorted(Comparator.comparingInt(p -> Math.abs(p.x() - seed.x()) + Math.abs(p.y() - seed.y())))
+                    .filter(p -> router.connect(p, seed, belt)).findFirst().orElse(null);
+            if (used == null) return false;
+            open.remove(used);
+            open.remove(seed);
+            outputs.set(i, branches.stream().filter(p -> !p.equals(used)).findFirst().orElseThrow());
+        }
+        return true;
+    }
+
     private boolean expand(List<Port> ports, int count, PlantBelts router, List<Port> open, boolean source) {
         while (ports.size() < count) {
             Port original = ports.getFirst();
@@ -172,7 +228,7 @@ final class KovarexDistrict {
         return true;
     }
 
-    private Result cell(RowTask task) {
+    private Result cell(RowTask task, boolean bank) {
         if (!task.machine().id().equals("centrifuge") || task.width() != 3 || task.height() != 3
                 || task.process().performance().qualityChance() > 0
                 || task.process().performance().setup().beacons() != null && !task.process().performance().setup().beacons().isEmpty()) {
@@ -199,11 +255,23 @@ final class KovarexDistrict {
         site.add("fast-inserter", new Tile(6, 5), Direction.WEST, new PlacedEntity.InserterFilter(List.of(COMMON)));
         site.prioritySplitter(belt, new Tile(7, 4), new Tile(8, 4), Direction.NORTH, new PlacedEntity.SplitterPriority("left", "left"));
         for (Tile t : List.of(new Tile(7, 3), new Tile(7, 5), new Tile(8, 5), new Tile(8, 6))) site.beltTile(belt, t, Direction.NORTH);
-        Port ore = new KovarexSeedBank(dataset, belt).add(site, a);
+        Port supply;
+        if (bank) {
+            supply = new KovarexSeedBank(dataset, belt).add(site, a);
+        } else {
+            // The input is used only until the initial catalyst has been collected. It is
+            // deliberately separate from the machine's private recycled U-235 inventory.
+            PlacedEntity seed = PlacedEntity.small("fast-inserter", new Tile(1, 2), Direction.NORTH, new PlacedEntity.KovarexSeedSupply(true));
+            site.add(seed);
+            site.redWire(a, false, seed, false);
+            site.belt(belt, new Tile(1, -2), new Tile(1, 1));
+            site.belt(belt, new Tile(-2, 5), new Tile(-4, 5));
+            supply = new Port(RARE, true, 0, 1, -2, Edge.NORTH);
+        }
         List<Port> ports = List.of(
-                new Port(RARE, false, task.plannedRate(RARE, true) - task.plannedRate(RARE, false), -13, 5, Edge.WEST),
-                new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), 8, 10, Edge.SOUTH),
-                ore);
+                new Port(RARE, false, task.plannedRate(RARE, true) - task.plannedRate(RARE, false), bank ? -13 : -4, 5, Edge.WEST),
+                new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), 8, bank ? 10 : 6, Edge.SOUTH),
+                supply);
         site.reserve(ports.stream().flatMap(p -> p.wayOut(3)).toList());
         if (!new PowerGrid(site, pole).supply(site.entities().stream().filter(e -> e.name().equals("centrifuge") || e.name().equals("fast-inserter") || e.name().equals("decider-combinator")).toList())) {
             throw FactoryBuilder.invalid("Brak zasilania obiegu Kovarexa. Wybierz inne słupy.");

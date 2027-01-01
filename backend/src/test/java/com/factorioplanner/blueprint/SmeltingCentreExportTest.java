@@ -148,6 +148,22 @@ class SmeltingCentreExportTest {
                 .forEach((item, needed) -> assertThat(made.get(item)).as(item).isGreaterThan(0.95 * needed));
     }
 
+    @Test
+    void selectsTheSmallerActualFootprintWithoutDroppingFurnaces() {
+        ProductionPlan plan = plan(VANILLA_2).perMinute("automation-science-pack", 60)
+                .perMinute("logistic-science-pack", 60).perMinute("chemical-science-pack", 60)
+                .machine("smelting", "electric-furnace").smelting(Smelting.CENTRE_LEFT).build();
+        var exported = export(VANILLA_2, plan, FactoryStyle.COMPACT, FactoryPart.ALL);
+        var size = ExportedGames.size(exported);
+        // The formerly selected estimated minimum was 117 x 67. The actual
+        // footprint of an alternative arrangement is 128 x 56, including the routing.
+        assertThat((long) size.getFirst() * size.getLast()).isLessThan(117L * 67);
+        assertThat(ExportedGames.json(exported).path("entities").valueStream()
+                .filter(e -> e.path("name").asText().equals("electric-furnace")).count()).isGreaterThanOrEqualTo(71);
+        assertThat(exported.warnings()).isEmpty();
+        assertWorks(plan, game(VANILLA_2, plan, exported), 2400);
+    }
+
     /** The belt with plates is nearly full, so the last few furnaces need a line of their own. */
     @Test
     void makesMorePlatesThanPlanned() {

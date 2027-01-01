@@ -106,7 +106,7 @@ export function PowerEditor({ plan, power, isUndecided = false, onChange }: Powe
             Dopasuj elektrownię do poboru fabryki
           </Checkbox>
           {enriches && (
-            <p>Elektrownia automatycznie korzysta z procesu Kovarexa. Blueprint zawiera osobną linię przetwarzania rudy na początkowe 40 szt. U-235 dla każdej wirówki. Podłącz rudę i poczekaj na rozruch lub włóż U-235 ręcznie. U-238 wraca z bufora do wzbogacania.</p>
+            <p>Elektrownia automatycznie korzysta z procesu Kovarexa. Jeśli układ na to pozwala, pierwsza wirówka zbiera początkowe 40 szt. U-235 z rudy, a następne korzystają z nadwyżki procesów wzbogacania. Podłącz rudę i poczekaj na rozruch lub włóż U-235 ręcznie. U-238 wraca z bufora do wzbogacania.</p>
           )}
           {legacyFuelCycle && <p>Ten zapisany schemat używa starszego obiegu paliwa. Przy ponownym generowaniu fabryki zostanie automatycznie użyty standardowy proces Kovarexa.</p>}
           {chosen.reactor && (

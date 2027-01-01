@@ -71,6 +71,8 @@ final class WiredPoles {
 
     /** Follows the wires from the first pole. @return whether they lead to all poles */
     boolean isConnected() {
+        // A belt-only or pipe-only crossing has no electrical network to connect.
+        if (poles.isEmpty()) return true;
         boolean[] isReached = new boolean[poles.size()];
         List<Integer> reached = new ArrayList<>(List.of(0));
         isReached[0] = true;

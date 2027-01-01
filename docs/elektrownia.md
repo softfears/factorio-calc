@@ -54,9 +54,16 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
   planie z elektrownią nuklearną kalkulator sam dodaje przerób zużytych ogniw. Liczba wirówek wystarcza
   również przy ciągłym spalaniu paliwa we wszystkich fizycznie zbudowanych reaktorach.
 - Zużyte ogniwa wracają taśmami od reaktorów do wirówek. Odzyskany U-238 ma pierwszeństwo na
-  połączeniach taśm do produkcji ogniw w układzie kompaktowym. Nadwyżka ma opisane wyjście i, jeśli
-  jest miejsce, skrzynię buforową. Po jej zapełnieniu odbieraj nadwyżkę, inaczej przerób może się zatrzymać.
-  Recykling nie zastępuje dostaw świeżego uranu, w tym U-235.
+  połączeniach taśm do produkcji ogniw. Niezamówiona w celach produkcyjnych nadwyżka trafia do opisanej
+  skrzyni w bloku atomowym, w pierwszej kolejności przy reaktorach — nie na zewnętrzne wyjście fabryki.
+  Po jej zapełnieniu odbieraj nadwyżkę, inaczej przerób może się zatrzymać.
+- Wzbogacanie Kovarexa jest domyślną częścią obiegu atomowego. Pierwsza wirówka zbiera 40 szt. U-235
+  ze zwykłego przetwarzania rudy. Gdy układ zawiera kilka wirówek wzbogacania, generator stara się
+  użyć jednego banku rozruchowego: nadwyżka zasila kolejną wirówkę i jednocześnie produkcję ogniw.
+  Po zapełnieniu gałęzi rozruchowej cała dalsza nadwyżka może trafić do produkcji paliwa.
+  Jeśli taśmy kaskady nie mieszczą się bez kolizji, zostają niezależne banki rozruchowe. Każda wirówka
+  chroni własny katalizator obwodem. Późniejsze wirówki startują etapami; można przyspieszyć rozruch,
+  wkładając do nich po 40 szt. U-235. Przetwarzanie rudy zatrzymuje się po uzbieraniu katalizatora.
 - Jeśli zużyte ogniwa są celem produkcyjnym lub są importowane, automatyczny przerób nie jest wymuszany.
   Starszy zapisany schemat może nadal nie mieć wirówek — wygeneruj go od nowa; w eksporcie bez przerobu
   zużyte ogniwa trafiają do skrzyń, które trzeba opróżniać.
@@ -77,9 +84,11 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
   na schemacie; w zintegrowanym eksporcie prowadzi do reaktorów. Gdy plan zawiera własny cel produkcji
   ogniw lub korzysta ze starszego, ręcznie ułożonego schematu, trzeba sprawdzić podaną wydajność.
 - Na planetach ze słońcem i przy średnich słupach dołączane są panele oraz akumulatory wspomagające
-  rozruch (35% obliczonego poboru fabryki, od 2 do 10 MW na kopię). Nie zastępują pełnej elektrowni.
-  Rozruch od rudy może trwać długo ze względu na losową produkcję U-235; na dużych układach lub
-  bez słońca może nadal być potrzebne zewnętrzne zasilanie.
+  rozruch. W Factorio 2.x wielkość pola jest dobierana do rzeczywistego poboru lokalnej produkcji
+  paliwa z zapasem. Automatyczny wyłącznik odłącza główną fabrykę przy 85% naładowania akumulatorów
+  i dołącza ją przy 95%; nie mostkuj obu sieci słupami. W 1.1 bez chronionego połączenia pozostaje
+  dodatkowy zapas. Panele nie zastępują pełnej elektrowni. Rozruch od rudy może trwać długo ze względu
+  na losową produkcję U-235; bez słońca może być potrzebne zewnętrzne zasilanie.
 - Pompy przybrzeżne nadal zależą od mapy. Rury prowadzone na zewnątrz bloków mają dodatkowy odstęp,
   aby nie połączyć wody z otwartym wylotem pary turbiny.
 - Zasilanie i rozmieszczenie sprawdza się w grze: uproszczona symulacja połączeń w aplikacji nie
