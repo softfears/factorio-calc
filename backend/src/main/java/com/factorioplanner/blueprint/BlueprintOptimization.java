@@ -4,6 +4,7 @@ import com.factorioplanner.blueprint.BlueprintContent.MachineGroup;
 import com.factorioplanner.blueprint.BlueprintExporter.ExportedBlueprint;
 import com.factorioplanner.blueprint.BlueprintPress.CheckedBlueprint;
 import com.factorioplanner.blueprint.BlueprintPress.ExportRequest;
+import com.factorioplanner.common.InvalidRequestException;
 import com.factorioplanner.construction.FactoryPart;
 import com.factorioplanner.construction.FactoryStyle;
 import com.factorioplanner.factory.SmeltingPart;
@@ -32,7 +33,7 @@ public final class BlueprintOptimization {
 
     public record Search(Smelting smelting, Compactness compactness, int tried, int skipped) {}
 
-    private static final List<Smelting> SIDES = List.of(Smelting.INCLUDED, Smelting.CENTRE_WEST,
+    private static final List<Smelting> SIDES = List.of(Smelting.CENTRE_WEST,
             Smelting.CENTRE_EAST, Smelting.CENTRE_NORTH, Smelting.CENTRE_SOUTH);
     // Trying the more expensive TIGHTEST generator is useful for regular factories, but avoid
     // multiplying memory and latency for exports already split across several copies.
@@ -45,11 +46,21 @@ public final class BlueprintOptimization {
                 && request.plan().smelting() != Smelting.SEPARATE;
     }
 
+    private static boolean horizontal(ExportRequest request) {
+        return request.style() == FactoryStyle.MAIN_BUS && request.plan().logistics().busDirection() == BusDirection.HORIZONTAL;
+    }
+
+    /** Keep the legacy enum for old saved projects and internal parts blocks, never as an optimized factory candidate. */
+    private static Smelting defaultCentre(ExportRequest request) {
+        return horizontal(request) ? Smelting.CENTRE_WEST : Smelting.CENTRE_NORTH;
+    }
+
     static List<ProductionPlan> smeltingPlans(ExportRequest request) {
         if (!eligible(request)) return List.of();
         ProductionPlan plan = request.plan();
-        boolean horizontal = request.style() == FactoryStyle.MAIN_BUS && plan.logistics().busDirection() == BusDirection.HORIZONTAL;
+        boolean horizontal = horizontal(request);
         Smelting current = switch (plan.smelting()) {
+            case INCLUDED -> defaultCentre(request);
             case CENTRE_LEFT -> horizontal ? Smelting.CENTRE_SOUTH : Smelting.CENTRE_WEST;
             case CENTRE_RIGHT -> horizontal ? Smelting.CENTRE_NORTH : Smelting.CENTRE_EAST;
             default -> plan.smelting();
@@ -60,16 +71,34 @@ public final class BlueprintOptimization {
     }
 
     static CheckedBlueprint choose(GameDataset dataset, ExportRequest request, Function<ExportRequest, CheckedBlueprint> export) {
-        CheckedBlueprint original = export.apply(request);
-        CheckedBlueprint best = original;
+        SmeltingPart furnaces = new SmeltingPart(dataset);
+        boolean hasFurnaces = request.layout().nodes().stream().anyMatch(n -> furnaces.contains(n.recipeId()));
+        if (eligible(request) && hasFurnaces && request.plan().smelting() == Smelting.INCLUDED) {
+            request = request.withPlan(request.plan().withSmelting(defaultCentre(request)));
+        }
+        List<ProductionPlan> plans = new ArrayList<>();
+        if (eligible(request) && hasFurnaces) plans.addAll(smeltingPlans(request));
         ProductionPlan chosen = request.plan();
         int tried = 1, skipped = 0;
-        if (eligible(request)) {
-            SmeltingPart furnaces = new SmeltingPart(dataset);
-            List<ProductionPlan> plans = new ArrayList<>();
-            if (request.layout().nodes().stream().anyMatch(n -> furnaces.contains(n.recipeId()))) {
-                plans.addAll(smeltingPlans(request));
+        CheckedBlueprint original;
+        try {
+            original = export.apply(request);
+        } catch (InvalidRequestException failed) {
+            // A centre may not fit next to the chosen equipment. Try another permitted
+            // side instead of silently restoring the removed integrated layout.
+            skipped++;
+            original = null;
+            while (original == null && !plans.isEmpty()) {
+                ProductionPlan alternative = plans.removeFirst();
+                tried++;
+                original = attempt(request, alternative, export);
+                if (original == null) skipped++;
+                else chosen = alternative;
             }
+            if (original == null) throw failed;
+        }
+        CheckedBlueprint best = original;
+        if (eligible(request)) {
             // Only keep the best candidate in memory. The original is the preservation reference.
             for (ProductionPlan candidate : plans) {
                 tried++;

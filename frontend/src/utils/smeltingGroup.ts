@@ -24,6 +24,14 @@ export function centreSide(smelting: Smelting | undefined, direction: BusDirecti
   return smelting === 'CENTRE_LEFT' || smelting === 'CENTRE_RIGHT' ? OLDER_SIDES[direction][smelting] : smelting;
 }
 
+/** Legacy integrated or unspecified furnaces become a separate centre at the incoming end of the factory. */
+export const defaultCentre = (direction: BusDirection | undefined): CentreSide =>
+  direction === 'HORIZONTAL' ? 'CENTRE_WEST' : 'CENTRE_NORTH';
+
+export function normalSmelting(smelting: Smelting | undefined, direction: BusDirection | undefined): Smelting {
+  return smelting === undefined || smelting === 'INCLUDED' ? defaultCentre(direction) : smelting;
+}
+
 export const isCentre = (smelting: Smelting | undefined): boolean => centreSide(smelting) !== undefined;
 
 /** The inputs of a factory face its furnaces, so with those to the right or below it runs to the left or up. */

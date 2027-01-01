@@ -74,7 +74,7 @@ final class NuclearDistrict {
                         furnaces == null ? java.util.stream.Stream.empty() : furnaces.tasks().values().stream())
                 .filter(t -> t.machine().categories().contains("smelting") && t.outputs().keySet().equals(Set.of("iron-plate"))
                         && t.fluids().isEmpty() && t.inputs().containsKey("iron-ore")
-                        && suppliesDistrict(layout, t.nodeId(), own))
+                        && suppliesDistrict(layout, t.nodeId(), own, "iron-plate"))
                 .findFirst().orElse(null);
         if (template == null) return fuel;
         Map<String, RowTask> tasks = new LinkedHashMap<>(fuel.tasks());
@@ -117,32 +117,80 @@ final class NuclearDistrict {
             // Keep its rounded-up machine count, but remove the work and the redundant outlet.
             BuildTask source = main.tasks().containsKey(template.nodeId()) ? main : furnaces;
             if (plan.targets().stream().noneMatch(t -> t.itemId().equals("iron-plate"))) {
-                releaseIron(source, template.nodeId(), needed);
+                releaseProduct(source, template.nodeId(), "iron-plate", needed);
             }
         }
         return count == 0 ? fuel : new BuildTask(tasks, nets, fuel.laboratories(), fuel.omissions(), fuel.copies());
     }
 
-    /** Follow plate edges through buses, not through unrelated manufacturing recipes. */
-    private static boolean suppliesDistrict(FactoryLayout layout, String producer, Set<String> own) {
+    /** Local sulfur production avoids exporting a few units of sulfur at the far end of
+     * the main bus just to feed the uranium mine's acid plant at the opposite end.
+     * Only move an actual cross-district delivery, never a requested sulfur product.
+     * The district receives the local chemical plant's process fluids directly. */
+    static BuildTask localSulfur(GameDataset dataset, ProductionPlan plan, FactoryLayout layout, Set<String> own,
+                                 BuildTask fuel, BuildTask main) {
+        final String sulfur = "sulfur";
+        if (fuel == null || plan.importedItems().contains(sulfur)
+                || plan.targets().stream().anyMatch(t -> t.itemId().equals(sulfur))) return fuel;
+        RowTask template = main.tasks().values().stream()
+                .filter(t -> t.process().production().keySet().equals(Set.of(sulfur))
+                        && t.process().consumption().keySet().equals(Set.of("water", "petroleum-gas"))
+                        && suppliesDistrict(layout, t.nodeId(), own, sulfur))
+                .findFirst().orElse(null);
+        if (template == null || template.fullRate(sulfur, true) <= 0) return fuel;
+        Map<String, RowTask> tasks = new LinkedHashMap<>(fuel.tasks());
+        List<ItemNet> nets = new ArrayList<>(fuel.nets().stream().map(ItemNet::copy).toList());
+        int count = 0;
+        for (ItemNet net : List.copyOf(nets)) {
+            if (!net.item.equals(sulfur) || !net.isSupplied || !net.producers.isEmpty() || net.supply <= 1e-9) continue;
+            String id = "nuclear-local-sulfur/" + count;
+            while (tasks.containsKey(id) || main.tasks().containsKey(id)) id += "-";
+            double needed = net.supply;
+            double rate = template.fullRate(sulfur, true);
+            int machines = Math.max(1, (int) Math.ceil(needed / rate - 1e-9));
+            RowTask plant = RowTask.create(id, template.process(), machines, Math.min(1, needed / (rate * machines)), dataset);
+            if (!RowDesigner.isPossible(plant) || !releaseProduct(main, template.nodeId(), sulfur, needed)) continue;
+            net.producers.add(id);
+            net.isSupplied = false;
+            net.supply = 0;
+            plant.belts().put(sulfur, net.belt);
+            for (String item : plant.process().consumption().keySet()) {
+                ItemNet input = nets.stream().filter(n -> n.item.equals(item) && n.isSupplied && n.producers.isEmpty())
+                        .findFirst().orElse(null);
+                if (input == null) {
+                    input = new ItemNet(item);
+                    input.isSupplied = true;
+                    nets.add(input);
+                }
+                input.consumers.add(id);
+                input.supply += PlanReader.rate(plant, item, false);
+            }
+            tasks.put(id, plant);
+            count++;
+        }
+        return count == 0 ? fuel : new BuildTask(tasks, nets, fuel.laboratories(), fuel.omissions(), fuel.copies());
+    }
+
+    /** Follow edges of the shared item through buses, not through unrelated manufacturing recipes. */
+    private static boolean suppliesDistrict(FactoryLayout layout, String producer, Set<String> own, String item) {
         Set<String> buses = layout.nodes().stream().filter(n -> n.type() == NodeType.BUS).map(LayoutNode::id).collect(Collectors.toSet());
         Set<String> reached = new HashSet<>(Set.of(producer));
         while (true) {
-            Set<String> next = layout.edges().stream().filter(e -> e.itemId().equals("iron-plate") && reached.contains(e.source()))
+            Set<String> next = layout.edges().stream().filter(e -> e.itemId().equals(item) && reached.contains(e.source()))
                     .map(LayoutEdge::target).collect(Collectors.toSet());
             if (next.stream().anyMatch(own::contains)) return true;
             if (!reached.addAll(next.stream().filter(buses::contains).toList())) return false;
         }
     }
 
-    private static void releaseIron(BuildTask source, String producer, double amount) {
+    private static boolean releaseProduct(BuildTask source, String producer, String item, double amount) {
         RowTask task = source.tasks().get(producer);
-        ItemNet plates = source.nets().stream().filter(n -> n.item.equals("iron-plate") && n.producers.contains(producer)
+        ItemNet delivery = source.nets().stream().filter(n -> n.item.equals(item) && n.producers.contains(producer)
                 && n.isDelivered && n.delivery + 1e-6 >= amount).findFirst().orElse(null);
-        double made = PlanReader.rate(task, "iron-plate", true);
-        if (plates == null || made <= amount) return; // do not touch an unrelated or exclusive output
-        plates.delivery = Math.max(0, plates.delivery - amount);
-        plates.isDelivered = plates.delivery > 1e-9;
+        double made = PlanReader.rate(task, item, true);
+        if (delivery == null || made <= amount) return false; // do not touch an unrelated or exclusive output
+        delivery.delivery = Math.max(0, delivery.delivery - amount);
+        delivery.isDelivered = delivery.delivery > 1e-9;
         RowTask lighter = task.part(producer, task.machines(), task.utilization() * (made - amount) / made);
         source.tasks().put(producer, lighter);
         for (ItemNet input : source.nets()) {
@@ -150,6 +198,7 @@ final class NuclearDistrict {
                 input.supply = Math.max(0, input.supply - PlanReader.rate(task, input.item, false) + PlanReader.rate(lighter, input.item, false));
             }
         }
+        return true;
     }
 
     Result attach(Result factory, BuildTask fuel, List<String> warnings, boolean leftFrontage) {

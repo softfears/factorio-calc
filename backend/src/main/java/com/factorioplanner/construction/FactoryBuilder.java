@@ -136,6 +136,9 @@ public final class FactoryBuilder {
         if (part == FactoryPart.ALL) {
             fuel = NuclearDistrict.localIron(dataset, plan, layout, fuelNodes, fuel, whole, centre == null ? null : centre.furnaces());
         }
+        if (turns == 1) {
+            fuel = NuclearDistrict.localSulfur(dataset, plan, layout, fuelNodes, fuel, whole);
+        }
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
         }
@@ -339,7 +342,7 @@ public final class FactoryBuilder {
             }
         }
         if (joined == null) {
-            throw invalid("Wybrane słupy nie dosięgną centrum przepalania. Wybierz słupy o większym zasięgu albo piece razem z fabryką.");
+            throw invalid("Wybrane słupy nie dosięgną centrum przepalania. Wybierz słupy o większym zasięgu albo inne położenie centrum przepalania.");
         }
         List<String> warnings = joined.isJoined() ? List.of()
                 : List.of("Taśm i rur z centrum przepalania nie da się tu poprowadzić automatycznie. Połącz w grze jego wyjścia z wejściami fabryki.");

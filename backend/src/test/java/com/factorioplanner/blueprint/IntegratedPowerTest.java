@@ -243,6 +243,40 @@ class IntegratedPowerTest {
     }
 
     @Test
+    void horizontalFactoryWithoutFurnacesDoesNotExportSulfurForItsOwnNuclearDistrict() {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .perMinute("chemical-science-pack", 45)
+                .poweredBy(new PowerSettings("nuclear", null, true, 300.0, true, true))
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
+        var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
+        var factory = new FactoryBuilder(new LayoutAnalyzer()).build(VANILLA_2, plan, layout, PoleChoice.DEFAULT,
+                FactoryPart.WITHOUT_SMELTING, FactoryStyle.MAIN_BUS, true);
+        var acidPlant = factory.entities().stream().filter(e -> e.details() instanceof PlacedEntity.MachineWork w
+                && w.recipeId().equals("sulfuric-acid")).findFirst().orElseThrow();
+        int mainTop = factory.entities().stream().filter(e -> e.details() instanceof PlacedEntity.MachineWork w
+                && w.recipeId().endsWith("science-pack")).mapToInt(PlacedEntity::top).min().orElseThrow();
+        assertThat(factory.entities()).anyMatch(e -> e.details() instanceof PlacedEntity.MachineWork w
+                && w.recipeId().equals("sulfur") && e.top() < mainTop);
+        assertThat(factory.ports()).noneMatch(p -> p.itemId().equals("sulfur"));
+        assertThat(factory.ports()).anyMatch(p -> p.isInput() && p.itemId().equals("petroleum-gas") && p.y() < mainTop);
+        assertThat(factory.ports()).filteredOn(p -> !p.isInput() && p.itemId().equals("sulfuric-acid"))
+                .hasSize(1).allMatch(p -> p.y() < mainTop && Math.abs(p.x() - acidPlant.left()) + Math.abs(p.y() - acidPlant.top()) < 50);
+    }
+
+    @Test
+    void requestedSulfurStillHasAnOutputWhenNuclearFuelAlsoNeedsIt() {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("chemical-science-pack", 45)
+                .perMinute("sulfur", 60).poweredBy(new PowerSettings("nuclear", null, true, 300.0, true, true))
+                .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build();
+        var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
+        var factory = new FactoryBuilder(new LayoutAnalyzer()).build(VANILLA_2, plan, layout, PoleChoice.DEFAULT,
+                FactoryPart.WITHOUT_SMELTING, FactoryStyle.MAIN_BUS, true);
+        double output = factory.ports().stream().filter(p -> !p.isInput() && p.itemId().equals("sulfur"))
+                .mapToDouble(Port::perSecond).sum();
+        assertThat(output).isGreaterThanOrEqualTo(1.0 - 1e-6);
+    }
+
+    @Test
     void suppliesEightReactorsFromTheSameFrontageAsTheFuelDistrict() {
         for (boolean kovarex : List.of(false, true)) {
             var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)

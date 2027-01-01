@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Field, Segmented } from '../../components/fields';
 import type { BusDirection, Smelting } from '../../types/plan';
-import { CENTRE_SIDES, centreHint, centreSide, isCentre } from '../../utils/smeltingGroup';
+import { CENTRE_SIDES, centreHint, centreSide, defaultCentre, isCentre, normalSmelting } from '../../utils/smeltingGroup';
 import styles from './planner.module.css';
 
 /** Furnaces, then the belts they feed, then the blocks that use the plates. */
@@ -47,17 +47,6 @@ function CentreSketch() {
 
 const CHOICES: { id: Smelting; name: string; text: string; start: string; sketch: ReactNode }[] = [
   {
-    id: 'INCLUDED',
-    name: 'Razem z fabryką',
-    text: 'Doprowadzasz rudę. Piece stoją na początku, a ich płyty rozchodzą się na pakiety i resztę. Wszystko jest w jednym blueprincie.',
-    start: 'Piece zaczynają od pustych taśm, więc płyty dojdą do dalszych maszyn dopiero po chwili. Podłącz całą rudę od razu.',
-    sketch: (
-      <Sketch>
-        <rect x="8" y="2" width="188" height="72" {...frame} />
-      </Sketch>
-    ),
-  },
-  {
     id: 'CENTRE_WEST',
     name: 'Centrum obok fabryki',
     text: 'Doprowadzasz rudę. Wszystkie piece stoją razem po wybranej stronie fabryki: z lewej, z prawej, nad nią albo pod nią. Gotowe płyty wchodzą do niej taśmami. Centrum skopiujesz razem z fabryką albo jako osobny blueprint.',
@@ -78,6 +67,17 @@ const CHOICES: { id: Smelting; name: string; text: string; start: string; sketch
   },
 ];
 
+const CITY_CHOICES: typeof CHOICES = [
+  {
+    id: 'INCLUDED',
+    name: 'Piece w blokach kolejowych',
+    text: 'Piece stoją we własnych blokach city blocks, połączonych torami z produkcją.',
+    start: 'Doprowadź rudę do bloków przepalania.',
+    sketch: <CentreSketch />,
+  },
+  ...CHOICES.filter(({ id }) => id === 'SEPARATE'),
+];
+
 interface SmeltingPickerProps {
   /** Nothing is marked until the user chooses. */
   smelting: Smelting | undefined;
@@ -90,14 +90,15 @@ interface SmeltingPickerProps {
 
 /** Whether the furnaces are designed into the factory or stand on their own. */
 export function SmeltingPicker({ smelting: chosen, direction, isCity = false, onChange }: SmeltingPickerProps) {
-  const smelting = isCity && isCentre(chosen) ? 'INCLUDED' : chosen;
+  const smelting = chosen === undefined ? undefined : isCity && isCentre(chosen) ? 'INCLUDED' : isCity ? chosen : normalSmelting(chosen, direction);
   const centre = centreSide(smelting, direction);
-  const start = CHOICES.find(({ id }) => id === smelting || (centre !== undefined && isCentre(id)))?.start;
+  const choices = isCity ? CITY_CHOICES : CHOICES;
+  const start = choices.find(({ id }) => id === smelting || (centre !== undefined && isCentre(id)))?.start;
   return (
     <>
     <div className={styles.schemes} role="group" aria-label="Przepalanie rudy">
-      {CHOICES.filter(({ id }) => !isCity || !isCentre(id)).map(({ id, name, text, sketch }) => (
-        <button key={id} type="button" className={styles.scheme} aria-pressed={id === smelting || (centre !== undefined && isCentre(id))} onClick={() => onChange(isCentre(id) && centre ? centre : id)}>
+      {choices.map(({ id, name, text, sketch }) => (
+        <button key={id} type="button" className={styles.scheme} aria-pressed={id === smelting || (centre !== undefined && isCentre(id))} onClick={() => onChange(isCentre(id) ? centre ?? defaultCentre(direction) : id)}>
           {sketch}
           <b>{name}</b>
           <span>{text}</span>

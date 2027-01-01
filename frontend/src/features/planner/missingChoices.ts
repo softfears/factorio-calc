@@ -77,7 +77,7 @@ export function missingChoices(answers: SchemeAnswers): MissingChoice[] {
     [makesProducts && !answers.hasAssembler, 'Maszyny montażowe: który tier', 'scheme-assemblers'],
     [makesProducts && !answers.hasInserter, 'Najlepsze podajniki, jakie masz', 'scheme-inserters'],
     [!answers.hasBelt, 'Rodzaj taśm', 'scheme-belts'],
-    [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: razem z fabryką, w centrum obok czy osobno', 'scheme-smelting'],
+    [makesProducts && !answers.hasSmelting, 'Przepalanie rudy: w centrum obok fabryki lub osobno', 'scheme-smelting'],
     [makesProducts && !answers.isModulesDecided, 'Moduły w maszynach: jakie czy bez', 'scheme-modules'],
     [makesProducts && answers.lacksModuleTier, 'Poziom modułów', 'scheme-modules'],
     [makesProducts && answers.canPave && !answers.isFlooringDecided, 'Podłoże: które czy bez', 'scheme-flooring'],
