@@ -76,6 +76,10 @@ final class BlockDivider {
         return Stream.of(rest, served);
     }
 
+    int directTransfers() {
+        return handedOver.size();
+    }
+
     boolean handsOver() {
         return !handedOver.isEmpty();
     }
@@ -95,7 +99,16 @@ final class BlockDivider {
         int widest = Math.max(width, Math.min(WIDEST, (int) Math.sqrt(area * 1.5)));
         List<RowTask> open = new ArrayList<>(tasks);
         if (isDirectAllowed) {
-            solids().sorted(Comparator.comparingDouble((ItemNet n) -> -stream(n))).toList().forEach(n -> handOver(n, open, widest));
+            Map<String, RowTask> byId = new HashMap<>();
+            tasks.forEach(t -> byId.put(t.nodeId(), t));
+            List<DirectPairs.Pair<Transfer>> possible = solids().map(n -> transfer(n, byId, widest))
+                    .flatMap(Optional::stream).sorted(Comparator.comparingDouble(t -> -t.value().rate())).toList();
+            for (var pair : DirectPairs.select(possible)) {
+                groups.add(pair.value().group());
+                handedOver.add(pair.value().net());
+                open.remove(byId.get(pair.maker()));
+                open.remove(byId.get(pair.user()));
+            }
         }
         for (RowTask task : open) {
             BlockDesign design = design(task);
@@ -108,27 +121,25 @@ final class BlockDivider {
         }
     }
 
-    private double stream(ItemNet net) {
-        return tasks.stream().filter(t -> net.consumers.contains(t.nodeId())).mapToDouble(t -> t.machines() * t.plannedRate(net.item, false)).sum();
+    private record Transfer(ItemNet net, Group group, double rate) {
     }
 
-    /** Puts the makers of an item right beside its users if nobody else needs it. */
-    private void handOver(ItemNet net, List<RowTask> open, int widest) {
+    /** Only geometrically feasible pairs with enough inserter and belt capacity compete. */
+    private Optional<DirectPairs.Pair<Transfer>> transfer(ItemNet net, Map<String, RowTask> byId, int widest) {
         if (net.isSupplied || net.isDelivered || net.producers.size() != 1 || net.consumers.size() != 1) {
-            return;
+            return Optional.empty();
         }
-        RowTask maker = open.stream().filter(t -> net.producers.contains(t.nodeId())).findFirst().orElse(null);
-        RowTask user = open.stream().filter(t -> net.consumers.contains(t.nodeId())).findFirst().orElse(null);
+        RowTask maker = byId.get(net.producers.iterator().next());
+        RowTask user = byId.get(net.consumers.iterator().next());
         if (maker == null || user == null || maker == user || maker.outputs().size() != 1 || !maker.fluids().isEmpty() || !user.fluids().isEmpty()) {
-            return;
+            return Optional.empty();
         }
         DirectDesigner direct = new DirectDesigner(designer, pole, maker, user, net.item);
-        direct.fewestBlocks(widest).ifPresent(count -> {
-            groups.add(new Group(Set.of(maker.nodeId(), user.nodeId()), c -> direct.blocks(c, widest), count));
-            handedOver.add(net);
-            open.remove(maker);
-            open.remove(user);
-        });
+        var count = direct.fewestBlocks(widest);
+        if (count.isEmpty()) return Optional.empty();
+        Group group = new Group(Set.of(maker.nodeId(), user.nodeId()), c -> direct.blocks(c, widest), count.getAsInt());
+        return Optional.of(new DirectPairs.Pair<>(maker.nodeId(), user.nodeId(),
+                new Transfer(net, group, user.machines() * user.plannedRate(net.item, false))));
     }
 
     private void split(Group group, ItemNet net) {

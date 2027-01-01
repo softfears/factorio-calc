@@ -923,3 +923,28 @@ Skrzynie i warsztat sprawdzono na dwóch pakietach: w zwartej fabryce i na main 
 (1.1.110). Zniszczone i uszkodzone budynki wróciły w 1–2 minuty, tylko na main busie ostatni czekał około 7 minut, aż warsztat zrobi jego część. W zwartej fabryce bez obrony wszystkie 10 rodzajów części
 osiągnęło pełny zapas przed 50. minutą i na nim stanęło. Z obroną po 25 minutach pełne były wszystkie poza amunicją (651 z 1000) w 1.1, a na main busie
 poza amunicją (1020 z 1760) i rurami (18 z 20).
+
+## Jak generator porównuje warianty
+
+Przed wytyczeniem taśm generator usuwa powtórzone harmonogramy main busa.
+Kolejność obszarów i strona magistrali pozostają częścią porównania.
+Po wytyczeniu tras porównuje niedobory i wymiary gotowych wariantów.
+Przy remisie preferuje mniej rozdzielaczy i par taśm podziemnych. W wariancie
+zwartym uwzględnia również miejsce na skrzynie robotów i liczbę strumieni
+z niedoborem. Wybiera spośród znalezionych układów, bez gwarancji globalnego minimum.
+
+Jeżeli kilka sąsiednich receptur może przekazywać przedmioty bez taśm,
+generator porównuje pary o najwyższym przepływie z doborem zaczynającym
+od końców łańcucha. Zmienia dobór, gdy pozwala to połączyć więcej par.
+Przykładowo w łańcuchu A → B → C → D może połączyć A z B i C z D.
+Nadal sprawdza miejsce w rzędzie i przepustowość podajników.
+
+City Blocks porównuje prostokąty o różnej liczbie kolumn, z miejscem na stacje
+wjazdowe i wyjazdowe. Poszerza siatkę tylko wtedy, gdy zmniejszy liczbę pustych
+bloków i szerokość nie przekroczy dwukrotnej wysokości. Przy zamianie dwóch
+bloków przelicza zmianę drogi pociągów i zachowuje najlepszy znaleziony układ.
+
+Przed zapisaniem blueprintu lub jego księgi eksporter sprawdza liczbę kopii,
+indeksy końców przewodów, współrzędne portów, ich przepływy i zgodność medium
+z taśmą lub rurą. Port rozruchowy może mieć zerowe stałe zapotrzebowanie.
+Kontrola struktury nie mierzy produkcji. Do tego służy [próba w grze](proba-blueprintu.md).

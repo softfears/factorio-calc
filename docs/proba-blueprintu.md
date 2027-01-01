@@ -172,7 +172,7 @@ Bez `FACTORIO_SCIENCE_SPM` wykonywane są wszystkie sześć przypadków.
 W GitHub Actions wybierz **Science throughput → Run workflow**.
 Każdy próg działa w osobnym zadaniu i publikuje raport Surefire z pomiarami.
 Zadania uruchamiają się też automatycznie w PR zmieniającym definicję macierzy
-lub jej stanowisko pomiarowe; zwykły PR nie uruchamia tej kosztownej macierzy.
+lub jej stanowisko pomiarowe oraz wybrane klasy generatora i kontroli eksportu.
 Niezależna kalibracja przejazdu przez taśmy 15, 30 i 45 szt./s sprawdza,
 czy stanowisko nie jest wąskim gardłem. Dla nieograniczonych dostaw na
 taśmę z ułamkowym odstępem między przedmiotami (np. niebieską) stanowisko

@@ -10,6 +10,13 @@ on:
       - 'backend/src/main/java/com/factorioplanner/trial/TrialCase.java'
       - 'backend/src/main/java/com/factorioplanner/trial/TrialRunner.java'
       - 'backend/src/main/resources/blueprint-trial/**'
+      - 'backend/src/main/java/com/factorioplanner/construction/CityMap.java'
+      - 'backend/src/main/java/com/factorioplanner/construction/CityBuilder.java'
+      - 'backend/src/main/java/com/factorioplanner/construction/CompactBuilder.java'
+      - 'backend/src/main/java/com/factorioplanner/construction/BusDesigner.java'
+      - 'backend/src/main/java/com/factorioplanner/construction/BlockDivider.java'
+      - 'backend/src/main/java/com/factorioplanner/construction/DirectPairs.java'
+      - 'backend/src/main/java/com/factorioplanner/blueprint/BlueprintPreflight.java'
   workflow_dispatch:
 
 permissions:
@@ -20,6 +27,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  generator-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Check compact layouts, direct transfer, main bus and rail cities
+        run: >-
+          mvn -B test -f backend/pom.xml
+          '-Dtest=GeneratorOptimizationTest,BlueprintPreflightTest,CityBlocksExportTest,BlueprintExporterTest#factoriesAreCompact+inserterPassesCablesOnWithoutABelt+samePlanGivesTheSameBlueprint,MainBusExportTest#wideBusAvoidsRepeatedRefillCascades+samePlanGivesTheSameBlueprint'
+
   science-throughput:
     runs-on: ubuntu-latest
     timeout-minutes: 90
