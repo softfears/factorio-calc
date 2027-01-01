@@ -48,11 +48,10 @@ final class BusItem {
 
     boolean hasCompleteBalance() {
         int size = lanes.size();
-        // Three alternating splitters leave a small residual imbalance. Reuse its
-        // six-row mixer only when the planned remaining load has generous headroom.
-        boolean enoughHeadroom = size == 3 && demand <= net.beltRate() * size * 0.85;
-        return balancedLanes.equals(lanes) && (size == 2 || size == 4 || enoughHeadroom)
-                && lanes.getLast().x - lanes.getFirst().x == size - 1;
+        // A complete network can be reused even across gaps. Non-power-of-two mixers are approximate, so only
+        // reuse those when there is headroom; any tap, join or gather still invalidates the previous balance.
+        boolean enoughHeadroom = size > 2 && demand <= net.beltRate() * size * 0.85;
+        return balancedLanes.equals(lanes) && (BalancerNetwork.isPowerOfTwo(size) || enoughHeadroom);
     }
 
     void markBalanced() {

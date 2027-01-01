@@ -240,7 +240,7 @@ class MainBusExportTest {
         plan.targets().forEach(t -> assertThat(made.getOrDefault(t.itemId(), 0.0)).as(t.itemId()).isGreaterThanOrEqualTo(t.perSecond() * 0.95));
     }
 
-    /** Two, three and four belts have different balancers. Larger numbers stand in groups that are balanced less exactly. */
+    /** All output belts carry similar amounts, including those in different groups. */
     @ParameterizedTest
     @CsvSource({"electronic-circuit, 14, 2", "electronic-circuit, 20, 3", "electronic-circuit, 26, 4", "electronic-circuit, 38, 6", "copper-cable, 85, 8"})
     void beltsOfAnItemCarryEqualShares(String itemId, int perSecond, int belts) {
@@ -253,7 +253,7 @@ class MainBusExportTest {
         // Every area needs whole machines, so together they may make a little more than planned.
         double average = arrived.stream().mapToInt(n -> n).sum() / 300.0 / belts;
         assertThat(average).isBetween(0.95 * perSecond / belts, 1.1 * perSecond / belts);
-        assertThat(arrived).hasSize(belts).allSatisfy(n -> assertThat(n / 300.0).isCloseTo(average, withinPercentage(belts > 4 ? 15 : 5)));
+        assertThat(arrived).hasSize(belts).allSatisfy(n -> assertThat(n / 300.0).isCloseTo(average, withinPercentage(5)));
     }
 
     /** Machines empty one side of a belt first. Unless branches take from both sides, the other one stands and a tenth is missing. */
