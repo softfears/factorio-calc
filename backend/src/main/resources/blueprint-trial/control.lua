@@ -235,6 +235,44 @@ local TRAINS = {["locomotive"] = true, ["cargo-wagon"] = true, ["fluid-wagon"] =
 local TRACKS = {["straight-rail"] = true, ["half-diagonal-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["curved-rail"] = true}
 local function build_step(kind) return TRACKS[kind] and 1 or TRAINS[kind] and 3 or 2 end
 
+-- A native loader provides the exact belt speed without discrete Lua insertion.
+-- Only unrestricted sources on the external edge qualify; limited or single-lane
+-- supplies keep the metered Lua fixture. Display panels are decorative and can
+-- occupy the second tile of an external port, where the chest needs to stand.
+local function native_input(surface, force, entity, p)
+  if not v2 or not p.input or p.fluid or p.limited or p.oneSide or case.beltStack ~= 1
+      or entity.type ~= "transport-belt" then return false end
+  local gap = ITEM_LENGTH / entity.prototype.belt_speed
+  if gap == math.floor(gap) then return false end -- integer cadence is exact in Lua
+  local direction = ({NORTH={0,-1,defines.direction.north}, EAST={1,0,defines.direction.east},
+    SOUTH={0,1,defines.direction.south}, WEST={-1,0,defines.direction.west}})[p.edge]
+  if not direction then return false end
+  local inward = (direction[3]+8)%16
+  if entity.direction ~= inward then return false end
+  local name = "factory-planner-trial-loader-" .. entity.name
+  if not prototypes.entity[name] then return false end
+  local x, y = entity.position.x, entity.position.y
+  local first = {x=x+direction[1], y=y+direction[2]}
+  local second = {x=x+2*direction[1], y=y+2*direction[2]}
+  if not surface.can_place_entity{name=name, position=first, direction=inward, force=force} then return false end
+  if not surface.can_place_entity{name="infinity-chest", position=second, force=force} then
+    local panels = surface.find_entities_filtered{area={{second.x-0.4,second.y-0.4},{second.x+0.4,second.y+0.4}}}
+    if #panels ~= 1 or panels[1].type ~= "display-panel" then return false end
+    panels[1].destroy()
+  end
+  if not surface.can_place_entity{name="infinity-chest", position=second, force=force} then return false end
+  local chest = surface.create_entity{name="infinity-chest", position=second, force=force}
+  local loader = surface.create_entity{name=name, position=first, force=force, direction=inward, type="output"}
+  if not chest or not loader then
+    if chest then chest.destroy() end
+    if loader then loader.destroy() end
+    return false
+  end
+  chest.remove_unfiltered_items = true
+  chest.set_infinity_container_filter(1,{name=p.item,count=100,mode="at-least"})
+  return true
+end
+
 local function build()
   local inventory = game.create_inventory(1)
   local stack = inventory[1]
@@ -283,7 +321,7 @@ local function build()
   for _, p in pairs(case.ports) do
     local entity = at(p.x, p.y, p.fluid and PIPES or BELTS)
     if entity then ports[#ports + 1] = {entity = entity, item = p.item, input = p.input, fluid = p.fluid, rate = p.rate / 60, limited = p.limited, one_side = p.oneSide, credit = {0, 0},
-      last = game.tick - 1, next = game.tick}
+      native = native_input(surface, force, entity, p), last = game.tick - 1, next = game.tick}
     else lost = lost + 1 end
   end
   local chests = {}
@@ -592,7 +630,7 @@ script.on_event(defines.events.on_tick, function()
   local passed = game.tick - factory.start
   local tick = game.tick
   for _, port in ipairs(factory.ports) do
-    if tick >= port.next then
+    if not port.native and tick >= port.next then
       local ticks = tick - port.last
       port.last = tick
       if port.input then port.next = tick + serve_input(factory, port, ticks)

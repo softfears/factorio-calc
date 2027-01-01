@@ -191,6 +191,7 @@ final class TrialCase {
         table.put("x", port.x());
         table.put("y", port.y());
         table.put("item", port.itemId());
+        if (port.edge() != null) table.put("edge", port.edge().name());
         table.put("input", port.isInput());
         table.put("fluid", dataset.item(port.itemId()).isFluid());
         table.put("rate", port.isInput() && request.supply().isLimited() ? port.perSecond() * request.supply().share() : port.perSecond());

@@ -172,6 +172,11 @@ Bez `FACTORIO_SCIENCE_SPM` wykonywane są wszystkie sześć przypadków.
 W GitHub Actions wybierz **Science throughput → Run workflow**.
 Każdy próg działa w osobnym zadaniu i publikuje raport Surefire z pomiarami.
 Zadania uruchamiają się też automatycznie w PR zmieniającym definicję macierzy
-lub jej workflow; zwykły PR nie uruchamia tej kosztownej macierzy.
+lub jej stanowisko pomiarowe; zwykły PR nie uruchamia tej kosztownej macierzy.
+Niezależna kalibracja przejazdu przez taśmy 15, 30 i 45 szt./s sprawdza,
+czy stanowisko nie jest wąskim gardłem. Dla nieograniczonych dostaw na
+taśmę z ułamkowym odstępem między przedmiotami (np. niebieską) stanowisko
+używa testowego loadera o prędkości taśmy, gdy mieści się przy porcie.
+Dostawy ograniczone, jednostronne i pozostałe porty korzystają z licznika Lua.
 Błąd lub przekroczenie limitu
 oznacza niezaliczony przypadek, a nie potwierdzenie wydajności.

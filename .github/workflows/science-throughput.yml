@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/science-throughput.yml'
       - 'backend/src/test/java/com/factorioplanner/trial/ScienceThroughputTest.java'
+      - 'backend/src/test/java/com/factorioplanner/trial/TrialTest.java'
+      - 'backend/src/main/java/com/factorioplanner/trial/TrialCase.java'
+      - 'backend/src/main/java/com/factorioplanner/trial/TrialRunner.java'
+      - 'backend/src/main/resources/blueprint-trial/**'
   workflow_dispatch:
 
 permissions:
@@ -39,6 +43,9 @@ jobs:
           curl --fail --location --retry 3 https://factorio.com/get-download/2.1.28/headless/linux64 -o "$RUNNER_TEMP/factorio.tar.xz"
           tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP/factorio-headless" --strip-components=1
           echo "FACTORIO_EXECUTABLE=$RUNNER_TEMP/factorio-headless/bin/x64/factorio" >> "$GITHUB_ENV"
+      - name: Calibrate full-speed sources on all belt tiers
+        if: matrix.spm == 300
+        run: mvn -B test -f backend/pom.xml '-Dtest=TrialTest#unlimitedInputCanFillBothBeltLanes'
       - name: Measure six science packs from a cold start
         run: mvn -B test -f backend/pom.xml -Dtest=ScienceThroughputTest
       - name: Upload measurements and reports

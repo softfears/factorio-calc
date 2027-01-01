@@ -165,7 +165,7 @@ class TrialTest {
 
     /** Calibrate the native test fixture independently of any factory construction or recipe. */
     @ParameterizedTest
-    @CsvSource({"transport-belt, 15", "fast-transport-belt, 30", "express-transport-belt, 45"})
+    @CsvSource({"express-transport-belt, 45", "transport-belt, 15", "fast-transport-belt, 30"})
     @EnabledIfEnvironmentVariable(named = "FACTORIO_EXECUTABLE", matches = ".+")
     void unlimitedInputCanFillBothBeltLanes(String belt, int capacity) throws Exception {
         double rate = capacity * 0.98;
