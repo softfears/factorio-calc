@@ -114,18 +114,25 @@ final class SectionPacker {
      * All exposed inputs still point north, i.e. west after rotation.
      */
     private Result wideFrontage(List<Result> sections) {
-        List<Result> candidates = new ArrayList<>();
+        List<Frontage> candidates = new ArrayList<>();
         for (int count = 1; count <= Math.min(MAX_FRONTAGE_ROWS, sections.size()); count++) {
             List<List<Result>> groups = balancedRows(sections, count);
             List<Result> rows = groups.stream().map(this::row).toList();
-            Result candidate = frontage(rows);
-            if (candidate != null) {
-                candidates.add(candidate);
-            }
+            List<Result> byDemand = rows.stream().sorted(Comparator.comparingInt((Result r) -> r.ports().size()).reversed()).toList();
+            List<Result> byDensity = rows.stream().sorted(Comparator.comparingDouble((Result r) ->
+                    (double) r.ports().size() / (ground(r).height() + WAY + INLET_SPACING * r.ports().size())).reversed()).toList();
+            Stream.of(rows, byDemand, byDensity).distinct().map(this::frontage)
+                    .filter(java.util.Objects::nonNull).forEach(candidates::add);
         }
-        // Score in final map coordinates: a wide landscape block, not a tall strip.
-        return candidates.stream().sorted(Comparator.comparingDouble(SectionPacker::landscapeScore))
-                .filter(this::connectPoles).findFirst().orElse(null);
+        // Preserve the landscape preference, but include a real cost for every tile of approach route.
+        return candidates.stream().sorted(Comparator.comparingDouble(Frontage::score))
+                .map(Frontage::result).filter(this::connectPoles).findFirst().orElse(null);
+    }
+
+    private record Frontage(Result result, long approachTiles) {
+        double score() {
+            return landscapeScore(result) + 2.0 * approachTiles;
+        }
     }
 
     private static double landscapeScore(Result result) {
@@ -157,11 +164,12 @@ final class SectionPacker {
         return groups;
     }
 
-    private Result frontage(List<Result> rows) {
+    private Frontage frontage(List<Result> rows) {
         List<Result> placed = new ArrayList<>();
         List<Port> open = new ArrayList<>();
         int bottom = 0;
         int outside = -GAP;
+        long approachTiles = 0;
         for (Result row : rows) {
             Area area = ground(row);
             boolean first = placed.isEmpty();
@@ -182,12 +190,13 @@ final class SectionPacker {
                 if (!approach(band.site(), port, lane, turn)) {
                     return null;
                 }
+                approachTiles += (long) port.x() - lane + port.y();
                 open.add(new Port(port.itemId(), true, port.perSecond(), lane, 0));
             }
             outside -= INLET_SPACING * inputs.size() + GAP;
         }
         Result result = merged(placed);
-        return new Result(result.site(), open, result.stations(), result.scarce());
+        return new Frontage(new Result(result.site(), open, result.stations(), result.scarce()), approachTiles);
     }
 
     /** The outer routes always turn farther out than the inner routes, so they never cross. */

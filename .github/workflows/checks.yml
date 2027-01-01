@@ -93,7 +93,7 @@ jobs:
           tar -xJf "$RUNNER_TEMP/factorio.tar.xz" -C "$RUNNER_TEMP/factorio-headless" --strip-components=1
           echo "FACTORIO_EXECUTABLE=$RUNNER_TEMP/factorio-headless/bin/x64/factorio" >> "$GITHUB_ENV"
       - name: Play generated factories in the real game
-        run: mvn -B test -f backend/pom.xml '-Dtest=TrialTest#aBlueprintIsPlayedInTheRealGame,KovarexGameTest'
+        run: mvn -B test -f backend/pom.xml '-Dtest=TrialTest#aBlueprintIsPlayedInTheRealGame,KovarexGameTest,BalancerGameTest'
 
   nuclear-endurance:
     if: github.event_name == 'workflow_dispatch' && inputs.nuclear_endurance

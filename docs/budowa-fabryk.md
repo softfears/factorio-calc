@@ -177,7 +177,7 @@ Zasady układania i ich źródła są w [wytycznych planowania fabryk](wytyczne-
    wyżywiły każdy z nich, a `Block` ustawia w nich słupy.
 3. `BeltLinePlanner` rozdziela przedmioty na taśmy. Kiedy jedna nie wystarcza, kolejna przejmuje nadmiar.
 4. `BlockPlacer` ustawia bloki wieloma sposobami (symulowane wyżarzanie), od najciaśniejszych odstępów.
-5. `BlockRouter` łączy bloki taśmami i rurami, od najmniejszego ustawienia. Trasa może wypchnąć kolidujący
+5. `BlockRouter` łączy bloki taśmami i rurami, od najmniejszego ustawienia. W całej fabryce bez sieci robotów sprawdza również następną propozycję z tej samej partii i porównuje rzeczywistą powierzchnię po ułożeniu połączeń. Trasa może wypchnąć kolidujący
    odcinek innej, a miejsca, o które trasy się biją, drożeją. Wygrywa pierwsze ustawienie, w którym udało się połączyć
    wszystko.
 6. Na dwóch ciaśniejszych stopniach suwaka `Squeezer` ściska połączoną fabrykę (niżej).
@@ -418,7 +418,10 @@ się z samych rozdzielaczy i stoi:
 | 2 | jeden rozdzielacz | dokładny |
 | 4 | 6 rozdzielaczy w 8 rzędach (sieć Beneša) | dokładny, a z każdych dwóch wejść pełne dwa wyjścia |
 | 3 | 6 rzędów rozdzielaczy na zmianę z lewej i z prawej | różnica maleje poniżej 1/50 |
-| więcej | każda grupa osobno, potem jedna wymiana między sąsiednimi grupami i jeszcze raz każda grupa | prawie równy, do 15% różnicy |
+| 8, 16, 32… | wielostopniowa sieć Beneša łącząca również taśmy rozdzielone odstępami | dokładny w modelu rozdzielaczy |
+| pozostałe szerokości | sieć z dodatkowymi wymianami najbardziej nierównych strumieni | docelowo do 2% od idealnego udziału w modelu |
+
+Sieć obejmuje wszystkie taśmy danego materiału, nie tylko sąsiednie grupy. Jeśli od ostatniego pełnego balansowania nie było odgałęzienia, dołączenia ani zebrania strumienia, można wykorzystać istniejący balanser; dla szerokości innych niż potęgi dwójki tylko przy zapasie przepustowości. Testy obejmują nierówno zasilane i zablokowane wyjścia w rzeczywistym Factorio.
 
 Między taśmami przed odgałęzieniem zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
 potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus) i
@@ -503,7 +506,7 @@ Przy każdej innej fabryce okno „Dodaj” pyta, czy postawić obok linię czę
 - **Podajniki bywają wolniejsze od maszyny.** Części powstają w pół sekundy z wielu składników. `DesignedPace` mówi, ile czasu maszyna przepracuje z podajnikami gracza. Gdy wolniejsza maszyna zrobi co najmniej 80% tego samego, stawiamy ją zamiast szybszej. Pozostałe przypadki, np. maszyny montażowe i rury podziemne, okno wymienia z procentem.
 - Plan zakłada podajniki 1,4 raza szybsze niż w najgorszym razie. Tyle nabierały w grze, a zaplanowane na mniej zabierały składniki maszynom stojącym dalej.
 - **Każdy rodzaj części ma swoją sekcję**, a wszystkie sekcje tworzą jeden blok: taśmy, przejścia podziemne, splittery, rury, podajniki czerwone z żółtymi, niebieskie, najmocniejsze, maszyny, piece i słupy. Klient liczy i rysuje każdą sekcję osobno (`partsLinePlans`), z własnymi piecami i półproduktami, i wkłada je do jednej grupy. Eksport poznaje sekcje po tym, że nic ich nie łączy (`PartsLine.sections`).
-- **Blok jest niski** (`SectionPacker`). Sekcje stoją w dwóch rzędach, tyłem do siebie, ze skrzyniami po obu stronach przejścia szerokiego na co najmniej 4 pola. Ruda wchodzi z zewnątrz do obu rzędów. Z podziałów na rzędy wygrywa ten, który zajmuje najmniej miejsca i nie jest wyższy niż szerszy. Wcześniej linia ponad 7500 pól maszyn stawała się rzędem identycznych kopii. Teraz dzieli się tak najwyżej pojedyncza sekcja, a jej części układa się jak zwykłe sekcje. To samo spotyka linie narysowane przed podziałem na sekcje.
+- **Blok jest niski** (`SectionPacker`). Sekcje stoją w dwóch rzędach, tyłem do siebie, ze skrzyniami po obu stronach przejścia szerokiego na co najmniej 4 pola. Ruda wchodzi z zewnątrz do obu rzędów. Z podziałów na rzędy wygrywa ten, który zajmuje najmniej miejsca i nie jest wyższy niż szerszy. Przy poziomej fabryce wejścia pozostają z lewej; algorytm porównuje także kolejność rzędów według liczby portów i ich gęstości, uwzględniając długość dojść w ocenie. Wcześniej linia ponad 7500 pól maszyn stawała się rzędem identycznych kopii. Teraz dzieli się tak najwyżej pojedyncza sekcja, a jej części układa się jak zwykłe sekcje. To samo spotyka linie narysowane przed podziałem na sekcje.
 - **Wspólne wejścia** (`InputTrunks`): w każdym rzędzie najwyżej dwie taśmy albo rury rozwożą po sekcjach to, co łączy najwięcej wejść. Więcej takich taśm oszczędzało niewiele wejść, a blok rósł o 4 pola na każdą.
 - **Strona jest do wyboru** (`partsLineSide`): z lewej, z prawej, u góry albo u dołu, zawsze na mapie, także gdy fabryka jest obrócona. Blok stoi 10 pól od fabryki, żeby było widać, że to dwa osobne bloki, w środku jej obrony, i sam się nie obraca. Taśmy, które wychodziłyby z jednego na drugie, `SideExits` wyprowadza między nimi na boki.
 - Sama linia („Co przenieść”) układa się tak samo, niezależnie od wybranego układu fabryki.

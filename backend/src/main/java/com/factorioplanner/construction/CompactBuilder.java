@@ -177,15 +177,19 @@ final class CompactBuilder {
         while (!waiting.isEmpty()) {
             List<Arrangement> tried = List.copyOf(waiting.subList(0, Math.min(effort.atOnce(), waiting.size())));
             waiting.subList(0, tried.size()).clear();
-            // The first of them that works is the smallest, so those after it can stop.
+            // Estimated size can differ once the routes and poles are placed. For the whole
+            // factory, finish one additional candidate in the same batch and compare actual sizes.
+            int extra = isWhole && robots == null ? 1 : 0;
             AtomicInteger first = new AtomicInteger(tried.size());
             List<Optional<Result>> results = IntStream.range(0, tried.size()).parallel().mapToObj(i -> {
-                Optional<Result> result = connect(tried.get(i), effort, () -> first.get() < i);
+                Optional<Result> result = connect(tried.get(i), effort, () -> first.get() + extra < i);
                 result.ifPresent(r -> first.accumulateAndGet(i, Math::min));
                 return result;
             }).toList();
             if (first.get() < tried.size()) {
-                return results.get(first.get()).orElseThrow();
+                return results.subList(first.get(), Math.min(first.get() + extra + 1, results.size())).stream()
+                        .flatMap(Optional::stream).min(Comparator.comparingInt((Result r) -> r.scarce().size())
+                                .thenComparingLong(CompactBuilder::area).thenComparingInt(r -> r.site().entities().size())).orElseThrow();
             }
             tried.forEach(a -> failures[a.gap()]++);
             waiting.removeIf(a -> failures[a.gap()] >= effort.hopeless());

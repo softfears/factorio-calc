@@ -42,12 +42,10 @@ final class SmeltingCentre {
     static final int ENTRY = 3;
     /** Furnaces beyond the planned stream of a belt, like the spare machines of the factory. */
     private static final double SPARE = 1 + RowTask.SPARE;
-    /** So much of another line of furnaces is not worth building. */
-    private static final double NEGLIGIBLE_LINE = 0.02;
     /** A long line can be folded into so many shorter ones. */
     private static final int MOST_FOLDS = 9;
     /** Materialize only the most promising shapes; scoring the real belts and poles can reverse the estimate. */
-    private static final int TRIED_WIDTHS = 3;
+    private static final int TRIED_WIDTHS = 5;
     private static final double NOTICEABLE = 0.01;
 
     /**
@@ -190,8 +188,7 @@ final class SmeltingCentre {
                 : (int) Math.floor(mostWithOre(want.before()) * want.before().speed() / plan.task().fullRate(want.before().made(), false) + 1e-6));
         most = Math.max(1, Math.ceilDiv(most, folds));
         int machines = Math.max(1, (int) Math.ceil(want.perSecond() / plan.speed() - 1e-6));
-        int count = Math.max(1, (int) Math.ceil((double) machines / most - NEGLIGIBLE_LINE));
-        List<SmeltingLine> lines = lines(want, machines, most, count);
+        List<SmeltingLine> lines = lines(want, machines, most, 1);
         // Of three equal lines two would share a side.
         while (!fitsOnBothSides(lines, plan) && lines.size() < machines) {
             lines = lines(want, machines, most, lines.size() + 1);
@@ -199,14 +196,21 @@ final class SmeltingCentre {
         return new Bundle(want, lines);
     }
 
-    private List<SmeltingLine> lines(Want want, int machines, int most, int count) {
-        List<SmeltingLine> lines = new ArrayList<>();
+    private List<SmeltingLine> lines(Want want, int machines, int most, int minimumRows) {
+        return rowSizes(machines, most, minimumRows).stream()
+                .map(share -> new SmeltingLine(want.plan(), share, want.before(), pole)).toList();
+    }
+
+    /** Evenly fold the row without rounding away even a single furnace or exceeding the belt capacity. */
+    static List<Integer> rowSizes(int machines, int most, int minimumRows) {
+        int count = Math.max(Math.ceilDiv(machines, most), minimumRows);
+        List<Integer> sizes = new ArrayList<>(count);
         for (int left = machines, open = count; open > 0; open--) {
             int share = Math.ceilDiv(left, open);
-            lines.add(new SmeltingLine(want.plan(), Math.min(share, most), want.before(), pole));
+            sizes.add(share);
             left -= share;
         }
-        return lines;
+        return sizes;
     }
 
     /**
@@ -263,9 +267,14 @@ final class SmeltingCentre {
         for (int index : widths) {
             // Moving and building lines mutates their positions. Never reuse them from another attempt.
             Attached candidate = join(factory, choices(wants).get(index), null);
-            if (candidate != null && (best == null || ground(candidate) < ground(best))) best = candidate;
+            if (candidate != null && (best == null || smaller(candidate, best))) best = candidate;
         }
         return best;
+    }
+
+    private static boolean smaller(Attached candidate, Attached previous) {
+        int area = Long.compare(ground(candidate), ground(previous));
+        return area < 0 || area == 0 && candidate.whole().site().entities().size() < previous.whole().site().entities().size();
     }
 
     private static long ground(Attached attached) {
@@ -367,7 +376,7 @@ final class SmeltingCentre {
         // Belts between the lines leave less room for poles. A plain stack can also win once
         // the connection corridors and input extensions occupy real tiles.
         Attached plain = joinAbove(factory, SmeltingStack.smallestPlain(withGaps(wants, strands), ground));
-        return joined == null || plain != null && ground(plain) < ground(joined) ? plain : joined;
+        return joined == null || plain != null && smaller(plain, joined) ? plain : joined;
     }
 
     /** @param strands {@code null} for what only passes by */

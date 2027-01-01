@@ -13,7 +13,7 @@ import java.util.stream.IntStream;
  */
 final class BusColumns {
 
-    /** Belts of one item that stand side by side at most, because larger numbers cannot be balanced together. */
+    /** Belts of one item that stand side by side at most, leaving gaps for branch crossings. */
     static final int GROUP = 4;
     static final int GAP = 2;
     /** Belts of several items side by side. */

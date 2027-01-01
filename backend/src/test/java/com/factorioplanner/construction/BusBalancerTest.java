@@ -46,8 +46,9 @@ class BusBalancerTest {
         item.lanes.set(1, new BusLane(BELT, 1, 1));
         assertThat(item.hasCompleteBalance()).isFalse();
         item.lanes.set(1, new BusLane(BELT, 3, 0));
-        item.markBalanced();
         assertThat(item.hasCompleteBalance()).isFalse();
+        item.markBalanced();
+        assertThat(item.hasCompleteBalance()).isTrue();
     }
 
     @Test

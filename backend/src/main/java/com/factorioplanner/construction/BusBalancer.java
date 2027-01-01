@@ -2,7 +2,7 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.logistics.Belt;
 
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -22,56 +22,64 @@ final class BusBalancer {
         this.rows = rows;
     }
 
-    /**
-     * Mixes the belts of an item, so that each of them brings and carries the same share. Without it the belt nearest to
-     * the areas would run all the time while the farthest one stands. Groups are mixed one by one and then through their
-     * nearest belts, which leaves a small difference between groups.
-     */
+    /** Mix the complete set of active lanes, including separate groups on the other side of a gap. */
     int balance(Belt belt, List<BusLane> lanes, int firstRow) {
-        List<List<BusLane>> groups = new ArrayList<>();
-        for (BusLane lane : lanes) {
-            if (groups.isEmpty() || groups.getLast().getLast().x + 1 != lane.x) {
-                groups.add(new ArrayList<>());
-            }
-            groups.getLast().add(lane);
+        if (lanes.size() < 2) {
+            return firstRow;
         }
-        int row = balanceGroups(belt, groups, firstRow);
-        if (groups.size() > 1) {
+        if (lanes.size() <= 4 && lanes.getLast().x - lanes.getFirst().x == lanes.size() - 1) {
+            return balanceGroup(belt, lanes, firstRow);
+        }
+        int row = firstRow;
+        for (List<BalancerNetwork.Pair> stage : BalancerNetwork.stages(lanes.size())) {
             int below = row;
-            for (int i = 0; i + 1 < groups.size(); i++) {
-                below = exchange(belt, groups.get(i).getLast(), groups.get(i + 1).getFirst(), below);
+            // Put disjoint switches side by side. Switches that cross a lane used by another switch in the same
+            // stage need different rows, but mixing disjoint pairs is independent of their placement order.
+            for (BalancerNetwork.Pair pair : stage.stream().sorted(Comparator.comparingInt(BalancerNetwork.Pair::left)).toList()) {
+                below = Math.max(below, exchange(belt, lanes.get(pair.left()), lanes.get(pair.right()), row));
             }
-            row = balanceGroups(belt, groups, below);
+            row = below;
         }
         return row;
     }
 
-    private int balanceGroups(Belt belt, List<List<BusLane>> groups, int firstRow) {
-        return groups.stream().filter(g -> g.size() > 1).mapToInt(g -> balanceGroup(belt, g, firstRow)).max().orElse(firstRow);
-    }
-
-    /** Mixes the belts on both sides of the free columns between two groups. @return first row below */
+    /** Mix any two lanes, with the other lanes diving below the two horizontal belts for three rows. */
     private int exchange(Belt belt, BusLane west, BusLane east, int firstRow) {
-        int row = firstRow;
-        while (!isOrdinary(List.of(west, east), row, 3) || !rows.canClear(west.x + 1, row, row + 2) || !rows.canClear(east.x - 1, row, row + 2)) {
-            row = nextRow(firstRow, row, List.of(west, east), 3);
+        if (east.x == west.x + 1) {
+            return balanceGroup(belt, List.of(west, east), firstRow);
         }
-        rows.clear(west.x + 1, row, row + 2);
-        rows.clear(east.x - 1, row, row + 2);
+        List<BusLane> pair = List.of(west, east);
+        int row = firstRow;
+        while (!isOrdinary(pair, row, 3) || !canCross(west.x, east.x, row)) {
+            row = nextRow(firstRow, row, pair, 3);
+        }
+        for (int x = west.x + 1; x < east.x; x++) {
+            rows.clear(x, row, row + 2);
+        }
         for (int i = 0; i < 3; i++) {
             west.split(row + i);
             east.split(row + i);
         }
-        site.beltTile(belt, new Tile(west.x, row), Direction.EAST);
-        site.beltTile(belt, new Tile(west.x + 1, row), Direction.SOUTH);
-        site.beltTile(belt, new Tile(east.x, row), Direction.WEST);
-        site.beltTile(belt, new Tile(east.x - 1, row), Direction.SOUTH);
-        mix(belt, west.x + 1, row + 1);
-        site.beltTile(belt, new Tile(west.x + 1, row + 2), Direction.WEST);
-        site.beltTile(belt, new Tile(west.x, row + 2), Direction.SOUTH);
-        site.beltTile(belt, new Tile(east.x - 1, row + 2), Direction.EAST);
-        site.beltTile(belt, new Tile(east.x, row + 2), Direction.SOUTH);
+        int middle = west.x + (east.x - west.x - 1) / 2;
+        approach(belt, west.x, middle, row);
+        approach(belt, east.x, middle + 1, row);
+        mix(belt, middle, row + 1);
+        approach(belt, middle, west.x, row + 2);
+        approach(belt, middle + 1, east.x, row + 2);
         return row + 3;
+    }
+
+    private boolean canCross(int west, int east, int row) {
+        return IntStream.range(west + 1, east).allMatch(x -> rows.canClear(x, row, row + 2));
+    }
+
+    /** Turn from one column to another, then continue south, without side-loading the receiving belt. */
+    private void approach(Belt belt, int from, int to, int row) {
+        int step = Integer.compare(to, from);
+        for (int x = from; x != to; x += step) {
+            site.beltTile(belt, new Tile(x, row), step > 0 ? Direction.EAST : Direction.WEST);
+        }
+        site.beltTile(belt, new Tile(to, row), Direction.SOUTH);
     }
 
     /** @return first row below the balancer */
