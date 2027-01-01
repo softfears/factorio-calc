@@ -12,6 +12,21 @@ power.energy_production = "100TW"
 power.energy_usage = "0W"
 data:extend{power}
 
+-- Use genuine game transport for unrestricted, unstacked inputs. Lua's
+-- insert_at_back rounds fractional belt spacing to ticks and cannot saturate
+-- an express belt. These are test-only loaders, each matching its belt speed.
+if mods["base"]:sub(1, 2) ~= "1." and data.raw["loader-1x1"] and data.raw["loader-1x1"]["loader-1x1"] then
+  for name, belt in pairs(data.raw["transport-belt"]) do
+    local loader = table.deepcopy(data.raw["loader-1x1"]["loader-1x1"])
+    loader.name = "factory-planner-trial-loader-" .. name
+    loader.speed = belt.speed
+    loader.minable = nil
+    loader.next_upgrade = nil
+    loader.fast_replaceable_group = nil
+    data:extend{loader}
+  end
+end
+
 -- Research without an end, which takes the packs in the time that the player planned for.
 if #case.packs > 0 then
   local ingredients = {}

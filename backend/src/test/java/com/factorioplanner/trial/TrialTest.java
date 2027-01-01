@@ -24,11 +24,15 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import java.util.zip.DeflaterOutputStream;
 
 import static com.factorioplanner.support.Datasets.SPACE_AGE;
 import static com.factorioplanner.support.Datasets.VANILLA_2;
@@ -149,6 +153,47 @@ class TrialTest {
         assertThat(report.lostPorts()).isEqualTo(1);
         // A pack takes one gear.
         assertThat(report.shortItems()).containsEntry("iron-gear-wheel", 0.5);
+    }
+
+    @Test
+    void sustainedTrialSettingsDoNotPreloadTheBelts() {
+        TrialCase trial = trial(VANILLA_2, plan(VANILLA_2).perMinute(RED, 60), List.of(ORE, output(RED, 1)),
+                List.of(), 1, false, Supply.FULL);
+        assertThat(trial.lua(20, false, 3)).contains("[\"requiredWindows\"]=3", "[\"belts\"]={}");
+        assertThat(trial.lua(20, false)).contains("[\"requiredWindows\"]=1");
+    }
+
+    /** Calibrate the native test fixture independently of any factory construction or recipe. */
+    @ParameterizedTest
+    @CsvSource({"express-transport-belt, 45", "transport-belt, 15", "fast-transport-belt, 30"})
+    @EnabledIfEnvironmentVariable(named = "FACTORIO_EXECUTABLE", matches = ".+")
+    void unlimitedInputCanFillBothBeltLanes(String belt, int capacity) throws Exception {
+        double rate = capacity * 0.98;
+        var blueprint = new ObjectMapper().createObjectNode();
+        var body = blueprint.putObject("blueprint");
+        body.put("item", "blueprint").put("version", (2L << 48) | (1L << 32) | (28L << 16));
+        var entities = body.putArray("entities");
+        for (int y = 0; y < 16; y++) {
+            var entity = entities.addObject().put("entity_number", y + 1).put("name", belt).put("direction", 8);
+            entity.putObject("position").put("x", 0.5).put("y", y + 0.5);
+        }
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DeflaterOutputStream packed = new DeflaterOutputStream(bytes)) {
+            packed.write(blueprint.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        var plan = plan(VANILLA_2).perSecond("iron-plate", rate).build();
+        var request = new TrialRequest(plan, "0" + Base64.getEncoder().encodeToString(bytes.toByteArray()),
+                List.of(new Port("iron-plate", true, rate, 0, 0, Edge.NORTH),
+                        new Port("iron-plate", false, rate, 0, 15, Edge.SOUTH)), List.of(), 1, false, Supply.FULL);
+        TrialCase trial = new TrialCase(VANILLA_2, request, new ProductionCalculator(new DesignedPace()).calculate(VANILLA_2, plan));
+        TrialStatus status = new TrialRunner(new TrialProperties(20, Duration.ofMinutes(3), 1), new WorldAssessor())
+                .runCold(Path.of(System.getenv("FACTORIO_EXECUTABLE")), VANILLA_2, trial,
+                        new TrialStatus(UUID.randomUUID(), Stage.WAITING, 0, 20, trial.goals(), null, null), 3, s -> { });
+        assertThat(status.report().notBuilt()).isEmpty();
+        assertThat(status.report().lostPorts()).isZero();
+        assertThat(status.report().works()).as(status.toString()).isTrue();
+        assertThat(status.minutes()).isGreaterThanOrEqualTo(15);
+        assertThat(status.products().getFirst().measured()).isGreaterThanOrEqualTo(rate * 0.99);
     }
 
     /** Needs an installed game, so it is skipped without {@code FACTORIO_EXECUTABLE}. */

@@ -99,13 +99,31 @@ class TrialRunner {
         }
     }
 
+    /**
+     * Checks sustained production from empty belts and machine inventories, without the usual
+     * fast, pre-stocked trial or its fallback. A successful report cannot come from that fallback.
+     */
+    TrialStatus runCold(Path game, GameDataset dataset, TrialCase trial, TrialStatus waiting,
+                        int requiredWindows, Consumer<TrialStatus> onChange) throws IOException, InterruptedException {
+        onChange.accept(waiting.at(TrialStatus.Stage.BUILDING));
+        Played result = play(game, dataset, trial, false, requiredWindows,
+                (minutes, products) -> onChange.accept(waiting.after(minutes, products)));
+        return waiting.done(result.minutes(), result.products(), result.report().works()
+                ? result.report().startingFor(result.minutes()) : result.report());
+    }
+
     private record Played(int minutes, List<Product> products, Report report) {
     }
 
     private Played play(Path game, GameDataset dataset, TrialCase trial, boolean isStocked, BiConsumer<Double, List<Product>> onChange) throws IOException, InterruptedException {
+        return play(game, dataset, trial, isStocked, 1, onChange);
+    }
+
+    private Played play(Path game, GameDataset dataset, TrialCase trial, boolean isStocked, int requiredWindows,
+                        BiConsumer<Double, List<Product>> onChange) throws IOException, InterruptedException {
         try (GameSession session = new GameSession(game)) {
             GameVersion version = version(session, dataset);
-            install(session, dataset, trial, isStocked, version);
+            install(session, dataset, trial, isStocked, version, requiredWindows);
             Path save = session.folder().resolve("trial.zip");
             String created = session.run(List.of("--create", save.toString()), PREPARATION, u -> { }, () -> false);
             Path folder = session.output().resolve("trial");
@@ -147,7 +165,7 @@ class TrialRunner {
         return version;
     }
 
-    private void install(GameSession session, GameDataset dataset, TrialCase trial, boolean isStocked, GameVersion version) throws IOException {
+    private void install(GameSession session, GameDataset dataset, TrialCase trial, boolean isStocked, GameVersion version, int requiredWindows) throws IOException {
         Path folder = Files.createDirectories(session.mods().resolve(MOD));
         Files.writeString(folder.resolve("info.json"), """
                 {"name": "%s", "version": "1.0.0", "title": "Factory Planner: trial", "author": "Factory Planner",
@@ -156,7 +174,7 @@ class TrialRunner {
         for (String file : List.of("data.lua", "control.lua")) {
             Files.writeString(folder.resolve(file), new ClassPathResource("blueprint-trial/" + file).getContentAsString(StandardCharsets.UTF_8));
         }
-        Files.writeString(folder.resolve("case.lua"), trial.lua(properties.gameMinutes(), isStocked));
+        Files.writeString(folder.resolve("case.lua"), trial.lua(properties.gameMinutes(), isStocked, requiredWindows));
         ExportMod.installWaiting(session.mods(), version, WINDOW_MINUTES);
         session.enable(List.of(MOD, ExportMod.NAME), part -> SPACE_AGE.equals(dataset.content().variant()));
     }

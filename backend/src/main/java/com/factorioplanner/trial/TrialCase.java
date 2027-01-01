@@ -102,7 +102,16 @@ final class TrialCase {
      * @param isStocked whether belts and machines have something in them at the start
      */
     String lua(int gameMinutes, boolean isStocked) {
+        return lua(gameMinutes, isStocked, 1);
+    }
+
+    /** Require consecutive successful measurement windows when checking sustained cold-start throughput. */
+    String lua(int gameMinutes, boolean isStocked, int requiredWindows) {
+        if (requiredWindows < 1 || gameMinutes < requiredWindows * 5L) {
+            throw new IllegalArgumentException("Not enough time for the requested measurement windows");
+        }
         Map<String, Object> table = new LinkedHashMap<>();
+        table.put("requiredWindows", requiredWindows);
         table.put("text", request.text().strip());
         table.put("totalTicks", gameMinutes * TICKS_PER_MINUTE);
         InserterCapacityLevel capacity = dataset.content().inserterCapacityLevels().stream()
@@ -182,6 +191,7 @@ final class TrialCase {
         table.put("x", port.x());
         table.put("y", port.y());
         table.put("item", port.itemId());
+        if (port.edge() != null) table.put("edge", port.edge().name());
         table.put("input", port.isInput());
         table.put("fluid", dataset.item(port.itemId()).isFluid());
         table.put("rate", port.isInput() && request.supply().isLimited() ? port.perSecond() * request.supply().share() : port.perSecond());

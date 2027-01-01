@@ -44,6 +44,13 @@ public final class ExportedGames {
         return exporter().export(dataset, plan, layout(dataset, plan, LayoutArrangement.CHAIN), "Test", PoleChoice.DEFAULT, FactoryPart.ALL, FactoryStyle.COMPACT);
     }
 
+    /** Same exporter as the application, including separate/central smelting and bus orientation. */
+    public static ExportedBlueprint export(GameDataset dataset, ProductionPlan plan, FactoryPart part, FactoryStyle style) {
+        return exporter().export(dataset, plan, layout(dataset, plan,
+                style == FactoryStyle.MAIN_BUS ? LayoutArrangement.MAIN_BUS : LayoutArrangement.CHAIN),
+                "Throughput test", PoleChoice.DEFAULT, part, style);
+    }
+
     static FactoryLayout layout(GameDataset dataset, ProductionPlan plan, LayoutArrangement arrangement) {
         return new LayoutGenerator().generate(dataset, plan, new ProductionCalculator().calculate(dataset, plan), arrangement);
     }

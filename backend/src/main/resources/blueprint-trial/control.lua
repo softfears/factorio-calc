@@ -235,6 +235,44 @@ local TRAINS = {["locomotive"] = true, ["cargo-wagon"] = true, ["fluid-wagon"] =
 local TRACKS = {["straight-rail"] = true, ["half-diagonal-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["curved-rail"] = true}
 local function build_step(kind) return TRACKS[kind] and 1 or TRAINS[kind] and 3 or 2 end
 
+-- A native loader provides the exact belt speed without discrete Lua insertion.
+-- Only unrestricted sources on the external edge qualify; limited or single-lane
+-- supplies keep the metered Lua fixture. Display panels are decorative and can
+-- occupy the second tile of an external port, where the chest needs to stand.
+local function native_input(surface, force, entity, p)
+  if not v2 or not p.input or p.fluid or p.limited or p.oneSide or case.beltStack ~= 1
+      or entity.type ~= "transport-belt" then return false end
+  local gap = ITEM_LENGTH / entity.prototype.belt_speed
+  if gap == math.floor(gap) then return false end -- integer cadence is exact in Lua
+  local direction = ({NORTH={0,-1,defines.direction.north}, EAST={1,0,defines.direction.east},
+    SOUTH={0,1,defines.direction.south}, WEST={-1,0,defines.direction.west}})[p.edge]
+  if not direction then return false end
+  local inward = (direction[3]+8)%16
+  if entity.direction ~= inward then return false end
+  local name = "factory-planner-trial-loader-" .. entity.name
+  if not prototypes.entity[name] then return false end
+  local x, y = entity.position.x, entity.position.y
+  local first = {x=x+direction[1], y=y+direction[2]}
+  local second = {x=x+2*direction[1], y=y+2*direction[2]}
+  if not surface.can_place_entity{name=name, position=first, direction=inward, force=force} then return false end
+  if not surface.can_place_entity{name="infinity-chest", position=second, force=force} then
+    local panels = surface.find_entities_filtered{area={{second.x-0.4,second.y-0.4},{second.x+0.4,second.y+0.4}}}
+    if #panels ~= 1 or panels[1].type ~= "display-panel" then return false end
+    panels[1].destroy()
+  end
+  if not surface.can_place_entity{name="infinity-chest", position=second, force=force} then return false end
+  local chest = surface.create_entity{name="infinity-chest", position=second, force=force}
+  local loader = surface.create_entity{name=name, position=first, force=force, direction=inward, type="output"}
+  if not chest or not loader then
+    if chest then chest.destroy() end
+    if loader then loader.destroy() end
+    return false
+  end
+  chest.remove_unfiltered_items = true
+  chest.set_infinity_container_filter(1,{name=p.item,count=100,mode="at-least"})
+  return true
+end
+
 local function build()
   local inventory = game.create_inventory(1)
   local stack = inventory[1]
@@ -283,7 +321,7 @@ local function build()
   for _, p in pairs(case.ports) do
     local entity = at(p.x, p.y, p.fluid and PIPES or BELTS)
     if entity then ports[#ports + 1] = {entity = entity, item = p.item, input = p.input, fluid = p.fluid, rate = p.rate / 60, limited = p.limited, one_side = p.oneSide, credit = {0, 0},
-      last = game.tick - 1, next = game.tick}
+      native = native_input(surface, force, entity, p), last = game.tick - 1, next = game.tick}
     else lost = lost + 1 end
   end
   local chests = {}
@@ -335,7 +373,7 @@ local function serve_input(factory, port, ticks)
     for side = 1, sides do
       if port.limited then port.credit[side] = math.min(port.credit[side] + ticks * port.rate / sides, 4 * case.beltStack) end
       if (not port.limited or port.credit[side] >= case.beltStack) and put_item(entity.get_transport_line(side), port.item) then
-        port.credit[side] = port.credit[side] - case.beltStack
+        if port.limited then port.credit[side] = port.credit[side] - case.beltStack end
         moved = moved + case.beltStack
       end
     end
@@ -346,7 +384,10 @@ local function serve_input(factory, port, ticks)
     port.gap = port.gap or gap_of(entity)
     return port.gap
   end
-  return port.limited and 1 or BELT_REST
+  -- Express belts take a fractional number of ticks per item. After the floor of
+  -- that interval the next position may still be occupied for one tick.
+  -- Retrying four ticks later silently throttles even an unlimited source.
+  return 1
 end
 
 local function serve_output(factory, port, ticks)
@@ -550,6 +591,9 @@ local function close_window(factory, passed)
   -- The plan may ask for more of an item than is used in the end. What holds for long enough does not come from the belts.
   factory.steady = is_good and not factory.is_draining and (factory.steady or 0) + 1 or 0
   factory.works = is_good and (not factory.is_stocked or passed >= EARLIEST) and (not next(short) or factory.steady >= STEADY_WINDOWS)
+  -- Regression trials must sustain throughput, not merely empty a backlog in one good window.
+  factory.good_windows = factory.works and (factory.good_windows or 0) + 1 or 0
+  factory.works = factory.works and factory.good_windows >= (case.requiredWindows or 1)
   factory.proof = find_proof(factory, short, passed)
   factory.is_hopeless = factory.is_stocked and not factory.works and (factory.proof ~= nil or is_stuck(factory))
   factory.short, factory.looks = short, {}
@@ -586,7 +630,7 @@ script.on_event(defines.events.on_tick, function()
   local passed = game.tick - factory.start
   local tick = game.tick
   for _, port in ipairs(factory.ports) do
-    if tick >= port.next then
+    if not port.native and tick >= port.next then
       local ticks = tick - port.last
       port.last = tick
       if port.input then port.next = tick + serve_input(factory, port, ticks)
@@ -604,7 +648,7 @@ script.on_event(defines.events.on_tick, function()
   if factory.works or game.tick >= factory.finish or factory.is_watched and factory.is_hopeless then
     write("done.json", {works = factory.works, lacking = not factory.works and factory.proof or nil})
     state().factory = nil
-  elseif game.tick == factory.finish - WINDOW or has_settled(factory) then
+  elseif game.tick == factory.finish - WINDOW or (case.requiredWindows or 1) == 1 and has_settled(factory) then
     factory.finish = game.tick + WINDOW
     watch(factory)
   elseif factory.is_stocked then watch(factory)
