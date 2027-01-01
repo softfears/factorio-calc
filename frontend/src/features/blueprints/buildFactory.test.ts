@@ -1,4 +1,3 @@
-import { compareSmelting } from './SmeltingComparison';
 import { afterEach, expect, it, vi } from 'vitest';
 import { blueprintApi } from '../../services/api';
 import type { ExportedBlueprint, ExportedFactory } from '../../types/blueprint';
@@ -34,16 +33,6 @@ it('reroutes faulty connections once without modifying the project', async () =>
 it('retains the diagnostics if the other layout lost machines', async () => {
   vi.spyOn(blueprintApi, 'export').mockResolvedValueOnce(bad).mockResolvedValueOnce({ ...good, check: { ...good.check, machines: 4 } });
   expect(await buildFactory(factory, new AbortController().signal)).toBe(bad);
-});
-
-it('compares total land across copies and rejects a smaller layout with a broken route', async () => {
-  const original = { ...good, content: { ...good.content, width: 90, height: 100 } };
-  const smaller = { ...good, content: { ...good.content, width: 30, height: 100 }, copies: 2 };
-  vi.spyOn(blueprintApi, 'export').mockResolvedValueOnce(smaller).mockResolvedValue(bad);
-  const result = await compareSmelting(factory, original, new AbortController().signal);
-  expect(result.best?.blueprint).toBe(smaller);
-  expect(result.best?.factory.plan.smelting).toBe('CENTRE_WEST');
-  expect(result.skipped).toBe(1);
 });
 
 const nuclearFactory: ExportedFactory = {

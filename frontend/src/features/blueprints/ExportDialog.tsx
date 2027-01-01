@@ -15,7 +15,8 @@ import type { BaseReference } from '../../types/project';
 import type { RepairChanges } from '../../types/repair';
 import type { PartStock } from '../../utils/buildingParts';
 import { PARTS_LINE } from '../../utils/groups';
-import { styleOf } from '../../utils/bus';
+import { busDirectionOf, styleOf } from '../../utils/bus';
+import { CENTRE_SIDES, centreSide } from '../../utils/smeltingGroup';
 import { defenceOf } from '../../utils/defences';
 import { baseNodes } from '../../utils/extension';
 import { flooringOf } from '../../utils/floorings';
@@ -31,8 +32,8 @@ import { BookGuide } from './BookGuide';
 import { CityGuide } from './CityGuide';
 import { hasReinforcement } from './repairTexts';
 import { useLaboratoryPlace } from './useLaboratoryPlace';
-import { buildFactory, requestedPowerError } from './buildFactory';
-import { SmeltingComparison } from './SmeltingComparison';
+import { requestedPowerError } from './buildFactory';
+import { canOptimizeSmelting, exportFactory, type FactoryExport } from './optimizeSmelting';
 import { useSite } from './useSite';
 import { ExportSettings } from './ExportSettings';
 import { DIALOG_WIDTH, ExportSummary } from './ExportSummary';
@@ -46,7 +47,7 @@ const TRANSFERS = [
 ];
 
 /** Everything that decides how a blueprint is laid out. */
-const exportKey = (factory: ExportedFactory) => ['blueprint-export', factory];
+const exportKey = (factory: ExportedFactory, hasSmelting: boolean) => ['blueprint-export', factory, hasSmelting];
 
 /** Name of the surface in the game, for links on its chat. */
 function useSurfaceName(base: BaseReference | undefined): string {
@@ -93,19 +94,24 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const canInclude = !factory && part !== 'SMELTING' && !!plan.power && (plan.power.coverFactory || plan.power.extraMegawatts > 0);
   const withPlant = canInclude && includePlant;
   const exportedFactory: ExportedFactory = { plan, layout, name: partName, poles: isCity ? {} : poles, part, style, includePower: withPlant };
+  const hasSmelting = layout.nodes.some((node) => node.recipeId &&
+    index.recipes.get(node.recipeId)?.categories.some((category) => category === 'smelting' || category === 'metallurgy'));
+  const optimizeSmelting = canOptimizeSmelting(exportedFactory, hasSmelting);
   const exporting = useQuery({
-    queryKey: exportKey(exportedFactory),
-    queryFn: ({ signal }) => buildFactory(exportedFactory, signal),
+    queryKey: exportKey(exportedFactory, hasSmelting),
+    queryFn: ({ signal }) => exportFactory(exportedFactory, hasSmelting, signal),
     retry: false,
     gcTime: 0,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
-  const exported = exporting.data;
+  const exported = exporting.data?.blueprint;
+  const effectiveFactory = exporting.data?.factory ?? exportedFactory;
+  const smeltingSearch = exporting.data?.smeltingSearch;
   const [isWhole, setIsWhole] = useState(false);
   /** The preview still shows the factory before the last change. */
   const isStale = exporting.isPlaceholderData;
-  const powerError = exported && !isStale ? requestedPowerError(exportedFactory, exported) : undefined;
+  const powerError = exported && !isStale ? requestedPowerError(effectiveFactory, exported) : undefined;
   const { base } = settings;
   const surfaceName = useSurfaceName(base);
   const site = useSite({ base, exported: isStale || powerError ? undefined : exported, exportedAt: exporting.dataUpdatedAt, name: partName, flooringId: plan.flooringId });
@@ -126,7 +132,11 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
       logistics: { ...plan.logistics, ...(isCity ? { cityBlockSize } : { compactness: compactness ?? plan.logistics.compactness }) },
     };
     // The repair has already laid it out, which takes long for a large factory.
-    if (blueprint) queries.setQueryData(exportKey({ ...exportedFactory, plan: { ...plan, ...changes } }), blueprint);
+    if (blueprint) {
+      const requested = { ...exportedFactory, plan: { ...plan, ...changes } };
+      const repaired: FactoryExport = { factory: { ...effectiveFactory, plan: { ...effectiveFactory.plan, ...changes } }, blueprint };
+      queries.setQueryData(exportKey(requested, hasSmelting), repaired);
+    }
     updatePlan(changes);
   };
   const copied = attempt && attempt.text === text ? (attempt.hasFailed ? 'failed' : 'done') : undefined;
@@ -145,6 +155,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
       footer={
         exported && text && (!broken || accepted === text) &&
         !isStale &&
+        !exporting.isFetching &&
         !exporting.error &&
         !powerError &&
         !site.isWaiting && (
@@ -180,13 +191,6 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
           {canInclude && (
             <Checkbox checked={includePlant} onChange={setIncludePlant}>Połącz elektrownię z fabryką</Checkbox>
           )}
-          {exported && !isStale && !isCity && part === 'ALL' && plan.smelting !== 'SEPARATE' &&
-            layout.nodes.some((node) => node.recipeId && index.recipes.get(node.recipeId)?.categories.includes('smelting')) && (
-              <SmeltingComparison factory={exportedFactory} original={exported} onChoose={(choice, blueprint) => {
-                queries.setQueryData(exportKey(choice), blueprint);
-                updatePlan({ smelting: choice.plan.smelting, laboratoryPlace: choice.plan.laboratoryPlace });
-              }} />
-            )}
           <ExportSettings
             plan={plan}
             layout={layout}
@@ -195,6 +199,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
             poles={poles}
             hasLine={lineNodes.size > 0}
             isLineAlone={isLineAlone}
+            optimizeSmelting={optimizeSmelting}
             hasLabs={hasLabs}
             isBusy={isBusy}
             onChange={(choices) => {
@@ -219,8 +224,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
             <p className={styles.waiting} role="status">
               <LoaderCircle size={22} aria-hidden />
               <span>
-                {STYLES[style].wait}
-                <small>Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.</small>
+                {optimizeSmelting ? 'Automatycznie porównuję układy pieców i szukam najmniejszego poprawnego blueprintu.' : STYLES[style].wait}
+                <small>{optimizeSmelting ? 'Porównanie kilku pełnych eksportów może potrwać kilka minut.' : 'Duża fabryka może zająć nawet półtorej minuty, a z największą kompaktowością jeszcze dłużej.'}</small>
               </span>
             </p>
           )}
@@ -228,6 +233,13 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
           {powerError && !exporting.error && <ErrorBanner error={powerError} />}
           {exported && (
             <div className={cx(isStale && styles.stale)} inert={isStale}>
+              {smeltingSearch && !isStale && (
+                <p className={styles.hint}>
+                  Automatycznie dobrane piece: {CENTRE_SIDES.find(({ value }) => value === centreSide(effectiveFactory.plan.smelting,
+                    style === 'MAIN_BUS' ? busDirectionOf(effectiveFactory.plan.logistics.busDirection) : undefined))?.label ?? 'W fabryce'}.
+                  {smeltingSearch.skipped > 0 && ` Pominięte niepotwierdzone warianty: ${smeltingSearch.skipped}.`}
+                </p>
+              )}
               {broken && text && (
                 <div role="alert">
                   <p>Wykryte błędy połączeń ({exported.check.faultCount}). Sprawdź zaznaczone miejsca lub użyj opcji „Napraw fabrykę”.</p>
@@ -284,7 +296,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
                 </p>
               )}
               {copied === 'failed' && <p role="alert">Przeglądarka nie pozwoliła na kopiowanie. Pobierz plik i skopiuj jego treść.</p>}
-              <ExportSummary factory={exportedFactory} onChangeFactory={changeFactory} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
+              <ExportSummary factory={effectiveFactory} onChangeFactory={changeFactory} exported={exported} style={style} showsParts={!isWhole && !placed} labs={labs} drawnAt={drawnAt} onMakeParts={onMakeParts} />
             </div>
           )}
         </div>

@@ -67,6 +67,7 @@ interface ExportSettingsProps extends ExportChoices {
   /** A separate line of building parts stands beside the factory, or alone. */
   hasLine: boolean;
   isLineAlone: boolean;
+  optimizeSmelting: boolean;
   hasLabs: boolean;
   isBusy: boolean;
   onChange: (choices: Partial<ExportChoices>) => void;
@@ -76,7 +77,7 @@ interface ExportSettingsProps extends ExportChoices {
 }
 
 /** Everything that decides how the factory is laid out in the game. */
-export function ExportSettings({ plan, layout, style, part, poles, hasLine, isLineAlone, hasLabs, isBusy, onChange, onChangeBelts, onArrangeLaboratories, onMoveLaboratories }: ExportSettingsProps) {
+export function ExportSettings({ plan, layout, style, part, poles, hasLine, isLineAlone, optimizeSmelting, hasLabs, isBusy, onChange, onChangeBelts, onArrangeLaboratories, onMoveLaboratories }: ExportSettingsProps) {
   const index = useGameIndex();
   const updatePlan = useProjectStore((state) => state.updatePlan);
   const { busSide, busDirection } = plan.logistics;
@@ -152,11 +153,11 @@ export function ExportSettings({ plan, layout, style, part, poles, hasLine, isLi
           options={PART_OPTIONS}
           onChange={(chosen) => onChange({ part: chosen })}
         />
-        <p className={styles.hint}>{isCentre(plan.smelting) && !isCity ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
+        <p className={styles.hint}>{isCentre(plan.smelting) && !isCity && !optimizeSmelting ? CENTRE_HINTS[part] : PARTS[part].hint}</p>
         {!isCity && plan.smelting !== 'SEPARATE' && part !== 'WITHOUT_SMELTING' && (
-          <Field label="Gdzie mają stać piece">
+          <Field label={optimizeSmelting ? 'Preferowane rozmieszczenie pieców' : 'Gdzie mają stać piece'}>
             <Segmented
-              label="Gdzie mają stać piece"
+              label={optimizeSmelting ? 'Preferowane rozmieszczenie pieców' : 'Gdzie mają stać piece'}
               value={furnaceSide ?? 'INCLUDED'}
               options={[{ value: 'INCLUDED', label: 'W fabryce' }, ...CENTRE_SIDES]}
               onChange={(chosen) => {
@@ -164,7 +165,9 @@ export function ExportSettings({ plan, layout, style, part, poles, hasLine, isLi
                 updatePlan({ smelting, laboratoryPlace });
               }}
             />
-            {furnaceSide && <p className={styles.hint}>{centreHint(furnaceSide, drawnDirection)}</p>}
+            {optimizeSmelting
+              ? <p className={styles.hint}>Program wybiera najmniejszy sprawdzony układ automatycznie, nie odwracając kierunku fabryki. Przy równym rozmiarze zachowuje tę opcję.</p>
+              : furnaceSide && <p className={styles.hint}>{centreHint(furnaceSide, drawnDirection)}</p>}
           </Field>
         )}
       </div>
