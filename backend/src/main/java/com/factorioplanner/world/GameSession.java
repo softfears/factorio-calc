@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -25,10 +27,11 @@ public final class GameSession implements AutoCloseable {
     private static final List<String> PARTS_OF_THE_GAME = List.of("elevated-rails", "quality", "recycler", "space-age");
     private static final String STEAM_ID = "427520";
     private static final long CHECK_EVERY_MS = 500;
+    private static final long CLEANUP_MS = 2_000;
     /** What programs need to find their folders, libraries, language and screen. */
     private static final Pattern NEEDED_VARIABLE = Pattern.compile("""
-            PATH|PATHEXT|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_.*|TZ|TMPDIR|TMP|TEMP|LD_LIBRARY_PATH|DYLD_.*|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_.*|\
-            SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|OS|USERNAME|USERPROFILE|USERDOMAIN|HOMEDRIVE|HOMEPATH|APPDATA|LOCALAPPDATA|PUBLIC|ALLUSERSPROFILE|\
+            PATH|PATHEXT|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_.*|TZ|LD_LIBRARY_PATH|\
+            SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|OS|USERNAME|USERDOMAIN|PUBLIC|ALLUSERSPROFILE|\
             PROGRAMDATA|PROGRAMFILES.*|PROGRAMW6432|COMMONPROGRAM.*|COMPUTERNAME|NUMBER_OF_PROCESSORS|PROCESSOR_.*""", Pattern.CASE_INSENSITIVE);
 
     private final Path game;
@@ -39,6 +42,13 @@ public final class GameSession implements AutoCloseable {
         this.folder = Files.createTempDirectory("factorio-world-");
         try {
             Files.createDirectories(mods());
+            for (String directory : List.of("home", "tmp", "home/config", "home/data", "home/cache", "home/state", "home/runtime")) {
+                Files.createDirectories(folder.resolve(directory));
+            }
+            Path runtime = folder.resolve("home/runtime");
+            if (Files.getFileStore(runtime).supportsFileAttributeView("posix")) {
+                Files.setPosixFilePermissions(runtime, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+            }
             Files.writeString(folder.resolve("config.ini"), "[path]%nread-data=%s%nwrite-data=%s%n".formatted(data(), folder));
             Files.writeString(folder.resolve("steam_appid.txt"), STEAM_ID);
         } catch (IOException | RuntimeException e) {
@@ -100,27 +110,52 @@ public final class GameSession implements AutoCloseable {
         // Saves and blueprints come from outside, so the game does not get passwords and other settings of the server.
         Map<String, String> environment = builder.environment();
         environment.keySet().removeIf(name -> !NEEDED_VARIABLE.matcher(name).matches());
+        // Avoid exposing the real user's settings, caches, temporary directories
+        // or session sockets. The executable and system libraries still belong to the host.
+        String home = folder.resolve("home").toString();
+        String temp = folder.resolve("tmp").toString();
+        for (String key : List.of("HOME", "USERPROFILE")) environment.put(key, home);
+        for (String key : List.of("TMP", "TEMP", "TMPDIR")) environment.put(key, temp);
+        environment.put("XDG_CONFIG_HOME", folder.resolve("home/config").toString());
+        environment.put("XDG_DATA_HOME", folder.resolve("home/data").toString());
+        environment.put("XDG_CACHE_HOME", folder.resolve("home/cache").toString());
+        environment.put("XDG_STATE_HOME", folder.resolve("home/state").toString());
+        environment.put("XDG_RUNTIME_DIR", folder.resolve("home/runtime").toString());
+        environment.put("APPDATA", folder.resolve("home/config").toString());
+        environment.put("LOCALAPPDATA", folder.resolve("home/data").toString());
         // Without it a game from Steam closes and asks Steam to open it again, without these arguments.
         environment.put("SteamAppId", STEAM_ID);
 
         Process process = builder.start();
         StringBuffer output = new StringBuffer();
         Thread reader = Thread.ofVirtual().start(() -> follow(process, output, onUpdates));
+        Set<ProcessHandle> children = new HashSet<>();
         try {
             long end = System.nanoTime() + limit.toNanos();
-            while (!process.waitFor(CHECK_EVERY_MS, TimeUnit.MILLISECONDS) && !isEnough.getAsBoolean()) {
+            while (true) {
+                process.descendants().forEach(children::add);
+                if (process.waitFor(CHECK_EVERY_MS, TimeUnit.MILLISECONDS) || isEnough.getAsBoolean()) break;
                 if (System.nanoTime() > end) {
                     log.info("The game ran out of time, using what it has written so far");
                     break;
                 }
             }
-            if (!process.isAlive()) {
-                // Closing the process also closes its output, so the rest is read first.
-                reader.join();
-            }
         } finally {
-            process.destroyForcibly().waitFor();
-            reader.join();
+            // A child inheriting stdout must not keep the reader alive after a trial.
+            process.descendants().forEach(children::add);
+            children.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+            try {
+                process.waitFor(CLEANUP_MS, TimeUnit.MILLISECONDS);
+                reader.join(CLEANUP_MS);
+            } finally {
+                // Both waits are bounded, including when a task is cancelled.
+                try {
+                    process.getInputStream().close();
+                } finally {
+                    if (reader.isAlive()) reader.interrupt();
+                }
+            }
         }
         return output.toString();
     }

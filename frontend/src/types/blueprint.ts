@@ -1,5 +1,5 @@
 import type { FactoryLayout } from './layout';
-import type { MachineSetup, ProductionPlan } from './plan';
+import type { Compactness, MachineSetup, ProductionPlan, Smelting } from './plan';
 
 /** Blueprints copied from the game (`/api/v1/blueprints`). */
 
@@ -196,6 +196,8 @@ export interface ExportedBlueprint {
   /** Chests in which finished products wait, each with room for `count` items. */
   stocks: { itemId: string; count: number; x: number; y: number }[];
   check: ConnectionCheck;
+  /** Actual settings selected by the backend for this export, not saved project settings. */
+  layoutSearch?: { smelting: Smelting; compactness: Compactness; tried: number; skipped: number } | null;
 }
 
 /** A factory with all the choices that decide how its blueprint is laid out. */
@@ -207,4 +209,6 @@ export interface ExportedFactory {
   part: FactoryPart;
   style: FactoryStyle;
   includePower: boolean;
+  /** Requested only for an ordinary export; trials/repairs keep the effective layout. */
+  optimizeLayout?: boolean;
 }

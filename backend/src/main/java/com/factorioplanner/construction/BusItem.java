@@ -43,12 +43,16 @@ final class BusItem {
 
     /** Belts in use, from west to east. Branches leave the one that is nearest to their area. */
     final List<BusLane> lanes = new ArrayList<>();
-    /** A complete 2- or 4-lane mixer is reusable until a tap, join or gather changes its flow. */
+    /** A mixer is reusable until a tap, join or gather changes its flow. */
     private List<BusLane> balancedLanes = List.of();
 
     boolean hasCompleteBalance() {
-        return balancedLanes.equals(lanes) && (lanes.size() == 2 || lanes.size() == 4)
-                && lanes.getLast().x - lanes.getFirst().x == lanes.size() - 1;
+        int size = lanes.size();
+        // Three alternating splitters leave a small residual imbalance. Reuse its
+        // six-row mixer only when the planned remaining load has generous headroom.
+        boolean enoughHeadroom = size == 3 && demand <= net.beltRate() * size * 0.85;
+        return balancedLanes.equals(lanes) && (size == 2 || size == 4 || enoughHeadroom)
+                && lanes.getLast().x - lanes.getFirst().x == size - 1;
     }
 
     void markBalanced() {

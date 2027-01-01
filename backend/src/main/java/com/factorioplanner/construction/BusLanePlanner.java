@@ -7,6 +7,8 @@ import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 /** Counts branches and assigns output belts before the bus occupies any tiles. */
@@ -30,6 +32,12 @@ final class BusLanePlanner {
         List<BusModule> modules = bands.stream().flatMap(b -> b.modules().stream()).toList();
         Map<BusModule, Boolean> sides = new HashMap<>();
         bands.forEach(b -> b.modules().forEach(m -> sides.put(m, b.isEast())));
+        Set<ItemNet> smelted = new HashSet<>();
+        for (BusModule module : modules) {
+            if (module.isSmelting()) {
+                shared.stream().filter(n -> module.touches(n) && module.makes(n)).forEach(smelted::add);
+            }
+        }
         List<BusItem> items = new ArrayList<>();
         for (ItemNet net : shared) {
             BusItem item = new BusItem(net);
@@ -42,7 +50,7 @@ final class BusLanePlanner {
             } else {
                 item.suppliedLanes = net.isSupplied ? suppliedLanes(net, modules) : 0;
                 item.isEvenedOut = item.tapsLeft() > 0 || net.delivery > item.usableBelt() / 2;
-                planLanes(item, modules);
+                planLanes(item, modules, smelted);
             }
             items.add(item);
         }
@@ -93,7 +101,7 @@ final class BusLanePlanner {
     }
 
     /** Decides which belt of the bus each output of an area goes to. */
-    private void planLanes(BusItem item, List<BusModule> modules) {
+    private void planLanes(BusItem item, List<BusModule> modules, Set<ItemNet> smelted) {
         double belt = item.net.belt.itemsPerSecond();
         List<Double> loads = new ArrayList<>();
         for (BusModule module : modules) {
@@ -121,7 +129,7 @@ final class BusLanePlanner {
         }
         int lanes = item.suppliedLanes + loads.size();
         boolean isSmall = item.tapsLeft() > 0 && lanes > 1 && item.net.delivery <= item.wholeDemand * BusItem.SMALL_SHARE;
-        boolean madeFromPlates = isMadeFromPlates(item.net, modules);
+        boolean madeFromPlates = isMadeFromPlates(item.net, modules, smelted);
         item.keepsBelt = item.net.isDelivered && item.net.beltsAtEnd <= 1 && item.net.delivery <= belt * BusItem.SIDE_SHARE
                 && (isSmall || !madeFromPlates && modules.stream().filter(m -> m.touches(item.net) && m.uses(item.net)).limit(2).count() > 1);
         item.isCostly = !item.net.isSupplied && !madeFromPlates;
@@ -134,9 +142,9 @@ final class BusLanePlanner {
      * run short sooner. When what stands at the end of the bus then took its share from the belt with the branches, nothing would be
      * left for the last area, while the one before it fills its belts with a product that is useless without the other.
      */
-    private boolean isMadeFromPlates(ItemNet net, List<BusModule> modules) {
+    private boolean isMadeFromPlates(ItemNet net, List<BusModule> modules, Set<ItemNet> smelted) {
         return modules.stream().filter(m -> m.touches(net) && m.makes(net)).allMatch(m -> m.isSmelting()
                 || shared.stream().filter(n -> m.touches(n) && m.uses(n))
-                .allMatch(n -> n.isSupplied || modules.stream().anyMatch(f -> f.isSmelting() && f.touches(n) && f.makes(n))));
+                .allMatch(n -> n.isSupplied || smelted.contains(n)));
     }
 }

@@ -88,7 +88,7 @@ class RepairService {
             Repair.Workshop workshop = new Repair.Workshop() {
                 @Override
                 public CheckedBlueprint export(ExportRequest factory) {
-                    return press.export(factory);
+                    return press.export(factory.withoutOptimization());
                 }
 
                 @Override

@@ -113,3 +113,11 @@ planu, bo brakującej rudy nie zastąpią żadne maszyny. Linia części, która
 - pozostałych kopii bardzo dużej fabryki: sprawdzana jest jedna, bo wszystkie są takie same.
 
 Test `TrialTest.aBlueprintIsPlayedInTheRealGame` uruchamia się tylko z ustawionym `FACTORIO_EXECUTABLE`.
+
+### Izolacja procesu gry
+
+Każda sesja ma oddzielne katalogi domu, ustawień, pamięci podręcznej i plików tymczasowych.
+Proces nie dziedziczy zmiennych aplikacji z hasłami ani ścieżek do sesji XDG; podczas zamykania
+program próbuje zakończyć także procesy potomne i nie czeka bez końca na ich wyjście. To nie jest
+sandbox systemowy: gra nadal działa z prawami użytkownika aplikacji. Niezaufane zapisy należy
+otwierać w odizolowanym środowisku z ograniczonym dostępem do plików i sieci.

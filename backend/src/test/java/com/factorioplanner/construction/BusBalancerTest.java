@@ -14,7 +14,7 @@ class BusBalancerTest {
     private static final Belt BELT = new Belt("belt", "Belt", 20, "underground", 5, "splitter", null);
 
     @ParameterizedTest
-    @CsvSource({"30,2,1", "60,4,6"})
+    @CsvSource({"30,2,1", "45,3,6", "60,4,6"})
     void passThroughBusUsesOneCompleteBalancer(double rate, int lanes, int splitters) {
         ItemNet net = new ItemNet("iron-plate");
         net.belt = BELT;
@@ -47,6 +47,22 @@ class BusBalancerTest {
         assertThat(item.hasCompleteBalance()).isFalse();
         item.lanes.set(1, new BusLane(BELT, 3, 0));
         item.markBalanced();
+        assertThat(item.hasCompleteBalance()).isFalse();
+    }
+
+    @Test
+    void threeLaneMixerIsReusedOnlyWithHeadroom() {
+        var net = new ItemNet("iron-plate");
+        net.belt = BELT;
+        var item = new BusItem(net);
+        item.lanes.addAll(List.of(new BusLane(BELT, 0, 0), new BusLane(BELT, 1, 0), new BusLane(BELT, 2, 0)));
+        item.markBalanced();
+        item.demand = 45;
+        assertThat(item.hasCompleteBalance()).isTrue();
+        item.demand = 59;
+        assertThat(item.hasCompleteBalance()).isFalse();
+        item.demand = 45;
+        item.invalidateBalance();
         assertThat(item.hasCompleteBalance()).isFalse();
     }
 
