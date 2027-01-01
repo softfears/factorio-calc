@@ -46,6 +46,8 @@ final class SmeltingCentre {
     private static final double NEGLIGIBLE_LINE = 0.02;
     /** A long line can be folded into so many shorter ones. */
     private static final int MOST_FOLDS = 9;
+    /** Materialize only the most promising shapes; scoring the real belts and poles can reverse the estimate. */
+    private static final int TRIED_WIDTHS = 3;
     private static final double NOTICEABLE = 0.01;
 
     /**
@@ -251,18 +253,19 @@ final class SmeltingCentre {
     private Attached join(Result factory, List<Want> wants) {
         Area area = Area.around(factory.site().entities());
         ToLongFunction<List<Bundle>> ground = b -> (long) (area.width() + width(b)) * Math.max(area.height(), height(b));
-        List<Bundle> single = choices(wants).stream().min(Comparator.comparingLong(ground)).orElseThrow();
+        List<List<Bundle>> candidates = choices(wants);
+        List<Integer> widths = IntStream.range(0, candidates.size()).boxed()
+                .sorted(Comparator.comparingLong(i -> ground.applyAsLong(candidates.get(i))))
+                .limit(TRIED_WIDTHS).toList();
         ToLongBiFunction<Integer, Integer> stacked = (width, height) -> (long) (area.width() + GAP + wants.size() + width) * Math.max(area.height(), height);
         SmeltingStack.Arrangement tiers = SmeltingStack.smallest(choices(wants), stacked);
-        if (!tiers.isPlain()) {
-            Attached joined = join(factory, tiers.bundles(), new SmeltingStack(tiers));
-            if (joined != null && ground(joined) < ground.applyAsLong(single)) {
-                return joined;
-            }
-            // The lines have been moved.
-            single = choices(wants).stream().min(Comparator.comparingLong(ground)).orElseThrow();
+        Attached best = tiers.isPlain() ? null : join(factory, tiers.bundles(), new SmeltingStack(tiers));
+        for (int index : widths) {
+            // Moving and building lines mutates their positions. Never reuse them from another attempt.
+            Attached candidate = join(factory, choices(wants).get(index), null);
+            if (candidate != null && (best == null || ground(candidate) < ground(best))) best = candidate;
         }
-        return join(factory, single, null);
+        return best;
     }
 
     private static long ground(Attached attached) {
@@ -361,8 +364,10 @@ final class SmeltingCentre {
                 wants.stream().filter(w -> w.port() == null)).toList();
         ToLongBiFunction<Integer, Integer> ground = (width, height) -> (long) Math.max(area.width(), height) * (area.height() + width);
         Attached joined = joinAbove(factory, SmeltingStack.smallest(withGaps(wants, strands), ground));
-        // Belts between the lines leave less room for poles.
-        return joined != null ? joined : joinAbove(factory, SmeltingStack.smallestPlain(withGaps(wants, strands), ground));
+        // Belts between the lines leave less room for poles. A plain stack can also win once
+        // the connection corridors and input extensions occupy real tiles.
+        Attached plain = joinAbove(factory, SmeltingStack.smallestPlain(withGaps(wants, strands), ground));
+        return joined == null || plain != null && ground(plain) < ground(joined) ? plain : joined;
     }
 
     /** @param strands {@code null} for what only passes by */

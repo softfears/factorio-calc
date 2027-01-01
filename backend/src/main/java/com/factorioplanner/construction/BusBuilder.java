@@ -27,6 +27,8 @@ import java.util.stream.IntStream;
 final class BusBuilder {
 
     private static final int LARGEST_DELAY = 400;
+    /** Extra room for paths crossing many already placed bus rows; never search forever. */
+    private static final int MAX_ROUTE_DELAY = 10_000;
     /** Columns beside the bus in which the two sides of a belt are evened out. */
     private static final int BALANCER_WIDTH = 6;
     /**
@@ -309,6 +311,7 @@ final class BusBuilder {
      * @return that row
      */
     private int tap(BusItem item, BusEdge edge, Gate gate, int position, double needed, String priority, int firstRow, boolean isRefilled) {
+        item.invalidateBalance();
         int column = edge.column(position);
         if (item.tapsLeft() == 1 && item.lanes.size() > 1 && !item.goesToEnd()) {
             gather(item, edge, Math.max(item.readyRow, firstRow));
@@ -356,7 +359,7 @@ final class BusBuilder {
             }
             return row;
         }
-        throw new IllegalStateException("No room on the main bus for a branch of " + item.net.item);
+        throw new BusRoutingException("No room on the main bus for a branch of " + item.net.item);
     }
 
     private boolean isPipe(Tile tile) {
@@ -480,6 +483,7 @@ final class BusBuilder {
 
     /** Fills the belt of an item that is nearest to an edge from its neighbours. Belts that nobody needs any more end here. */
     private void gather(BusItem item, BusEdge edge, int firstRow) {
+        item.invalidateBalance();
         List<BusLane> lanes = edge.outwards(item.lanes);
         int needed = lanes.size();
         if (item.tapsLeft() == 0 && item.goesToEnd()) {
@@ -499,9 +503,10 @@ final class BusBuilder {
             }
             boolean isEnd = i < dropped;
             boolean isAcross = isAcross(lanes, i);
+            int start = row;
             while (!(isAcross ? canCross(far, near, edge, row) : far.isOrdinary(row) && near.isOrdinary(row))
                     || isEnd && !(far.canEnd(row) && rows.canClose(far.x, row + 1, far))) {
-                row++;
+                row = nextRouteRow(start, row, Math.min(far.end, near.end), item);
             }
             if (isAcross) {
                 cross(item.net.belt, edge, far, near, row);
@@ -536,8 +541,9 @@ final class BusBuilder {
         for (int column : item.columns) {
             if (item.lanes.size() < item.net.beltsAtEnd && item.lanes.stream().noneMatch(l -> l.x == column)) {
                 int row = item.lanes.stream().mapToInt(BusLane::freeRow).max().orElseThrow();
+                int start = row;
                 while (!rows.canStart(item.net.belt, column, row)) {
-                    row++;
+                    row = nextRouteRow(start, row, Integer.MAX_VALUE, item);
                 }
                 item.lanes.add(rows.start(item.net.belt, column, used(row)));
                 item.readyRow = Math.max(item.readyRow, row + 1);
@@ -589,7 +595,7 @@ final class BusBuilder {
         BusLane next = item.lanes.getFirst();
         int row = item.readyRow;
         while (!next.isOrdinary(row) || !rows.canClear(column, row, row) || !rows.canStart(belt, column, row + 1)) {
-            row++;
+            row = nextRouteRow(item.readyRow, row, next.end, item);
         }
         next.split(row);
         site.splitter(belt, new Tile(column, row), new Tile(next.x, row), Direction.SOUTH, isFirst ? new BusEdge(false, 0).outerSide() : null);
@@ -633,12 +639,20 @@ final class BusBuilder {
         return false;
     }
 
+    private static int nextRouteRow(int first, int row, int end, BusItem item) {
+        if (row >= end || row - first >= MAX_ROUTE_DELAY) {
+            throw new BusRoutingException("No room on the main bus for " + item.net.item);
+        }
+        return row + 1;
+    }
+
     // --- balancers -------------------------------------------------------------------------------
 
     private void balance(BusItem item, int firstRow) {
-        if (item.lanes.size() > 1) {
+        if (item.lanes.size() > 1 && !item.hasCompleteBalance()) {
             int below = balancer.balance(item.net.belt, item.lanes, firstRow);
             item.readyRow = Math.max(item.readyRow, used(below));
+            item.markBalanced();
         }
     }
 
@@ -649,6 +663,7 @@ final class BusBuilder {
         int position = gate.position;
         int column = edge.column(position);
         item.joinsLeft--;
+        item.invalidateBalance();
         boolean isEvenedOut = isEvenedOut(gate.module, gate.port);
         for (int row = firstRow; row < firstRow + LARGEST_DELAY; row++) {
             if (item.isFluid()) {
@@ -699,7 +714,7 @@ final class BusBuilder {
             used(busRow);
             return row + (isEvenedOut ? 3 : 1);
         }
-        throw new IllegalStateException("No room on the main bus for " + item.net.item);
+        throw new BusRoutingException("No room on the main bus for " + item.net.item);
     }
 
     /** The tile below the splitter stays empty, so that everything goes on on the belt of the bus. */

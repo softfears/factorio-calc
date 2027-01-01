@@ -165,8 +165,14 @@ final class BusDesigner {
                 }).toList().parallelStream()
                 .map(bands -> {
                     BusBuilder builder = new BusBuilder(shared, nets, compactness == Compactness.LOOSE, compactness == Compactness.TIGHTEST, pole, pipeReach);
-                    CompactBuilder.Result bus = builder.build(bands);
-                    return bus == null ? null : new Arrangement(bus, room(compactness == Compactness.TIGHTEST ? press.apply(bus) : bus), builder.shortage());
+                    try {
+                        CompactBuilder.Result bus = builder.build(bands);
+                        return bus == null ? null : new Arrangement(bus, room(compactness == Compactness.TIGHTEST ? press.apply(bus) : bus), builder.shortage());
+                    } catch (BusRoutingException impossible) {
+                        // This schedule has no legal position for a connection. Other schedules
+                        // may still fit; do not discard all of them or hide genuine invariant failures.
+                        return null;
+                    }
                 }).filter(Objects::nonNull).toList();
         double largest = arrangements.stream().mapToLong(Arrangement::room).min().orElse(0) * ROOM_FOR_FAIRNESS;
         return arrangements.stream().filter(a -> a.room <= largest)

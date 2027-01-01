@@ -370,7 +370,16 @@ final class PowerAttachment {
         }
         candidates.sort(Comparator.comparingInt(StorePosition::reactorDistance)
                 .thenComparingInt(p -> Math.abs(p.inlet().x() - source.x()) + Math.abs(p.inlet().y() - source.y())));
-        for (StorePosition pos : candidates.stream().limit(STORAGE_ATTEMPTS).toList()) {
+        // The closest tiles to the reactor often lie behind its heat and water
+        // manifolds. Try a second, source-facing set of positions before giving
+        // up and leaving surplus at the fuel machinery.
+        Comparator<StorePosition> sourceDistance = Comparator.comparingInt(p ->
+                Math.abs(p.inlet().x() - source.x()) + Math.abs(p.inlet().y() - source.y()));
+        List<StorePosition> attempts = java.util.stream.Stream.concat(
+                candidates.stream().limit(STORAGE_ATTEMPTS),
+                candidates.stream().sorted(sourceDistance.thenComparingInt(StorePosition::reactorDistance))
+                        .limit(STORAGE_ATTEMPTS)).distinct().toList();
+        for (StorePosition pos : attempts) {
             Port inlet = new Port(source.itemId(), true, source.perSecond(), pos.inlet().x(), pos.inlet().y(),
                     ConstructedFactory.Edge.values()[pos.travel().opposite().ordinal()]);
             site.beltTile(belt, pos.inlet(), pos.travel());

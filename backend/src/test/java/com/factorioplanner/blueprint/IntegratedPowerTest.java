@@ -19,6 +19,8 @@ import com.factorioplanner.production.BusDirection;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.factorioplanner.production.ProductionPlan;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static com.factorioplanner.support.Datasets.VANILLA_2;
 import static com.factorioplanner.support.Plans.plan;
@@ -205,20 +207,24 @@ class IntegratedPowerTest {
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
     }
 
-    @Test
-    void twoEnrichmentCellsHaveIndependentWestFacingSeedBanks() {
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 4})
+    void enrichmentCellsShareOneWestFacingSeedBank(int cells) {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
                 .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true, true))
                 .logistics(new LogisticsSettings(null, null, null, null, null, null, null, BusDirection.HORIZONTAL)).build()
-                .withReinforcement(new com.factorioplanner.production.Reinforcement(java.util.Map.of("kovarex-enrichment-process", 1.0), null));
+                .withReinforcement(new com.factorioplanner.production.Reinforcement(java.util.Map.of("kovarex-enrichment-process", (double) cells - 1), null));
         var layout = ExportedGames.layout(VANILLA_2, plan, LayoutArrangement.MAIN_BUS);
         var blueprint = ExportedGames.exporter().export(VANILLA_2, plan, layout, "Integrated", PoleChoice.DEFAULT,
                 FactoryPart.ALL, FactoryStyle.MAIN_BUS, true);
         var entities = ExportedGames.json(blueprint).path("entities");
-        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).count()).isEqualTo(2);
-        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(24);
+        assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).count()).isEqualTo(cells);
+        assertThat(entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+                .path("first_signal").path("name").asText().equals("signal-S")).count()).isEqualTo(12);
         assertThat(blueprint.ports()).filteredOn(p -> p.isInput() && p.itemId().equals("uranium-ore") && p.perSecond() == 10)
-                .hasSize(2).allMatch(p -> p.edge() == Edge.WEST);
+                .hasSize(1).allMatch(p -> p.edge() == Edge.WEST);
+        assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235"));
+        assertThat(blueprint.warnings()).anyMatch(w -> w.contains("jednego banku rozruchowego"));
         assertThat(blueprint.ports()).filteredOn(Port::isInput).allMatch(p -> p.edge() == Edge.WEST);
         assertRecycling(blueprint);
     }
