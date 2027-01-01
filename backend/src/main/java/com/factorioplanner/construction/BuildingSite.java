@@ -27,6 +27,17 @@ final class BuildingSite {
     private final List<PlacedEntity> entities = new ArrayList<>();
     private final Set<Tile> reserved = new HashSet<>();
     private final List<Area> rooms = new ArrayList<>();
+    // Set only after the separate nuclear district has been joined to the main factory.
+    // The final outfitter adds the protected electrical connection after all other consumers.
+    private Integer nuclearPowerBoundary;
+
+    void nuclearPowerBoundary(int x) {
+        nuclearPowerBoundary = x;
+    }
+
+    Integer nuclearPowerBoundary() {
+        return nuclearPowerBoundary;
+    }
 
     /** A red wire. The outputs of combinators have connections of their own. */
     record RedWire(PlacedEntity from, boolean isFromOutput, PlacedEntity to, boolean isToOutput) {
@@ -51,6 +62,7 @@ final class BuildingSite {
         BuildingSite copy = new BuildingSite();
         entities.forEach(copy::add);
         copy.rooms.addAll(rooms);
+        copy.nuclearPowerBoundary = nuclearPowerBoundary;
         copy.redWires.addAll(redWires);
         return copy;
     }

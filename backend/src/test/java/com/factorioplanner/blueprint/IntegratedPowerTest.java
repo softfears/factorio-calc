@@ -87,10 +87,11 @@ class IntegratedPowerTest {
         var blueprint = export(science("nuclear", 0), true);
         assertThat(count(blueprint, "solar-panel")).isPositive();
         assertThat(count(blueprint, "accumulator")).isPositive();
-        assertThat(count(blueprint, "decider-combinator")).isEqualTo(1);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(2);
         var json = ExportedGames.json(blueprint);
         var reactor = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("nuclear-reactor")).findFirst().orElseThrow();
-        var decider = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("decider-combinator")).findFirst().orElseThrow();
+        var decider = json.path("entities").valueStream().filter(e -> e.path("control_behavior").path("decider_conditions")
+                .path("conditions").path(0).path("first_signal").path("name").asText().equals("signal-T")).findFirst().orElseThrow();
         var arm = json.path("entities").valueStream().filter(e -> e.path("override_stack_size").asInt() == 1
                 && e.path("control_behavior").path("circuit_enabled").asBoolean()).findFirst().orElseThrow();
         assertThat(reactor.path("control_behavior").path("read_temperature").asBoolean()).isTrue();
@@ -101,7 +102,44 @@ class IntegratedPowerTest {
         assertThat(conditions.get(1).path("constant").asInt()).isZero();
         assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, reactor, 1, decider, 1))).isTrue();
         assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, decider, 3, arm, 1))).isTrue();
-        assertThat(export(science("nuclear", 0), false).content().drawing()).noneMatch(e -> e.name().equals("solar-panel"));
+        assertProtectedGrid(json);
+        assertThat(export(science("nuclear", 0), false).content().drawing()).noneMatch(e -> e.name().equals("solar-panel") || e.name().equals("power-switch"));
+    }
+
+    /** Opening the switch must split the exported copper graph, not merely remove one of several parallel paths. */
+    private static void assertProtectedGrid(JsonNode blueprint) {
+        var entities = blueprint.path("entities");
+        var control = entities.valueStream().filter(e -> e.path("name").asText().equals("power-switch")).findFirst().orElseThrow();
+        int id = control.path("entity_number").asInt();
+        assertThat(control.path("switch_state").asBoolean()).isTrue();
+        assertThat(control.path("control_behavior").path("circuit_enabled").asBoolean()).isTrue();
+        assertThat(control.path("control_behavior").path("circuit_condition").path("first_signal").path("name").asText()).isEqualTo("signal-P");
+        var copper = blueprint.path("wires").valueStream().filter(w -> w.get(1).asInt() >= 5 && w.get(3).asInt() >= 5).toList();
+        var terminals = copper.stream().filter(w -> w.get(0).asInt() == id || w.get(2).asInt() == id).toList();
+        assertThat(terminals).hasSize(2);
+        assertThat(terminals.stream().map(w -> w.get(0).asInt() == id ? w.get(1).asInt() : w.get(3).asInt()).toList())
+                .containsExactlyInAnyOrder(5, 6);
+        int start = terminals.getFirst().get(0).asInt() == id ? terminals.getFirst().get(2).asInt() : terminals.getFirst().get(0).asInt();
+        int other = terminals.getLast().get(0).asInt() == id ? terminals.getLast().get(2).asInt() : terminals.getLast().get(0).asInt();
+        Set<Integer> main = new java.util.HashSet<>(Set.of(start));
+        boolean changed;
+        do {
+            changed = false;
+            for (var w : copper) {
+                int a = w.get(0).asInt(), b = w.get(2).asInt();
+                if (a == id || b == id) continue;
+                if (main.contains(a)) changed |= main.add(b);
+                if (main.contains(b)) changed |= main.add(a);
+            }
+        } while (changed);
+        assertThat(main).doesNotContain(other);
+        var sensor = entities.valueStream().filter(e -> e.path("name").asText().equals("accumulator")
+                && e.path("control_behavior").path("output_signal").path("name").asText().equals("signal-A")).findFirst().orElseThrow();
+        var latch = entities.valueStream().filter(e -> e.path("control_behavior").path("decider_conditions")
+                .path("conditions").path(1).path("constant").asInt() == 85).findFirst().orElseThrow();
+        assertThat(blueprint.path("wires").valueStream().anyMatch(w -> wire(w, sensor, 1, latch, 1))).isTrue();
+        assertThat(blueprint.path("wires").valueStream().anyMatch(w -> wire(w, latch, 3, latch, 1))).isTrue();
+        assertThat(blueprint.path("wires").valueStream().anyMatch(w -> wire(w, latch, 3, control, 1))).isTrue();
     }
 
     private static boolean wire(com.fasterxml.jackson.databind.JsonNode w, com.fasterxml.jackson.databind.JsonNode from, int connector,
@@ -115,7 +153,7 @@ class IntegratedPowerTest {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
                 .poweredBy(new PowerSettings("nuclear", null, true, 0.0, true)).build();
         var blueprint = export(plan, true);
-        assertThat(ExportedGames.size(blueprint).getFirst()).isLessThan(190); // previous 18-tile service corridors
+        assertThat(ExportedGames.size(blueprint).getFirst()).isLessThan(200); // compact service corridors, including the protected solar reserve
         assertRecycling(blueprint);
         var entities = ExportedGames.json(blueprint).path("entities");
         var centrifuges = entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).toList();
@@ -241,7 +279,7 @@ class IntegratedPowerTest {
     void suppliesBothRowsOfAFourReactorPlant() {
         var blueprint = export(science("nuclear", 300), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(4);
-        assertThat(count(blueprint, "decider-combinator")).isEqualTo(4);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(5);
         assertThat(count(blueprint, "steel-chest")).isPositive();
         assertThat(count(blueprint, "splitter")).isPositive();
         assertRecycling(blueprint);
@@ -251,7 +289,7 @@ class IntegratedPowerTest {
     void routesFuelToSeveralReactorModules() {
         var blueprint = export(science("nuclear", 1000), true);
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(12);
-        assertThat(count(blueprint, "decider-combinator")).isEqualTo(12);
+        assertThat(count(blueprint, "decider-combinator")).isEqualTo(13);
         assertRecycling(blueprint);
     }
 

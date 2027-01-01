@@ -201,6 +201,11 @@ final class NuclearDistrict {
             throw FactoryBuilder.invalid("Nie udało się połączyć sieci elektrycznej bloku atomowego i fabryki. Wybierz słupy o większym zasięgu.");
         }
         site.releaseReserved();
+        // The entire fuel cycle and the solar field are to the right of this corridor.
+        if (!dataset.content().gameVersion().startsWith("1.")
+                && plant.site().entities().stream().anyMatch(e -> e.name().equals("accumulator"))) {
+            site.nuclearPowerBoundary(main.right() + GAP / 2);
+        }
         return new Result(site, List.copyOf(open), both.stations(), both.scarce());
     }
 

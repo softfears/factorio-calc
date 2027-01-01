@@ -47,7 +47,10 @@ final class FactoryOutfitter {
             supplies = new Workshop(dataset, result.site(), pole, plan.planetId(), offers).build(parts, result.ports());
         }
         Surroundings around = surround(result.site(), result, supplies, warnings);
-        return new ConstructedFactory(List.copyOf(result.site().entities()), new PowerGrid(result.site(), pole).wires(), around.ports(),
+        List<ConstructedFactory.Wire> wires = result.site().nuclearPowerBoundary() == null
+                ? new PowerGrid(result.site(), pole).wires()
+                : new NuclearStartupGrid(result.site(), pole).build(around.ports(), warnings);
+        return new ConstructedFactory(List.copyOf(result.site().entities()), wires, around.ports(),
                 List.copyOf(omissions), List.copyOf(warnings), copies, laboratories, around.defence(), around.robots(), result.site().signalWires());
     }
 
