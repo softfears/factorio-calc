@@ -8,6 +8,7 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.simulation.BrokenBlueprintException;
 import com.factorioplanner.simulation.ConnectionFault;
 import com.factorioplanner.simulation.GameSimulation;
+import com.factorioplanner.simulation.UnverifiedBlueprintException;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +61,9 @@ public record ConnectionCheck(State state, int machines, List<ConnectionFault> f
             List<ConnectionFault> faults = game.brokenConnections();
             return new ConnectionCheck(faults.isEmpty() ? State.FINE : State.FAULTY, game.machines(), faults.stream().limit(SHOWN)
                     .map(f -> new ConnectionFault(f.kind(), f.recipeId(), f.machineId(), f.items(), f.x() - left, f.y() - top)).toList(), faults.size(), emptyBeacons);
+        } catch (UnverifiedBlueprintException e) {
+            int machines = exported.content().machines().stream().mapToInt(BlueprintContent.MachineGroup::count).sum();
+            return new ConnectionCheck(State.UNKNOWN, machines, List.of(), 0, emptyBeacons, e.getMessage());
         } catch (BrokenBlueprintException e) {
             log.warn("The exported blueprint breaks a rule of the game: {}", e.getMessage());
             int machines = exported.content().machines().stream().mapToInt(BlueprintContent.MachineGroup::count).sum();

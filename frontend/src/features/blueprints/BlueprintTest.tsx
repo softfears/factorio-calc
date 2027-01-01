@@ -50,7 +50,7 @@ function Connections({ check, onMark }: MarkProps & { check: ConnectionCheck }) 
           Połączenia są w porządku: do {machines === 1 ? 'jedynej maszyny' : `każdej z ${formatInteger(machines)} maszyn`} dociera wszystko, czego potrzebuje.
         </p>
       )}
-      {state === 'UNKNOWN' && <Warning>Nie udało się sprawdzić połączeń w tym blueprincie. Wypróbuj go w grze, zanim zaczniesz budować.</Warning>}
+      {state === 'UNKNOWN' && <Warning>{diagnostic ?? 'Nie udało się sprawdzić połączeń w tym blueprincie.'} Wypróbuj go w grze, zanim zaczniesz budować.</Warning>}
       {state === 'FAULTY' && (
         <>
           <Warning>

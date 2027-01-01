@@ -48,11 +48,13 @@ final class Ammunition {
             }
             return true;
         }
-        if (isChest) {
-            require(toBelt != null, "chest at " + from.left() + "," + from.top() + " feeds nothing");
+        if (isChest && toBelt != null) {
             loaded.add(toBelt);
+            return true;
         }
-        return isChest;
+        // A steel chest may be an internal production buffer instead of an ammunition source.
+        // Leave those inserters to the general simulation, which can distinguish a missing endpoint.
+        return false;
     }
 
     boolean isServedByRobots(Works works) {

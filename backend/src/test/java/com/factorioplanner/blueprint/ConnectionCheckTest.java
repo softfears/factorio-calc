@@ -84,6 +84,24 @@ class ConnectionCheckTest {
     }
 
     @Test
+    void internalChestBufferRequiresRealGameVerification() {
+        JsonNode blueprint = ExportedGames.json(EXPORTED);
+        ArrayNode entities = (ArrayNode) blueprint.path("entities");
+        entities.addObject().put("name", "steel-chest").putObject("position").put("x", 500.5).put("y", 500.5);
+        entities.addObject().put("name", "fast-inserter").put("direction", 4)
+                .putObject("position").put("x", 501.5).put("y", 500.5);
+        entities.addObject().put("name", "steel-chest").putObject("position").put("x", 502.5).put("y", 500.5);
+
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint);
+        assertThat(check.state()).isEqualTo(State.UNKNOWN);
+        assertThat(check.diagnostic()).contains("bufor skrzyni");
+
+        // The same unsupported chest cannot conceal a genuinely absent building.
+        entities.remove(entities.size() - 3);
+        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint).state()).isEqualTo(State.FAULTY);
+    }
+
+    @Test
     void beaconsWithoutModulesAreCounted() {
         JsonNode blueprint = ExportedGames.json(EXPORTED);
         ((ArrayNode) blueprint.path("entities")).addObject().put("name", "beacon").putObject("position").put("x", 500.5).put("y", 500.5);
