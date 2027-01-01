@@ -79,3 +79,17 @@ describe('project store', () => {
     expect(store()).toMatchObject({ otherFactories: [], dirty: false });
   });
 });
+
+it('undoes a generated layout and its plan as one operation', () => {
+  store().startNew('test');
+  const previous = store().plan;
+  const next = layout('new');
+  store().setLayout(next, { targets: [{ itemId: 'coal', amount: 5, unit: 'PER_SECOND' }] });
+  expect(store().plan.targets).toHaveLength(1);
+  store().undo();
+  expect(store().layout).toBeUndefined();
+  expect(store().plan).toBe(previous);
+  store().redo();
+  expect(store().layout).toBe(next);
+  expect(store().plan.targets).toHaveLength(1);
+});

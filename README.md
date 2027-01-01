@@ -33,6 +33,7 @@ W IntelliJ otwórz główny folder repozytorium, zaimportuj `backend/pom.xml` ja
 | --- | --- | --- |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | `localhost`, `5432`, `factory_planner` | baza danych |
 | `DB_USER`, `DB_PASSWORD` | `planner`, `planner` | konto w bazie |
+| `SERVER_ADDRESS` | `127.0.0.1` | adres API; Docker Compose ustawia `0.0.0.0` wewnątrz sieci kontenerów |
 | `SERVER_PORT` | `8080` | port API |
 | `DATASETS_DIR` | brak | folder z modami i własnymi zestawami danych |
 | `FACTORIO_DIRECTORY` | `~/.factory-planner/factorio` | folder na serwery gry pobrane do odczytu światów |

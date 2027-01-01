@@ -14,6 +14,7 @@ import { PowerPlantPage } from './pages/PowerPlantPage';
 import { ResourcesPage } from './pages/ResourcesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorldPage } from './pages/WorldPage';
+import { useStorageStatus } from './stores/projectStorage';
 import { useProjectStore } from './stores/projectStore';
 import { startingPlanet } from './utils/plan';
 
@@ -31,6 +32,7 @@ const PAGES: Record<Route, () => React.ReactNode> = {
 
 export function App() {
   const route = useRoute();
+  const storageUnsafe = useStorageStatus((state) => state.unsafe);
   const plan = useProjectStore((state) => state.plan);
   const { datasetId } = plan;
   const startNew = useProjectStore((state) => state.startNew);
@@ -69,6 +71,9 @@ export function App() {
   return (
     <GameIndexContext value={dataset.data}>
       <Shell>
+        {storageUnsafe && (
+          <ErrorBanner error={new Error('Przeglądarka nie zapisała pełnej kopii projektu. Zapisz projekt na serwerze przed zamknięciem lub odświeżeniem karty.')} />
+        )}
         <Page />
       </Shell>
     </GameIndexContext>

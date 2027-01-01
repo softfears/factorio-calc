@@ -21,6 +21,14 @@ export const equipmentOf = ({ smelting, flooringId, laboratoryPlace, laboratoryS
   partsLineSide,
 });
 
+/** Legacy opt-out is read only for an existing drawing. A new drawing always uses the standard fuel cycle. */
+export function standardFuelCycle(choice: SchemeChoice): SchemeChoice {
+  const { power } = choice.plan;
+  return power?.sourceId === 'nuclear' && power.kovarexEnrichment === false
+    ? { ...choice, plan: { ...choice.plan, power: { ...power, kovarexEnrichment: undefined } } }
+    : choice;
+}
+
 export interface Generated {
   drawn: FactoryLayout;
   /** Sections of the line. */
@@ -38,7 +46,8 @@ async function draw(plan: ProductionPlan, arrangement: LayoutArrangement, group?
 }
 
 /** Draws the factory and its line of parts. A power plant that covers the factory gets the line's demand as well. */
-export async function generate({ plan: wanted, arrangement, isPartsBlock, line = [] }: SchemeChoice): Promise<Generated> {
+export async function generate(choice: SchemeChoice): Promise<Generated> {
+  const { plan: wanted, arrangement, isPartsBlock, line = [] } = standardFuelCycle(choice);
   const plan: ProductionPlan = isPartsBlock ? { ...wanted, smelting: 'INCLUDED' } : wanted;
   const { power } = plan;
   const sections = await Promise.all(line.map(async (section) => ({ ...(await draw(section, 'CHAIN', PARTS_LINE)), plan: section })));

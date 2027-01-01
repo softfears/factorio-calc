@@ -73,11 +73,14 @@ class ConnectionCheckTest {
 
     /** The export must not fail because of the check. */
     @Test
-    void aBlueprintThatTheCheckDoesNotUnderstandIsUnknown() {
+    void overlappingBuildingsAreFaultyWithADiagnostic() {
         JsonNode blueprint = ExportedGames.json(EXPORTED);
         ((ArrayNode) blueprint.path("entities")).add(((ObjectNode) blueprint.path("entities").get(0)).deepCopy());
 
-        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint).state()).isEqualTo(State.UNKNOWN);
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint);
+        assertThat(check.state()).isEqualTo(State.FAULTY);
+        assertThat(check.diagnostic()).contains("overlap");
+        assertThat(check.machines()).isPositive();
     }
 
     @Test

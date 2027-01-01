@@ -11,7 +11,7 @@ import { keepEquipment } from '../../utils/keepEquipment';
 import { EMPTY_LAYOUT, insertFragment, type SizeOf } from '../../utils/layoutEdit';
 import { targetsCovering } from '../../utils/sciencePacks';
 import { separateSmelting } from '../../utils/smeltingGroup';
-import { equipmentOf, generate, type Generated } from './generateFactory';
+import { equipmentOf, generate, standardFuelCycle, type Generated } from './generateFactory';
 import type { SchemeChoice } from './SchemeDialog';
 import { sayConflicts } from './useLayoutChanges';
 
@@ -31,8 +31,7 @@ interface GenerationInput {
 export function useGeneration({ analysis, sizeOf, tidy, onAdded, onReplaced }: GenerationInput) {
   const index = useGameIndex();
   const setLayout = useProjectStore((state) => state.setLayout);
-  const updatePlan = useProjectStore((state) => state.updatePlan);
-  const takeOver = ({ plan }: SchemeChoice) => updatePlan({ ...equipmentOf(plan), targets: plan.targets, power: plan.power });
+  const takeOver = ({ plan }: SchemeChoice) => ({ ...equipmentOf(plan), targets: plan.targets, power: plan.power });
   /** Puts a drawing below another one. */
   const below = (before: FactoryLayout, fragment: FactoryLayout) => {
     const at = { x: Math.min(...before.nodes.map(({ x }) => x)), y: Math.max(...before.nodes.map((node) => node.y + sizeOf(node, before).height)) + FACTORY_GAP };
@@ -62,31 +61,33 @@ export function useGeneration({ analysis, sizeOf, tidy, onAdded, onReplaced }: G
     const { layout: extended, ids: lineIds } = withLine(grouped.layout, generated);
     const covered = targetsCovering(current.targets, extended, choice.plan.targets);
     // Without a plant of its own the new factory is powered by the one that is already there.
-    updatePlan({ ...equipmentOf(choice.plan), targets: targetsCovering(covered, extended, choice.line?.flatMap((section) => section.targets) ?? []), power: choice.plan.power ?? current.power });
-    setLayout(extended);
+    setLayout(extended, { ...equipmentOf(choice.plan), targets: targetsCovering(covered, extended, choice.line?.flatMap((section) => section.targets) ?? []), power: choice.plan.power ?? current.power });
     onAdded([...inserted.ids, ...lineIds]);
   };
   const generation = useMutation({
     mutationFn: (choice: SchemeChoice & { isAdded: boolean }) => generate(choice),
-    onMutate: () => useProjectStore.getState().workspace,
+    onMutate: () => {
+      const { workspace, plan, layout } = useProjectStore.getState();
+      return { workspace, plan, layout };
+    },
     onSuccess: (generated, { isAdded: isWanted, ...choice }, startedIn) => {
       const { drawn } = generated;
       const { arrangement } = choice;
-      const { plan: current, workspace } = useProjectStore.getState();
-      if (workspace !== startedIn || current.planetId !== choice.plan.planetId) {
-        const what = workspace === startedIn ? 'zmieniła się planeta' : 'otwarto inny projekt';
+      const { plan: current, workspace, layout } = useProjectStore.getState();
+      if (!startedIn || workspace !== startedIn.workspace || current !== startedIn.plan || layout !== startedIn.layout || current.planetId !== choice.plan.planetId) {
+        const what = workspace !== startedIn?.workspace ? 'otwarto inny projekt' : 'zmienił się plan lub schemat';
         useToastStore.getState().show({ tone: 'info', message: `Schemat nie został narysowany, bo w trakcie obliczeń ${what}. Narysuj go jeszcze raz.` });
         return;
       }
       const isAdded = isWanted && !choice.replacesBase;
-      if (isWanted && !isAdded) takeOver(choice);
       if (isAdded) addFactory(generated, choice);
       else {
         const tidied = tidy(drawn, choice.plan);
         const main = choice.isPartsBlock ? addGroup(tidied, tidied.nodes.map(({ id }) => id), choice.name, PARTS_STOCK).layout : tidied;
         const { layout: complete } = withLine(main, generated);
-        if (choice.line) updatePlan({ targets: targetsCovering(choice.plan.targets, complete, choice.line.flatMap((section) => section.targets)) });
-        setLayout(complete);
+        setLayout(complete, { ...takeOver(choice), targets: choice.line
+          ? targetsCovering(choice.plan.targets, complete, choice.line.flatMap((section) => section.targets))
+          : choice.plan.targets });
         onReplaced();
       }
       if (arrangement === 'MAIN_BUS' && !drawn.nodes.some(isBus)) {
@@ -100,10 +101,7 @@ export function useGeneration({ analysis, sizeOf, tidy, onAdded, onReplaced }: G
 
   return {
     isPending: generation.isPending,
-    add: (choice: SchemeChoice) => generation.mutate({ ...choice, isAdded: true }),
-    replace: (choice: SchemeChoice) => {
-      takeOver(choice);
-      generation.mutate({ ...choice, isAdded: false });
-    },
+    add: (choice: SchemeChoice) => generation.mutate({ ...standardFuelCycle(choice), isAdded: true }),
+    replace: (choice: SchemeChoice) => generation.mutate({ ...standardFuelCycle(choice), isAdded: false }),
   };
 }

@@ -2,8 +2,21 @@ import { blueprintApi } from '../../services/api';
 import type { ExportedBlueprint, ExportedFactory } from '../../types/blueprint';
 import type { Compactness } from '../../types/plan';
 
+/** Counts per recipe AND installed equipment, including copies of the blueprint. */
+function productionInventory(blueprint: ExportedBlueprint) {
+  const counts = new Map<string, number>();
+  for (const machine of blueprint.content.machines) {
+    const key = JSON.stringify([machine.machineId, machine.recipeId ?? machine.suggestedRecipeId ?? null, machine.setup ?? null]);
+    counts.set(key, (counts.get(key) ?? 0) + machine.count * blueprint.copies);
+  }
+  return counts;
+}
+
 export function preservesProduction(original: ExportedBlueprint, retry: ExportedBlueprint) {
+  const before = productionInventory(original);
+  const after = productionInventory(retry);
   return retry.check.state === 'FINE' && retry.check.machines * retry.copies >= original.check.machines * original.copies &&
+    [...before].every(([key, count]) => (after.get(key) ?? 0) >= count) &&
     retry.omissions.every((o) => original.omissions.some((old) => old.nodeId === o.nodeId && old.reason === o.reason && old.count >= o.count));
 }
 

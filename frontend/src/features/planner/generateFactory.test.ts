@@ -31,6 +31,14 @@ describe('drawing a factory', () => {
     vi.spyOn(layoutApi, 'analyze').mockResolvedValue({ peakElectricWatts: 2e6 } as LayoutAnalysis);
   });
 
+  it('upgrades a legacy nuclear fuel cycle only when a new layout is generated', async () => {
+    const legacy = { sourceId: 'nuclear', coverFactory: true, extraMegawatts: 5, groupedReactors: true, kovarexEnrichment: false };
+    const previous = plan('gear', { power: legacy });
+    await generate({ plan: previous, arrangement: 'CHAIN', name: '' });
+    expect(previous.power?.kovarexEnrichment).toBe(false);
+    expect(drawnPlans.at(-1)?.power?.kovarexEnrichment).toBeUndefined();
+  });
+
   it('lets the power plant of the factory supply its line of parts as well', async () => {
     const { drawn, line } = await generate({ plan: plan('gear', { power }), arrangement: 'CHAIN', name: '', line: [plan('belt'), plan('pipe')] });
     expect(drawn.nodes[0]?.id).toBe('gear');

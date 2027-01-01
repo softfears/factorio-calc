@@ -4,14 +4,14 @@ import type { FactoryLayout } from '../types/layout';
 import type { ProductionPlan, RateUnit } from '../types/plan';
 import type { BaseReference, PlanetFactory, Project, ProjectContent } from '../types/project';
 import { emptyPlan, hasGoals, planOnPlanet } from '../utils/plan';
-import { projectStorage, removeDraft, type Draft, type SavedState } from './projectStorage';
+import { projectStorage, removeResumedDraft, type Draft, type SavedState } from './projectStorage';
 
 const HISTORY_LIMIT = 50;
 export const NEW_PROJECT_NAME = 'Nowa fabryka';
 
 interface History {
-  undoStack: (FactoryLayout | undefined)[];
-  redoStack: (FactoryLayout | undefined)[];
+  undoStack: PlanetFactory[];
+  redoStack: PlanetFactory[];
 }
 
 /** The open factory is in `plan` and `layout`, those on other planets wait in `otherFactories`. */
@@ -47,10 +47,12 @@ interface ProjectState extends ProjectContent, History {
   /** The factory of an uploaded world that this project extends. */
   setBase: (base: BaseReference | undefined) => void;
   /** Replaces the drawn factory; the previous one can be brought back with `undo`. */
-  setLayout: (layout: FactoryLayout | undefined) => void;
+  setLayout: (layout: FactoryLayout | undefined, change?: Partial<ProductionPlan>) => void;
   undo: () => void;
   redo: () => void;
 }
+
+const snapshot = ({ plan, layout }: PlanetFactory): PlanetFactory => ({ plan, layout });
 
 const NO_HISTORY: History = { undoStack: [], redoStack: [] };
 const freshHistory = () => ({ ...NO_HISTORY, otherHistories: new Map<string | undefined, History>(), workspace: {} });
@@ -101,7 +103,7 @@ export const useProjectStore = create<ProjectState>()(
 
       resume: ({ id, state }) => {
         set({ ...state, ...freshHistory() });
-        removeDraft(id);
+        removeResumedDraft(id);
       },
 
       settle: (planetId) =>
@@ -149,7 +151,12 @@ export const useProjectStore = create<ProjectState>()(
 
       describe: (name, description) => set({ name, description, dirty: true }),
 
-      updatePlan: (change) => set((state) => ({ plan: { ...state.plan, ...change }, dirty: true })),
+      updatePlan: (change) => set((state) => ({
+        plan: { ...state.plan, ...change },
+        dirty: true,
+        undoStack: [...state.undoStack, snapshot(state)].slice(-HISTORY_LIMIT),
+        redoStack: [],
+      })),
 
       changeDataset: (plan) => set({ plan, layout: undefined, otherFactories: [], dirty: true, ...freshHistory() }),
 
@@ -157,11 +164,12 @@ export const useProjectStore = create<ProjectState>()(
 
       setBase: (base) => set((state) => ({ settings: { ...state.settings, base }, dirty: true })),
 
-      setLayout: (layout) =>
+      setLayout: (layout, change) =>
         set((state) => ({
           layout,
+          plan: change ? { ...state.plan, ...change } : state.plan,
           dirty: true,
-          undoStack: [...state.undoStack, state.layout].slice(-HISTORY_LIMIT),
+          undoStack: [...state.undoStack, snapshot(state)].slice(-HISTORY_LIMIT),
           redoStack: [],
         })),
 
@@ -170,9 +178,9 @@ export const useProjectStore = create<ProjectState>()(
           state.undoStack.length === 0
             ? state
             : {
-                layout: state.undoStack.at(-1),
+                ...state.undoStack.at(-1),
                 undoStack: state.undoStack.slice(0, -1),
-                redoStack: [...state.redoStack, state.layout],
+                redoStack: [...state.redoStack, snapshot(state)],
                 dirty: true,
               },
         ),
@@ -182,9 +190,9 @@ export const useProjectStore = create<ProjectState>()(
           state.redoStack.length === 0
             ? state
             : {
-                layout: state.redoStack.at(-1),
+                ...state.redoStack.at(-1),
                 redoStack: state.redoStack.slice(0, -1),
-                undoStack: [...state.undoStack, state.layout],
+                undoStack: [...state.undoStack, snapshot(state)],
                 dirty: true,
               },
         ),

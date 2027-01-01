@@ -1,5 +1,9 @@
 package com.factorioplanner.calculation;
 
+import com.factorioplanner.common.InvalidRequestException;
+
+import java.time.Duration;
+import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -25,12 +29,22 @@ public final class DualSimplexSolver {
     /** Retain smaller differences on retry, while still filtering round-off accumulated over several pivots. */
     private static final double FINE_CANCELLATION = 64 * Math.ulp(1.0);
 
+    /** Bound the dense matrix to at most 512 MiB and one eighth of the available JVM heap. */
+    private static final long MAXIMUM_MATRIX_BYTES = 512L * 1024 * 1024;
+    private static final long MAXIMUM_SOLVE_NANOS = Duration.ofSeconds(60).toNanos();
+
     public LinearSolution solve(LinearProgram program) {
-        Tableau tableau = new Tableau(program, CANCELLATION);
+        long cells = (long) program.costs().size() * program.rows().size();
+        long budget = Math.min(MAXIMUM_MATRIX_BYTES, Runtime.getRuntime().maxMemory() / 8);
+        if (cells > budget / Double.BYTES) {
+            throw new InvalidRequestException("Układ jest zbyt duży do analizy. Podziel fabrykę na mniejsze części.", List.of());
+        }
+        long started = System.nanoTime();
+        Tableau tableau = new Tableau(program, CANCELLATION, started);
         LinearSolution solution = tableau.solve();
         // A near cancellation can also hide a real pivot. Confirm a conflict with a tighter tolerance.
         if (!solution.feasible() && tableau.droppedTerm) {
-            return new Tableau(program, FINE_CANCELLATION).solve();
+            return new Tableau(program, FINE_CANCELLATION, started).solve();
         }
         return solution;
     }
@@ -42,6 +56,7 @@ public final class DualSimplexSolver {
     private static final class Tableau {
         private final LinearProgram program;
         private final double cancellation;
+        private final long started;
         private boolean droppedTerm;
         private final int variables;
         private final int constraints;
@@ -57,9 +72,10 @@ public final class DualSimplexSolver {
         /** Columns with something in the pivot row; most are empty. */
         private final int[] filled;
 
-        Tableau(LinearProgram program, double cancellation) {
+        Tableau(LinearProgram program, double cancellation, long started) {
             this.program = program;
             this.cancellation = cancellation;
+            this.started = started;
             variables = program.costs().size();
             constraints = program.rows().size();
             a = new double[constraints][variables];
@@ -120,6 +136,9 @@ public final class DualSimplexSolver {
             double precision = FEASIBILITY;
             int limit = 200 + 50 * (variables + constraints);
             for (int iteration = 0; iteration < limit; iteration++) {
+                if (Thread.currentThread().isInterrupted() || System.nanoTime() - started > MAXIMUM_SOLVE_NANOS) {
+                    throw new InvalidRequestException("Przerwano analizę układu lub przekroczono limit czasu. Podziel fabrykę na mniejsze części.", List.of());
+                }
                 double noise = precision * largestValue();
                 int row = mostViolatedRow(noise);
                 if (row < 0) {

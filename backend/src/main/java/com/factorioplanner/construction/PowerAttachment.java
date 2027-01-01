@@ -8,6 +8,10 @@ import com.factorioplanner.gamedata.GameDataset;
 import com.factorioplanner.logistics.Belt;
 import com.factorioplanner.logistics.LogisticsCalculator;
 import com.factorioplanner.production.ProductionPlan;
+import com.factorioplanner.production.MachinePerformanceCalculator;
+import com.factorioplanner.production.MachineSetup;
+import com.factorioplanner.power.PowerSource;
+import com.factorioplanner.machine.EnergyType;
 import com.factorioplanner.power.NuclearRecycling;
 
 import java.util.ArrayList;
@@ -32,13 +36,15 @@ final class PowerAttachment {
     private final boolean northIntake;
     /** The power demand does not change between placement attempts. */
     private final CalculationResult calculation;
+    private final double otherWatts;
 
     PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole) {
-        this(dataset, plan, pole, false);
+        this(dataset, plan, pole, false, 0);
     }
 
-    PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole, boolean northIntake) {
+    PowerAttachment(GameDataset dataset, ProductionPlan plan, Pole pole, boolean northIntake, double otherWatts) {
         this.northIntake = northIntake;
+        this.otherWatts = otherWatts;
         this.dataset = dataset;
         this.plan = plan;
         this.pole = pole;
@@ -85,30 +91,55 @@ final class PowerAttachment {
         throw failure;
     }
 
-    private double startupWatts(PlacedEntity entity) {
+    /** Conservative working draw of the buildings actually placed, not the theoretical recipe counts. */
+    static double placedWatts(GameDataset dataset, List<PlacedEntity> entities) {
+        MachinePerformanceCalculator performance = new MachinePerformanceCalculator(dataset);
+        return entities.stream().mapToDouble(entity -> placedWatts(dataset, performance, entity)).sum();
+    }
+
+    private static double placedWatts(GameDataset dataset, MachinePerformanceCalculator performance, PlacedEntity entity) {
         var machine = dataset.findMachine(entity.name()).orElse(null);
-        if (machine != null && machine.energy().type() == com.factorioplanner.machine.EnergyType.ELECTRIC) {
-            double multiplier = 1;
+        if (machine != null && machine.energy().type() == EnergyType.ELECTRIC) {
+            MachineSetup setup = switch (entity.details()) {
+                case PlacedEntity.MachineWork work -> work.setup();
+                case PlacedEntity.LaboratoryWork work -> work.setup();
+                default -> null;
+            };
+            double multiplier = setup == null ? 1 : performance.consumption(new MachineSetup(
+                    setup.machineId(), setup.qualityId(), setup.modules() == null ? List.of() : setup.modules(),
+                    setup.beacons() == null ? List.of() : setup.beacons()));
+            double active = machine.energy().activeWatts() * multiplier;
             if (entity.details() instanceof PlacedEntity.MachineWork work) {
-                multiplier = calculation.steps().stream().filter(s -> s.recipeId().equals(work.recipeId()))
-                        .mapToDouble(s -> s.consumptionMultiplier()).max().orElse(1);
+                var recipe = dataset.findRecipe(work.recipeId()).orElse(null);
+                if (recipe != null && recipe.powerWatts() != null) active = recipe.powerWatts();
             }
-            return machine.energy().activeWatts() * multiplier + machine.energy().drainWatts();
+            return active + machine.energy().drainWatts();
         }
         var inserter = dataset.findInserter(entity.name()).orElse(null);
         if (inserter != null) return inserter.activeWatts() + inserter.drainWatts();
-        return dataset.findBeacon(entity.name()).map(b -> b.powerWatts()).orElse(0.0);
+        var roboport = dataset.content().roboport();
+        if (roboport != null && entity.name().equals(roboport.id())) return roboport.maximumWatts();
+        return dataset.findBeacon(entity.name()).map(b -> b.powerWatts()
+                * (entity.details() instanceof PlacedEntity.BeaconWork work
+                ? dataset.quality(work.selection().qualityId()).beaconPowerMultiplier() : 1)).orElse(0.0);
     }
 
     private CompactBuilder.Result attachAt(CompactBuilder.Result factory, int copies, List<String> warnings,
                                            List<Area> blocks, int extraGap, int offsetY, boolean alternateRouting) {
         var demand = calculation.powerPlant();
-        if (demand == null || demand.demandWatts() <= 0) {
+        var power = plan.power();
+        double watts = demand == null ? 0 : demand.demandWatts() / copies;
+        if (power.coverFactory()) {
+            double external = power.extraMegawatts() + plan.targets().stream()
+                    .filter(t -> t.itemId().equals(PowerSource.ELECTRICITY)).mapToDouble(t -> t.perSecond()).sum();
+            double actual = otherWatts + placedWatts(dataset, factory.site().entities());
+            watts = Math.max(watts, actual + external * PowerSource.WATTS_PER_UNIT / copies);
+        }
+        if (watts <= 0) {
             throw FactoryBuilder.invalid("Nie ma dodatniego zapotrzebowania na energię. Ustaw dodatkową moc elektrowni albo wyłącz jej dołączanie.");
         }
 
-        var power = plan.power();
-        double mw = demand.demandWatts() / 1e6 / copies;
+        double mw = watts / PowerSource.WATTS_PER_UNIT;
         PlantBuilder plants = new PlantBuilder();
         List<PlantUnit> units = new ArrayList<>(plants.integratedUnits(dataset,
                 new PlantOrder(dataset.id(), plan.planetId(), power.sourceId(), power.fuelItemId(), mw, belt.id(), null), pole, power.groupedReactors()));
@@ -121,7 +152,7 @@ final class PowerAttachment {
             // Size the starter from the actual local fuel chain, including rounded-up
             // machinery, seed centrifuges, inserters, and beacons. Main production is
             // disconnected during a cold start (2.x); it is not a permanent solar load.
-            double localWatts = factory.site().entities().stream().mapToDouble(this::startupWatts).sum();
+            double localWatts = placedWatts(dataset, factory.site().entities());
             double starterMw = Math.max(2, 1.25 * localWatts / 1e6 + 0.5);
             if (dataset.content().gameVersion().startsWith("1.")) {
                 // Older blueprints have no protected intertie; retain the former minimum.

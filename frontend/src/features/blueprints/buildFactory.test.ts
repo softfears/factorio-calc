@@ -91,3 +91,14 @@ it('keeps the original connected plant if an automatic retry loses it', async ()
   vi.spyOn(blueprintApi, 'export').mockResolvedValueOnce(original).mockResolvedValueOnce(good);
   expect(await buildFactory(nuclearFactory, new AbortController().signal)).toBe(original);
 });
+
+it('rejects a retry that replaces a needed recipe with an unrelated machine', async () => {
+  const original = { ...bad, content: { ...bad.content, machines: [
+    { id: 'm', machineId: 'assembling-machine-2', recipeId: 'iron-gear-wheel', count: 5, setup: {} },
+  ] } };
+  const replaced = { ...good, content: { ...good.content, machines: [
+    { id: 'm', machineId: 'assembling-machine-2', recipeId: 'copper-cable', count: 5, setup: {} },
+  ] } };
+  vi.spyOn(blueprintApi, 'export').mockResolvedValueOnce(original).mockResolvedValueOnce(replaced);
+  expect(await buildFactory(factory, new AbortController().signal)).toBe(original);
+});

@@ -98,9 +98,16 @@ public final class BlueprintText {
     /** Reads a single blueprint. Its positions plus {@code x} and {@code y} are places on the map. */
     public static BlueprintText read(String text, double x, double y) {
         JsonNode content;
-        try (InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(Base64.getMimeDecoder().decode(text.strip().substring(1))))) {
-            byte[] json = in.readNBytes(MAXIMUM_JSON_BYTES);
-            content = JSON.readTree(json).path("blueprint");
+        String encoded = text.strip();
+        if (!encoded.startsWith("0")) throw invalid();
+        try (InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(Base64.getMimeDecoder().decode(encoded.substring(1))))) {
+            byte[] json = in.readNBytes(MAXIMUM_JSON_BYTES + 1);
+            if (json.length > MAXIMUM_JSON_BYTES) {
+                throw new InvalidRequestException("Blueprint zapisu gry jest zbyt duży.", List.of());
+            }
+            JsonNode root = JSON.readTree(json);
+            if (root == null) throw invalid();
+            content = root.path("blueprint");
         } catch (IOException | IllegalArgumentException | StringIndexOutOfBoundsException e) {
             throw invalid();
         }

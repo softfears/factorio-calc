@@ -171,6 +171,7 @@ export interface ConnectionCheck {
   faults: ConnectionFault[];
   faultCount: number;
   emptyBeacons: number;
+  diagnostic?: string | null;
 }
 
 export interface ExportedBlueprint {
