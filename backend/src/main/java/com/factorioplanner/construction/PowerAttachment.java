@@ -85,6 +85,21 @@ final class PowerAttachment {
         throw failure;
     }
 
+    private double startupWatts(PlacedEntity entity) {
+        var machine = dataset.findMachine(entity.name()).orElse(null);
+        if (machine != null && machine.energy().type() == com.factorioplanner.machine.EnergyType.ELECTRIC) {
+            double multiplier = 1;
+            if (entity.details() instanceof PlacedEntity.MachineWork work) {
+                multiplier = calculation.steps().stream().filter(s -> s.recipeId().equals(work.recipeId()))
+                        .mapToDouble(s -> s.consumptionMultiplier()).max().orElse(1);
+            }
+            return machine.energy().activeWatts() * multiplier + machine.energy().drainWatts();
+        }
+        var inserter = dataset.findInserter(entity.name()).orElse(null);
+        if (inserter != null) return inserter.activeWatts() + inserter.drainWatts();
+        return dataset.findBeacon(entity.name()).map(b -> b.powerWatts()).orElse(0.0);
+    }
+
     private CompactBuilder.Result attachAt(CompactBuilder.Result factory, int copies, List<String> warnings,
                                            List<Area> blocks, int extraGap, int offsetY, boolean alternateRouting) {
         var demand = calculation.powerPlant();
@@ -103,11 +118,19 @@ final class PowerAttachment {
                 && (planet.powerSources().isEmpty() || planet.powerSources().contains("solar"))
                 && PlantBuilder.poles("solar").contains(pole.id()) && dataset.findPowerSource("solar").isPresent();
         if (starter) {
-            // Reserve independent power for the cold fuel-production chain and its inserters.
-            double factoryMw = calculation.steps().stream().mapToDouble(s -> s.power().peakWithInserters()).sum() / 1e6 / copies;
-            long seedMachines = factory.site().entities().stream().filter(e -> e.details() instanceof PlacedEntity.KovarexSeedSupply seed && !seed.rare()).count();
-            double seedMw = seedMachines == 0 ? 0 : seedMachines * dataset.machine("centrifuge").energy().activeWatts() * 1.15 / 1e6;
-            double starterMw = Math.max(2, Math.min(10, factoryMw * 0.35)) + seedMw;
+            // Size the starter from the actual local fuel chain, including rounded-up
+            // machinery, seed centrifuges, inserters, and beacons. Main production is
+            // disconnected during a cold start (2.x); it is not a permanent solar load.
+            double localWatts = factory.site().entities().stream().mapToDouble(this::startupWatts).sum();
+            double starterMw = Math.max(2, 1.25 * localWatts / 1e6 + 0.5);
+            if (dataset.content().gameVersion().startsWith("1.")) {
+                // Older blueprints have no protected intertie; retain the former minimum.
+                double factoryMw = calculation.steps().stream().mapToDouble(s -> s.power().peakWithInserters()).sum() / 1e6 / copies;
+                long seedMachines = factory.site().entities().stream()
+                        .filter(e -> e.details() instanceof PlacedEntity.KovarexSeedSupply seed && !seed.rare()).count();
+                double seedMw = seedMachines == 0 ? 0 : seedMachines * dataset.machine("centrifuge").energy().activeWatts() * 1.15 / 1e6;
+                starterMw = Math.max(starterMw, Math.max(2, Math.min(10, factoryMw * 0.35)) + seedMw);
+            }
             units.addAll(plants.integratedUnits(dataset,
                     new PlantOrder(dataset.id(), plan.planetId(), "solar", null, starterMw, belt.id(), null), pole));
         }

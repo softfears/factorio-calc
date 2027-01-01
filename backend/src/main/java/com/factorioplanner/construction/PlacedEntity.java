@@ -63,6 +63,16 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record ReactorFuelInserter() implements Details {
     }
 
+    /** Charge sensor and hysteresis-controlled output for the protected nuclear grid. */
+    public record StartupAccumulator() implements Details {
+    }
+
+    public record StartupPowerLatch() implements Details {
+    }
+
+    public record StartupPowerSwitch() implements Details {
+    }
+
     /** Moves an excess isotope only when the entire local catalyst inventory exceeds the seed. */
     public record KovarexSurplus() implements Details {
     }

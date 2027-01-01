@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.function.Predicate;
 
 /** Joins the poles of all rows into one network. Large poles that already stand along the streets of a city are part of it. */
 final class PowerGrid {
@@ -27,14 +28,20 @@ final class PowerGrid {
 
     private final BuildingSite site;
     private final Pole pole;
+    private final Predicate<PlacedEntity> belongs;
 
     PowerGrid(BuildingSite site, Pole pole) {
+        this(site, pole, e -> true);
+    }
+
+    PowerGrid(BuildingSite site, Pole pole, Predicate<PlacedEntity> belongs) {
         this.site = site;
         this.pole = pole;
+        this.belongs = belongs;
     }
 
     private boolean isPole(PlacedEntity entity) {
-        return entity.name().equals(pole.id()) || entity.name().equals(RELAY);
+        return belongs.test(entity) && (entity.name().equals(pole.id()) || entity.name().equals(RELAY));
     }
 
     private double reach(PlacedEntity first, PlacedEntity second) {
@@ -136,7 +143,7 @@ final class PowerGrid {
         for (int x = from.left() - reach; x <= from.left() + reach; x++) {
             for (int y = from.top() - reach; y <= from.top() + reach; y++) {
                 double left = Math.hypot(x - to.left(), y - to.top());
-                if (pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree) && Math.hypot(x - from.left(), y - from.top()) <= pole.wireReach() && left < shortest) {
+                if (belongs.test(pole.at(new Tile(x, y))) && pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree) && Math.hypot(x - from.left(), y - from.top()) <= pole.wireReach() && left < shortest) {
                     shortest = left;
                     best = new Tile(x, y);
                 }
@@ -152,7 +159,7 @@ final class PowerGrid {
         Set<Tile> open = new LinkedHashSet<>();
         for (int y = area.y() - reach; y < area.y() + area.height() + reach; y++) {
             for (int x = area.x() - reach; x < area.x() + area.width() + reach; x++) {
-                if (pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree)) {
+                if (belongs.test(pole.at(new Tile(x, y))) && pole.at(new Tile(x, y)).tiles().stream().allMatch(site::isFree)) {
                     open.add(new Tile(x, y));
                 }
             }

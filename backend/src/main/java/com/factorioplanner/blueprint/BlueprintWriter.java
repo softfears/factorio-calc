@@ -54,8 +54,6 @@ public final class BlueprintWriter {
     private static final int MODULE_INVENTORY = 4;
     private static final int LABORATORY_MODULE_INVENTORY = 3;
     private static final int BEACON_MODULE_INVENTORY = 1;
-    /** Copper wire of a pole in {@code defines.wire_connector_id}. */
-    private static final int COPPER = 5;
     /** Red wire of a building, and of the output of a combinator. */
     private static final int RED = 1;
     private static final int RED_OUTPUT = 3;
@@ -176,7 +174,7 @@ public final class BlueprintWriter {
         List<Wire> wires = factory.wires().stream().filter(w -> numbers[w.from()] > 0 && numbers[w.to()] > 0).toList();
         if (modern) {
             ArrayNode copper = blueprint.putArray("wires");
-            wires.forEach(w -> copper.addArray().add(numbers[w.from()]).add(COPPER).add(numbers[w.to()]).add(COPPER));
+            wires.forEach(w -> copper.addArray().add(numbers[w.from()]).add(w.fromConnector()).add(numbers[w.to()]).add(w.toConnector()));
             factory.signalWires().stream().filter(w -> numbers[w.from()] > 0 && numbers[w.to()] > 0)
                     .forEach(w -> copper.addArray().add(numbers[w.from()]).add(w.isFromOutput() ? RED_OUTPUT : RED).add(numbers[w.to()]).add(w.isToOutput() ? RED_OUTPUT : RED));
             writeTrains(blueprint, factory.entities(), numbers);
@@ -308,6 +306,32 @@ public final class BlueprintWriter {
             }
             case BeaconWork(BeaconSelection beacon) ->
                     writeSetup(node, new MachineSetup(null, beacon.qualityId(), beacon.modules(), null), BEACON_MODULE_INVENTORY, modern);
+            case PlacedEntity.StartupAccumulator sensor -> {
+                node.putObject("control_behavior").putObject("output_signal")
+                        .put("type", "virtual").put("name", "signal-A");
+            }
+            case PlacedEntity.StartupPowerSwitch powerSwitch -> {
+                // Manual override must be ON. The enabled circuit opens it at zero
+                // charge; a manually OFF switch never closes even with a true signal.
+                node.put("switch_state", true);
+                node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true)
+                        .putObject("circuit_condition")
+                        .put("constant", 0).put("comparator", ">")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-P");
+            }
+            case PlacedEntity.StartupPowerLatch latch -> {
+                ObjectNode decider = node.putObject("control_behavior").putObject("decider_conditions");
+                ArrayNode conditions = decider.putArray("conditions");
+                // Close at 95%; reopen at 85%. The remaining storage belongs to the fuel cycle.
+                conditions.addObject().put("constant", 0).put("comparator", ">")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-P");
+                conditions.addObject().put("constant", 85).put("comparator", ">").put("compare_type", "and")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-A");
+                conditions.addObject().put("constant", 94).put("comparator", ">").put("compare_type", "or")
+                        .putObject("first_signal").put("type", "virtual").put("name", "signal-A");
+                decider.putArray("outputs").addObject().put("copy_count_from_input", false).put("constant", 1)
+                        .putObject("signal").put("type", "virtual").put("name", "signal-P");
+            }
             case PlacedEntity.ReactorReading reading -> {
                 ObjectNode behaviour = node.putObject("control_behavior").put("read_temperature", true).put("read_fuel", true);
                 behaviour.putObject("temperature_signal").put("type", "virtual").put("name", "signal-T");

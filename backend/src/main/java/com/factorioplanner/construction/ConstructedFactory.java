@@ -43,7 +43,10 @@ public record ConstructedFactory(List<PlacedEntity> entities, List<Wire> wires, 
     public record SignalWire(int from, boolean isFromOutput, int to, boolean isToOutput) {
     }
 
-    public record Wire(int from, int to) {
+    public record Wire(int from, int to, int fromConnector, int toConnector) {
+        public Wire(int from, int to) {
+            this(from, to, 5, 5);
+        }
     }
 
     /**
