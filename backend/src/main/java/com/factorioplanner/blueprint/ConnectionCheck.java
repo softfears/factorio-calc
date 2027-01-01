@@ -8,6 +8,7 @@ import com.factorioplanner.production.ProductionPlan;
 import com.factorioplanner.simulation.BrokenBlueprintException;
 import com.factorioplanner.simulation.ConnectionFault;
 import com.factorioplanner.simulation.GameSimulation;
+import com.factorioplanner.simulation.UnverifiedBlueprintException;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,14 +27,18 @@ import java.util.stream.StreamSupport;
  * @param faultCount   all of them
  * @param emptyBeacons beacons without modules, which only take electricity
  */
-public record ConnectionCheck(State state, int machines, List<ConnectionFault> faults, int faultCount, int emptyBeacons) {
+public record ConnectionCheck(State state, int machines, List<ConnectionFault> faults, int faultCount, int emptyBeacons, String diagnostic) {
+
+    public ConnectionCheck(State state, int machines, List<ConnectionFault> faults, int faultCount, int emptyBeacons) {
+        this(state, machines, faults, faultCount, emptyBeacons, null);
+    }
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionCheck.class);
     private static final int SHOWN = 20;
 
     public enum State {
         FINE, FAULTY,
-        /** Something is laid in a way that the game does not allow or this check does not know. */
+        /** The check could not run to completion for a reason other than a detected blueprint fault. */
         UNKNOWN
     }
 
@@ -56,8 +61,13 @@ public record ConnectionCheck(State state, int machines, List<ConnectionFault> f
             List<ConnectionFault> faults = game.brokenConnections();
             return new ConnectionCheck(faults.isEmpty() ? State.FINE : State.FAULTY, game.machines(), faults.stream().limit(SHOWN)
                     .map(f -> new ConnectionFault(f.kind(), f.recipeId(), f.machineId(), f.items(), f.x() - left, f.y() - top)).toList(), faults.size(), emptyBeacons);
+        } catch (UnverifiedBlueprintException e) {
+            int machines = exported.content().machines().stream().mapToInt(BlueprintContent.MachineGroup::count).sum();
+            return new ConnectionCheck(State.UNKNOWN, machines, List.of(), 0, emptyBeacons, e.getMessage());
         } catch (BrokenBlueprintException e) {
             log.warn("The exported blueprint breaks a rule of the game: {}", e.getMessage());
+            int machines = exported.content().machines().stream().mapToInt(BlueprintContent.MachineGroup::count).sum();
+            return new ConnectionCheck(State.FAULTY, machines, List.of(), 1, emptyBeacons, e.getMessage());
         } catch (RuntimeException e) {
             // The player still gets the blueprint; the check only adds to it.
             log.warn("The exported blueprint could not be checked", e);

@@ -61,6 +61,12 @@ record BlueprintCut(int left, int top, int size, List<Square> squares, Map<Place
             }
         }
         factory.signalWires().forEach(w -> links.join(w.from(), w.to()));
+        // Automatic pole wiring cannot restore the two distinct copper terminals of a switch.
+        // Keep its explicit connections on the same page, without collecting the entire pole network.
+        factory.wires().stream().filter(w -> w.fromConnector() != 5 || w.toConnector() != 5
+                || entities.get(w.from()).details() instanceof PlacedEntity.StartupPowerSwitch
+                || entities.get(w.to()).details() instanceof PlacedEntity.StartupPowerSwitch)
+                .forEach(w -> links.join(w.from(), w.to()));
         for (List<Integer> group : links.groups()) {
             Square last = group.stream().map(entities::get).map(this::squareOf).max(IN_ORDER).orElseThrow();
             group.stream().map(entities::get).filter(e -> !squareOf(e).equals(last)).toList().forEach(e -> kept.put(e, last));

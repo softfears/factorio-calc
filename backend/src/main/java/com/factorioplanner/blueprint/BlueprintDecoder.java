@@ -46,7 +46,14 @@ public final class BlueprintDecoder {
 
     private JsonNode parse(String text) {
         try {
-            JsonNode root = mapper.readTree(text.startsWith("{") ? text.getBytes(StandardCharsets.UTF_8) : inflate(text));
+            if (text.startsWith("{") && text.length() > MAXIMUM_JSON_BYTES) {
+                throw invalid("Ten blueprint jest za duży. Wklej pojedynczy blueprint zamiast całej księgi.");
+            }
+            byte[] json = text.startsWith("{") ? text.getBytes(StandardCharsets.UTF_8) : inflate(text);
+            if (json.length > MAXIMUM_JSON_BYTES) {
+                throw invalid("Ten blueprint jest za duży. Wklej pojedynczy blueprint zamiast całej księgi.");
+            }
+            JsonNode root = mapper.readTree(json);
             if (root == null || !root.isObject()) {
                 throw notABlueprint();
             }

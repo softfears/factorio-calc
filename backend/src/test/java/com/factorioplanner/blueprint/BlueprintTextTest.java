@@ -63,6 +63,13 @@ public class BlueprintTextTest {
     }
 
     @Test
+    void rejectsUnsupportedExchangeVersion() {
+        String text = blueprint(entity(1, "steel-chest", 0.5, 0.5), "");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> BlueprintText.read("1" + text.substring(1), 0, 0))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
     void keepsWhatItDoesNotKnow() {
         String chest = "{\"entity_number\":4,\"name\":\"steel-chest\",\"position\":{\"x\":1.5,\"y\":1.5},\"bar\":7,\"from-a-mod\":{\"a\":[1]}}";
         Written written = BlueprintText.write(List.of(BlueprintText.read(blueprint(chest, ""), 0, 0)), List.of(), "Baza", "", false);

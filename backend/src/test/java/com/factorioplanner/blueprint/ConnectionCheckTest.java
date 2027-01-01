@@ -73,11 +73,32 @@ class ConnectionCheckTest {
 
     /** The export must not fail because of the check. */
     @Test
-    void aBlueprintThatTheCheckDoesNotUnderstandIsUnknown() {
+    void overlappingBuildingsAreFaultyWithADiagnostic() {
         JsonNode blueprint = ExportedGames.json(EXPORTED);
         ((ArrayNode) blueprint.path("entities")).add(((ObjectNode) blueprint.path("entities").get(0)).deepCopy());
 
-        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint).state()).isEqualTo(State.UNKNOWN);
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint);
+        assertThat(check.state()).isEqualTo(State.FAULTY);
+        assertThat(check.diagnostic()).contains("overlap");
+        assertThat(check.machines()).isPositive();
+    }
+
+    @Test
+    void internalChestBufferRequiresRealGameVerification() {
+        JsonNode blueprint = ExportedGames.json(EXPORTED);
+        ArrayNode entities = (ArrayNode) blueprint.path("entities");
+        entities.addObject().put("name", "steel-chest").putObject("position").put("x", 500.5).put("y", 500.5);
+        entities.addObject().put("name", "fast-inserter").put("direction", 4)
+                .putObject("position").put("x", 501.5).put("y", 500.5);
+        entities.addObject().put("name", "steel-chest").putObject("position").put("x", 502.5).put("y", 500.5);
+
+        ConnectionCheck check = ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint);
+        assertThat(check.state()).isEqualTo(State.UNKNOWN);
+        assertThat(check.diagnostic()).contains("bufor skrzyni");
+
+        // The same unsupported chest cannot conceal a genuinely absent building.
+        entities.remove(entities.size() - 3);
+        assertThat(ConnectionCheck.of(VANILLA_2, PLAN, EXPORTED, blueprint).state()).isEqualTo(State.FAULTY);
     }
 
     @Test

@@ -24,6 +24,7 @@ services:
       DB_NAME: ${DB_NAME:-factory_planner}
       DB_USER: ${DB_USER:-planner}
       DB_PASSWORD: ${DB_PASSWORD:-planner}
+      SERVER_ADDRESS: 0.0.0.0
       DATASETS_DIR: /datasets
       FACTORIO_DIRECTORY: /factorio
     volumes:

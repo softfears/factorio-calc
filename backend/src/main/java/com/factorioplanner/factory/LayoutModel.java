@@ -18,6 +18,7 @@ import com.factorioplanner.recipe.Product;
 import com.factorioplanner.recipe.Recipe;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,12 @@ final class LayoutModel {
                 }, () -> errors.add(new Violation(path + ".recipeId", "Nieznana receptura: " + node.recipeId())));
             } else if (dataset.findItem(node.itemId()).isEmpty()) {
                 errors.add(new Violation(path + ".itemId", "Nieznany przedmiot: " + node.itemId()));
+            }
+        }
+        Set<String> edgeIds = new HashSet<>();
+        for (LayoutEdge edge : layout.edges()) {
+            if (!edgeIds.add(edge.id())) {
+                errors.add(new Violation("edges[" + edge.id() + "].id", "Powtórzony identyfikator połączenia"));
             }
         }
         layout.edges().stream().filter(e -> e.beltId() != null && dataset.findBelt(e.beltId()).isEmpty())

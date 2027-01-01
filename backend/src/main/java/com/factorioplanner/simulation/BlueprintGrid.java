@@ -89,7 +89,7 @@ final class BlueprintGrid {
 
     /** Width and height of a building that looks north. The dataset has no sizes of what makes nothing. */
     private List<Integer> sizeOf(String name) {
-        if (name.equals("accumulator")) {
+        if (name.equals("accumulator") || name.equals("power-switch")) {
             return List.of(2, 2);
         }
         if (name.equals(TANK) || name.equals("solar-panel")) {

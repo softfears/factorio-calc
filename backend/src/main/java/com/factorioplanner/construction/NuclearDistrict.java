@@ -153,7 +153,7 @@ final class NuclearDistrict {
     }
 
     Result attach(Result factory, BuildTask fuel, List<String> warnings, boolean leftFrontage) {
-        PowerAttachment attachment = new PowerAttachment(dataset, plan, pole, leftFrontage);
+        PowerAttachment attachment = new PowerAttachment(dataset, plan, pole, leftFrontage, PowerAttachment.placedWatts(dataset, factory.site().entities()));
         // U-235 from ordinary uranium processing may already cover fuel demand (e.g. a separate U-238 target).
         // Keep the stale-layout check if the calculation really requires enrichment.
         boolean hasCells = fuel.tasks().values().stream().anyMatch(t -> t.process().id().equals(KovarexDistrict.RECIPE));

@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
 import type { ProjectContent } from '../types/project';
 
@@ -24,6 +25,9 @@ const isAvailable = (() => {
   }
 })();
 
+/** A persistent warning is shown even if a save fails during hydration. */
+export const useStorageStatus = create<{ unsafe: boolean }>(() => ({ unsafe: !isAvailable }));
+
 /** Starts with the time, so that ids sort from the oldest. */
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -45,12 +49,14 @@ const isUnsavedWork = ({ dirty, plan, layout, otherFactories = [] }: SavedState)
 
 function writeDraft(id: string, text: string) {
   const others = draftIds().filter((other) => other !== id);
-  others.slice(DRAFT_LIMIT - 1).forEach(removeDraft);
   try {
     localStorage.setItem(DRAFT_PREFIX + id, text);
+    // Never evict an older draft to make room for a write that might fail.
+    others.slice(DRAFT_LIMIT - 1).forEach(removeDraft);
+    return true;
   } catch (error) {
-    // The browser gives little room; the tab itself still holds the work.
     console.warn('The draft does not fit in the storage of the browser.', error);
+    return false;
   }
 }
 
@@ -78,13 +84,15 @@ export function listDrafts(): Draft[] {
 /** Earlier versions kept the open project for all visits; unsaved work from there becomes a draft. */
 function adoptOldProject(name: string) {
   const text = localStorage.getItem(name);
-  if (text === null) return;
+  if (text === null) return true;
   try {
-    if (isUnsavedWork((JSON.parse(text) as StorageValue<SavedState>).state)) localStorage.setItem(DRAFT_PREFIX + newId(), text);
+    if (isUnsavedWork((JSON.parse(text) as StorageValue<SavedState>).state) && !writeDraft(newId(), text)) return false;
+    localStorage.removeItem(name);
+    return true;
   } catch (error) {
     console.warn('The project of the previous version cannot be read.', error);
+    return false;
   }
-  localStorage.removeItem(name);
 }
 
 /**
@@ -93,22 +101,42 @@ function adoptOldProject(name: string) {
  */
 const tabStorage: PersistStorage<SavedState> = {
   getItem: (name) => {
-    adoptOldProject(name);
-    const text = sessionStorage.getItem(name);
-    return text === null ? null : (JSON.parse(text) as StorageValue<SavedState>);
+    try {
+      if (!adoptOldProject(name)) useStorageStatus.setState({ unsafe: true });
+      const text = sessionStorage.getItem(name);
+      return text === null ? null : (JSON.parse(text) as StorageValue<SavedState>);
+    } catch (error) {
+      useStorageStatus.setState({ unsafe: true });
+      console.warn('The stored project could not be opened.', error);
+      return null;
+    }
   },
   setItem: (name, value) => {
     const text = JSON.stringify(value);
-    if (isUnsavedWork(value.state)) writeDraft(tabId(), text);
-    else removeDraft(tabId());
+    let sessionSaved = false;
+    let draftSaved = false;
+    let legacyPending = true;
     try {
+      const id = tabId();
+      if (isUnsavedWork(value.state)) draftSaved = writeDraft(id, text);
+      else {
+        removeDraft(id);
+        draftSaved = true;
+      }
       sessionStorage.setItem(name, text);
+      sessionSaved = true;
+      legacyPending = localStorage.getItem(name) !== null;
     } catch (error) {
-      // The edit itself must not fail; only a reload would lose it.
       console.warn('The project does not fit in the storage of the tab.', error);
     }
+    useStorageStatus.setState({ unsafe: !sessionSaved || !draftSaved || legacyPending });
   },
   removeItem: (name) => sessionStorage.removeItem(name),
 };
+
+/** Keep the original recovery copy until its replacement really exists. */
+export function removeResumedDraft(id: string) {
+  if (isAvailable && !useStorageStatus.getState().unsafe) removeDraft(id);
+}
 
 export const projectStorage = isAvailable ? tabStorage : undefined;

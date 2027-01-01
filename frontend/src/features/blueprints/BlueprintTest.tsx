@@ -40,7 +40,7 @@ function Warning({ children }: { children: React.ReactNode }) {
 
 function Connections({ check, onMark }: MarkProps & { check: ConnectionCheck }) {
   const index = useGameIndex();
-  const { state, machines, faults, faultCount, emptyBeacons } = check;
+  const { state, machines, faults, faultCount, emptyBeacons, diagnostic } = check;
   const shown = faults.slice(0, SHOWN_FAULTS);
   return (
     <>
@@ -50,12 +50,13 @@ function Connections({ check, onMark }: MarkProps & { check: ConnectionCheck }) 
           Połączenia są w porządku: do {machines === 1 ? 'jedynej maszyny' : `każdej z ${formatInteger(machines)} maszyn`} dociera wszystko, czego potrzebuje.
         </p>
       )}
-      {state === 'UNKNOWN' && <Warning>Nie udało się sprawdzić połączeń w tym blueprincie. Wypróbuj go w grze, zanim zaczniesz budować.</Warning>}
+      {state === 'UNKNOWN' && <Warning>{diagnostic ?? 'Nie udało się sprawdzić połączeń w tym blueprincie.'} Wypróbuj go w grze, zanim zaczniesz budować.</Warning>}
       {state === 'FAULTY' && (
         <>
           <Warning>
             Miejsca, które nie będą działać: {formatInteger(faultCount)}. Kliknij „Napraw fabrykę” albo zmień ułożenie lub kompaktowość po lewej, a blueprint ułoży się inaczej.
           </Warning>
+          {diagnostic && <Warning>Weryfikator wykrył błąd układu: {diagnostic}</Warning>}
           <ul className={styles.faults}>
             {shown.map((fault, at) => (
               <li key={at}>
@@ -65,7 +66,7 @@ function Connections({ check, onMark }: MarkProps & { check: ConnectionCheck }) 
                 </Button>
               </li>
             ))}
-            {faultCount > shown.length && <li>i jeszcze {formatInteger(faultCount - shown.length)}</li>}
+            {faultCount > shown.length && !diagnostic && <li>i jeszcze {formatInteger(faultCount - shown.length)}</li>}
           </ul>
         </>
       )}

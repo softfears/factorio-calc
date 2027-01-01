@@ -108,7 +108,7 @@ export function PowerEditor({ plan, power, isUndecided = false, onChange }: Powe
           {enriches && (
             <p>Elektrownia automatycznie korzysta z procesu Kovarexa. Blueprint zawiera osobną linię przetwarzania rudy na początkowe 40 szt. U-235 dla każdej wirówki. Podłącz rudę i poczekaj na rozruch lub włóż U-235 ręcznie. U-238 wraca z bufora do wzbogacania.</p>
           )}
-          {legacyFuelCycle && <p>Ten zapisany plan używa starszego obiegu paliwa. Wybierz ponownie elektrownię atomową, aby przejść na standardowy proces Kovarexa.</p>}
+          {legacyFuelCycle && <p>Ten zapisany schemat używa starszego obiegu paliwa. Przy ponownym generowaniu fabryki zostanie automatycznie użyty standardowy proces Kovarexa.</p>}
           {chosen.reactor && (
             <Checkbox checked={power.groupedReactors} onChange={(groupedReactors) => onChange({ ...power, groupedReactors })}>
               Reaktory obok siebie, z premią za sąsiedztwo

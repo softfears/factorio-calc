@@ -22,6 +22,15 @@ class DualSimplexSolverTest {
     private final DualSimplexSolver solver = new DualSimplexSolver();
 
     @Test
+    void rejectsAnOversizedMatrixBeforeAllocation() {
+        LinearProgram program = new LinearProgram();
+        for (int i = 0; i < 10_000; i++) program.addVariable(1);
+        for (int i = 0; i < 10_000; i++) program.addAtLeast(Map.of(0, 1.0), 1);
+        assertThatThrownBy(() -> solver.solve(program))
+                .isInstanceOf(com.factorioplanner.common.InvalidRequestException.class);
+    }
+
+    @Test
     void findsTheCheapestCombination() {
         // min 2x + 3y, x + y >= 4, x + 3y >= 6  ->  x = 3, y = 1
         LinearProgram program = new LinearProgram();

@@ -22,8 +22,8 @@ async function visit({ reload = false } = {}) {
   if (!reload) vi.stubGlobal('sessionStorage', memoryStorage());
   vi.resetModules();
   const { useProjectStore } = await import('./projectStore');
-  const { listDrafts } = await import('./projectStorage');
-  return { store: useProjectStore.getState, listDrafts };
+  const { listDrafts, useStorageStatus } = await import('./projectStorage');
+  return { store: useProjectStore.getState, listDrafts, status: useStorageStatus.getState };
 }
 
 describe('project between visits', () => {
@@ -37,7 +37,7 @@ describe('project between visits', () => {
   });
 
   it('keeps working when the project no longer fits in the browser', async () => {
-    const { store } = await visit();
+    const { store, status } = await visit();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(sessionStorage, 'setItem').mockImplementation((key) => {
       if (key === KEY) throw new DOMException('Full', 'QuotaExceededError');
@@ -45,6 +45,7 @@ describe('project between visits', () => {
     expect(() => store().updatePlan({ targets: [target('coal')] })).not.toThrow();
     expect(store().plan.targets).toHaveLength(1);
     expect(warn).toHaveBeenCalled();
+    expect(status().unsafe).toBe(true);
     warn.mockRestore();
   });
 
@@ -92,4 +93,17 @@ describe('project between visits', () => {
     expect(names).toHaveLength(10);
     expect(names[0]).toBe('Dzień 12');
   });
+});
+
+it('does not delete the old project when its migration cannot be written', async () => {
+  vi.stubGlobal('localStorage', memoryStorage());
+  const { plan } = (await visit()).store();
+  const original = JSON.stringify({ state: { name: 'Stara', dirty: true, settings: { rateUnit: 'PER_MINUTE' }, plan: { ...plan, targets: [target('coal')] } }, version: 1 });
+  localStorage.setItem(KEY, original);
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const { status } = await visit();
+  expect(localStorage.getItem(KEY)).toBe(original);
+  expect(status().unsafe).toBe(true);
+  warn.mockRestore();
 });

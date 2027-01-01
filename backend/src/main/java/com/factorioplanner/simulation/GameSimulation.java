@@ -120,7 +120,17 @@ public final class GameSimulation {
         }
         Arm.End from = new Arm.End(belts.at(pickup), worksOf.get(source), fromStation);
         Arm.End to = new Arm.End(belts.at(drop), worksOf.get(target), storage.at(target));
-        require(from.isValid() && to.isValid(), "inserter at " + at + " has nothing to work with");
+        // Ordinary chests can be internal, item-specific buffers (e.g. Kovarex catalysts).
+        // Storage currently models only train loading/unloading and final stock chests,
+        // not arbitrary inventories or circuit-controlled feedback. This is not a broken route.
+        boolean unsupportedSource = !from.isValid() && isChest(source);
+        boolean unsupportedTarget = !to.isValid() && isChest(target);
+        require((from.isValid() || unsupportedSource) && (to.isValid() || unsupportedTarget),
+                "inserter at " + at + " has nothing to work with");
+        if (unsupportedSource || unsupportedTarget) {
+            throw new UnverifiedBlueprintException("Wewnętrzny bufor skrzyni przy podajniku " + at
+                    + " wymaga symulacji w prawdziwej grze.");
+        }
         int dropLane = BeltTile.LEFT;
         if (to.belt() != null) {
             require((to.belt().direction + dropDirection) % 2 == 1, "inserter drops along the belt at " + drop);
@@ -132,6 +142,10 @@ public final class GameSimulation {
         var level = dataset.content().inserterCapacityLevels().get(plan.logistics().inserterCapacityLevel());
         int hand = (inserter.bulk() ? level.bulkHand() : level.hand()) + inserter.stackSizeBonus();
         arms.add(new Arm(from, to, dropLane, filter, hand, inserter.cycleTicks() / 2.0 / TICKS_PER_STEP));
+    }
+
+    private static boolean isChest(Building building) {
+        return building != null && (building.name().endsWith("-chest") || building.name().startsWith("logistic-chest-"));
     }
 
     /** The plan counts on beacons around the laboratories, so exactly these have to stand there. */
