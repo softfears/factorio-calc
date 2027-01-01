@@ -9,7 +9,7 @@ infrastruktura naprawdę go uniesie.
 ## Uruchomienie w Dockerze
 
 ```bash
-docker compose up --build
+  docker compose up --build
 ```
 
 Aplikacja działa pod adresem <http://localhost:3000>, a opis API pod <http://localhost:3000/swagger-ui.html>.
@@ -20,7 +20,7 @@ Porty i hasło bazy zmienisz w pliku `.env` (wzór: `.env.example`).
 Potrzebne są Java 21, Maven 3.9, Node.js 22.18 lub nowszy oraz PostgreSQL 16.
 
 ```bash
-docker compose up -d database          # albo własny PostgreSQL z bazą factory_planner
+  docker compose up -d database          # albo własny PostgreSQL z bazą factory_planner
 
 cd backend && mvn spring-boot:run      # http://localhost:8080
 cd frontend && npm ci && npm run dev   # http://localhost:5173
@@ -91,9 +91,9 @@ Rocket Control Unit, którego w wersjach 2.x już nie ma. Szczegóły i sposób 
 ## Testy
 
 ```bash
-cd backend
+  cd backend
 mvn test                                  # testy jednostkowe
-DB_NAME=planner_test mvn verify           # także integracyjne, na osobnej bazie PostgreSQL
+  DB_NAME=planner_test mvn verify           # także integracyjne, na osobnej bazie PostgreSQL
 
 cd frontend
 npm run typecheck && npm run lint && npm test
