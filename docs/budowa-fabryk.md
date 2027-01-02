@@ -949,7 +949,20 @@ indeksy końców przewodów, współrzędne portów, ich przepływy i zgodność
 z taśmą lub rurą. Port rozruchowy może mieć zerowe stałe zapotrzebowanie.
 Kontrola struktury nie mierzy produkcji. Do tego służy [próba w grze](proba-blueprintu.md).
 
-## Bloki produkcyjne Space Age
+## Recykling w fabryce Space Age
+
+W układzie zwartym i na magistrali recyklery wyrzucają produkty na wspólną taśmę. Rozdzielacze
+kierują materiały najpierw do wejść fabryki. Gdy odbiorca się zatrzyma, nadwyżka może wyjść na zewnątrz.
+Podłącz odbiór ze wszystkich wyjść, także tych bez stałej wydajności. Uzysk ze złomu jest losowy.
+Jeżeli odzysk nie wystarcza do pokrycia zużycia, pozostaje wejście uzupełniające.
+Duże plany mogą wymagać kilku kopii, ponieważ recyklery wyrzucają produkty na jedną stronę taśmy.
+
+Wyższe poziomy jakości trafiają do oddzielnych skrzyń pasywnych dostawców przy recyklerach i na
+końcach taśm produktów, jeśli jest miejsce na sortownik i słupy. Opróżniaj skrzynie samodzielnie lub
+zapewnij sieć logistyczną z odbiorcami. Wewnętrzne linie półproduktów mogą nadal mieszać jakości.
+Symulator śledzi zwykłe przedmioty i średnie uzyski. Losowe awanse jakości sprawdzaj w grze.
+
+## Osobne bloki produkcyjne Space Age
 
 W szczegółach etapu kalkulatora otwórz „Osobny blueprint etapu”. Te same szablony są w oknie eksportu
 pod „Osobne bloki Space Age” dla receptur z bieżącego planu. Każdy blok ma jedną maszynę.
@@ -963,7 +976,7 @@ Po wklejeniu podłącz zasilanie i zapewnij odbiór ze wszystkich używanych wyj
   Podgląd, bilans budynków i test połączeń fabryki nie obejmują dodatkowych stron.
 - **Automat montażowy.** Dla receptur bez płynów z beaconami lub premią jakości blok pobiera składniki zwykłej jakości
   ze skrzyni zamawiającej. Kolejność wyjść jest widoczna przed kopiowaniem. Ten wariant zastępuje odpowiednią część
-  produkcji, jeśli chcesz oddzielić poziomy jakości. Główna fabryka nadal prowadzi je na wspólnych taśmach.
+  produkcji, jeśli chcesz oddzielić poziomy jakości. Przydaje się także wtedy, gdy główny układ nie mieści sortownika.
 - **Silos.** Trzy skrzynie zamawiają części składowe. Potrzebujesz zasilania, działającej sieci logistycznej,
   robotów i zapasu materiałów. Silos przyjmuje zamówienia z orbity. Zamów ładunek na platformie nad właściwą planetą.
   Automatyczne zamówienia są też w silosach głównego blueprintu Space Age.

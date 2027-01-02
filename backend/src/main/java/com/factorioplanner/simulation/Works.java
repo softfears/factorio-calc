@@ -26,6 +26,18 @@ final class Works {
     private static final String ROCKET_PART = "rocket-part";
 
     final Building building;
+    BeltTile ejection;
+
+    /** A recycler ejects slightly left of its centre, relative to the direction it faces. */
+    Tile discharge() {
+        int x = building.left(), y = building.top();
+        return switch (building.direction()) {
+            case Tile.NORTH -> new Tile(x, y - 1);
+            case Tile.EAST -> new Tile(x + building.width(), y);
+            case Tile.SOUTH -> new Tile(x + 1, y + building.height());
+            default -> new Tile(x - 1, y + 1);
+        };
+    }
     final Machine machine;
     private final GameDataset dataset;
     private final ProcessFactory processes;
@@ -108,6 +120,14 @@ final class Works {
     void step(Surroundings outside) {
         if (process == null) {
             return;
+        }
+        if (ejection != null) {
+            for (var entry : products.entrySet()) {
+                if (entry.getValue() >= 1 && ejection.drop(BeltTile.LEFT, entry.getKey())) {
+                    entry.setValue(entry.getValue() - 1);
+                    break;
+                }
+            }
         }
         if (remaining > 0) {
             remaining -= 1 / GameSimulation.STEPS_PER_SECOND;

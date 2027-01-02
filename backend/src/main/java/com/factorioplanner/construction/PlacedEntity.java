@@ -46,7 +46,11 @@ public record PlacedEntity(String name, int left, int top, int width, int height
      * @param input  side from which items are taken first
      * @param output side that gets items first
      */
-    public record SplitterPriority(String input, String output, String filter) implements Details {
+    public record SplitterPriority(String input, String output, String filter, String quality) implements Details {
+        public SplitterPriority(String input, String output, String filter) {
+            this(input, output, filter, null);
+        }
+
         public SplitterPriority(String input, String output) {
             this(input, output, null);
         }

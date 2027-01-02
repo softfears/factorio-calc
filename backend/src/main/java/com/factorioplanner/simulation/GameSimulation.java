@@ -93,6 +93,7 @@ public final class GameSimulation {
             // The player chooses the technology: the one that the plan researches.
             plan.targets().stream().map(t -> dataset.findRecipe(t.itemId())).flatMap(Optional::stream)
                     .filter(r -> r.kind() == RecipeKind.RESEARCH && machine.canRun(r)).findFirst().ifPresent(made::setRecipe);
+            if (machine.id().equals("recycler")) made.ejection = belts.at(made.discharge());
             works.add(made);
             worksOf.put(building, made);
         });

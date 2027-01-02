@@ -148,6 +148,9 @@ final class ConnectionTracer {
         ready.add(machine);
         filled.addAll(machine.pipesOut.values());
         for (Recipe recipe : recipesOf(machine)) {
+            if (machine.ejection != null) {
+                recipe.products().forEach(p -> put(machine.ejection, BeltTile.LEFT, p.item()));
+            }
             recipe.products().stream().map(p -> p.item()).filter(i -> !machine.pipesOut.containsKey(i))
                     .forEach(item -> emptiers.getOrDefault(machine, List.of()).stream().filter(a -> !a.joinsLaboratories() && takes(a, item))
                             .forEach(a -> hand(a, item)));

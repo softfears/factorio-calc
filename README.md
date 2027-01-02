@@ -54,7 +54,8 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
    Bilans materiałów nadal sumuje poziomy jakości. Lista planet pokazuje dostępność receptury, maszyny i typowe dostawy.
    W Space Age otwórz panel po lewej, aby przeliczyć rakiety na części lub sprawdzić odzysk z recyklingu.
    Cel rakietowy obejmuje produkcję części bez czasu załadunku i startu. Po wyborze produktu odzysku program
-   przelicza zapotrzebowanie całej fabryki przed dodaniem celu. W eksporcie Space Age sortownik z recyklerem dostaje osobną stronę książki.
+   przelicza zapotrzebowanie całej fabryki przed dodaniem celu. W Space Age generator podłącza recyklery i sortuje ich wyjścia.
+   Jeśli nie ma trasy, blok pozostaje na osobnej stronie książki.
    Pod tabelą pojawia się propozycja szybszej logistyki, jeśli przeliczenie zmniejsza liczbę dodatkowych taśm
    lub etapów z nadmiarem podajników. Zmiana dotyczy kalkulatora i nowych fabryk.
 3. **Planer fabryki**: osobna fabryka na każdej planecie (Nauvis, Vulcanus, Fulgora, Gleba, Aquilo i Roztrzaskana

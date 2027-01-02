@@ -71,7 +71,7 @@ final class BuildWarnings {
         add("Obieg zamknięty. Na start wrzuć trochę tych przedmiotów na taśmę lub do maszyn", items(n -> n.belt != null && !n.isSupplied && isLoop(n)));
         add("Brakuje miejsca lub zasilania dla części beaconów. Wydajność może odbiegać od planu", stations.stream().filter(s -> !s.hasBeacons()
                 && !s.task().process().performance().setup().beacons().isEmpty()).map(BuildWarnings::name));
-        add("Lepsza jakość trafi na tę samą taśmę co zwykła. Oddziel ją rozdzielaczem z filtrem",
+        add("Na taśmach wewnętrznych poziomy jakości są wymieszane. Sprawdź odbiór przy maszynach i na wyjściach bez sortownika",
                 names(t -> t.process().performance().qualityChance() > 0));
         add("Te przedmioty się psują, a blueprint nie usuwa zepsutych z taśm. Dodaj ich odbiór",
                 items(n -> dataset.item(n.item).spoilSeconds() != null));
