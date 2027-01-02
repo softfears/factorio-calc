@@ -91,21 +91,122 @@ class IntegratedPowerTest {
         assertThat(count(blueprint, "accumulator")).isPositive();
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(2);
         var json = ExportedGames.json(blueprint);
-        var reactor = json.path("entities").valueStream().filter(e -> e.path("name").asText().equals("nuclear-reactor")).findFirst().orElseThrow();
-        var decider = json.path("entities").valueStream().filter(e -> e.path("control_behavior").path("decider_conditions")
-                .path("conditions").path(0).path("first_signal").path("name").asText().equals("signal-T")).findFirst().orElseThrow();
-        var arm = json.path("entities").valueStream().filter(e -> e.path("override_stack_size").asInt() == 1
-                && e.path("control_behavior").path("circuit_enabled").asBoolean()).findFirst().orElseThrow();
-        assertThat(reactor.path("control_behavior").path("read_temperature").asBoolean()).isTrue();
-        assertThat(reactor.path("control_behavior").path("read_fuel").asBoolean()).isTrue();
-        var conditions = decider.path("control_behavior").path("decider_conditions").path("conditions");
-        assertThat(conditions.get(0).path("constant").asInt()).isEqualTo(800);
-        assertThat(conditions.get(1).path("first_signal").path("name").asText()).isEqualTo("uranium-fuel-cell");
-        assertThat(conditions.get(1).path("constant").asInt()).isZero();
-        assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, reactor, 1, decider, 1))).isTrue();
-        assertThat(json.path("wires").valueStream().anyMatch(w -> wire(w, decider, 3, arm, 1))).isTrue();
+        assertFuelControls(json, 1, false);
         assertProtectedGrid(json);
         assertThat(export(science("nuclear", 0), false).content().drawing()).noneMatch(e -> e.name().equals("solar-panel") || e.name().equals("power-switch"));
+    }
+
+    @Test
+    void bothReactorsHaveIndependentFuelControls() {
+        assertFuelControls(ExportedGames.json(export(science("nuclear", 100), true)), 2, false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {100, 300, 1000})
+    void holdsEarlyCellsUntilEnrichmentIsReady(int mw) {
+        var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
+                .poweredBy(new PowerSettings("nuclear", null, true, (double) mw, true, true)).build();
+        assertFuelControls(ExportedGames.json(export(plan, true)), mw == 100 ? 2 : mw == 300 ? 4 : 12, true);
+    }
+
+    private static void assertFuelControls(JsonNode blueprint, int expected, boolean gated) {
+        var entities = blueprint.path("entities");
+        var reactors = entities.valueStream().filter(e -> e.path("name").asText().equals("nuclear-reactor")).toList();
+        assertThat(reactors).hasSize(expected);
+        var gates = entities.valueStream().filter(e -> e.path("name").asText().endsWith("transport-belt")
+                && e.path("control_behavior").path("circuit_condition").path("first_signal")
+                .path("name").asText().equals("signal-S")).toList();
+        assertThat(gates).hasSize(gated ? 1 : 0);
+        for (var gate : gates) {
+            var control = gate.path("control_behavior");
+            assertThat(control.path("circuit_enabled").asBoolean()).isTrue();
+            assertThat(control.path("circuit_condition").path("comparator").asText()).isEqualTo(">");
+            assertThat(control.path("circuit_condition").required("constant").asInt()).isZero();
+            assertStartSignal(blueprint, gate);
+        }
+        var controls = new java.util.HashSet<Integer>();
+        var arms = new java.util.HashSet<Integer>();
+        for (var reactor : reactors) {
+            assertThat(reactor.path("control_behavior").path("read_temperature").asBoolean()).isTrue();
+            assertThat(reactor.path("control_behavior").path("read_fuel").asBoolean()).isTrue();
+            var decider = connectedInput(blueprint, reactor, 1);
+            assertThat(controls.add(decider.path("entity_number").asInt())).as("unique decider").isTrue();
+            assertThat(decider.path("name").asText()).isEqualTo("decider-combinator");
+            var logic = decider.path("control_behavior").path("decider_conditions");
+            var temperature = logic.path("conditions").path(0);
+            var fuel = logic.path("conditions").path(1);
+            assertThat(temperature.path("first_signal").path("name").asText()).isEqualTo("signal-T");
+            assertThat(temperature.path("comparator").asText()).isEqualTo("<");
+            assertThat(temperature.path("constant").asInt()).isEqualTo(800);
+            assertThat(fuel.path("first_signal").path("name").asText()).isEqualTo("uranium-fuel-cell");
+            assertThat(fuel.path("compare_type").asText()).isEqualTo("and");
+            assertThat(fuel.path("comparator").asText()).isEqualTo("=");
+            assertThat(fuel.required("constant").asInt()).isZero();
+
+            var arm = connectedInput(blueprint, decider, 3);
+            assertThat(arms.add(arm.path("entity_number").asInt())).as("unique inserter").isTrue();
+            assertThat(arm.path("name").asText()).isEqualTo("inserter");
+            assertThat(arm.path("override_stack_size").asInt()).isOne();
+            var control = arm.path("control_behavior");
+            assertThat(control.path("circuit_enabled").asBoolean()).isTrue();
+            var condition = control.path("circuit_condition");
+            var output = logic.path("outputs").path(0);
+            assertThat(output.required("constant").asInt()).isOne();
+            assertThat(condition.required("first_signal")).isEqualTo(output.required("signal"));
+            assertThat(condition.path("comparator").asText()).isEqualTo(">");
+            assertThat(condition.required("constant").asInt()).isZero();
+            assertDropsInto(arm, reactor);
+        }
+    }
+
+    private static void assertStartSignal(JsonNode blueprint, JsonNode gate) {
+        var ids = new java.util.HashSet<Integer>();
+        ids.add(gate.required("entity_number").asInt());
+        int before;
+        do {
+            before = ids.size();
+            for (var wire : blueprint.path("wires")) {
+                if (wire.get(1).asInt() != 1 || wire.get(3).asInt() != 1) continue;
+                int a = wire.get(0).asInt();
+                int b = wire.get(2).asInt();
+                if (ids.contains(a)) ids.add(b);
+                if (ids.contains(b)) ids.add(a);
+            }
+        } while (ids.size() != before);
+        var latch = blueprint.path("entities").valueStream().filter(e -> e.path("control_behavior")
+                .path("decider_conditions").path("outputs").path(0).path("signal").path("name")
+                .asText().equals("signal-S")).findFirst().orElseThrow();
+        assertThat(blueprint.path("wires").valueStream().anyMatch(w ->
+                w.get(0).asInt() == latch.required("entity_number").asInt() && w.get(1).asInt() == 3
+                        && w.get(3).asInt() == 1 && ids.contains(w.get(2).asInt()))).isTrue();
+    }
+
+    private static void assertDropsInto(JsonNode arm, JsonNode reactor) {
+        // Factorio encodes the pickup direction. The arm drops on the opposite tile.
+        double x = arm.path("position").path("x").asDouble() - reactor.path("position").path("x").asDouble();
+        double y = arm.path("position").path("y").asDouble() - reactor.path("position").path("y").asDouble();
+        switch (arm.path("direction").asInt()) {
+            case 0 -> y++;
+            case 4 -> x--;
+            case 8 -> y--;
+            case 12 -> x++;
+            default -> throw new AssertionError("Invalid inserter direction " + arm);
+        }
+        assertThat(Math.max(Math.abs(x), Math.abs(y))).as("drop within reactor %s", reactor)
+                .isLessThanOrEqualTo(2);
+    }
+
+    private static JsonNode connectedInput(JsonNode blueprint, JsonNode source, int port) {
+        int id = source.required("entity_number").asInt();
+        var wires = blueprint.path("wires").valueStream()
+                .filter(w -> w.get(0).asInt() == id && w.get(1).asInt() == port
+                        || w.get(2).asInt() == id && w.get(3).asInt() == port).toList();
+        assertThat(wires).as("entity %s connector %s", id, port).hasSize(1);
+        var wire = wires.getFirst();
+        int other = wire.get(0).asInt() == id ? 2 : 0;
+        assertThat(wire.get(other + 1).asInt()).isOne();
+        return blueprint.path("entities").valueStream()
+                .filter(e -> e.path("entity_number").asInt() == wire.get(other).asInt()).findFirst().orElseThrow();
     }
 
     /** Opening the switch must split the exported copper graph, not merely remove one of several parallel paths. */
@@ -173,13 +274,23 @@ class IntegratedPowerTest {
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals("<")).toList();
         assertThat(seed).hasSameSizeAs(centrifuges).allMatch(e -> e.path("use_filters").asBoolean()
                 && e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 40);
-        var oreFeeds = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+        var oreFeeds = entities.valueStream().filter(e -> e.path("name").asText().equals("fast-inserter"))
+                .filter(e -> e.path("control_behavior").path("circuit_condition")
                 .path("first_signal").path("name").asText().equals("signal-S")).toList();
         assertThat(oreFeeds).hasSize(16 * centrifuges.size()).allMatch(e -> e.path("control_behavior").path("circuit_condition").path("constant").asInt() == 0
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals("="));
         var latches = entities.valueStream().filter(e -> e.path("control_behavior").path("decider_conditions").path("outputs").path(0)
                 .path("signal").path("name").asText().equals("signal-S")).toList();
-        assertThat(latches).hasSameSizeAs(centrifuges).allMatch(e -> {
+        assertThat(latches).hasSameSizeAs(centrifuges).allSatisfy(e -> {
+            var conditions = e.path("control_behavior").path("decider_conditions").path("conditions");
+            assertThat(conditions.path(2).path("compare_type").asText()).isEqualTo("or");
+            assertThat(conditions.path(2).path("constant").asInt()).isEqualTo(39);
+            var common = conditions.path(3);
+            assertThat(common.path("first_signal").path("name").asText()).isEqualTo("uranium-238");
+            assertThat(common.path("compare_type").asText()).isEqualTo("and");
+            assertThat(common.path("comparator").asText()).isEqualTo(">");
+            assertThat(common.path("constant").asInt()).isEqualTo(4);
+        }).allMatch(e -> {
             int id = e.path("entity_number").asInt();
             return ExportedGames.json(blueprint).path("wires").valueStream().anyMatch(w ->
                     w.get(0).asInt() == id && w.get(2).asInt() == id);
@@ -205,7 +316,7 @@ class IntegratedPowerTest {
         assertRecycling(blueprint);
         assertThat(blueprint.warnings()).filteredOn(w -> w.startsWith("Nadwyżki uranu"))
                 .singleElement().asString().contains("przy reaktorach");
-        assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(8);
+        assertFuelControls(ExportedGames.json(blueprint), 8, true);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
     }
 
@@ -222,7 +333,8 @@ class IntegratedPowerTest {
         var entities = ExportedGames.json(blueprint).path("entities");
         assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).count()).isEqualTo(cells);
         int seedMachines = cells >= 4 ? 12 : 16;
-        assertThat(entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+        assertThat(entities.valueStream().filter(e -> e.path("name").asText().equals("fast-inserter"))
+                .filter(e -> e.path("control_behavior").path("circuit_condition")
                 .path("first_signal").path("name").asText().equals("signal-S")).count()).isEqualTo(seedMachines);
         assertThat(blueprint.ports()).filteredOn(p -> p.isInput() && p.itemId().equals("uranium-ore") && Math.abs(p.perSecond() - seedMachines * 5.0 / 6) < 1e-6)
                 .hasSize(1).allMatch(p -> p.edge() == Edge.WEST);
@@ -321,7 +433,7 @@ class IntegratedPowerTest {
     @Test
     void suppliesBothRowsOfAFourReactorPlant() {
         var blueprint = export(science("nuclear", 300), true);
-        assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(4);
+        assertFuelControls(ExportedGames.json(blueprint), 4, false);
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(5);
         assertThat(count(blueprint, "steel-chest")).isPositive();
         assertThat(count(blueprint, "splitter")).isPositive();
@@ -331,7 +443,7 @@ class IntegratedPowerTest {
     @Test
     void routesFuelToSeveralReactorModules() {
         var blueprint = export(science("nuclear", 1000), true);
-        assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(12);
+        assertFuelControls(ExportedGames.json(blueprint), 12, false);
         assertThat(count(blueprint, "decider-combinator")).isEqualTo(13);
         assertRecycling(blueprint);
     }

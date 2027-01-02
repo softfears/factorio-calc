@@ -142,11 +142,12 @@ final class KovarexDistrict {
                         + "Rozruch kolejnych wirówek przebiega etapami; można go przyspieszyć ręcznym włożeniem katalizatora.");
             } else {
                 attemptWarnings.add("Kovarex: każda z " + cells.size() + " wirówek wzbogacania ma własną linię rozruchową zwykłego uranu. "
-                        + "Podłącz oznaczone wejścia rudy uranu. Automatyka zbiera 40 szt. U-235 i zatrzymuje podawanie rudy; "
+                        + "Podłącz oznaczone wejścia rudy uranu. "
                         + "U-238 jest buforowany i wraca z priorytetem do wzbogacania. Rozruch jest losowy i może trwać kilka godzin.");
             }
-            attemptWarnings.add("Dodatkowe wirówki rozruchowe i ich ruda nie są częścią obliczeń ciągłej produkcji; "
-                    + "możesz też przyspieszyć rozruch, wkładając 40 szt. U-235 ręcznie.");
+            attemptWarnings.add("Podawanie rudy do wirówek rozruchowych zatrzyma się po zebraniu 40 szt. U-235 i 5 szt. U-238. "
+                    + "Kalkulator pomija te wirówki i ich rudę w obliczeniach ciągłej produkcji. "
+                    + "Możesz przyspieszyć rozruch, wkładając 40 szt. U-235 ręcznie.");
             List<Area> blocks = new ArrayList<>(sections.stream().map(s -> Area.around(s.site().entities())).toList());
             blocks.addAll(router.undergroundAreas());
             try {

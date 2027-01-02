@@ -97,7 +97,7 @@ local function setup()
   assert(load, "cannot place load")
   local perTick = case.megawatts * 1000000 / 60
   load.electric_buffer_size = perTick * 2
-  storage.test = {ports = ports, reactors = reactors, turbines = turbines, kovarex = kovarex,
+  storage.test = {burn = {}, refuels = {}, ports = ports, reactors = reactors, turbines = turbines, kovarex = kovarex,
     uranium = uranium, recycling = recycling, fuel = fuel, load = load, case = case, perTick = perTick,
     start = game.tick, goodSamples = 0, totalSamples = 0, sustained = 0}
 end
@@ -119,15 +119,30 @@ local function serve(g)
     end
   end
 end
+-- Heat can come from neighbours. Check fresh fuel independently in each burner.
+local function sampleBurners(g)
+  for i, reactor in ipairs(g.reactors) do
+    local energy = reactor.burner.remaining_burning_fuel
+    if g.burn[i] and energy > g.burn[i] then
+      g.refuels[i] = (g.refuels[i] or 0) + 1
+    end
+    g.burn[i] = energy
+  end
+end
+
 local function read(g)
   local minTemp = math.huge
-  for _, r in pairs(g.reactors) do minTemp = math.min(minTemp, r.temperature) end
+  local minRefuels = math.huge
+  for i, r in ipairs(g.reactors) do
+    minTemp = math.min(minTemp, r.temperature)
+    minRefuels = math.min(minRefuels, g.refuels[i] or 0)
+  end
   local steam = 0
   for _, t in pairs(g.turbines) do
     local f = t.get_fluid_count("steam")
     if f > 0 then steam = steam + 1 end
   end
-  return {ticks = game.tick - g.start, reactors = #g.reactors, minTemperature = minTemp,
+  return {minRefuels = minRefuels, ticks = game.tick - g.start, reactors = #g.reactors, minTemperature = minTemp,
     steamTurbines = steam, turbines = #g.turbines, uranium = crafts(g.uranium),
     enrichment = crafts(g.kovarex), fuel = crafts(g.fuel), recycling = crafts(g.recycling),
     loadEnergy = g.load.energy, samples = g.totalSamples, goodSamples = g.goodSamples,
@@ -143,6 +158,7 @@ script.on_nth_tick(1, function()
   local dt = game.tick - g.start
   if dt % 4 == 0 then serve(g) end
   if dt % 60 ~= 0 then return end
+  sampleBurners(g)
   local r = read(g)
   -- Wait for fuel and steam to flow before applying the planned external load. The
   -- main factory already draws its own power once the startup grid connects.
@@ -158,6 +174,7 @@ script.on_nth_tick(1, function()
         g.sustained = g.sustained + 60
       else
         g.sustained = 0
+        g.refuels = {}
         g.windowFuel, g.windowRecycling = nil, nil
       end
       if not g.peak and g.sustained >= 18000 then
@@ -169,8 +186,10 @@ script.on_nth_tick(1, function()
         g.load.power_usage = g.perTick
         g.loadedAt = dt
         g.sustained = 0
+        g.refuels = {}
         g.windowFuel, g.windowRecycling = nil, nil
       elseif g.peak and g.sustained == 60 then
+        g.refuels = {}
         g.windowFuel, g.windowRecycling = r.fuel, r.recycling
       end
     end

@@ -85,7 +85,11 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record KovarexSeedSupply(boolean rare) implements Details {
     }
 
-    /** Remembers that a local catalyst reserve reached 40, despite transient moves between inventories. */
+    /** Releases fuel cells after the first enrichment charge is ready. */
+    public record FuelGate() implements Details {
+    }
+
+    /** Retains the start signal while catalysts move between inventories. */
     public record KovarexStartupLatch() implements Details {
     }
 

@@ -275,6 +275,11 @@ final class PowerAttachment {
             throw FactoryBuilder.invalid("Nie udało się połączyć sieci elektrycznej fabryki i elektrowni. Wybierz słupy o większym zasięgu.");
         }
         complete.releaseReserved();
+        if (nuclear && starter && !dataset.content().gameVersion().startsWith("1.")
+                && plan.targets().stream().noneMatch(t -> t.itemId().equals("uranium-fuel-cell"))
+                && complete.entities().stream().filter(e -> e.name().equals("nuclear-reactor")).count() >= 2) {
+            ReactorStartup.protect(complete, pole, belt.id(), factory.ports(), warnings);
+        }
 
         if (usesWater) {
             long inlets = finalPorts.stream().filter(p -> p.isInput() && p.itemId().equals("water")).count();

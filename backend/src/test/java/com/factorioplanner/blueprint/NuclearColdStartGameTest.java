@@ -113,6 +113,7 @@ class NuclearColdStartGameTest {
             assertThat(counts.path("peak").asBoolean()).as(counts.toString()).isTrue();
             assertThat(counts.path("sustained").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(sustained);
             assertThat(counts.path("windowRecycling").asInt()).as(counts.toString()).isPositive();
+            assertThat(counts.path("minRefuels").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(2);
             assertThat(counts.path("windowFuel").asInt()).as(counts.toString()).isPositive();
         }
     }
