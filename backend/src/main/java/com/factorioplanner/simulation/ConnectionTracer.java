@@ -101,7 +101,7 @@ final class ConnectionTracer {
             }
             for (BeltTile exit : at.tile.splitter == null ? List.of(at.tile) : at.tile.splitter.exits(item)) {
                 if (exit.next != null) {
-                    open.push(new Side(exit.next, exit.isSideLoading ? exit.sideLane : at.side));
+                    open.push(new Side(exit.nextOnMap(), exit.isSideLoading ? exit.sideLane : at.side));
                 }
             }
         }

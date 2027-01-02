@@ -13,6 +13,9 @@ final class BeltTile {
     final String[][] slots = new String[2][SLOTS];
     /** {@code null} at the end of a belt. */
     BeltTile next;
+    /** Only entrances have a direct link for layout checks. Movement follows every buried tile. */
+    BeltTile undergroundExit;
+
     /** Whether items enter the next tile from its side, all of them on {@link #sideLane}. */
     boolean isSideLoading;
     int sideLane;
@@ -34,6 +37,10 @@ final class BeltTile {
         this.at = at;
         this.direction = direction;
         this.tilesPerTick = tilesPerTick;
+    }
+
+    BeltTile nextOnMap() {
+        return undergroundExit == null ? next : undergroundExit;
     }
 
     int arrived() {

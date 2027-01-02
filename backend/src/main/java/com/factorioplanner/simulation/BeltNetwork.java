@@ -76,7 +76,15 @@ final class BeltNetwork {
 
     private void connect(BeltTile tile) {
         if (tile.isEntrance) {
-            tile.next = undergroundExit(tile);
+            tile.undergroundExit = undergroundExit(tile);
+            // Keep the hidden slots out of the surface index. Belts and inserters above
+            // the tunnel must never see them, even where two tunnels cross.
+            BeltTile tail = tile;
+            for (Tile at = tile.at.next(tile.direction); !at.equals(tile.undergroundExit.at); at = at.next(tile.direction)) {
+                tail.next = new BeltTile(at, tile.direction, tile.tilesPerTick);
+                tail = tail.next;
+            }
+            tail.next = tile.undergroundExit;
             return;
         }
         BeltTile next = tiles.get(tile.at.next(tile.direction));
@@ -136,7 +144,7 @@ final class BeltNetwork {
      */
     void checkDeadEnds(Set<BeltTile> emptied) {
         Map<BeltTile, List<BeltTile>> sources = new HashMap<>();
-        tiles.values().stream().filter(l -> l.next != null).forEach(l -> sources.computeIfAbsent(l.next, n -> new ArrayList<>()).add(l));
+        tiles.values().stream().filter(l -> l.next != null).forEach(l -> sources.computeIfAbsent(l.nextOnMap(), n -> new ArrayList<>()).add(l));
         for (BeltTile end : tiles.values()) {
             // One half of a splitter often leads nowhere on purpose.
             if (end.next != null || end.isDrain || end.splitter != null) {
