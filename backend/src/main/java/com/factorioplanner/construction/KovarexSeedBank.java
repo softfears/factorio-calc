@@ -9,7 +9,7 @@ import com.factorioplanner.production.MachineSetup;
 import java.util.List;
 
 /** A cold-start bank for a single Kovarex cell. Only natural uranium processing makes the initial catalyst.
- * Reserve logic stops ore feed once the cell has 40 U-235. Four chests buffer the stochastic U-238 coproduct
+ * Reserve logic stops ore feed once the cell has both 40 U-235 and 5 U-238. Four chests buffer the stochastic U-238 coproduct
  * until enrichment starts, then feed it back in preference to the normal U-238 supply. */
 final class KovarexSeedBank {
     static final String RECIPE = "uranium-processing";

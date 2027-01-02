@@ -69,7 +69,17 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
   Po zapełnieniu gałęzi rozruchowej cała dalsza nadwyżka może trafić do produkcji paliwa.
   Jeśli taśmy kaskady nie mieszczą się bez kolizji, zostają niezależne banki rozruchowe. Każda wirówka
   chroni własny katalizator obwodem. Późniejsze wirówki startują etapami; można przyspieszyć rozruch,
-  wkładając do nich po 40 szt. U-235. Przetwarzanie rudy zatrzymuje się po uzbieraniu katalizatora.
+  wkładając do nich po 40 szt. U-235. Podawanie rudy do wirówek rozruchowych zatrzymuje się,
+  gdy układ wykryje co najmniej 40 szt. U-235 i 5 szt. U-238 potrzebnych do pierwszego wzbogacania.
+  Samo ręczne włożenie U-235 nie wyłącza już dostawy rudy. Po rozruchu chwilowy spadek zapasu
+  U-238 nie włącza ponownie dodatkowych wirówek, dopóki w obiegu pozostaje U-235.
+- Przy co najmniej dwóch reaktorach w Factorio 2.x z zasilaniem rozruchowym generator próbuje
+  podłączyć taśmę ogniw do sygnału S z układu Kovarexa. Dzięki temu pojedyncza losowa sztuka U-235
+  nie uruchomi całej elektrowni, zanim będzie gotowa do ciągłego wzbogacania. Początkowo nieruchoma
+  taśma jest wtedy prawidłowym zachowaniem. Po uzbieraniu obu izotopów taśma ruszy automatycznie.
+  Sterowanie dotyczy jednej wspólnej linii rozruchowej i jednego wyjścia ogniw. Nie obejmuje produkcji
+  ogniw na zamówienie. Jeżeli zabraknie połączenia przez słupy, generator zostawi taśmę otwartą
+  i wyświetli ostrzeżenie.
 - Jeśli zużyte ogniwa są celem produkcyjnym lub są importowane, automatyczny przerób nie jest wymuszany.
   Starszy zapisany schemat może nadal nie mieć wirówek — wygeneruj go od nowa; w eksporcie bez przerobu
   zużyte ogniwa trafiają do skrzyń, które trzeba opróżniać.
@@ -123,6 +133,16 @@ pracy następuje podniesienie obciążenia do 99% zbudowanej mocy cieplno-elektr
 wymiennikami), pomniejszonej o konserwatywny szczytowy pobór urządzeń. Już zadane obciążenie nigdy
 nie jest obniżane. Każda przerwa poniżej 95% mocy resetuje czas ciągłej pracy; podczas okna musi
 również postępować produkcja paliwa i recykling. Limit rozruchu wynosi dodatkowe 6 godzin gry.
+
+Temperatura może rosnąć dzięki sąsiednim reaktorom. Dlatego test dodatkowo sprawdza co sekundę
+energię pozostałą w ogniwie każdego reaktora. Wzrost oznacza rozpoczęcie spalania nowego ogniwa.
+Każdy reaktor musi rozpocząć spalanie co najmniej dwóch ogniw podczas końcowego okresu ciągłej
+pracy pod obciążeniem. Pole `minRefuels` podaje najmniejszą z tych liczb. Odczyty sprzed podniesienia
+obciążenia i sprzed ostatniej przerwy nie wliczają się do wyniku.
+
+Przy każdym PR testy eksportu osobno sprawdzają układy z 1, 2, 4, 8 i 12 reaktorami. Weryfikują,
+czy każdy reaktor ma własny kombinator i podajnik skierowany do tego samego reaktora, a także
+progi temperatury i paliwa, sygnał sterujący i limit jednego ogniwa na ruch podajnika.
 
 To test zbudowanej mocy po odjęciu konserwatywnego budżetu wewnętrznego, a nie gwarancja najwyższego
 możliwego obciążenia w każdej konfiguracji. Lokalne krótsze próby z flagą `FACTORIO_NUCLEAR_PRESEED=true`
