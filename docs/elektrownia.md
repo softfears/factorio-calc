@@ -56,10 +56,13 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
 - Zużyte ogniwa wracają taśmami od reaktorów do wirówek. Odzyskany U-238 ma pierwszeństwo na
   połączeniach taśm do produkcji ogniw. Niezamówiona w celach produkcyjnych nadwyżka trafia do opisanej
   skrzyni w bloku atomowym, w pierwszej kolejności przy reaktorach — nie na zewnętrzne wyjście fabryki.
-  Magazyn U-238 ma dodatkowe skrzynie połączone podajnikami. Generator dobiera miejsce na planowany
-  nadmiar z 20 godzin (minimum trzy skrzynie dla U-238, do 16, zależnie od dostępnej przestrzeni) i podaje
-  rzeczywistą pojemność w ostrzeżeniach. Nie jest to nieskończony magazyn: losowe nadwyżki i wstrzymanie
-  odbioru mogą go zapełnić. Gdy tak się stanie, odbieraj nadmiar, inaczej przerób może się zatrzymać.
+  Generator planuje połączone podajnikami skrzynie na 20 godzin nadwyżek. Dla U-238 próbuje zmieścić
+  od 3 do 16 skrzyń. Jeśli trafi na przeszkodę, sprawdza inne trasy w promieniu 12 pól od pierwszej
+  skrzyni. Po sprawdzeniu maksymalnie 512 kolejnych położeń zachowuje najdłuższy znaleziony układ.
+  Ostrzeżenie podaje rzeczywistą pojemność. Gdy zapas wystarczy na krócej niż 20 godzin, podaje też
+  szacowany czas zapełnienia pustych skrzyń przy stałym dopływie nadwyżki. Bez stałej nadwyżki
+  nie da się przewidzieć tego czasu. Sprawdzaj stan skrzyń po rozruchu, bo losowe nadwyżki mogą
+  zapełnić magazyn i zatrzymać przerób.
 - Wzbogacanie Kovarexa jest domyślną częścią obiegu atomowego. Pierwsza wirówka zbiera 40 szt. U-235
   ze zwykłego przetwarzania rudy. Gdy układ zawiera kilka wirówek wzbogacania, generator stara się
   użyć jednego banku rozruchowego: nadwyżka zasila kolejną wirówkę i jednocześnie produkcję ogniw.

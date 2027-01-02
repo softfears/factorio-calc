@@ -301,10 +301,8 @@ final class PowerAttachment {
                         ? "Nadwyżki uranu trafiają do skrzyń przy reaktorach, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem."
                         : "Nadwyżki uranu trafiają do skrzyń w bloku atomowym, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem.");
                 for (BufferCapacity buffer : buffers) {
-                    warnings.add("Magazyn " + buffer.item() + ": " + buffer.items() + " szt. ("
-                            + buffer.chests() + " skrzyń); " + (buffer.complete()
-                            ? "zapas na 20 h przy planowanym odpływie, bez gwarancji dla losowych nadwyżek."
-                            : "ograniczona przestrzeń — odbieraj nadwyżkę regularnie."));
+                    warnings.add("Magazyn " + buffer.item() + " mieści " + buffer.items() + " szt. (liczba skrzyń "
+                            + buffer.chests() + "). " + storageEstimate(buffer.items(), buffer.perSecond()));
                 }
             }
             if (wasteStored > 0) {
@@ -358,7 +356,19 @@ final class PowerAttachment {
     }
 
     private record SurplusStore(Tile chest, String item, double perSecond, boolean nearReactor) {}
-    private record BufferCapacity(String item, int chests, long items, boolean complete) {}
+    private record BufferCapacity(String item, int chests, long items, double perSecond) {}
+
+    static String storageEstimate(long capacity, double perSecond) {
+        if (perSecond <= 0) return "Plan nie przewiduje stałej nadwyżki. Sprawdzaj stan skrzyń po rozruchu.";
+        double hours = capacity / perSecond / 3600;
+        if (hours >= STORAGE_HOURS) {
+            return "Przy planowanej nadwyżce wystarczy na co najmniej " + STORAGE_HOURS
+                    + " h. Losowe nadwyżki mogą zapełnić skrzynie wcześniej.";
+        }
+        long minutes = (long) (hours * 60);
+        String time = minutes == 0 ? "mniej niż minutę" : "około " + minutes + " min";
+        return "Przy planowanej nadwyżce wystarczy na " + time + ". Zapewnij regularny odbiór.";
+    }
 
     /** Before the first cell burns, no spent cells can enter the reprocessing centrifuges.
      * Their standby draw remains; every other electric load is still counted at its actual peak. */
@@ -386,30 +396,19 @@ final class PowerAttachment {
         int stackSize = Math.max(1, dataset.item(store.item()).stackSize());
         int wanted = surplusChests(store.item(), store.perSecond(), stackSize);
         Tile end = store.chest();
-        int chests = 1;
-        while (chests < wanted) {
-            Tile current = end;
-            Direction next = Arrays.stream(Direction.values()).filter(d -> {
-                Tile arm = current.next(d);
-                Tile chest = arm.next(d);
-                return Math.abs(chest.x() - store.chest().x()) + Math.abs(chest.y() - store.chest().y()) <= STORAGE_REACH
-                        && available(site, null, open, List.of(arm, chest));
-            }).min(Comparator.comparingInt(d -> {
-                Tile t = current.next(d).next(d);
-                return Math.abs(t.x() - store.chest().x()) + Math.abs(t.y() - store.chest().y());
-            })).orElse(null);
-            if (next == null) break;
+        var steps = SurplusStorage.steps(end, wanted, STORAGE_REACH,
+                tile -> available(site, null, open, List.of(tile)));
+        for (Direction next : steps) {
             Tile armTile = end.next(next);
             end = armTile.next(next);
             PlacedEntity arm = PlacedEntity.small("fast-inserter", armTile, next.opposite(), PlacedEntity.PLAIN);
             site.add(arm);
             arms.add(arm);
             site.add("steel-chest", end, Direction.NORTH, PlacedEntity.PLAIN);
-            chests++;
         }
+        int chests = 1 + steps.size();
         long capacity = (long) chests * STEEL_CHEST_SLOTS * stackSize;
-        boolean enough = chests == wanted && capacity >= store.perSecond() * STORAGE_HOURS * 3600;
-        return new BufferCapacity(store.item(), chests, capacity, enough);
+        return new BufferCapacity(store.item(), chests, capacity, store.perSecond());
     }
 
     /** A terminal belt, an inserter pointing into the chest, and the chest itself. */
