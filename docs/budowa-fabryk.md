@@ -955,7 +955,9 @@ W układzie zwartym i na magistrali recyklery wyrzucają produkty na wspólną t
 kierują materiały najpierw do wejść fabryki. Gdy odbiorca się zatrzyma, nadwyżka może wyjść na zewnątrz.
 Każdy zwykły produkt ma osobne wyjście z pierwszeństwem dla taśmy. Kiedy taśma się zapełni,
 podajnik odkłada nadwyżkę do lokalnej skrzyni pasywnego dostawcy. Możesz więc uruchomić
-recykling bez podłączania wszystkich wyjść. Uzysk ze złomu jest losowy. Gdy zabraknie miejsca
+recykling bez podłączania wszystkich wyjść. Po wznowieniu odbioru drugi podajnik oddaje zapasy
+na tę samą taśmę za rozdzielaczem. Nie potrzebujesz robotów. Opróżnianie wymaga wolnego miejsca
+na taśmie. Uzysk ze złomu jest losowy. Gdy zabraknie miejsca
 zarówno na taśmie, jak i w skrzyni, jeden produkt może zatrzymać cały recykling.
 Jeżeli odzysk nie wystarcza do pokrycia zużycia, pozostaje wejście uzupełniające.
 Duże plany mogą wymagać kilku kopii, ponieważ recyklery wyrzucają produkty na jedną stronę taśmy.

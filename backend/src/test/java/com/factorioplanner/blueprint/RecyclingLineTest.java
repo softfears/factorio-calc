@@ -58,8 +58,14 @@ class RecyclingLineTest {
             double y = splitter.at("/position/y").asDouble();
             assertThat(entities.valueStream()).anyMatch(e -> e.path("name").asText().equals("passive-provider-chest")
                     && e.at("/position/x").asDouble() == x - 0.5 && e.at("/position/y").asDouble() == y - 3);
+            assertThat(entities.valueStream()).anyMatch(e -> e.path("name").asText().equals("bulk-inserter")
+                    && e.at("/position/x").asDouble() == x - 0.5 && e.at("/position/y").asDouble() == y - 4
+                    && e.path("direction").asInt() == 8);
             assertThat(entities.valueStream()).anyMatch(e -> e.path("name").asText().equals("transport-belt")
-                    && e.at("/position/x").asDouble() == x + 0.5 && e.at("/position/y").asDouble() == y - 1
+                    && e.at("/position/x").asDouble() == x - 0.5 && e.at("/position/y").asDouble() == y - 5
+                    && e.path("direction").asInt() == 4);
+            assertThat(entities.valueStream()).anyMatch(e -> e.path("name").asText().equals("transport-belt")
+                    && e.at("/position/x").asDouble() == x + 0.5 && e.at("/position/y").asDouble() == y - 5
                     && e.path("direction").asInt() == 0);
         });
     }
