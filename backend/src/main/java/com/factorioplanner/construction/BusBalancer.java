@@ -2,6 +2,8 @@ package com.factorioplanner.construction;
 
 import com.factorioplanner.logistics.Belt;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -9,6 +11,8 @@ import java.util.stream.IntStream;
 /** Places splitters and underground belts that distribute one item across the main bus. */
 final class BusBalancer {
 
+    /** Bound the pairwise search for each layout candidate. Wider buses still use early placement. */
+    private static final int MAX_REORDERED_LANES = 16;
     /** Leaves less than a fiftieth of the difference between three belts. */
     private static final int ROWS_FOR_THREE = 6;
     /** Already placed crossings occupy finite spans. Beyond this limit, reject the impossible routing attempt. */
@@ -30,17 +34,49 @@ final class BusBalancer {
         if (lanes.size() <= 4 && lanes.getLast().x - lanes.getFirst().x == lanes.size() - 1) {
             return balanceGroup(belt, lanes, firstRow);
         }
+        // A switch depends only on the last switch on either of its two lanes. Independent
+        // switches can use gaps in earlier stages. The crossing check still protects other lanes.
         int row = firstRow;
-        for (List<BalancerNetwork.Pair> stage : BalancerNetwork.stages(lanes.size())) {
-            int below = row;
-            // Put disjoint switches side by side. Switches that cross a lane used by another switch in the same
-            // stage need different rows, but mixing disjoint pairs is independent of their placement order.
+        var stages = BalancerNetwork.stages(lanes.size());
+        var order = laneOrder(lanes, stages);
+        for (List<BalancerNetwork.Pair> stage : stages) {
             for (BalancerNetwork.Pair pair : stage.stream().sorted(Comparator.comparingInt(BalancerNetwork.Pair::left)).toList()) {
-                below = Math.max(below, exchange(belt, lanes.get(pair.left()), lanes.get(pair.right()), row));
+                int a = order.get(pair.left()), b = order.get(pair.right());
+                BusLane west = lanes.get(Math.min(a, b));
+                BusLane east = lanes.get(Math.max(a, b));
+                int ready = Math.max(firstRow, Math.max(west.freeRow(), east.freeRow()));
+                row = Math.max(row, exchange(belt, west, east, ready));
             }
-            row = below;
         }
         return row;
+    }
+
+    /** Assign logical wires to physical columns. Both ends use the same permutation, so no
+     * extra crossings are needed and the network keeps its original connectivity. */
+    private static List<Integer> laneOrder(List<BusLane> lanes, List<List<BalancerNetwork.Pair>> stages) {
+        var order = new ArrayList<>(IntStream.range(0, lanes.size()).boxed().toList());
+        if (lanes.size() > MAX_REORDERED_LANES) return order;
+        var pairs = stages.stream().flatMap(List::stream).toList();
+        int best = cost(lanes, pairs, order);
+        for (int i = 0; i < order.size(); i++) {
+            for (int j = i + 1; j < order.size(); j++) {
+                Collections.swap(order, i, j);
+                int candidate = cost(lanes, pairs, order);
+                if (candidate < best) best = candidate;
+                else Collections.swap(order, i, j);
+            }
+        }
+        return order;
+    }
+
+    /** Adjacent lanes use only a splitter. Otherwise both approaches span the whole interval. */
+    private static int cost(List<BusLane> lanes, List<BalancerNetwork.Pair> pairs, List<Integer> order) {
+        int tiles = 0;
+        for (var pair : pairs) {
+            int span = Math.abs(lanes.get(order.get(pair.left())).x - lanes.get(order.get(pair.right())).x);
+            if (span > 1) tiles += 2 * (span + 1);
+        }
+        return tiles;
     }
 
     /** Mix any two lanes, with the other lanes diving below the two horizontal belts for three rows. */

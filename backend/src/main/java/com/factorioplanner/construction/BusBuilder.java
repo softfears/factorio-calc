@@ -282,7 +282,7 @@ final class BusBuilder {
     /**
      * Two branches that enter one belt from both sides, each on its own lane.
      *
-     * <p>In a dense factory the outermost belt is not filled up between them. Together they never need more than it brings,
+     * <p>In a dense factory or on a wide external supply the outermost belt need not be refilled between them. Together they never need more than it brings,
      * so the second one only has to go first.
      *
      * @return row in which the common belt reaches the position
@@ -290,8 +290,9 @@ final class BusBuilder {
     private int tapTwice(BusItem item, BusEdge edge, Gate gate, int firstRow) {
         Belt belt = item.net.belt;
         double half = gate.port.perSecond() / 2;
-        int first = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, half, gate.port.perSecond()), firstRow, !isDense);
-        int second = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, isDense ? Double.MAX_VALUE : half, gate.port.perSecond()), first + 2, true);
+        boolean together = isDense || (!isLoose && item.net.isSupplied && item.lanes.size() > 1 && item.joinsLeft == 0);
+        int first = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, half, gate.port.perSecond()), firstRow, !together);
+        int second = tap(item, edge, gate, MEETING_POSITION, half, priority(item, edge, together ? Double.MAX_VALUE : half, gate.port.perSecond()), first + 2, true);
         for (int row = first; row < second - 1; row++) {
             site.beltTile(belt, new Tile(edge.column(MEETING_POSITION), row), Direction.SOUTH);
         }
@@ -490,6 +491,10 @@ final class BusBuilder {
             needed = Math.clamp(beltsAtEnd(item), 1, needed);
         } else if (item.tapsLeft() == 1 && !item.goesToEnd()) {
             needed = 1;
+        }
+        if (!isLoose && item.joinsLeft == 0 && !item.goesToEnd() && item.tapsLeft() > 1) {
+            // Each remaining tap can consume at most one full belt.
+            needed = Math.min(needed, item.tapsLeft());
         }
         int dropped = lanes.size() - needed;
         // The farthest belts begin early, so that the items arrive at the nearest one just when it needs them.
