@@ -59,6 +59,7 @@ class KovarexGameTest {
             String played = session.play(save, 21602, Duration.ofMinutes(4), n -> {}, () -> GameSession.isFinished(report));
             assertThat(report).as(played).exists();
             var counts = new ObjectMapper().readTree(report.toFile());
+            assertThat(counts.path("drawn").asInt()).as(counts.toString()).isPositive();
             assertThat(counts.path("first").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(2);
             assertThat(counts.path("follower").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(1);
             assertThat(counts.path("fuel").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(1);

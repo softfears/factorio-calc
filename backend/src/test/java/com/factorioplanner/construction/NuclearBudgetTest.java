@@ -11,6 +11,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 class NuclearBudgetTest {
+    @Test
+    void leavesNorthDeadEndToFitAllFourChests() {
+        var steps = SurplusStorage.steps(new Tile(0, 0), 4, 6,
+                t -> (t.x() == 0 && t.y() < 0 && t.y() >= -2) || (t.y() == 0 && t.x() > 0));
+        assertThat(steps).containsExactly(Direction.EAST, Direction.EAST, Direction.EAST);
+    }
+
+    @Test
+    void keepsLongestConnectedPrefixWithinReachAndRespectsBlockedArms() {
+        var steps = SurplusStorage.steps(new Tile(0, 0), 5, 4,
+                t -> t.x() == 0 && t.y() != -3);
+        assertThat(steps).containsExactly(Direction.SOUTH, Direction.SOUTH);
+    }
+
+    @Test
+    void compactRouteCannotReuseOriginOrLoopThroughOccupiedChests() {
+        var steps = SurplusStorage.steps(new Tile(0, 0), 6, 4,
+                t -> t.x() >= 0 && t.x() <= 2 && t.y() >= 0 && t.y() <= 2);
+        assertThat(steps).containsExactly(Direction.EAST, Direction.SOUTH, Direction.WEST);
+    }
+
+    @Test
+    void reportsTimeFromActualCapacityWithoutPromisingHoursAtZeroFlow() {
+        assertThat(PowerAttachment.storageEstimate(4800, 0)).contains("po rozruchu").doesNotContain("20 h");
+        assertThat(PowerAttachment.storageEstimate(4800, 1)).contains("80 min");
+        assertThat(PowerAttachment.storageEstimate(4800, 100)).contains("mniej niż minutę");
+        assertThat(PowerAttachment.storageEstimate(72000, 1)).contains("20 h");
+    }
+
     @ParameterizedTest
     @CsvSource({"15,0.8333333333333333,16", "30,0.8333333333333333,18", "45,0.8333333333333333,18", "1,5,1"})
     void seedBankUsesAvailableBeltWithoutUnlimitedExpansion(double belt, double ore, int expected) {
