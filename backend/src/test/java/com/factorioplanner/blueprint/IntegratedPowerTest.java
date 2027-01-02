@@ -203,6 +203,8 @@ class IntegratedPowerTest {
         var blueprint = export(plan, true);
         assertThat(ExportedGames.size(blueprint).getFirst()).isLessThan(232); // previous 18-tile service corridors
         assertRecycling(blueprint);
+        assertThat(blueprint.warnings()).filteredOn(w -> w.startsWith("Nadwyżki uranu"))
+                .singleElement().asString().contains("przy reaktorach");
         assertThat(count(blueprint, "nuclear-reactor")).isEqualTo(8);
         assertThat(blueprint.ports()).noneMatch(p -> p.itemId().equals("uranium-235") || p.isInput() && p.itemId().equals("uranium-238"));
     }
