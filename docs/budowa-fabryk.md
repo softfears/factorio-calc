@@ -948,3 +948,25 @@ Przed zapisaniem blueprintu lub jego księgi eksporter sprawdza liczbę kopii,
 indeksy końców przewodów, współrzędne portów, ich przepływy i zgodność medium
 z taśmą lub rurą. Port rozruchowy może mieć zerowe stałe zapotrzebowanie.
 Kontrola struktury nie mierzy produkcji. Do tego służy [próba w grze](proba-blueprintu.md).
+
+## Bloki produkcyjne Space Age
+
+W szczegółach etapu kalkulatora otwórz „Osobny blueprint etapu”. Te same szablony są w oknie eksportu
+pod „Osobne bloki Space Age” dla receptur z bieżącego planu. Każdy blok ma jedną maszynę.
+Po wklejeniu podłącz zasilanie i zapewnij odbiór ze wszystkich używanych wyjść.
+
+- **Recykler.** Wsad wchodzi z lewej. Recykler sam dobiera recepturę i wyrzuca produkty na taśmę.
+  Rozdzielacze kierują każdy produkt na północ. Gdy plan przewiduje jakość, rozdzielają też poziomy jakości.
+  Końcowy odcinek na wschód przyjmuje przedmioty spoza zestawu filtrów. Zapełnienie jednej gałęzi może zatrzymać cały blok.
+  Przy eksporcie fabryki aplikacja dołącza osobną stronę dla każdej pominiętej grupy recyklerów.
+  Liczba w nazwie strony mówi, ile razy wkleić blok. Połącz go z wejściami fabryki ręcznie.
+  Podgląd, bilans budynków i test połączeń fabryki nie obejmują dodatkowych stron.
+- **Automat montażowy.** Dla receptur bez płynów z beaconami lub premią jakości blok pobiera składniki zwykłej jakości
+  ze skrzyni zamawiającej. Kolejność wyjść jest widoczna przed kopiowaniem. Ten wariant zastępuje odpowiednią część
+  produkcji, jeśli chcesz oddzielić poziomy jakości. Główna fabryka nadal prowadzi je na wspólnych taśmach.
+- **Silos.** Trzy skrzynie zamawiają części składowe. Potrzebujesz zasilania, działającej sieci logistycznej,
+  robotów i zapasu materiałów. Silos przyjmuje zamówienia z orbity. Zamów ładunek na platformie nad właściwą planetą.
+  Automatyczne zamówienia są też w silosach głównego blueprintu Space Age.
+- **Beacony.** Generator fabryki szuka zasilanych miejsc, z których beacon nie wpływa na niezgodne maszyny.
+  Gdy pełne pokrycie jest niemożliwe, sprawdź ostrzeżenia eksportu. Osobny blok mieści osiem beaconów
+  przy recyklerze lub automacie i dwanaście przy silosie. Przy powtarzaniu bloków pilnuj zasięgu sąsiednich beaconów.

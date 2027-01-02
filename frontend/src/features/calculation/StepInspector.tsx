@@ -1,3 +1,4 @@
+import { StepBlock } from '../blueprints/production/ProductionBlocks';
 import { StepTools } from './StepTools';
 import { X } from 'lucide-react';
 import { IconButton } from '../../components/Button';
@@ -102,6 +103,7 @@ export function StepInspector({ step, onClose }: { step: Step; onClose: () => vo
       <RecipeFormula recipe={recipe} />
       <StepFacts step={step} />
       <StepTools key={recipe.id} step={step} />
+      <StepBlock step={step} />
       <Amounts title="Zużywa" amounts={step.fuel ? [...step.inputs, step.fuel] : step.inputs} />
       <Amounts title="Wytwarza" amounts={step.outputs} />
       <div>
