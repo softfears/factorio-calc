@@ -43,6 +43,14 @@ class BalancerNetworkTest {
         }
     }
 
+    /** Correction stages should stop once the remaining streams are identical. */
+    @ParameterizedTest
+    @CsvSource({"5,18", "9,39", "10,46", "12,56", "17,89"})
+    void limitsTheNumberOfMixers(int width, int limit) {
+        int switches = BalancerNetwork.stages(width).stream().mapToInt(List::size).sum();
+        assertThat(switches).isLessThanOrEqualTo(limit);
+    }
+
     /** At the topological level any k full inputs can reach any k outputs without sharing a belt segment. */
     @ParameterizedTest
     @ValueSource(ints = {3, 4, 5, 6, 7, 8, 9, 10})

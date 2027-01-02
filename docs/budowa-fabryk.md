@@ -421,6 +421,10 @@ się z samych rozdzielaczy i stoi:
 | 8, 16, 32… | wielostopniowa sieć Beneša łącząca również taśmy rozdzielone odstępami | dokładny w modelu rozdzielaczy |
 | pozostałe szerokości | sieć z dodatkowymi wymianami najbardziej nierównych strumieni | docelowo do 2% od idealnego udziału w modelu |
 
+W dodatkowych etapach generator porównuje udział każdego wejścia w strumieniach. Gdy wszystkie
+pozostałe pary mają identyczne udziały, pomija zbędne rozdzielacze. Podstawowa sieć pozostaje
+w całości, żeby zachować drogi dla materiału przy zablokowanych wyjściach.
+
 Sieć obejmuje wszystkie taśmy danego materiału, nie tylko sąsiednie grupy. Jeśli od ostatniego pełnego balansowania nie było odgałęzienia, dołączenia ani zebrania strumienia, można wykorzystać istniejący balanser; dla szerokości innych niż potęgi dwójki tylko przy zapasie przepustowości. Testy obejmują nierówno zasilane i zablokowane wyjścia w rzeczywistym Factorio.
 
 Między taśmami przed odgałęzieniem zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
@@ -814,12 +818,12 @@ danych gry, a nie zmierzono.
 Okno „Przenieś do gry” sprawdza blueprint na dwa sposoby. Oba opisuje [próba blueprintu](proba-blueprintu.md): połączenia
 przy każdym ułożeniu i, po kliknięciu, próba w prawdziwym Factorio. Fabrykę poniżej planu potrafi też sama naprawić.
 
-### Czego nie ma w blueprincie
+### Co może zostać pominięte w blueprincie
 
-- Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy, oraz elektrowni.
-- Recyklerów i silosów rakiet.
+- Kopalni, pomp wydobywczych i upraw, bo ich miejsce zależy od mapy. Elektrownię można dołączyć, wybierając zasilanie przy eksporcie.
+- Recyklerów, których nie udało się podłączyć. Sprawdź [osobne bloki Space Age](#osobne-bloki-produkcyjne-space-age), w tym szablony silosów.
 - Receptur z tak wieloma składnikami, że taśmy nie dosięgną maszyny (Spidertron).
-- Beaconów przy maszynach innych niż laboratoria. Okno ostrzega, które będą przez to wolniejsze.
+- Beaconów, na które nie wystarczyło miejsca lub zasilania. Okno ostrzega, które będą przez to wolniejsze.
 
 Pominięte maszyny okno wymienia, a ich produkty stają się wejściami. Osobne ostrzeżenia dotyczą obiegów zamkniętych,
 którym trzeba dać przedmioty na start (nadmiar wypływa z nich dopiero po zapełnieniu taśm), psujących się przedmiotów,
@@ -832,6 +836,16 @@ rozruch. Te same teksty są w Poradniku. Leżą w `frontend/src/features/planner
 opisanych niżej. Po nowej próbie rozruchu popraw oba miejsca.
 
 ### Jak to jest sprawdzane
+
+Aby porównać produkcję czerwonych i zielonych pakietów w symulatorze, uruchom w katalogu repozytorium
+`FACTORIO_LAYOUT_AUDIT=true mvn -f backend/pom.xml -Dtest=ScienceLayoutAuditTest test` (Bash).
+Test obejmuje układ zwarty i magistralę przy 30, 60, 120, 240 i 500 SPM. Każdy wariant ma centrum
+pieców od góry albo dostaje gotowe płyty. W drugim przypadku rozmiar nie obejmuje pieców.
+Wiersze `AUDIT` podają wymiary jednej kopii bez tablic, liczbę elementów taśm i rozdzielaczy
+oraz łączną produkcję wszystkich kopii. Po 10 minutach rozruchu test mierzy kolejne 2 minuty,
+przy odbiorze do 102% celu. Wymaga co najmniej 95% celu dla każdego pakietu. To próba
+z nieograniczonym zasilaniem wejść. Działanie w grze sprawdza osobny test `ScienceThroughputTest`.
+
 
 `GameSimulation` czyta gotowy tekst i odtwarza zasady gry: pasy taśm, rozdzielacze, podajniki, rury i zasięg
 słupów. Nie korzysta z kodu, który układał fabrykę. Testy sprawdzają, czy przykładowe fabryki osiągają cel, i czy
