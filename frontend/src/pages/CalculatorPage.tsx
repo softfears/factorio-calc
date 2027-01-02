@@ -1,3 +1,5 @@
+import { SpaceTools } from '../features/calculation/SpaceTools';
+import { LogisticsFix } from '../features/calculation/LogisticsFix';
 import { ItemIcon } from '../components/GameIcon';
 import { EmptyState, Section } from '../components/Section';
 import table from '../components/table.module.css';
@@ -55,6 +57,7 @@ export function CalculatorPage() {
         <Section title="Zasilanie">
           <PowerSummary result={result} />
         </Section>
+        <SpaceTools />
         <ImportedItems />
       </aside>
       <div className={page.main}>
@@ -85,6 +88,7 @@ export function CalculatorPage() {
               }
             >
               <StepTable result={result} selectedId={selectedId} onSelect={setSelectedId} />
+              {!isUpdating && !error && <LogisticsFix issues={result.bottlenecks} />}
             </Section>
             <NoticeList notices={result.notices} />
           </div>
