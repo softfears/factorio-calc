@@ -1,3 +1,4 @@
+import { StepTools } from './StepTools';
 import { X } from 'lucide-react';
 import { IconButton } from '../../components/Button';
 import { ItemIcon, RecipeIcon } from '../../components/GameIcon';
@@ -100,6 +101,7 @@ export function StepInspector({ step, onClose }: { step: Step; onClose: () => vo
       </header>
       <RecipeFormula recipe={recipe} />
       <StepFacts step={step} />
+      <StepTools key={recipe.id} step={step} />
       <Amounts title="Zużywa" amounts={step.fuel ? [...step.inputs, step.fuel] : step.inputs} />
       <Amounts title="Wytwarza" amounts={step.outputs} />
       <div>

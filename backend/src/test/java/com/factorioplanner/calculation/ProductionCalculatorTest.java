@@ -344,6 +344,15 @@ class ProductionCalculatorTest {
     @Nested
     class RocketLaunch {
         @Test
+        void oneSpaceAgeRocketPerMinuteNeedsThreeSilosForPartsBeforeLaunchTime() {
+            CalculationResult result = calculate(SPACE_AGE, plan(SPACE_AGE).on("nauvis").perMinute("rocket-part", 50));
+            Step parts = step(result, "rocket-part");
+            assertThat(parts.machineId()).isEqualTo("rocket-silo");
+            assertThat(parts.machinesRequired()).isCloseTo(2.5, within(EPS));
+            assertThat(parts.machinesBuilt()).isEqualTo(3);
+        }
+
+        @Test
         void oldVersionNeedsRocketControlUnits() {
             CalculationResult result = calculate(VANILLA_1, plan(VANILLA_1).perMinute("space-science-pack", 1000));
 

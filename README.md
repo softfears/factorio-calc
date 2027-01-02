@@ -49,6 +49,14 @@ z poprzedniego razu czekają pod przyciskiem „Projekty”.
 
 1. **Dashboard**: fabryka czytana od lewej do prawej (jakie surowce dostarczyć, jakie maszyny postawić, co odebrać), problemy z podpowiedzią, jak je usunąć, i stan narysowanego schematu. Każdy wiersz prowadzi do szczegółów w odpowiedniej zakładce.
 2. **Kalkulator produkcji**: cele, etapy produkcji, wybór receptur, maszyn, modułów i beaconów dla każdego etapu.
+   W szczegółach etapu możesz porównać liczbę maszyn i pobór energii po zmianie beaconów.
+   Przy dodatniej szansie poprawy jakości zobaczysz prognozę produktów na minutę dla wybranej jakości składników.
+   Bilans materiałów nadal sumuje poziomy jakości. Lista planet pokazuje dostępność receptury, maszyny i typowe dostawy.
+   W Space Age otwórz panel po lewej, aby przeliczyć rakiety na części lub sprawdzić odzysk z recyklingu.
+   Cel rakietowy obejmuje produkcję części bez czasu załadunku i startu. Po wyborze produktu odzysku program
+   przelicza zapotrzebowanie całej fabryki przed dodaniem celu. Blueprint nie buduje automatycznego sortownika recyklera.
+   Pod tabelą pojawia się propozycja szybszej logistyki, jeśli przeliczenie zmniejsza liczbę dodatkowych taśm
+   lub etapów z nadmiarem podajników. Zmiana dotyczy kalkulatora i nowych fabryk.
 3. **Planer fabryki**: osobna fabryka na każdej planecie (Nauvis, Vulcanus, Fulgora, Gleba, Aquilo i Roztrzaskana
    Planeta) z edytowalnym schematem. Można go wygenerować jako main bus albo zwartą fabrykę, z elektrownią
    wybranego rodzaju (para, słońce, reaktory nuklearne, pioruny, fuzja i inne), wkleić lub upuścić blueprint skopiowany z Factorio albo budować od zera: dwuklik otwiera katalog, a liczby na kafelkach można

@@ -143,3 +143,28 @@
 .amount span:last-child {
   margin-left: auto;
 }
+
+.tool {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tool summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+
+.tool select,
+.tool input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.tool > .part {
+  padding: 6px 0 12px;
+}
+
+.tool .amount {
+  justify-content: space-between;
+}
