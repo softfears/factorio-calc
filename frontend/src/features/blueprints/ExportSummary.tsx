@@ -36,7 +36,7 @@ const NO_RECIPES = {};
 const REASONS: Record<OmissionReason, string> = {
   NEEDS_PLACE: 'miejsce zależy od złoża, wody lub gleby',
   POWER_PLANT: 'elektrownię zbuduj osobno i podłącz ją do słupów',
-  NEEDS_SORTING: 'produkty wychodzą wymieszane, więc trzeba je sortować',
+  NEEDS_SORTING: 'sortowanie wymaga osobnego bloku recyklingu',
   ROCKET: 'silos z otoczeniem ustaw ręcznie',
   TOO_MANY_ITEMS: 'za dużo różnych składników, żeby taśmy dosięgły maszyny',
 };

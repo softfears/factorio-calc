@@ -88,7 +88,10 @@ public final class BlueprintWriter {
      * @param gameVersion for example 2.1.28; the format changed in 2.0
      * @param icons       items shown on the blueprint, the first four are used
      */
-    record Title(String gameVersion, String label, String description, List<String> icons) {
+    record Title(String gameVersion, String label, String description, List<String> icons, boolean spaceAge) {
+        Title(String gameVersion, String label, String description, List<String> icons) {
+            this(gameVersion, label, description, icons, false);
+        }
     }
 
     /** @param ground {@code null} to leave the ground as it is */
@@ -168,7 +171,7 @@ public final class BlueprintWriter {
             } else if (entity.direction() != Direction.NORTH) {
                 node.put("direction", entity.direction().ordinal() * (modern ? 4 : 2));
             }
-            writeDetails(node, entity, modern);
+            writeDetails(node, entity, modern, title.spaceAge());
             written.add(node);
         }
         List<Wire> wires = factory.wires().stream().filter(w -> numbers[w.from()] > 0 && numbers[w.to()] > 0).toList();
@@ -272,11 +275,14 @@ public final class BlueprintWriter {
         return modern || !(entity.details() instanceof Sign);
     }
 
-    private void writeDetails(ObjectNode node, PlacedEntity entity, boolean modern) {
+    private void writeDetails(ObjectNode node, PlacedEntity entity, boolean modern, boolean spaceAge) {
         switch (entity.details()) {
             case Plain() -> {
             }
             case MachineWork work -> {
+                if (spaceAge && entity.name().equals("rocket-silo") && work.recipeId().equals("rocket-part")) {
+                    node.put("use_transitional_requests", true);
+                }
                 if (!work.choosesItself()) {
                     node.put("recipe", work.recipeId());
                     if (modern) {

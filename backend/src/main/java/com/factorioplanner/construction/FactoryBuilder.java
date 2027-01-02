@@ -363,7 +363,8 @@ public final class FactoryBuilder {
     private static ConstructedFactory finish(Order order, BuildTask task, LaboratoryField.Attached attached,
                                              List<String> known) {
         CompactBuilder.Result bare = attached.factory();
-        List<String> warnings = new BuildWarnings(order.dataset(), bare.stations(), task.nets(), bare.scarce()).list(order.analysis());
+        var stations = new ProductionBeacons(order.dataset(), bare.site(), order.pole()).fit(bare.stations(), bare.ports());
+        List<String> warnings = new BuildWarnings(order.dataset(), stations, task.nets(), bare.scarce()).list(order.analysis());
         FactoryOutfitter outfitter = new FactoryOutfitter(order.dataset(), order.pole(), order.plan());
         outfitter.crackLast(bare, warnings);
         warnings.addAll(known);

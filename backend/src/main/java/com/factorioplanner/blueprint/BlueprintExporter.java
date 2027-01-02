@@ -107,7 +107,7 @@ public final class BlueprintExporter {
                 written.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0) - top) : factory.defence().factory();
         Ground ground = dataset.findFlooring(flooringId)
                 .map(f -> new Ground(f.tile(), paved.x(), paved.y(), paved.width(), paved.height())).orElse(null);
-        Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons);
+        Title title = new Title(dataset.content().gameVersion(), name, description(dataset, factory), icons, "SPACE_AGE".equals(dataset.content().variant()));
         String text = writer.write(factory, ground, title);
         BlueprintCut cut = BlueprintCut.of(factory, written);
         return new ExportedBlueprint(text, cut == null ? null : new BlueprintBook(writer.writeBook(factory, ground, title, cut), cut.size(),

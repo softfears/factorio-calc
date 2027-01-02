@@ -11,10 +11,20 @@ async function page(text: string) {
 
 /** A cut factory stays in its own sub-book so its numbered grid never includes power plant pages. */
 export async function factoryBook(name: string, factory: string, plant: string): Promise<string> {
-  const [first, second] = await Promise.all([page(factory), page(plant)]);
-  if (first.version !== second.version) throw new Error('Wersje gry dla fabryki i elektrowni są różne.');
+  return appendPages(name, factory, [plant]);
+}
+
+export async function appendPages(name: string, factory: string, extra: string[]): Promise<string> {
+  const first = await page(factory);
+  const pages = [first, ...await Promise.all(extra.map(page))];
+  if (pages.some(p => p.version !== first.version)) throw new Error('Wersje gry w książce są różne.');
   const header = JSON.stringify({ item: 'blueprint-book', label: name, version: first.version, active_index: 0 });
-  const json = `{"blueprint_book":${header.slice(0, -1)},"blueprints":[{"index":0,${first.fields}},{"index":1,${second.fields}}]}}`;
+  const entries = pages.map((p, index) => `{"index":${index},${p.fields}}`);
+  const json = `{"blueprint_book":${header.slice(0, -1)},"blueprints":[${entries.join(',')}]}}`;
+  return encodeBlueprint(json);
+}
+
+export async function encodeBlueprint(json: string): Promise<string> {
   const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate'));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
   let binary = '';

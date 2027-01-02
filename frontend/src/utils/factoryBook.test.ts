@@ -1,6 +1,6 @@
 import { deflateSync, inflateSync } from 'node:zlib';
 import { expect, it } from 'vitest';
-import { factoryBook } from './factoryBook';
+import { appendPages, factoryBook } from './factoryBook';
 
 const encode = (data: object) => '0' + deflateSync(JSON.stringify(data)).toString('base64');
 const version = 562954248224768;
@@ -22,4 +22,11 @@ it.each([
 
 it('rejects mixed game versions', async () => {
   await expect(factoryBook('Test', encode({ blueprint: { version: 1 } }), encode(plant))).rejects.toThrow('Wersje');
+});
+
+it('keeps the factory first and numbers every additional recycling page', async () => {
+  const pages = ['Scrap × 4', 'Battery × 2'].map(label => ({ blueprint: { version, label } }));
+  const text = await appendPages('Test', encode(plant), pages.map(encode));
+  const result = JSON.parse(inflateSync(Buffer.from(text.slice(1), 'base64')).toString());
+  expect(result.blueprint_book.blueprints).toEqual([plant, ...pages].map((p, index) => ({ index, ...p })));
 });

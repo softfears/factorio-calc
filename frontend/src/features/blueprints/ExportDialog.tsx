@@ -1,3 +1,5 @@
+import { useRecyclerBook } from './production/useRecyclerBook';
+import { ProductionBlocks } from './production/ProductionBlocks';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Download, LoaderCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -120,7 +122,8 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
   const placed = site.placement?.blueprint;
   const book = isWhole ? undefined : placed ? placed.book : exported?.book?.text;
   const factoryText = book ?? placed?.text ?? exported?.text;
-  const text = factoryText;
+  const recyclers = useRecyclerBook(effectiveFactory, isStale ? undefined : exported, factoryText);
+  const text = recyclers.needed && !recyclers.bundle.isError ? recyclers.bundle.data : factoryText;
   const [accepted, setAccepted] = useState<string>();
   const broken = exported?.check.state === 'FAULTY';
   const hasBook = placed ? placed.book !== undefined : exported?.book !== undefined;
@@ -171,7 +174,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               Pobierz plik
             </Button>
             <Button variant="primary" icon={copied === 'done' ? Check : Copy} onClick={() => void copy()}>
-              {copied === 'done' ? 'Skopiowano' : withPlant ? 'Kopiuj fabrykę i elektrownię' : book ? 'Kopiuj książkę blueprintów' : 'Kopiuj blueprint'}
+              {copied === 'done' ? 'Skopiowano' : recyclers.bundle.data ? 'Kopiuj książkę z recyklingiem' : withPlant ? 'Kopiuj fabrykę i elektrownię' : book ? 'Kopiuj książkę blueprintów' : 'Kopiuj blueprint'}
             </Button>
           </>
         )
@@ -179,6 +182,7 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
     >
       <div className={styles.workspace}>
         <div className={styles.settings}>
+          {index.dataset.variant === "SPACE_AGE" && part !== "SMELTING" && <ProductionBlocks layout={layout} />}
           {factories.length > 1 && (
             <section className={styles.factories}>
               <h3>Co przenieść</h3>
@@ -231,6 +235,11 @@ export function ExportDialog({ layout: drawn, isBusy, onChangeBelts, onArrangeLa
               </span>
             </p>
           )}
+          {recyclers.needed && <p className={styles.hint} role="status">
+            {recyclers.bundle.isError ? 'Nie udało się dodać stron recyklingu. Skopiujesz samą fabrykę.'
+              : recyclers.bundle.isPending ? 'Dodaję strony recyklingu…'
+              : 'Książka zawiera osobne strony recyklingu. Powtórz każdy blok według liczby w nazwie i podłącz taśmy. Podgląd obejmuje tylko fabrykę.'}
+          </p>}
           {exporting.error && <ErrorBanner error={exporting.error} />}
           {powerError && !exporting.error && <ErrorBanner error={powerError} />}
           {exported && (

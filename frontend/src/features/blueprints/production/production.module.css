@@ -1,0 +1,33 @@
+.panel {
+  padding: 10px;
+  background: var(--warning-soft);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.panel p {
+  margin: 8px 0;
+}
+
+.panel ol {
+  margin: 6px 0;
+  padding-left: 24px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.block {
+  font-size: 14px;
+}

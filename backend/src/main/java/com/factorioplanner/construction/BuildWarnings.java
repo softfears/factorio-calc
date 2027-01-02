@@ -69,7 +69,7 @@ final class BuildWarnings {
                 stations.stream().filter(this::isSlow).map(s -> name(s) + " (" + MessageNumbers.percent(s.plannedShare()) + ")"));
         add("Maszyny wytwarzają mniej, niż potrzebują odbiorcy", items(scarce::contains));
         add("Obieg zamknięty. Na start wrzuć trochę tych przedmiotów na taśmę lub do maszyn", items(n -> n.belt != null && !n.isSupplied && isLoop(n)));
-        add("Beaconów nie ma w blueprincie, więc te maszyny będą wolniejsze niż w planie", stations.stream().filter(s -> !s.hasBeacons()
+        add("Brakuje miejsca lub zasilania dla części beaconów. Wydajność może odbiegać od planu", stations.stream().filter(s -> !s.hasBeacons()
                 && !s.task().process().performance().setup().beacons().isEmpty()).map(BuildWarnings::name));
         add("Lepsza jakość trafi na tę samą taśmę co zwykła. Oddziel ją rozdzielaczem z filtrem",
                 names(t -> t.process().performance().qualityChance() > 0));
