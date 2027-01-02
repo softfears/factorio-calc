@@ -115,6 +115,9 @@ final class BalancerNetwork {
                     }
                 }
             }
+            // Only the correction stages use this greedy search. Once the greatest remaining
+            // difference is zero, all remaining lanes already have the same input shares.
+            if (best == 0) break;
             used[pair.left()] = used[pair.right()] = true;
             stage.add(pair);
         }
