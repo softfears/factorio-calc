@@ -38,6 +38,12 @@ class ScienceLayoutAuditTest {
         assertThat(export.omissions()).allMatch(o -> o.reason() == Reason.NEEDS_PLACE);
         var size = ExportedGames.size(export);
         var drawing = export.content().drawing();
+        if (test.style() == FactoryStyle.MAIN_BUS && test.spm() == 500) {
+            // The old layout used 249 splitters and 506 rows with furnaces, 239 and 296 without.
+            assertThat(export.copies()).isOne();
+            assertThat(drawing.stream().filter(e -> e.name().contains("splitter")).count()).isLessThan(200);
+            assertThat(size.getLast()).isLessThan(test.smelting() == Smelting.SEPARATE ? 280 : 490);
+        }
         var game = ExportedGames.game(VANILLA_2, plan, export);
         // As in the in-game trial, prevent one product from consuming the other's inputs.
         double demand = 1.02 * test.spm() / 60 / export.copies();

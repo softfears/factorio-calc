@@ -51,6 +51,12 @@ class BalancerNetworkTest {
         assertThat(switches).isLessThanOrEqualTo(limit);
     }
 
+    @ParameterizedTest
+    @CsvSource({"5,40", "6,48", "7,73", "8,37", "10,98", "12,137"})
+    void keepsCrossingsShortAcrossGroupsOfFour(int width, int lastRow) {
+        assertThat(fixture(width).bottom()).isLessThanOrEqualTo(lastRow);
+    }
+
     /** At the topological level any k full inputs can reach any k outputs without sharing a belt segment. */
     @ParameterizedTest
     @ValueSource(ints = {3, 4, 5, 6, 7, 8, 9, 10})

@@ -427,6 +427,15 @@ w całości, żeby zachować drogi dla materiału przy zablokowanych wyjściach.
 
 Sieć obejmuje wszystkie taśmy danego materiału, nie tylko sąsiednie grupy. Jeśli od ostatniego pełnego balansowania nie było odgałęzienia, dołączenia ani zebrania strumienia, można wykorzystać istniejący balanser; dla szerokości innych niż potęgi dwójki tylko przy zapasie przepustowości. Testy obejmują nierówno zasilane i zablokowane wyjścia w rzeczywistym Factorio.
 
+Przy maksymalnie 16 taśmach generator próbuje zamieniać miejscami kolumny sieci, żeby skrócić
+poprzeczne odcinki. Kolejność rozdzielaczy na każdej taśmie pozostaje taka sama. Niezależne
+połączenia mogą zaczynać się wcześniej, gdy obie taśmy i miejsce na skrzyżowanie są już wolne.
+
+W układzie standardowym i ciasnym magistrala zwęża się po ostatnim dopływie materiału, jeśli
+dalej są tylko odgałęzienia. Dla dwóch pozostałych odgałęzień wystarczą najwyżej dwie taśmy.
+Jeżeli dwa odgałęzienia zasilają przeciwne strony tej samej taśmy, generator może uzupełnić
+skrajną taśmę raz po obu odgałęzieniach. Tryb luźny zachowuje dodatkowe miejsce.
+
 Między taśmami przed odgałęzieniem zostają rozdzielacze z priorytetem. Balanser dałby tam każdej taśmie po równo, a obszar
 potrzebuje pełnej. Tak samo radzą [Tutorial: Main bus](https://wiki.factorio.com/Tutorial:Main_bus) i
 [Balancer mechanics](https://wiki.factorio.com/Balancer_mechanics) na wiki gry.
