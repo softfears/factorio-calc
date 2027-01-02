@@ -114,6 +114,9 @@ class NuclearColdStartGameTest {
             assertThat(counts.path("sustained").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(sustained);
             assertThat(counts.path("windowRecycling").asInt()).as(counts.toString()).isPositive();
             assertThat(counts.path("minRefuels").asInt()).as(counts.toString()).isGreaterThanOrEqualTo(2);
+            // A later successful window must not conceal an earlier outage.
+            assertThat(counts.required("goodSamples").asInt()).as(counts.toString())
+                    .isEqualTo(counts.required("samples").asInt());
             assertThat(counts.path("windowFuel").asInt()).as(counts.toString()).isPositive();
         }
     }

@@ -145,7 +145,8 @@ local function read(g)
   return {minRefuels = minRefuels, ticks = game.tick - g.start, reactors = #g.reactors, minTemperature = minTemp,
     steamTurbines = steam, turbines = #g.turbines, uranium = crafts(g.uranium),
     enrichment = crafts(g.kovarex), fuel = crafts(g.fuel), recycling = crafts(g.recycling),
-    loadEnergy = g.load.energy, samples = g.totalSamples, goodSamples = g.goodSamples,
+    firstSteamSeconds = g.firstSteamSeconds, firstLoadSeconds = g.firstLoadSeconds, peakSeconds = g.peakSeconds,
+    firstFailure = g.firstFailure, loadEnergy = g.load.energy, samples = g.totalSamples, goodSamples = g.goodSamples,
     sustained = g.sustained, loading = g.loadedAt ~= nil, peak = g.peak == true,
     peakMegawatts = g.case.peakMegawatts, seeded = g.case.seeded == true,
     windowFuel = crafts(g.fuel) - (g.windowFuel or crafts(g.fuel)),
@@ -160,9 +161,12 @@ script.on_nth_tick(1, function()
   if dt % 60 ~= 0 then return end
   sampleBurners(g)
   local r = read(g)
-  -- Wait for fuel and steam to flow before applying the planned external load. The
-  -- main factory already draws its own power once the startup grid connects.
-  if not g.loadedAt and r.minTemperature >= 500 and r.steamTurbines > 0 and r.fuel > 0 then
+  -- The factory already draws its own power. First steam in one row does not
+  -- mean the remote exchangers in the remaining modules have warmed up.
+  if not g.firstSteamSeconds and r.steamTurbines > 0 then g.firstSteamSeconds = dt / 60 end
+  if not g.loadedAt and r.minTemperature >= 500 and r.turbines > 0
+      and r.steamTurbines == r.turbines and r.fuel > 0 then
+    g.firstLoadSeconds = dt / 60
     g.loadedAt = dt
     g.load.power_usage = g.perTick
   elseif g.loadedAt then
@@ -173,6 +177,12 @@ script.on_nth_tick(1, function()
         g.goodSamples = g.goodSamples + 1
         g.sustained = g.sustained + 60
       else
+        if not g.firstFailure then
+          g.firstFailure = {seconds = dt / 60, demandMW = g.perTick * 60 / 1e6,
+            minTemperature = r.minTemperature, steamTurbines = r.steamTurbines,
+            fuel = r.fuel, enrichment = r.enrichment, recycling = r.recycling}
+          log("First nuclear load failure " .. helpers.table_to_json(g.firstFailure))
+        end
         g.sustained = 0
         g.refuels = {}
         g.windowFuel, g.windowRecycling = nil, nil
@@ -180,6 +190,7 @@ script.on_nth_tick(1, function()
       if not g.peak and g.sustained >= 18000 then
         -- Ramp only after five good minutes at requested demand, then verify the
         -- measured installed maximum (minus actual conservative internal draw).
+        g.peakSeconds = dt / 60
         g.peak = true
         g.perTick = g.case.peakMegawatts * 1000000 / 60
         g.load.electric_buffer_size = g.perTick * 2

@@ -85,6 +85,10 @@ public record PlacedEntity(String name, int left, int top, int width, int height
     public record KovarexSeedSupply(boolean rare) implements Details {
     }
 
+    /** Top up the local U-238 loop only below one enrichment charge. */
+    public record KovarexCommonSupply() implements Details {
+    }
+
     /** Releases fuel cells after the first enrichment charge is ready. */
     public record FuelGate() implements Details {
     }

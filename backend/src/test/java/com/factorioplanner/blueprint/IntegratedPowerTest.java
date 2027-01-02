@@ -106,7 +106,9 @@ class IntegratedPowerTest {
     void holdsEarlyCellsUntilEnrichmentIsReady(int mw) {
         var plan = plan(VANILLA_2).perMinute("automation-science-pack", 45).perMinute("logistic-science-pack", 45)
                 .poweredBy(new PowerSettings("nuclear", null, true, (double) mw, true, true)).build();
-        assertFuelControls(ExportedGames.json(export(plan, true)), mw == 100 ? 2 : mw == 300 ? 4 : 12, true);
+        var blueprint = export(plan, true);
+        assertThat(blueprint.warnings()).anyMatch(w -> w.contains("wszystkich turbin (" + count(blueprint, "steam-turbine") + ")"));
+        assertFuelControls(ExportedGames.json(blueprint), mw == 100 ? 2 : mw == 300 ? 4 : 12, true);
     }
 
     private static void assertFuelControls(JsonNode blueprint, int expected, boolean gated) {
@@ -258,10 +260,25 @@ class IntegratedPowerTest {
         var blueprint = export(plan, true);
         assertThat(ExportedGames.size(blueprint).getFirst()).isLessThan(200); // compact service corridors, including the protected solar reserve
         assertRecycling(blueprint);
-        var entities = ExportedGames.json(blueprint).path("entities");
+        var json = ExportedGames.json(blueprint);
+        var entities = json.path("entities");
         var centrifuges = entities.valueStream().filter(e -> e.path("recipe").asText().equals("kovarex-enrichment-process")).toList();
         assertThat(centrifuges).isNotEmpty().allMatch(e -> e.path("control_behavior").path("read_contents").asBoolean()
                 && e.path("control_behavior").path("include_in_crafting").asBoolean());
+        var commonFeeds = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
+                .path("first_signal").path("name").asText().equals("uranium-238")).toList();
+        assertThat(commonFeeds).hasSameSizeAs(centrifuges).allSatisfy(feed -> {
+            var control = feed.path("control_behavior");
+            assertThat(control.path("circuit_enabled").asBoolean()).isTrue();
+            assertThat(control.path("circuit_condition").path("comparator").asText()).isEqualTo("<");
+            assertThat(control.path("circuit_condition").path("constant").asInt()).isEqualTo(5);
+            assertThat(feed.path("override_stack_size").asInt()).isOne();
+            var buffer = connectedInput(json, feed, 1);
+            assertThat(buffer.path("name").asText()).isEqualTo("steel-chest");
+            assertThat(entities.valueStream().anyMatch(other -> other.path("name").asText().equals("steel-chest")
+                    && json.path("wires").valueStream().anyMatch(w ->
+                    wire(w, buffer, 1, other, 1) || wire(w, other, 1, buffer, 1)))).isTrue();
+        });
         var surplus = entities.valueStream().filter(e -> e.path("control_behavior").path("circuit_condition")
                 .path("first_signal").path("name").asText().equals("uranium-235")
                 && e.path("control_behavior").path("circuit_condition").path("comparator").asText().equals(">")).toList();
@@ -292,7 +309,7 @@ class IntegratedPowerTest {
             assertThat(common.path("constant").asInt()).isEqualTo(4);
         }).allMatch(e -> {
             int id = e.path("entity_number").asInt();
-            return ExportedGames.json(blueprint).path("wires").valueStream().anyMatch(w ->
+            return json.path("wires").valueStream().anyMatch(w ->
                     w.get(0).asInt() == id && w.get(2).asInt() == id);
         });
         assertThat(entities.valueStream().filter(e -> e.path("recipe").asText().equals("uranium-processing")).count()).isGreaterThanOrEqualTo(16L * centrifuges.size());

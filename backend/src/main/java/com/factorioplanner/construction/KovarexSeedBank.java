@@ -83,8 +83,7 @@ final class KovarexSeedBank {
         site.belt(belt, new Tile(-3, 7), new Tile(-3, 10), new Tile(7, 10), new Tile(7, 9));
         site.belt(belt, new Tile(-2, 5), new Tile(-13, 5));
         site.prioritySplitter(belt, new Tile(7, 8), new Tile(8, 8), Direction.NORTH,
-                new PlacedEntity.SplitterPriority("left", "right"));
-        site.beltTile(belt, new Tile(8, 7), Direction.NORTH);
+                new PlacedEntity.SplitterPriority("left", "left"));
         site.belt(belt, new Tile(8, 10), new Tile(8, 9));
         return new Port(ORE, true, count * oreRate, 7, top, Edge.NORTH);
     }

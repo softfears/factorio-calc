@@ -101,7 +101,8 @@ script.on_nth_tick(1, function()
     local inv = g.kov[2].get_inventory(defines.inventory.crafter_input)
     if inv.get_item_count("uranium-238") < 20 then inv.insert{name="uranium-238", count=40} end
   end
-  if dt == 21600 then
+  -- The old U-238 return could jam after the seventh craft. Run for 15 minutes.
+  if dt == 54000 then
     local remaining = 0
     for _, inv in ipairs(g.bank) do remaining = remaining + inv.get_item_count("uranium-238") end
     local fuel = 0

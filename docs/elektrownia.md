@@ -73,6 +73,9 @@ podzielić duży blueprint na kwadraty, pozostają one częściami tego samego u
   gdy układ wykryje co najmniej 40 szt. U-235 i 5 szt. U-238 potrzebnych do pierwszego wzbogacania.
   Samo ręczne włożenie U-235 nie wyłącza już dostawy rudy. Po rozruchu chwilowy spadek zapasu
   U-238 nie włącza ponownie dodatkowych wirówek, dopóki w obiegu pozostaje U-235.
+- Przy każdej wirówce Kovarexa dwie stalowe skrzynie w obiegu U-238 oddzielają zwrot od dostawy.
+  Podajnik uzupełnia zapas z taśmy po jednej sztuce, gdy obie skrzynie mają łącznie mniej niż
+  5 szt. U-238. Zwrot z wirówki ma własny podajnik i nie czeka na wolne miejsce na taśmie.
 - Przy co najmniej dwóch reaktorach w Factorio 2.x z zasilaniem rozruchowym generator próbuje
   podłączyć taśmę ogniw do sygnału S z układu Kovarexa. Dzięki temu pojedyncza losowa sztuka U-235
   nie uruchomi całej elektrowni, zanim będzie gotowa do ciągłego wzbogacania. Początkowo nieruchoma
@@ -128,11 +131,18 @@ W GitHub Actions można ręcznie uruchomić workflow „Checks” z opcją `nucl
 `nuclear_endurance_hours`: 10 lub 20 godzin ciągłej pracy w grze. Pięć niezależnych zadań sprawdza
 1, 2, 4, 8 i 12 reaktorów w Factorio 2.1.28. Próbna fabryka otrzymuje tylko surowce i płyny na swoich
 portach; nie dostaje katalizatora, gotowych ogniw ani sztucznego źródła prądu. Po rozgrzaniu reaktorów
-dołączany jest odbiornik o mocy odpowiednio 20, 100, 300, 800 lub 1000 MW. Po pięciu minutach stabilnej
+i doprowadzeniu pary do wszystkich turbin dołączany jest odbiornik o mocy odpowiednio 20, 100, 300, 800 lub 1000 MW. Po pięciu minutach stabilnej
 pracy następuje podniesienie obciążenia do 99% zbudowanej mocy cieplno-elektrycznej (ograniczonej
 wymiennikami), pomniejszonej o konserwatywny szczytowy pobór urządzeń. Już zadane obciążenie nigdy
-nie jest obniżane. Każda przerwa poniżej 95% mocy resetuje czas ciągłej pracy; podczas okna musi
-również postępować produkcja paliwa i recykling. Limit rozruchu wynosi dodatkowe 6 godzin gry.
+nie jest obniżane. Po minucie na ustabilizowanie każdego poziomu obciążenia test co sekundę
+sprawdza dostępną energię odbiornika i temperatury reaktorów. Spadek poniżej 95% wymaganej energii
+lub 500°C w którymkolwiek reaktorze oznacza niezaliczenie próby, nawet jeśli później układ wróci
+do normy. W trakcie pomiaru musi również postępować produkcja paliwa i recykling.
+Limit rozruchu wynosi dodatkowe 6 godzin gry.
+
+Raport podaje czas w sekundach od początku próby do pojawienia się pierwszej pary
+(`firstSteamSeconds`), podłączenia odbiornika (`firstLoadSeconds`) i przejścia na obciążenie
+szczytowe (`peakSeconds`). Pole `firstFailure` pojawia się przy pierwszym nieudanym pomiarze.
 
 Temperatura może rosnąć dzięki sąsiednim reaktorom. Dlatego test dodatkowo sprawdza co sekundę
 energię pozostałą w ogniwie każdego reaktora. Wzrost oznacza rozpoczęcie spalania nowego ogniwa.

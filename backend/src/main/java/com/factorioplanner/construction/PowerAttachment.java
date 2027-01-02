@@ -290,6 +290,9 @@ final class PowerAttachment {
                     : "Instalacja wodna ma " + inlets + " oddzielne wejścia (wydajność lub brak bezkolizyjnej trasy). Doprowadź do nich wodę z pomp przy zbiorniku.");
         }
         if (power.sourceId().equals("nuclear")) {
+            long turbines = complete.entities().stream().filter(e -> e.name().equals("steam-turbine")).count();
+            warnings.add("Przed podłączeniem pełnego obciążenia sprawdź, czy para dotarła do wszystkich turbin ("
+                    + turbines + "). Odległe wymienniki nagrzewają się dłużej.");
             warnings.add(starter
                     ? "Panele słoneczne i akumulatory wspomagają rozruch zimnej elektrowni. Doprowadź surowce i wodę oraz poczekaj na produkcję paliwa."
                     : "Do rozruchu zimnej elektrowni potrzebne jest początkowe zasilanie podajników (dla tych słupów lub planety nie dołączono paneli).");
