@@ -65,33 +65,34 @@ final class PowerAttachment {
     }
 
     CompactBuilder.Result attach(CompactBuilder.Result factory, int copies, List<String> warnings, List<Area> blocks) {
-        if (!northIntake) {
-            if (plan.power().sourceId().equals("nuclear")) {
-                List<String> attemptWarnings = new ArrayList<>();
-                try {
-                    var compact = attachAt(factory, copies, attemptWarnings, blocks, COMPACT_OFFSET, 0, false);
-                    warnings.addAll(attemptWarnings);
-                    return compact;
-                } catch (InvalidRequestException ignored) {
-                    // The larger service corridor remains available if a belt or water line cannot fit.
-                }
-            }
-            return attachAt(factory, copies, warnings, blocks, 0, 0, false);
-        }
+        int[][] offsets = northIntake
+                ? new int[][]{{COMPACT_OFFSET, 0, 0}, {COMPACT_OFFSET, 0, 1}, {0, 0, 0}, {0, 0, 1}, {0, 10, 1}, {0, -10, 1},
+                    {8, 0, 1}, {8, 18, 0}, {8, -18, 0}, {16, 0, 1}}
+                : plan.power().sourceId().equals("nuclear")
+                    ? new int[][]{{COMPACT_OFFSET, 0, 0}, {0, 0, 0}, {0, 10, 0}, {0, -10, 0}}
+                    : new int[][]{{0, 0, 0}};
         InvalidRequestException failure = null;
-        // A different module alignment can open a crossing for a fuel or return belt.
-        // Try the usual compact position first; never abandon the common frontage as a fallback.
-        for (int[] offset : new int[][]{{COMPACT_OFFSET, 0, 0}, {COMPACT_OFFSET, 0, 1}, {0, 0, 0}, {0, 0, 1}, {0, 10, 1}, {0, -10, 1}, {8, 0, 1}, {8, 18, 0}, {8, -18, 0}, {16, 0, 1}}) {
-            List<String> attemptWarnings = new ArrayList<>();
+        Placement fallback = null;
+        for (int[] offset : offsets) {
             try {
-                CompactBuilder.Result result = attachAt(factory, copies, attemptWarnings, blocks, offset[0], offset[1], offset[2] == 1);
-                warnings.addAll(attemptWarnings);
-                return result;
+                Placement option = attachAt(factory, copies, new ArrayList<>(), blocks, offset[0], offset[1], offset[2] == 1);
+                // A connected plant can still leave the overflow at the fuel machinery.
+                // Keep it only if no alignment can reach storage beside the reactors.
+                if (option.localStorage()) return option.accept(warnings);
+                if (fallback == null) fallback = option;
             } catch (InvalidRequestException failed) {
                 failure = failed;
             }
         }
+        if (fallback != null) return fallback.accept(warnings);
         throw failure;
+    }
+
+    private record Placement(CompactBuilder.Result result, List<String> warnings, boolean localStorage) {
+        CompactBuilder.Result accept(List<String> destination) {
+            destination.addAll(warnings);
+            return result;
+        }
     }
 
     /** Conservative working draw of the buildings actually placed, not the theoretical recipe counts. */
@@ -128,7 +129,7 @@ final class PowerAttachment {
                 ? dataset.quality(work.selection().qualityId()).beaconPowerMultiplier() : 1)).orElse(0.0);
     }
 
-    private CompactBuilder.Result attachAt(CompactBuilder.Result factory, int copies, List<String> warnings,
+    private Placement attachAt(CompactBuilder.Result factory, int copies, List<String> warnings,
                                            List<Area> blocks, int extraGap, int offsetY, boolean alternateRouting) {
         var demand = calculation.powerPlant();
         var power = plan.power();
@@ -267,6 +268,7 @@ final class PowerAttachment {
                 }
             }
         }
+        boolean localStorage = stores.stream().allMatch(SurplusStore::nearReactor);
         List<BufferCapacity> buffers = stores.stream().map(store -> expandSurplus(complete, store, finalPorts, arms)).toList();
         complete.reserve(finalPorts.stream().flatMap(p -> p.wayOut(3)).toList());
         if (!new PowerGrid(complete, pole).supply(arms) || !new PowerGrid(complete, pole).connect()) {
@@ -295,7 +297,7 @@ final class PowerAttachment {
             warnings.add("Moc cieplno-elektryczna zbudowanych modułów (bez paneli): %.2f MW brutto, %.2f MW po odjęciu podajników reaktorów; produkcja paliwa i fabryka zużywają dodatkową moc."
                     .formatted(thermalWatts / 1e6, (thermalWatts - stationWatts) / 1e6));
             if (!stores.isEmpty()) {
-                warnings.add(stores.stream().allMatch(SurplusStore::nearReactor)
+                warnings.add(localStorage
                         ? "Nadwyżki uranu trafiają do skrzyń przy reaktorach, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem."
                         : "Nadwyżki uranu trafiają do skrzyń w bloku atomowym, bez zewnętrznego wyjścia. Opróżniaj je przed zapełnieniem.");
                 for (BufferCapacity buffer : buffers) {
@@ -310,7 +312,8 @@ final class PowerAttachment {
             }
         }
         warnings.add("Wbudowany test przepływu fabryki nie symuluje jeszcze produkcji energii i rozruchu elektrowni. Sprawdź pracę w grze.");
-        return new CompactBuilder.Result(complete, List.copyOf(finalPorts), factory.stations(), factory.scarce());
+        return new Placement(new CompactBuilder.Result(complete, List.copyOf(finalPorts), factory.stations(), factory.scarce()),
+                warnings, localStorage);
     }
 
     private void feed(List<Port> needs, List<Port> makes, PlantBelts router, List<Port> open, List<String> warnings, boolean alternateRouting) {
