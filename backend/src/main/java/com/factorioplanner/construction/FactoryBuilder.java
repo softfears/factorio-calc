@@ -142,10 +142,11 @@ public final class FactoryBuilder {
         if (whole.tasks().isEmpty() && part == FactoryPart.SMELTING) {
             throw invalid("Na schemacie nie ma pieców, więc nie ma osobnego blueprintu przepalania.");
         }
-        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && !includePower && part == FactoryPart.WITHOUT_SMELTING) {
+        boolean withRecycler = !isCity && "SPACE_AGE".equals(dataset.content().variant()) && whole.omissions().stream().anyMatch(RecyclingLine::supported);
+        if (!withRecycler && whole.tasks().isEmpty() && whole.laboratories().isEmpty() && !includePower && part == FactoryPart.WITHOUT_SMELTING) {
             throw invalid("Poza piecami nie ma tu maszyn, które da się ułożyć. Wybierz same piece.");
         }
-        if (whole.tasks().isEmpty() && whole.laboratories().isEmpty() && !includePower) {
+        if (!withRecycler && whole.tasks().isEmpty() && whole.laboratories().isEmpty() && !includePower) {
             throw invalid("Na schemacie nie ma maszyn, które da się ułożyć. Kopalnie, pompy, elektrownie i receptury z bardzo wieloma składnikami stawia się w grze ręcznie.");
         }
         checkDataset(dataset, whole.nets());
@@ -162,6 +163,14 @@ public final class FactoryBuilder {
             case MAIN_BUS -> MOST_MACHINES_ON_BUS;
             case CITY_BLOCKS -> MOST_MACHINES_IN_CITY;
         }));
+        if (withRecycler) {
+            var belt = new LogisticsCalculator(dataset, plan.logistics()).defaultBelt();
+            var recycling = whole.omissions().stream().filter(RecyclingLine::supported)
+                    .map(Omission::nodeId).collect(Collectors.toSet());
+            int lines = analysis.nodes().stream().filter(n -> recycling.contains(n.id()))
+                    .mapToInt(n -> RecyclingLine.requiredCopies(n, belt)).max().orElse(1);
+            copies = Math.max(copies, lines);
+        }
         while (true) {
             BuildTask share = whole.divided(copies);
             // It would come with every copy, although the player needs it once.
@@ -379,6 +388,23 @@ public final class FactoryBuilder {
         } else if (order.lacksLine()) {
             warnings.add("Linii części nie ma w tym blueprincie, bo fabryka jest na to za duża. "
                     + "Wybierz linię w „Co przenieść” i wklej ją osobno, raz.");
+        }
+        if ("SPACE_AGE".equals(order.dataset().content().variant())) {
+            result = new QualitySorting(order.dataset(), order.pole()).attach(result, warnings);
+            for (Omission group : task.omissions()) {
+                if (!RecyclingLine.supported(group)) continue;
+                var state = order.analysis().nodes().stream().filter(n -> n.id().equals(group.nodeId())).findFirst().orElse(null);
+                if (state == null) continue;
+                var line = new RecyclingLine(order.dataset(), order.plan(), order.pole(), order.logistics().defaultBelt(), task.copies());
+                var joined = line.attach(result, group, state, warnings);
+                if (joined != null) {
+                    result = joined;
+                    omissions.remove(group);
+                }
+            }
+            if (result.site().entities().isEmpty() && !order.includePower()) {
+                throw invalid("Nie udało się podłączyć recyklerów. Sprawdź wsad i zasilanie lub skopiuj osobny blok z kalkulatora.");
+            }
         }
         if (order.includePower()) {
             if (order.fuel() != null) {

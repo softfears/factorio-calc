@@ -301,14 +301,18 @@ public final class BlueprintWriter {
                 }
             }
             case UndergroundEnd(boolean isEntrance) -> node.put("type", isEntrance ? "input" : "output");
-            case SplitterPriority(String input, String output, String filter) -> {
+            case SplitterPriority(String input, String output, String filter, String quality) -> {
                 if (input != null) {
                     node.put("input_priority", input);
                 }
                 if (output != null) {
                     node.put("output_priority", output);
                 }
-                if (filter != null) node.put("filter", filter);
+                if (quality != null) {
+                    node.putObject("filter").put("name", filter).put("quality", quality).put("comparator", "=");
+                } else if (filter != null) {
+                    node.put("filter", filter);
+                }
             }
             case BeaconWork(BeaconSelection beacon) ->
                     writeSetup(node, new MachineSetup(null, beacon.qualityId(), beacon.modules(), null), BEACON_MODULE_INVENTORY, modern);

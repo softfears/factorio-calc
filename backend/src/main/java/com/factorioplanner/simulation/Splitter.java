@@ -18,6 +18,7 @@ final class Splitter {
     private final int preferredInput;
     /** The only item that leaves through the preferred half, which takes nothing else; {@code null} without a filter. */
     private final String filter;
+    private final boolean acceptsNormal;
     /** Whose turn it is, by side of the belt. */
     private final int[] turn = new int[2];
     private final int[] inputTurn = new int[2];
@@ -26,6 +27,8 @@ final class Splitter {
         preferred = half(building, "output_priority");
         preferredInput = half(building, "input_priority");
         JsonNode node = building.json().path("filter");
+        // Simulated stacks have normal quality. Higher grades take their own exit in the game.
+        acceptsNormal = !node.isObject() || node.path("quality").asText("normal").equals("normal");
         filter = node.isObject() ? node.path("name").asText() : node.asText(null);
         require(filter == null || preferred != NONE, "splitter filter without a side at " + building.left() + "," + building.top());
     }
@@ -47,7 +50,7 @@ final class Splitter {
     }
 
     private BeltTile filteredExit(String item) {
-        return halves[filter.equals(item) ? preferred : 1 - preferred];
+        return halves[acceptsNormal && filter.equals(item) ? preferred : 1 - preferred];
     }
 
     /**
