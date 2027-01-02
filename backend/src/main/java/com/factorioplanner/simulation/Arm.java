@@ -84,7 +84,8 @@ final class Arm {
     }
 
     private String takeFromChest() {
-        return from.chest.take() ? from.chest.station().item() : null;
+        String item = from.chest.item();
+        return from.chest.take() ? item : null;
     }
 
     private String takeProduct() {
@@ -128,6 +129,6 @@ final class Arm {
             to.works.receive(held);
             return true;
         }
-        return to.chest != null ? to.chest.add() : to.belt.drop(dropLane, held);
+        return to.chest != null ? to.chest.add(held) : to.belt.drop(dropLane, held);
     }
 }

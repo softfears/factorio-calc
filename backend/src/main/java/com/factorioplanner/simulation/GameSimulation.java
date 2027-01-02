@@ -119,11 +119,16 @@ public final class GameSimulation {
         if (fromStation == null && toStation == null && ammunition.brings(source, target, belts.at(pickup), belts.at(drop), worksOf.get(target))) {
             return;
         }
-        Arm.End from = new Arm.End(belts.at(pickup), worksOf.get(source), fromStation);
+        Chest supply = fromStation;
+        if (source != null && source.name().equals("passive-provider-chest") && belts.at(drop) != null
+                && !building.json().has("control_behavior") && !building.json().has("filters")) {
+            supply = storage.at(source);
+            supply.enableReturn();
+        }
+        Arm.End from = new Arm.End(belts.at(pickup), worksOf.get(source), supply);
         Arm.End to = new Arm.End(belts.at(drop), worksOf.get(target), storage.at(target));
         // Ordinary chests can be internal, item-specific buffers (e.g. Kovarex catalysts).
-        // Storage currently models only train loading/unloading and final stock chests,
-        // not arbitrary inventories or circuit-controlled feedback. This is not a broken route.
+        // Arbitrary inventories and circuit-controlled feedback still need a real game check.
         boolean unsupportedSource = !from.isValid() && isChest(source);
         boolean unsupportedTarget = !to.isValid() && isChest(target);
         require((from.isValid() || unsupportedSource) && (to.isValid() || unsupportedTarget),

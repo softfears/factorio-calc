@@ -123,10 +123,10 @@ final class RecyclingLine {
             site.beltTile(belt, new Tile(x + 1, y - 3), Direction.NORTH);
             bufferOverflow(x, y - 4);
             open.add(new Port(item, false, Math.max(0, available - (target == null ? 0 : target.perSecond())),
-                    x + 1, y - 5, Edge.NORTH));
+                    x + 1, y - 9, Edge.NORTH));
             x += target == null ? 2 : 4;
         }
-        Area row = new Area(start, y - 7, x - start, 11);
+        Area row = new Area(start, y - 9, x - start, 13);
         PlantBelts router = new PlantBelts(site, List.of(bound, row), open);
         Port supply = factory.ports().stream().filter(p -> !p.isInput() && p.itemId().equals(input.itemId())).findFirst().orElse(null);
         if (supply != null) links.add(new Link(supply, inlet));
@@ -146,18 +146,25 @@ final class RecyclingLine {
         }
         if (!sorting.power(site, open, consumers)) return null;
         if (!tiers.isEmpty()) warnings.add("Wyższe jakości z recyklingu trafiają do osobnych skrzyń. Zapewnij ich odbiór.");
-        warnings.add("Recykling: " + count + " maszyn. Nadwyżki trafiają do skrzyń, gdy taśmy wyjściowe są zajęte. Opróżniaj skrzynie, aby uniknąć zatoru.");
+        warnings.add("Recykling: " + count + " maszyn. Nadwyżki trafiają do skrzyń, gdy taśmy wyjściowe są zajęte. Gdy odbiór ruszy, zapasy wracają na taśmę. Pełne skrzynie mogą zatrzymać recykling.");
         return new CompactBuilder.Result(site, List.copyOf(open), factory.stations(), factory.scarce());
     }
 
     /** The east lane leads to the exported port. Only a backed-up port should fill the chest. */
     private void bufferOverflow(int x, int y) {
         site.splitter(belt, new Tile(x, y), Direction.NORTH, "right");
-        site.beltTile(belt, new Tile(x + 1, y - 1), Direction.NORTH);
+        // Keep space for power poles between the two rows of inserters.
+        site.undergroundBelt(belt, new Tile(x + 1, y - 1), new Tile(x + 1, y - 4));
+        site.beltTile(belt, new Tile(x + 1, y - 5), Direction.NORTH);
         site.beltTile(belt, new Tile(x, y - 1), Direction.NORTH);
         var arm = PlacedEntity.small("bulk-inserter", new Tile(x, y - 2), Direction.SOUTH, PlacedEntity.PLAIN);
         site.add(arm);
         consumers.add(arm);
         site.add("passive-provider-chest", new Tile(x, y - 3), Direction.NORTH, PlacedEntity.PLAIN);
+        // Rejoin downstream of the splitter so stored items can never loop back into the chest.
+        var unload = PlacedEntity.small("bulk-inserter", new Tile(x, y - 4), Direction.SOUTH, PlacedEntity.PLAIN);
+        site.add(unload);
+        consumers.add(unload);
+        site.beltTile(belt, new Tile(x, y - 5), Direction.EAST);
     }
 }

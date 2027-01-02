@@ -48,6 +48,20 @@ class GameSimulationTest {
         return new GameSimulation(VANILLA_2, plan, blueprint);
     }
 
+    @Test
+    void overflowChestPassesTheOriginalItemToItsOutputBelt() {
+        belt(18, 0, 2);
+        put("bulk-inserter", 19.5, 2.5, WEST);
+        put("passive-provider-chest", 20.5, 2.5, 0);
+        put("bulk-inserter", 21.5, 2.5, WEST);
+        belt(22, 2, 4);
+        GameSimulation game = game();
+        game.supply("iron-plate", 18, 0);
+        game.collect("iron-plate", 22, 4);
+        assertThat(game.run(0, 30).get("iron-plate")).isPositive();
+        assertThat(game.arrivedAt(22, 4)).isGreaterThan(30);
+    }
+
     /** Belts 0 and 1 run south through a splitter on row 3. */
     private ObjectNode twoBeltsWithASplitter() {
         belt(0, 0, 2);

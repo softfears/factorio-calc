@@ -136,9 +136,14 @@ final class ConnectionTracer {
         }
     }
 
-    /** Trains carry on what lies in a chest at a station. From an ordinary chest only the player takes. */
+    /** Trains carry on what lies in a chest at a station. A local overflow chest can also feed a belt. */
     private void store(Chest chest, String item) {
-        if (chest.isAtStation() && stored.computeIfAbsent(chest, c -> new HashSet<>()).add(item)) {
+        if (!chest.isAtStation() && !unloaders.containsKey(chest)) return;
+        Set<String> items = stored.computeIfAbsent(chest, c -> new HashSet<>());
+        if (items.add(item)) {
+            if (!chest.isAtStation() && items.size() > 1) {
+                throw new UnverifiedBlueprintException("Bufor z różnymi przedmiotami wymaga sprawdzenia w grze.");
+            }
             Stream.concat(Stream.of(chest), outlets.getOrDefault(chest, List.of()).stream())
                     .flatMap(c -> unloaders.getOrDefault(c, List.of()).stream()).toList().forEach(a -> hand(a, item));
         }
