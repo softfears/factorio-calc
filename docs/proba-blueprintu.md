@@ -10,6 +10,22 @@ odgrywa w czasie, więc trwa ułamek sekundy, a nie mówi nic o tempie. Liczy te
 
 Błąd sprawdzenia nigdy nie zatrzymuje eksportu. Gracz dostaje wtedy blueprint z uwagą, że nie dało się go sprawdzić.
 
+## Rozruch w symulatorze Java
+
+Testy wydajności uruchamiają przepływ przedmiotów w czasie. Każde pole tunelu taśmy
+podziemnej mieści po cztery przedmioty na każdej stronie i opóźnia transport tak samo jak
+pole prostej taśmy tego samego poziomu. Podajniki i taśmy na powierzchni nie mają dostępu
+do przedmiotów w tunelu. Kontrola połączeń nadal widzi tylko oba końce.
+
+Skrzynia żelazna ma domyślnie 32 miejsca, a pasywny dostawca 48. Symulator uwzględnia
+ograniczenie miejsc w blueprincie i wielkość stosu danego przedmiotu. Przykładowo dwa
+miejsca mieszczą 100 sztuk rudy żelaza. Częściowe stosy różnych przedmiotów zajmują osobne
+miejsca. Tryb stałego opróżniania skrzyń pomija limit pojemności.
+
+Porównując rozruch z grą, ustaw te same badania podajników, dostawy, odbiór i przedział
+pomiaru. Użyj świata bez ataków. Średnia po rozruchu może być zgodna z planem, nawet gdy
+symulator i gra różnią się w pierwszych minutach.
+
 ## Próba w grze, na przycisk
 
 `POST /api/v1/trials` buduje blueprint w pustym świecie prawdziwego Factorio i puszcza go tak szybko, jak pozwala komputer.

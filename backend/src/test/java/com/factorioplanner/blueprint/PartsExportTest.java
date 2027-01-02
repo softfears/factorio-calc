@@ -64,7 +64,6 @@ class PartsExportTest {
         for (Stock stock : exported.stocks()) {
             double wanted = plan.targets().stream().filter(t -> t.itemId().equals(stock.itemId())).findFirst().orElseThrow().perSecond() * 3600;
             int stored = game.stored(stock.x() + game.left(), stock.y() + game.top());
-            // The simulation counts 100 items as a stack, so chests of parts with smaller stacks take longer to fill.
             assertThat(stored).as(stock.itemId()).isGreaterThanOrEqualTo((int) Math.min(stock.count(), wanted * 0.9));
         }
     }

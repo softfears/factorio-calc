@@ -14,7 +14,9 @@ import java.util.Objects;
 /** Chests, and the trains that carry items between those at stations. */
 final class Storage {
 
-    /** Of one stack. The bars of chests count stacks. */
+    private static final int PROVIDER_SLOTS = 48;
+    private static final int IRON_SLOTS = 32;
+    /** Fallback for an unknown stack size. */
     private static final int STACK = 100;
 
     /** All chests at the stations that load an item. Trains wait at them, and the way does not take any time. */
@@ -63,11 +65,16 @@ final class Storage {
             if (station != null) {
                 addAtStation(building, station);
             } else if (isOffering(building)) {
-                chests.put(building, new Chest(null, STACK));
+                chests.put(building, local(building, PROVIDER_SLOTS));
             } else if (building.name().equals("iron-chest")) {
-                chests.put(building, new Chest(null, bar(building) * STACK));
+                chests.put(building, local(building, IRON_SLOTS));
             }
         }
+    }
+
+    private Chest local(Building building, int slots) {
+        int open = Math.clamp(building.json().path("bar").asInt(slots), 0, slots);
+        return Chest.local(open, item -> dataset.findItem(item).map(i -> i.stackSize()).filter(size -> size > 0).orElse(STACK));
     }
 
     private void addAtStation(Building building, Station station) {

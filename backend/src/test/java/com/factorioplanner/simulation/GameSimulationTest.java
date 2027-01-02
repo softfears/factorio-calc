@@ -48,6 +48,45 @@ class GameSimulationTest {
         return new GameSimulation(VANILLA_2, plan, blueprint);
     }
 
+    @ParameterizedTest
+    @CsvSource({"passive-provider-chest,1,50", "passive-provider-chest,2,100", "iron-chest,1,50",
+            "passive-provider-chest,-1,2400", "iron-chest,-1,1600", "iron-chest,0,0"})
+    void respectsChestSlotsAndOreStackSize(String name, int slots, int capacity) {
+        belt(18, 0, 2);
+        put("bulk-inserter", 19.5, 2.5, WEST);
+        var chest = put(name, 20.5, 2.5, 0);
+        if (slots >= 0) chest.put("bar", slots);
+        GameSimulation game = game();
+        game.supply("iron-ore", 18, 0);
+        game.run(0, 2400);
+        assertThat(game.stored(20, 2)).isEqualTo(capacity);
+    }
+
+    @Test
+    void partialStacksOfDifferentProductsNeedSeparateSlots() {
+        Chest chest = Chest.local(2, item -> 2);
+        assertThat(chest.add("iron-ore")).isTrue();
+        assertThat(chest.add("copper-ore")).isTrue();
+        assertThat(chest.add("coal")).isFalse();
+        assertThat(chest.add("iron-ore")).isTrue();
+        assertThat(chest.add("iron-ore")).isFalse();
+        chest.makeEndless();
+        assertThat(chest.add("coal")).isTrue();
+    }
+
+    @Test
+    void emptyingTheReturnBufferMakesItsSlotAvailableAgain() {
+        Chest chest = Chest.local(1, item -> 2);
+        chest.enableReturn();
+        assertThat(chest.add("iron-ore")).isTrue();
+        assertThat(chest.add("iron-ore")).isTrue();
+        assertThat(chest.add("iron-ore")).isFalse();
+        assertThat(chest.take()).isTrue();
+        assertThat(chest.take()).isTrue();
+        assertThat(chest.add("copper-ore")).isTrue();
+        assertThat(chest.item()).isEqualTo("copper-ore");
+    }
+
     @Test
     void overflowChestPassesTheOriginalItemToItsOutputBelt() {
         belt(18, 0, 2);
@@ -201,6 +240,39 @@ class GameSimulationTest {
 
         assertThat(made.get("iron-plate")).isCloseTo(15, within(0.2));
         assertThat(made.get("copper-plate")).isCloseTo(15, within(0.2));
+    }
+
+    @Test
+    void tunnelTakesAsLongAsAnEqualLengthSurfaceBelt() {
+        belt(0, 0, 5);
+        underground(2, 0, "input");
+        underground(2, 5, "output");
+        GameSimulation game = game();
+        game.supply("iron-plate", 0, 0);
+        game.supply("copper-plate", 2, 0);
+        game.collect("iron-plate", 0, 5);
+        game.collect("copper-plate", 2, 5);
+
+        game.run(0, 3);
+        assertThat(game.arrivedAt(2, 5)).isZero();
+        assertThat(game.itemsAt(2, 2)).isEmpty();
+        assertThat(game.ladenBelts()).noneMatch(side -> side.x() == 2 && side.y() > 0 && side.y() < 5);
+        game.run(0, 2);
+        assertThat(game.arrivedAt(2, 5)).isPositive().isEqualTo(game.arrivedAt(0, 5));
+    }
+
+    @Test
+    void blockedTunnelStoresItemsAlongBothLanes() {
+        underground(2, 0, "input");
+        underground(2, 5, "output");
+        GameSimulation game = game();
+        game.supply("iron-plate", 2, 0);
+        game.collect("iron-plate", 2, 5);
+        game.limitUse("iron-plate", 0);
+        game.run(0, 10);
+        assertThat(game.enteredAt(2, 0)).isEqualTo(6 * 2 * 4);
+        game.limitUse("iron-plate", 15);
+        assertThat(game.run(1, 10).get("iron-plate")).isCloseTo(15, within(0.2));
     }
 
     @Test
