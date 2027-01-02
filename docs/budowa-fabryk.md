@@ -953,7 +953,10 @@ Kontrola struktury nie mierzy produkcji. Do tego służy [próba w grze](proba-b
 
 W układzie zwartym i na magistrali recyklery wyrzucają produkty na wspólną taśmę. Rozdzielacze
 kierują materiały najpierw do wejść fabryki. Gdy odbiorca się zatrzyma, nadwyżka może wyjść na zewnątrz.
-Podłącz odbiór ze wszystkich wyjść, także tych bez stałej wydajności. Uzysk ze złomu jest losowy.
+Każdy zwykły produkt ma osobne wyjście z pierwszeństwem dla taśmy. Kiedy taśma się zapełni,
+podajnik odkłada nadwyżkę do lokalnej skrzyni pasywnego dostawcy. Możesz więc uruchomić
+recykling bez podłączania wszystkich wyjść. Uzysk ze złomu jest losowy. Gdy zabraknie miejsca
+zarówno na taśmie, jak i w skrzyni, jeden produkt może zatrzymać cały recykling.
 Jeżeli odzysk nie wystarcza do pokrycia zużycia, pozostaje wejście uzupełniające.
 Duże plany mogą wymagać kilku kopii, ponieważ recyklery wyrzucają produkty na jedną stronę taśmy.
 

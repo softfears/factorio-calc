@@ -49,6 +49,19 @@ class RecyclingLineTest {
         var entities = ExportedGames.json(export).path("entities");
         assertThat(entities.valueStream().filter(e -> e.path("name").asText().equals("recycler")).count()).isEqualTo(2);
         assertThat(export.ports()).filteredOn(p -> !p.isInput()).hasSize(12);
+        assertThat(entities.valueStream().filter(e -> e.path("name").asText().equals("passive-provider-chest")).count()).isEqualTo(12);
+        var overflows = entities.valueStream().filter(e -> e.path("name").asText().equals("splitter") && !e.has("filter")).toList();
+        assertThat(overflows).hasSize(12).allSatisfy(splitter -> {
+            assertThat(splitter.path("direction").asInt()).isZero();
+            assertThat(splitter.path("output_priority").asText()).isEqualTo("right");
+            double x = splitter.at("/position/x").asDouble();
+            double y = splitter.at("/position/y").asDouble();
+            assertThat(entities.valueStream()).anyMatch(e -> e.path("name").asText().equals("passive-provider-chest")
+                    && e.at("/position/x").asDouble() == x - 0.5 && e.at("/position/y").asDouble() == y - 3);
+            assertThat(entities.valueStream()).anyMatch(e -> e.path("name").asText().equals("transport-belt")
+                    && e.at("/position/x").asDouble() == x + 0.5 && e.at("/position/y").asDouble() == y - 1
+                    && e.path("direction").asInt() == 0);
+        });
     }
 
     @Test
@@ -67,7 +80,7 @@ class RecyclingLineTest {
                 .recipeSetup("scrap-recycling", quality("recycler")).build();
         var entities = ExportedGames.json(checked(plan, FactoryStyle.MAIN_BUS)).path("entities");
         assertThat(entities.valueStream().filter(e -> e.has("filter")).count()).isEqualTo(60);
-        assertThat(entities.valueStream().filter(e -> e.path("name").asText().equals("passive-provider-chest")).count()).isEqualTo(48);
+        assertThat(entities.valueStream().filter(e -> e.path("name").asText().equals("passive-provider-chest")).count()).isEqualTo(60);
     }
 
     @Test
