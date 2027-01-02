@@ -12,10 +12,19 @@ public record Area(int x, int y, int width, int height) {
         if (entities.isEmpty()) {
             return new Area(0, 0, 0, 0);
         }
-        int left = entities.stream().mapToInt(PlacedEntity::left).min().getAsInt();
-        int top = entities.stream().mapToInt(PlacedEntity::top).min().getAsInt();
-        return new Area(left, top, entities.stream().mapToInt(e -> e.left() + e.width()).max().getAsInt() - left,
-                entities.stream().mapToInt(e -> e.top() + e.height()).max().getAsInt() - top);
+        int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
+        int right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
+        for (PlacedEntity e : entities) {
+            left = Math.min(left, e.left());
+            top = Math.min(top, e.top());
+            right = Math.max(right, e.left() + e.width());
+            bottom = Math.max(bottom, e.top() + e.height());
+        }
+        return new Area(left, top, right - left, bottom - top);
+    }
+
+    long tileCount() {
+        return (long) width * height;
     }
 
     /** The smallest one that holds both. */

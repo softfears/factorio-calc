@@ -99,6 +99,7 @@ public final class BlueprintExporter {
 
     private ExportedBlueprint write(GameDataset dataset, ConstructedFactory factory, String flooringId, String name, List<String> icons) {
         List<PlacedEntity> written = BlueprintWriter.known(factory, dataset.content().gameVersion());
+        BlueprintPreflight.check(dataset, factory, written);
         int left = written.stream().mapToInt(e -> e.left()).min().orElse(0);
         int top = written.stream().mapToInt(e -> e.top()).min().orElse(0);
         // It ends at the outermost buildings, so the blueprint takes no more room than without it. A defence stands on bare ground.

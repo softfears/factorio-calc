@@ -289,7 +289,7 @@ public final class FactoryBuilder {
         LogisticsCalculator logistics = order.logistics();
         CompactBuilder.Result city = (wished == null ? CityBuilder.SIZES : List.of(wished)).parallelStream()
                 .map(size -> new CityBuilder(order.dataset(), order.designer(), logistics, order.pole(), size).build(task, reinforcement)).filter(Objects::nonNull)
-                .min(Comparator.comparingLong(found -> Area.around(found.site().entities()).tiles().count())).orElse(null);
+                .min(Comparator.comparingLong(found -> Area.around(found.site().entities()).tileCount())).orElse(null);
         if (city == null) {
             throw invalid(wished == null ? "Tej fabryki nie da się podzielić na city blocks. Wybierz zwartą fabrykę albo main bus."
                     : "Ta fabryka nie mieści się w blokach " + wished + " na " + wished + ". Wybierz większe bloki.");

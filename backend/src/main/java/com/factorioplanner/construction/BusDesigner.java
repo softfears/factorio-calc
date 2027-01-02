@@ -106,6 +106,7 @@ final class BusDesigner {
     /** What comes out of the bus: ingredients of packs, and products that only pass the block. */
     private List<ItemNet> atEndOfBus(List<RowTask> packMakers) {
         List<ItemNet> end = new ArrayList<>();
+        Set<String> makers = packMakers.stream().map(RowTask::nodeId).collect(Collectors.toSet());
         for (ItemNet net : nets) {
             double needed = needed(net, packMakers);
             boolean isMade = packMakers.stream().anyMatch(t -> net.producers.contains(t.nodeId()));
@@ -113,7 +114,6 @@ final class BusDesigner {
                 continue;
             }
             ItemNet local = net.copy();
-            Set<String> makers = packMakers.stream().map(RowTask::nodeId).collect(Collectors.toSet());
             local.consumers.retainAll(makers);
             local.isSupplied = !isMade;
             local.supply = isMade ? 0 : needed + net.delivery;
@@ -162,7 +162,9 @@ final class BusDesigner {
                 .flatMap(depth -> {
                     BusSchedule schedule = new BusSchedule(modules, shared, side, depth);
                     return IntStream.range(0, compactness == Compactness.TIGHTEST && depth == 0 ? MOST_ATTEMPTS : ATTEMPTS).mapToObj(schedule::bands);
-                }).toList().parallelStream()
+                // Different seeds and depths often give the same ordered bands.
+                // Keep the first occurrence before starting expensive routing.
+                }).distinct().toList().parallelStream()
                 .map(bands -> {
                     BusBuilder builder = new BusBuilder(shared, nets, compactness == Compactness.LOOSE, compactness == Compactness.TIGHTEST, pole, pipeReach);
                     try {
@@ -176,7 +178,8 @@ final class BusDesigner {
                 }).filter(Objects::nonNull).toList();
         double largest = arrangements.stream().mapToLong(Arrangement::room).min().orElse(0) * ROOM_FOR_FAIRNESS;
         return arrangements.stream().filter(a -> a.room <= largest)
-                .min(Comparator.comparingLong((Arrangement a) -> Math.round(a.shortage / SHORTAGE_STEP)).thenComparingLong(Arrangement::room))
+                .min(Comparator.comparingLong((Arrangement a) -> Math.round(a.shortage / SHORTAGE_STEP)).thenComparingLong(Arrangement::room)
+                        .thenComparingInt(a -> CompactBuilder.transportCost(a.bus())))
                 .map(Arrangement::bus).orElse(null);
     }
 
@@ -195,10 +198,8 @@ final class BusDesigner {
     /** Area with a strip around it, so of two factories that are equally large the less elongated one wins. */
     private static long room(CompactBuilder.Result result) {
         List<PlacedEntity> entities = result.site().entities();
-        int left = entities.stream().mapToInt(PlacedEntity::left).min().orElse(0);
-        int right = entities.stream().mapToInt(e -> e.left() + e.width()).max().orElse(0);
-        int bottom = entities.stream().mapToInt(e -> e.top() + e.height()).max().orElse(0);
-        return (long) (right - left + MARGIN) * (bottom + MARGIN);
+        Area bounds = Area.around(entities);
+        return (long) (bounds.width() + MARGIN) * (bounds.height() + MARGIN);
     }
 
     private List<BusModule> connectedModules() {

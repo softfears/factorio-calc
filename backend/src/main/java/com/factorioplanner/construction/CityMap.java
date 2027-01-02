@@ -45,7 +45,7 @@ final class CityMap {
     static CityMap arrange(List<CityBlock> blocks) {
         int arrivals = (int) blocks.stream().filter(b -> b.use == Use.ARRIVAL).count();
         int departures = (int) blocks.stream().filter(b -> b.use == Use.DEPARTURE).count();
-        int columns = Math.max(Math.max(arrivals, departures), (int) Math.ceil(Math.sqrt(blocks.size())));
+        int columns = columnsFor(blocks.size(), Math.max(arrivals, departures));
         int rows = Math.ceilDiv(blocks.size(), columns);
         // Numbers of blocks; those from their count on are empty places.
         int[] order = new int[columns * rows];
@@ -80,6 +80,19 @@ final class CityMap {
         return new CityMap(columns, rows, places);
     }
 
+    /** Avoid empty blocks without turning a square city into a long strip. Keep the
+     * original footprint on ties and always leave space for the outer stations. */
+    static int columnsFor(int count, int stations) {
+        int initial = Math.max(stations, (int) Math.ceil(Math.sqrt(count)));
+        int best = initial;
+        for (int width = initial + 1; width <= count; width++) {
+            int height = Math.ceilDiv(count, width);
+            if (width > 2 * height) break;
+            if ((long) width * height < (long) best * Math.ceilDiv(count, best)) best = width;
+        }
+        return best;
+    }
+
     private static void improve(int[] order, int columns, int rows, List<CityBlock> blocks) {
         double[][] traffic = traffic(blocks, order.length);
         Random random = new Random(1);
@@ -89,6 +102,11 @@ final class CityMap {
                 scale = Math.max(scale, amount);
             }
         }
+        if (scale == 0) return;
+        // Score only train links affected by the swap. Each link has the same
+        // weight in both directions. The distance between a and b never changes.
+        int[] best = order.clone();
+        double changeSoFar = 0, bestChange = 0;
         for (int step = 0; step < STEPS && order.length > 1; step++) {
             double heat = scale * START * Math.pow(END / START, (double) step / STEPS);
             int a = random.nextInt(order.length);
@@ -96,13 +114,16 @@ final class CityMap {
             if (a == b || !mayStand(order[a], b, columns, rows, blocks) || !mayStand(order[b], a, columns, rows, blocks)) {
                 continue;
             }
-            double before = cost(order, traffic, columns, a) + cost(order, traffic, columns, b);
+            double change = swapCost(order, traffic, columns, a, b);
+            if (change > 0 && random.nextDouble() >= Math.exp(-change / heat)) continue;
             swap(order, a, b);
-            double change = cost(order, traffic, columns, a) + cost(order, traffic, columns, b) - before;
-            if (change > 0 && random.nextDouble() >= Math.exp(-change / heat)) {
-                swap(order, a, b);
+            changeSoFar += change;
+            if (changeSoFar < bestChange) {
+                bestChange = changeSoFar;
+                System.arraycopy(order, 0, best, 0, order.length);
             }
         }
+        System.arraycopy(best, 0, order, 0, order.length);
     }
 
     private static boolean mayStand(int block, int place, int columns, int rows, List<CityBlock> blocks) {
@@ -119,12 +140,18 @@ final class CityMap {
         order[b] = kept;
     }
 
-    private static double cost(int[] order, double[][] traffic, int columns, int place) {
-        double cost = 0;
-        for (int other = 0; other < order.length; other++) {
-            cost += traffic[order[place]][order[other]] * (Math.abs(place % columns - other % columns) + Math.abs(place / columns - other / columns));
+    static double swapCost(int[] order, double[][] traffic, int columns, int a, int b) {
+        double change = 0;
+        int ax = a % columns, ay = a / columns, bx = b % columns, by = b / columns;
+        double[] first = traffic[order[a]], second = traffic[order[b]];
+        for (int i = 0; i < order.length; i++) {
+            if (i == a || i == b) continue;
+            double difference = first[order[i]] - second[order[i]];
+            if (difference == 0) continue;
+            int x = i % columns, y = i / columns;
+            change += difference * (Math.abs(bx - x) + Math.abs(by - y) - Math.abs(ax - x) - Math.abs(ay - y));
         }
-        return cost;
+        return change;
     }
 
     /** Trains per second between two blocks, if every station that loads an item serves all that want it. */

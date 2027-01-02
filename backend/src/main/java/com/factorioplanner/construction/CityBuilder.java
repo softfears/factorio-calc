@@ -166,7 +166,7 @@ final class CityBuilder {
                 break;
             }
             // Building a factory takes long, so one that is far too large says how many blocks to try next.
-            double excess = block == null ? MORE_BLOCKS : CAUTION * Area.around(block.factory.site().entities()).tiles().count() / (open(part) / MOST_COVERED);
+            double excess = block == null ? MORE_BLOCKS : CAUTION * Area.around(block.factory.site().entities()).tileCount() / (open(part) / MOST_COVERED);
             copies = Math.max(copies + 1, (int) (copies * Math.min(excess, MOST_EXCESS)));
         }
         return List.of();

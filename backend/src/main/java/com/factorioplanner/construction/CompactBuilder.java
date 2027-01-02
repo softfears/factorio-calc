@@ -91,12 +91,15 @@ final class CompactBuilder {
     }
 
     /** Placed blocks without belts between them. */
-    private record Arrangement(int gap, List<Block> blocks, List<BeltLine> lines, List<ItemNet> fluids, int width, int height) {
+    private record Arrangement(int gap, List<Block> blocks, List<BeltLine> lines, List<ItemNet> fluids, int width, int height, int transfers) {
 
         long area() {
             return (long) width * height;
         }
     }
+
+    // A divider describes the recipe groups. Each seed still gets independent mutable blocks.
+    private List<BlockDivider> prepared;
 
     private final RowDesigner designer;
     private final List<RowTask> tasks;
@@ -189,7 +192,7 @@ final class CompactBuilder {
             if (first.get() < tried.size()) {
                 return results.subList(first.get(), Math.min(first.get() + extra + 1, results.size())).stream()
                         .flatMap(Optional::stream).min(Comparator.comparingInt((Result r) -> r.scarce().size())
-                                .thenComparingLong(CompactBuilder::area).thenComparingInt(r -> r.site().entities().size())).orElseThrow();
+                                .thenComparingLong(CompactBuilder::area).thenComparingInt(CompactBuilder::transportCost).thenComparingInt(r -> r.site().entities().size())).orElseThrow();
             }
             tried.forEach(a -> failures[a.gap()]++);
             waiting.removeIf(a -> failures[a.gap()] >= effort.hopeless());
@@ -201,7 +204,9 @@ final class CompactBuilder {
     private Result buildSqueezed(List<BlockDivider> dividers, Effort effort) {
         for (int gap = 0; gap < effort.gaps().length; gap++) {
             Optional<Result> smallest = arrangements(dividers, effort, IntStream.of(gap)).parallelStream().map(a -> connect(a, effort, () -> false))
-                    .flatMap(Optional::stream).min(Comparator.comparingInt((Result r) -> -offers(r)).thenComparingLong(CompactBuilder::area));
+                    .flatMap(Optional::stream).min(Comparator.comparingInt((Result r) -> -offers(r))
+                            .thenComparingInt(r -> r.scarce().size()).thenComparingLong(CompactBuilder::area)
+                            .thenComparingInt(CompactBuilder::transportCost));
             if (smallest.isPresent()) {
                 return smallest.get();
             }
@@ -209,9 +214,17 @@ final class CompactBuilder {
         return null;
     }
 
+    /** Count a splitter or underground pair as one piece of additional logistics. */
+    static int transportCost(Result result) {
+        int cost = 0;
+        for (PlacedEntity entity : result.site().entities()) {
+            if (entity.name().endsWith("splitter") || entity.details() instanceof PlacedEntity.UndergroundEnd end && end.isEntrance()) cost++;
+        }
+        return cost;
+    }
+
     private static long area(Result result) {
-        Area area = Area.around(result.site().entities());
-        return (long) area.width() * area.height();
+        return Area.around(result.site().entities()).tileCount();
     }
 
     /** One of several equal parts. Each needs whole machines, so together there may be a few more than planned. */
@@ -251,6 +264,11 @@ final class CompactBuilder {
 
     /** Different ways to divide the machines into blocks. A large factory gets only the one that leaves the fewest belts. */
     private List<BlockDivider> dividers() {
+        if (prepared == null) prepared = createDividers();
+        return prepared;
+    }
+
+    private List<BlockDivider> createDividers() {
         List<BlockDivider> dividers = new ArrayList<>();
         StreamDivider streams = new StreamDivider(designer, tasks, nets, pole);
         if (streams.nets().size() > nets.size()) {
@@ -276,7 +294,8 @@ final class CompactBuilder {
             candidates.addAll(Arrays.stream(seeds).parallel()
                     .mapToObj(i -> arrange(divider, effort, i / effort.seeds(), i % effort.seeds())).toList());
         }
-        candidates.sort(Comparator.comparingLong(Arrangement::area));
+        candidates.sort(Comparator.comparingLong(Arrangement::area)
+                .thenComparing(Comparator.comparingInt(Arrangement::transfers).reversed()));
         return candidates;
     }
 
@@ -287,7 +306,7 @@ final class CompactBuilder {
         new BlockPlacer(blocks, BlockPlacer.links(blocks, lines, fluids), effort.gaps()[gap][0], effort.gaps()[gap][1], effort.beltWeight(), seed)
                 .place(Math.min(effort.steps() / blocks.size(), (effort.patience() > 0 ? 10 : 1) * STEPS_PER_BLOCK * blocks.size()));
         return new Arrangement(gap, blocks, lines, fluids, blocks.stream().mapToInt(b -> b.left + b.width).max().orElseThrow(),
-                blocks.stream().mapToInt(b -> b.top + b.height).max().orElseThrow());
+                blocks.stream().mapToInt(b -> b.top + b.height).max().orElseThrow(), divider.directTransfers());
     }
 
     private Optional<Result> connect(Arrangement arrangement, Effort effort, BooleanSupplier isUseless) {
