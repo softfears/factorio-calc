@@ -254,8 +254,19 @@ final class KovarexDistrict {
         site.beltTile(belt, new Tile(-1, 5), Direction.WEST);
         site.add("fast-inserter", new Tile(6, 3), Direction.EAST, PlacedEntity.PLAIN);
         site.add("fast-inserter", new Tile(6, 5), Direction.WEST, new PlacedEntity.InserterFilter(List.of(COMMON)));
-        site.prioritySplitter(belt, new Tile(7, 4), new Tile(8, 4), Direction.NORTH, new PlacedEntity.SplitterPriority("left", "left"));
-        for (Tile t : List.of(new Tile(7, 3), new Tile(7, 5), new Tile(8, 5), new Tile(8, 6))) site.beltTile(belt, t, Direction.NORTH);
+        // The two returned U-238 must always leave the centrifuge, even if the
+        // supply belt is saturated. Only the external feed is circuit-limited.
+        var input = PlacedEntity.small("steel-chest", new Tile(7, 3), Direction.NORTH, PlacedEntity.PLAIN);
+        var recovered = PlacedEntity.small("steel-chest", new Tile(7, 5), Direction.NORTH, PlacedEntity.PLAIN);
+        var topUp = PlacedEntity.small("fast-inserter", new Tile(7, 6), Direction.SOUTH,
+                new PlacedEntity.KovarexCommonSupply());
+        site.add(input);
+        site.add(recovered);
+        site.add(topUp);
+        site.add("fast-inserter", new Tile(7, 4), Direction.SOUTH, PlacedEntity.PLAIN);
+        site.redWire(topUp, false, recovered, false);
+        site.redWire(recovered, false, input, false);
+        site.beltTile(belt, new Tile(7, 7), Direction.NORTH);
         Port supply;
         if (bank) {
             // Very wide cascades need a short seed-bank footprint to leave room for their
@@ -274,7 +285,7 @@ final class KovarexDistrict {
         }
         List<Port> ports = List.of(
                 new Port(RARE, false, task.plannedRate(RARE, true) - task.plannedRate(RARE, false), bank ? -13 : -4, 5, Edge.WEST),
-                new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), 8, bank ? 10 : 6, Edge.SOUTH),
+                new Port(COMMON, true, task.plannedRate(COMMON, false) - task.plannedRate(COMMON, true), bank ? 8 : 7, bank ? 10 : 7, Edge.SOUTH),
                 supply);
         site.reserve(ports.stream().flatMap(p -> p.wayOut(3)).toList());
         if (!new PowerGrid(site, pole).supply(site.entities().stream().filter(e -> e.name().equals("centrifuge") || e.name().equals("fast-inserter") || e.name().equals("decider-combinator")).toList())) {

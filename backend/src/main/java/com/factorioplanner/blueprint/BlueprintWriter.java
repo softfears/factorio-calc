@@ -384,6 +384,12 @@ public final class BlueprintWriter {
                             .putObject("first_signal").put("type", "virtual").put("name", "signal-S");
                 }
             }
+            case PlacedEntity.KovarexCommonSupply supply -> {
+                node.put("override_stack_size", 1);
+                node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true)
+                        .putObject("circuit_condition").put("constant", 5).put("comparator", "<")
+                        .putObject("first_signal").put("type", "item").put("name", "uranium-238");
+            }
             case PlacedEntity.FuelGate gate -> {
                 node.putObject("control_behavior").put("circuit_enabled", true).put("circuit_enable_disable", true)
                         .putObject("circuit_condition").put("constant", 0).put("comparator", ">")
